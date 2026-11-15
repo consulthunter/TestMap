@@ -104,14 +104,35 @@ public class MethodSelectionService : IMethodSelectionService
 
         var selectionLimit = ResolveFinalSelectionLimit(config);
         var eligibleCandidates = enrichedCandidates
-            .Where(x => !requirePassingExistingTest || x.InventoryItem.IsExperimentEligible);
-        var orderedCandidates = ShouldRandomizeCohort(config)
-            ? eligibleCandidates
-                .OrderBy(x => BuildRandomOrderKey(config, x.Candidate))
+            .Where(x => !requirePassingExistingTest || x.InventoryItem.IsExperimentEligible)
+            .ToList();
+        List<EnrichedCandidateSelection> orderedCandidates;
+        if (ShouldRandomizeSelection(config))
+        {
+            var seed = config.CandidateCohort.RandomSeed ??
+                       TestMap.Models.Configuration.Experiment.CandidateCohortConfig.DefaultRandomSeed;
+            var stableIdentities = await LoadStableIdentitiesAsync(
+                eligibleCandidates.Select(x => x.Candidate),
+                cancellationToken);
+            orderedCandidates = eligibleCandidates
+                .OrderBy(x => BuildRandomOrderKey(seed, stableIdentities[x.Candidate.MemberId]),
+                    StringComparer.Ordinal)
                 .ThenBy(x => x.Candidate.MemberId)
-            : eligibleCandidates
+                .ToList();
+            _context.Project.Logger?.Information(
+                "Randomly selecting {Selected} of {Pool} {PoolKind} candidate(s) with seed {Seed}.",
+                Math.Min(selectionLimit, orderedCandidates.Count),
+                orderedCandidates.Count,
+                requirePassingExistingTest ? "experiment-eligible" : "unfiltered",
+                seed);
+        }
+        else
+        {
+            orderedCandidates = eligibleCandidates
                 .OrderBy(x => GetContextSelectionPriority(x.ContextEvidenceKind, x.HasGroundedTestContext))
-                .ThenBy(x => x.StrategyRank);
+                .ThenBy(x => x.StrategyRank)
+                .ToList();
+        }
 
         return orderedCandidates
             .Take(selectionLimit)
@@ -119,18 +140,44 @@ public class MethodSelectionService : IMethodSelectionService
             .ToList();
     }
 
-    internal static string BuildRandomOrderKey(ExperimentConfig config, CandidateMethod candidate)
+    // The order key uses only identity that survives re-mining the same commit (the member's
+    // documentation id), never the database member id, so a fresh database, a resumed run, and
+    // a later study all order the eligible set the same way. Each key depends on its own
+    // candidate alone, so the first N of a larger eligible set is stable as members come and go.
+    internal static string BuildRandomOrderKey(int seed, string stableIdentity)
     {
-        var seed = config.CandidateCohort.RandomSeed ??
-                   throw new InvalidOperationException(
-                       "A random seed must be prepared before creating a randomized candidate cohort.");
-        var input = $"{seed}|{candidate.MemberId}|{candidate.Signature}";
+        var input = $"{seed}|{stableIdentity}";
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
     }
 
-    private static bool ShouldRandomizeCohort(ExperimentConfig config)
+    internal static string BuildStableIdentity(string? documentationId, CandidateMethod candidate)
     {
-        return config.CandidateCohort.Mode == TestMap.Models.Configuration.Experiment.CandidateCohortMode.Create &&
+        return !string.IsNullOrWhiteSpace(documentationId)
+            ? documentationId
+            : $"{candidate.MethodName}|{candidate.Signature}";
+    }
+
+    private async Task<Dictionary<int, string>> LoadStableIdentitiesAsync(
+        IEnumerable<CandidateMethod> candidates,
+        CancellationToken cancellationToken)
+    {
+        var candidateList = candidates.ToList();
+        var memberIds = candidateList.Select(x => x.MemberId).Distinct().ToList();
+        var signatures = await _dbContext.Members.AsNoTracking()
+            .Where(member => memberIds.Contains(member.Id))
+            .Select(member => new { member.Id, member.Signature })
+            .ToDictionaryAsync(member => member.Id, member => member.Signature, cancellationToken);
+
+        return candidateList
+            .GroupBy(x => x.MemberId)
+            .ToDictionary(
+                group => group.Key,
+                group => BuildStableIdentity(signatures.GetValueOrDefault(group.Key), group.First()));
+    }
+
+    private static bool ShouldRandomizeSelection(ExperimentConfig config)
+    {
+        return config.CandidateCohort.Mode != TestMap.Models.Configuration.Experiment.CandidateCohortMode.Reuse &&
                config.CandidateCohort.Randomize;
     }
 
@@ -447,6 +494,7 @@ public class MethodSelectionService : IMethodSelectionService
         var testContext = await FindBestTestContextAsync(
             member.Id,
             member.Name,
+            member.Signature,
             memberVisibility,
             contextMappingMode,
             sourceObject,
@@ -898,6 +946,7 @@ public class MethodSelectionService : IMethodSelectionService
     private async Task<TestContextCandidate?> FindBestTestContextAsync(
         int sourceMemberId,
         string sourceMemberName,
+        string sourceMemberSignature,
         MemberVisibility sourceMemberVisibility,
         TestContextMappingMode mappingMode,
         ObjectModel sourceObject,
@@ -948,6 +997,7 @@ public class MethodSelectionService : IMethodSelectionService
         var symbolFinderCandidate = await FindRoslynSymbolFinderTestContextAsync(
             sourceMemberId,
             sourceMemberName,
+            sourceMemberSignature,
             sourceMemberVisibility,
             sourceObject.Name,
             sourceFile,
@@ -1377,6 +1427,7 @@ public class MethodSelectionService : IMethodSelectionService
     private async Task<TestContextCandidate?> FindRoslynSymbolFinderTestContextAsync(
         int sourceMemberId,
         string sourceMemberName,
+        string sourceMemberSignature,
         MemberVisibility sourceMemberVisibility,
         string sourceObjectName,
         FileModel sourceFile,
@@ -1395,6 +1446,7 @@ public class MethodSelectionService : IMethodSelectionService
             var targetSymbol = await FindSourceMemberSymbolAsync(
                 sourceDocument,
                 sourceMemberName,
+                sourceMemberSignature,
                 cancellationToken);
             if (targetSymbol == null) return null;
 
@@ -1529,30 +1581,43 @@ public class MethodSelectionService : IMethodSelectionService
                                      StringComparison.OrdinalIgnoreCase));
     }
 
-    private static async Task<ISymbol?> FindSourceMemberSymbolAsync(
+    internal static async Task<ISymbol?> FindSourceMemberSymbolAsync(
         Document document,
         string sourceMemberName,
+        string sourceMemberSignature,
         CancellationToken cancellationToken)
     {
         var root = await document.GetSyntaxRootAsync(cancellationToken);
         var semanticModel = await document.GetSemanticModelAsync(cancellationToken);
         if (root == null || semanticModel == null) return null;
 
-        foreach (var method in root.DescendantNodes().OfType<MethodDeclarationSyntax>()
-                     .Where(x => x.Identifier.Text == sourceMemberName))
-        {
-            var symbol = semanticModel.GetDeclaredSymbol(method, cancellationToken);
-            if (symbol != null) return symbol;
-        }
+        var declared = root.DescendantNodes()
+            .OfType<MethodDeclarationSyntax>()
+            .Where(x => x.Identifier.Text == sourceMemberName)
+            .Select(x => semanticModel.GetDeclaredSymbol(x, cancellationToken))
+            .Concat(root.DescendantNodes()
+                .OfType<ConstructorDeclarationSyntax>()
+                .Where(x => x.Identifier.Text == sourceMemberName)
+                .Select(x => (ISymbol?)semanticModel.GetDeclaredSymbol(x, cancellationToken)))
+            .OfType<ISymbol>()
+            .ToList();
 
-        foreach (var constructor in root.DescendantNodes().OfType<ConstructorDeclarationSyntax>()
-                     .Where(x => x.Identifier.Text == sourceMemberName))
-        {
-            var symbol = semanticModel.GetDeclaredSymbol(constructor, cancellationToken);
-            if (symbol != null) return symbol;
-        }
+        // Members are persisted under their documentation id, one row per overload. One file can
+        // hold several overloads, even of different types (zstring declares the Utf16 and Utf8
+        // builders' AppendJoin side by side), so the first same-named declaration is not
+        // necessarily this member. With an id, resolve exactly or not at all.
+        if (IsDocumentationId(sourceMemberSignature))
+            return declared.FirstOrDefault(symbol =>
+                string.Equals(symbol.GetDocumentationCommentId(), sourceMemberSignature, StringComparison.Ordinal));
 
-        return null;
+        return declared.FirstOrDefault();
+    }
+
+    private static bool IsDocumentationId(string? signature)
+    {
+        return signature is { Length: > 2 } &&
+               signature[1] == ':' &&
+               signature[0] is 'M' or 'P' or 'F' or 'E' or 'T';
     }
 
     private static async Task<string?> FindContainingMemberNameAsync(

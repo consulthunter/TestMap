@@ -13,6 +13,7 @@ using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities;
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Coverage;
+using TestMap.Models.Configuration.Experiment;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Services.StaticAnalysis;
@@ -296,7 +297,9 @@ public sealed class MethodSelectionServiceContextMappingTests
         {
             CandidateLimit = 1,
             MaxCoverageThreshold = 1.0,
-            ContextMappingMode = TestContextMappingMode.DirectInvocationOnly
+            ContextMappingMode = TestContextMappingMode.DirectInvocationOnly,
+            // Grounded-first priority order applies only when selection is not randomized.
+            CandidateCohort = new CandidateCohortConfig { Randomize = false }
         });
 
         var candidate = Assert.Single(selected);
@@ -329,6 +332,43 @@ public sealed class MethodSelectionServiceContextMappingTests
         Assert.Equal(11, traceStep.ToMemberId);
         Assert.Equal("calls", traceStep.RelationshipKind);
         Assert.Equal("Roslyn", traceStep.EdgeSource);
+    }
+
+    /// <summary>
+    /// Selection is randomized by default, and a resumed run (or the other lane) re-runs
+    /// selection, so the default seed must draw the same candidates every time.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task SelectCandidateMethodsAsync_DefaultConfig_RandomOrderIsRepeatable()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDatabaseAsync(connection);
+        await SeedSelectionProjectAsync(db);
+        await RefreshSourceTestMappingsAsync(db);
+        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+
+        ExperimentConfig Config() => new()
+        {
+            CandidateLimit = 2,
+            MaxCoverageThreshold = 1.0,
+            ContextMappingMode = TestContextMappingMode.DirectInvocationOnly
+        };
+
+        var first = await service.SelectCandidateMethodsAsync(Config());
+        var second = await service.SelectCandidateMethodsAsync(Config());
+        var all = await service.SelectCandidateMethodsAsync(new ExperimentConfig
+        {
+            CandidateLimit = 10,
+            MaxCoverageThreshold = 1.0,
+            ContextMappingMode = TestContextMappingMode.DirectInvocationOnly
+        });
+
+        Assert.Equal(first.Select(x => x.MemberId), second.Select(x => x.MemberId));
+        // A limit above the eligible count takes the full eligible set.
+        Assert.Equal(2, all.Count);
+        Assert.Equal(first.Select(x => x.MemberId), all.Select(x => x.MemberId));
     }
 
     /// <summary>

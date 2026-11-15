@@ -12,6 +12,7 @@ public sealed class RoslynMemberSymbolIndex
     private readonly Dictionary<int, RoslynMemberSymbolRow> _byId;
     private readonly Dictionary<string, List<RoslynMemberSymbolRow>> _byPathAndLine;
     private readonly Dictionary<string, List<RoslynMemberSymbolRow>> _byQualifiedName;
+    private readonly Dictionary<string, List<RoslynMemberSymbolRow>> _bySignature;
     private readonly Dictionary<string, IReadOnlyList<ISymbol>> _dispatchCache =
         new(StringComparer.Ordinal);
 
@@ -27,6 +28,10 @@ public sealed class RoslynMemberSymbolIndex
             .GroupBy(
                 row => $"{row.Namespace}.{row.ObjectName}.{row.Name}",
                 StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+        _bySignature = rows
+            .Where(row => IsDocumentationId(row.Signature))
+            .GroupBy(row => row.Signature, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
     }
 
@@ -64,7 +69,8 @@ public sealed class RoslynMemberSymbolIndex
                     sourceFile.FilePath,
                     sourceProject.FilePath,
                     sourceProject.BuildMetadata.IsTestProject,
-                    member.Location))
+                    member.Location,
+                    member.Signature))
             .ToListAsync(cancellationToken);
     }
 
@@ -73,15 +79,38 @@ public sealed class RoslynMemberSymbolIndex
         symbol = RoslynAnalysisUtilities.NormalizeSymbol(symbol) ?? symbol;
         var location = symbol.Locations.FirstOrDefault(candidate =>
             candidate.IsInSource && candidate.SourceTree?.FilePath != null);
+        var sourcePath = location == null
+            ? null
+            : RoslynAnalysisUtilities.NormalizePath(location.SourceTree!.FilePath);
+
+        // Members are persisted under their documentation id, one row per overload, so an exact
+        // id match names the overload that was called. Name and parameter count alone cannot tell
+        // Append(string) from Append(bool).
+        var documentationId = symbol.GetDocumentationCommentId();
+        if (documentationId != null &&
+            _bySignature.TryGetValue(documentationId, out var signatureCandidates))
+        {
+            var exact = signatureCandidates
+                .Where(candidate => Matches(candidate, symbol))
+                .OrderByDescending(candidate => sourcePath != null &&
+                                                string.Equals(
+                                                    RoslynAnalysisUtilities.NormalizePath(candidate.FilePath),
+                                                    sourcePath,
+                                                    StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(candidate => candidate.MemberId)
+                .FirstOrDefault();
+            if (exact != null) return exact;
+        }
+
         if (location != null)
         {
             var span = location.GetLineSpan();
-            var key =
-                $"{RoslynAnalysisUtilities.NormalizePath(location.SourceTree!.FilePath)}:{span.StartLinePosition.Line}";
+            var key = $"{sourcePath}:{span.StartLinePosition.Line}";
             if (_byPathAndLine.TryGetValue(key, out var lineCandidates))
             {
                 var exact = lineCandidates
                     .Where(candidate => Matches(candidate, symbol))
+                    .Where(candidate => !IsOtherDocumentedMember(candidate, documentationId))
                     .OrderBy(candidate => OverloadDistance(candidate, symbol))
                     .ThenByDescending(candidate => candidate.MemberId)
                     .FirstOrDefault();
@@ -98,6 +127,7 @@ public sealed class RoslynMemberSymbolIndex
         return _byQualifiedName.TryGetValue(qualifiedName, out var candidates)
             ? candidates
                 .Where(candidate => Matches(candidate, symbol))
+                .Where(candidate => !IsOtherDocumentedMember(candidate, documentationId))
                 .OrderBy(candidate => OverloadDistance(candidate, symbol))
                 .ThenByDescending(candidate => candidate.MemberId)
                 .FirstOrDefault()
@@ -149,6 +179,21 @@ public sealed class RoslynMemberSymbolIndex
         return candidate.Kind == RoslynAnalysisUtilities.ResolveMemberKind(symbol) &&
                (candidate.Name == RoslynAnalysisUtilities.ResolveMemberName(symbol) ||
                 symbol is IMethodSymbol { MethodKind: MethodKind.Constructor });
+    }
+
+    // A row persisted under a different documentation id is a different member (another
+    // overload), never an older version of this one. Rows without such an id keep the name and
+    // parameter-count fallback.
+    private static bool IsOtherDocumentedMember(RoslynMemberSymbolRow candidate, string? documentationId)
+    {
+        return documentationId != null &&
+               IsDocumentationId(candidate.Signature) &&
+               !string.Equals(candidate.Signature, documentationId, StringComparison.Ordinal);
+    }
+
+    private static bool IsDocumentationId(string signature)
+    {
+        return signature.Length > 2 && signature[1] == ':' && signature[0] is 'M' or 'P' or 'F' or 'E' or 'T';
     }
 
     private static int OverloadDistance(RoslynMemberSymbolRow candidate, ISymbol symbol)
@@ -226,7 +271,8 @@ public sealed record RoslynMemberSymbolRow(
     string FilePath,
     string ProjectPath,
     bool IsTestProject,
-    CodeLocation Location)
+    CodeLocation Location,
+    string Signature = "")
 {
     public bool IsProduction =>
         Kind is "method" or "property" or "field" or "constructor" &&

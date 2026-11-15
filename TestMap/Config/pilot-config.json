@@ -227,7 +227,7 @@
       { "Id": "custom-gpt-oss", "Provider": "CustomOpenAi", "Model": "gpt-oss-120b" }
     ],
     "CandidateLimit": 1,
-    "MinCoverageThreshold": 0.0,
+    "MinCoverageThreshold": 0.0001,
     "MaxCoverageThreshold": 0.99,
     "StepErrorRetries": 3,
     "StepRetryDelayMs": 2000,

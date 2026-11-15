@@ -34,17 +34,22 @@ public sealed class CandidateCohortService
 
     public static void PrepareConfiguration(ExperimentConfig config)
     {
+        // Selection is randomized by default whenever candidates are drawn fresh (no stored
+        // cohort). The seed is fixed rather than drawn per run so resume, both lanes, and later
+        // studies select the same candidates; it is written into the run configuration for
+        // provenance. Reuse mode takes its candidates from the stored cohort instead.
+        if (config.CandidateCohort.Mode != CandidateCohortMode.Reuse &&
+            config.CandidateCohort.Randomize &&
+            !config.CandidateCohort.RandomSeed.HasValue)
+        {
+            config.CandidateCohort.RandomSeed = CandidateCohortConfig.DefaultRandomSeed;
+        }
+
         if (config.CandidateCohort.Mode == CandidateCohortMode.Disabled)
             return;
 
         if (string.IsNullOrWhiteSpace(config.ExperimentSeriesId))
             config.ExperimentSeriesId = config.CandidateCohort.Id?.Trim();
-        if (config.CandidateCohort.Mode == CandidateCohortMode.Create &&
-            config.CandidateCohort.Randomize &&
-            !config.CandidateCohort.RandomSeed.HasValue)
-        {
-            config.CandidateCohort.RandomSeed = RandomNumberGenerator.GetInt32(1, int.MaxValue);
-        }
     }
 
     public static string BuildSelectionConfigurationHash(
