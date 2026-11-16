@@ -240,7 +240,13 @@ public sealed class RoslynMemberSymbolIndex
                          SymbolEqualityComparer.Default.Equals(
                              interfaceType.OriginalDefinition,
                              target.ContainingType.OriginalDefinition)))
-            foreach (var interfaceMember in matchingInterface.GetMembers(target.Name).OfType<IMethodSymbol>())
+            // Only the interface member that was called. Every same-named member is a different
+            // overload, and its implementation is not a dispatch target of this call (pilot V10:
+            // gridify's IGridifyMapper.AddMap call mapped to all six GridifyMapper.AddMap overloads).
+            foreach (var interfaceMember in matchingInterface.GetMembers(target.Name).OfType<IMethodSymbol>()
+                         .Where(candidate => SymbolEqualityComparer.Default.Equals(
+                             candidate.OriginalDefinition,
+                             target.OriginalDefinition)))
             {
                 var implementation = type.FindImplementationForInterfaceMember(interfaceMember);
                 if (implementation is IMethodSymbol implementationMethod)

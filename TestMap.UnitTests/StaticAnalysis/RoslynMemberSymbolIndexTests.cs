@@ -98,6 +98,77 @@ public sealed class RoslynMemberSymbolIndexTests
         Assert.All(resolved, row => Assert.Equal("Append", row!.Name));
     }
 
+    /// <summary>
+    /// Pilot V10: gridify calls <c>AddMap(string, Expression)</c> through
+    /// <c>IGridifyMapper&lt;T&gt;</c>, and dispatch expansion returned the implementation of every
+    /// same-named interface overload instead of the one that was called.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void ResolveCandidateTargets_InterfaceCall_ExpandsOnlyTheCalledOverload()
+    {
+        const string source = """
+                              using System;
+                              namespace Source;
+                              public interface IMapper<T>
+                              {
+                                  IMapper<T> AddMap(string name, Func<T, object> selector);
+                                  IMapper<T> AddMap(string name, Func<T, int, object> selector);
+                                  IMapper<T> AddMap(string name);
+                              }
+                              public class Mapper<T> : IMapper<T>
+                              {
+                                  public IMapper<T> AddMap(string name, Func<T, object> selector) => this;
+                                  public IMapper<T> AddMap(string name, Func<T, int, object> selector) => this;
+                                  public IMapper<T> AddMap(string name) => this;
+                              }
+                              """;
+        const string test = """
+                            namespace Source.Tests;
+                            public class Item { public int Id { get; set; } }
+                            public class MapperTests
+                            {
+                                public void AddMap_ThroughInterface()
+                                {
+                                    Source.IMapper<Item> mapper = new Source.Mapper<Item>();
+                                    mapper.AddMap("id", x => x.Id);
+                                }
+                            }
+                            """;
+        var sourceTree = CSharpSyntaxTree.ParseText(source, path: "src/Source/Mapper.cs");
+        var testTree = CSharpSyntaxTree.ParseText(test, path: "tests/Source.Tests/MapperTests.cs");
+        var compilation = CSharpCompilation.Create(
+            "Source",
+            [sourceTree, testTree],
+            [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var sourceModel = compilation.GetSemanticModel(sourceTree);
+        var id = 1;
+        var rows = sourceTree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>()
+            .Select(method => CreateRow(
+                id++,
+                method,
+                sourceTree.FilePath,
+                method.GetLocation().GetLineSpan(),
+                sourceModel.GetDeclaredSymbol(method)!.GetDocumentationCommentId()!))
+            .ToList();
+        var index = new RoslynMemberSymbolIndex(rows);
+        var testModel = compilation.GetSemanticModel(testTree);
+        var call = testTree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>().Single();
+        var symbol = Assert.IsAssignableFrom<IMethodSymbol>(testModel.GetSymbolInfo(call).Symbol);
+
+        var targets = index.ResolveCandidateTargets(symbol, compilation)
+            .Select(target => target.GetDocumentationCommentId())
+            .ToList();
+
+        Assert.Equal(
+            [
+                "M:Source.IMapper`1.AddMap(System.String,System.Func{`0,System.Object})",
+                "M:Source.Mapper`1.AddMap(System.String,System.Func{`0,System.Object})"
+            ],
+            targets);
+    }
+
     private static List<RoslynMemberSymbolRow?> ResolveTestInvocations(
         CSharpCompilation compilation,
         RoslynMemberSymbolIndex index)

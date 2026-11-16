@@ -186,7 +186,12 @@ public class ProjectRunCoordinator
             await executionReport!.UpdateAsync(
                 project.RepositoryTarget.TargetId, status, null, "Target materialization failed.",
                 "materialization", exception.Status.ToString());
-            project.Logger?.Error("Pinned target materialization failed with status {Status}.", exception.Status);
+            // The status alone does not say why: log the underlying git/IO failure as well.
+            project.Logger?.Error(
+                exception.InnerException ?? exception,
+                "Pinned target materialization failed with status {Status}: {Reason}",
+                exception.Status,
+                exception.InnerException?.Message ?? exception.Message);
             return false;
         }
         catch (Exception exception) when (project.RepositoryTarget is not null)
