@@ -101,6 +101,16 @@ EOF
 
 set +e
 
+# mini takes the task only as an argument, so an oversized prompt is replaced by a pointer at
+# /attempt/prompt.md.
+if prompt_fits_in_argv; then
+  record_prompt_delivery "argument"
+  MINI_TASK="$(cat /attempt/prompt.md)"
+else
+  record_prompt_delivery "file-pointer"
+  MINI_TASK="$(prompt_file_pointer)"
+fi
+
 mini \
   "${ALLOW_ARGS[@]}" \
   "${MODEL_ARGS[@]}" \
@@ -108,7 +118,7 @@ mini \
   "${EXTRA_ARGS[@]}" \
   --exit-immediately \
   --output /attempt/mini-swe-agent-trajectory.json \
-  --task "$(cat /attempt/prompt.md)" \
+  --task "$MINI_TASK" \
   > /attempt/mini-swe-agent.stdout.log \
   2> /attempt/mini-swe-agent.stderr.log
 

@@ -38,4 +38,6 @@
 - [ ] Schema 3.0 audit reports no commit, cohort, integrity, or cross-revision path errors.
 
 Do not delete a lock file merely because it is old; first establish that no process owns the
-workspace. A dirty workspace is evidence to inspect, not a condition to erase automatically.
+workspace. A dirty workspace is evidence to inspect, not a condition to erase automatically. Do not
+create or delete `.experiment` files by hand: a leftover one tells TestMap that the changes came from
+an interrupted experiment and can be discarded.

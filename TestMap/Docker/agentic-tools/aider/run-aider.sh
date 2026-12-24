@@ -49,6 +49,31 @@ AIDER_ARGS+=(--no-pretty)
 AIDER_ARGS+=(--exit)
 AIDER_ARGS+=(--no-gitignore)
 
+# Aider edits only files that are in its chat. A model asks for a missing file by naming it, and
+# aider adds it only when the name is relative to the repository. The prompt names files as
+# /workspace/..., so a model that repeats that path gets no file, and the attempt ends with no
+# change. Open the prompt's test file at launch instead. The "Test project:" line just before it
+# marks TestMap's own header, so the same text inside quoted source code is never picked up.
+prompt_test_file() {
+  awk '
+    { sub(/\r$/, "") }
+    previous ~ /^Test project: / && /^Test file: \/workspace\// {
+      sub(/^Test file: \/workspace\//, "")
+      print
+      exit
+    }
+    { previous = $0 }' /attempt/prompt.md
+}
+
+FILE_ARGS=()
+TEST_FILE="$(prompt_test_file)"
+if [ -n "$TEST_FILE" ] && [ -f "/workspace/$TEST_FILE" ]; then
+  FILE_ARGS+=(--file "$TEST_FILE")
+fi
+# Records what was opened (empty when nothing was), which also tells these attempts apart from
+# earlier ones that started with no file in the chat.
+printf '%s' "${FILE_ARGS[1]:-}" > /attempt/opened-files.txt
+
 EXTRA_ARGS=()
 if [ -n "${AIDER_EXTRA_ARGS:-}" ]; then
   # Intentional splitting for experiment-controlled arguments.
@@ -58,7 +83,7 @@ if [ -n "${AIDER_EXTRA_ARGS:-}" ]; then
 fi
 
 {
-  echo "aider ${AIDER_ARGS[*]} ${EXTRA_ARGS[*]} --message-file /attempt/prompt.md"
+  echo "aider ${AIDER_ARGS[*]} ${EXTRA_ARGS[*]} ${FILE_ARGS[*]} --message-file /attempt/prompt.md"
 } > /attempt/command.txt
 
 cat > /attempt/runner-env.txt <<EOF
@@ -75,6 +100,7 @@ set +e
 aider \
   "${AIDER_ARGS[@]}" \
   "${EXTRA_ARGS[@]}" \
+  "${FILE_ARGS[@]}" \
   --message-file /attempt/prompt.md \
   > /attempt/aider.stdout.log \
   2> /attempt/aider.stderr.log

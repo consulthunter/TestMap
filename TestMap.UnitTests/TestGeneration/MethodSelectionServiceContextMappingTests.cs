@@ -15,6 +15,8 @@ using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Persistence.Ef.Entities.Experiment;
+using TestMap.Persistence.Ef.Entities.MutationTesting;
+using TestMap.Models.Testing;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Services.StaticAnalysis;
 using TestMap.Services.TestGeneration.TargetSelection;
@@ -659,6 +661,150 @@ public sealed class MethodSelectionServiceContextMappingTests
         var inventoryItem = await db.CandidateInventory.SingleAsync();
         Assert.False(inventoryItem.IsExperimentEligible);
         Assert.Contains("No paired existing test", inventoryItem.IneligibilityReason);
+    }
+
+    [Theory]
+    [InlineData("direct")]
+    [InlineData("indirect")]
+    [InlineData("relationship")]
+    [InlineData("symbol-finder")]
+    [Trait("Category", "Unit")]
+    public async Task GetMethodContextAsync_NeverPairsWithAttemptGeneratedTest(string route)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDatabaseAsync(connection);
+        await SeedProjectAsync(db, includeDirectInvocation: route == "direct");
+        if (route == "indirect") await SeedIndirectInvocationAsync(db);
+        if (route == "relationship")
+        {
+            db.MemberRelationships.Add(new MemberRelationshipEntity
+            {
+                SourceId = 20,
+                TargetId = 10,
+                RelationshipType = "tests"
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var mode = route == "relationship"
+            ? TestContextMappingMode.HeuristicWithGroundedPreference
+            : TestContextMappingMode.DirectInvocationOnly;
+        var workspace = route == "symbol-finder" ? CreateWorkspaceWithDirectReference() : null;
+        var service = CreateService(db, mode, workspace);
+
+        var fromRepositoryTest = await service.GetMethodContextAsync(10);
+        var test = await db.Members.SingleAsync(x => x.Id == 20);
+        test.OriginKind = MemberOrigin.LlmAttempt;
+        test.OriginAttemptId = 5;
+        await db.SaveChangesAsync();
+        var fromGeneratedTest = await service.GetMethodContextAsync(10);
+
+        Assert.Equal(20, fromRepositoryTest!.Method.ExistingTestMemberId);
+        Assert.Null(fromGeneratedTest!.Method.ExistingTestMemberId);
+        Assert.DoesNotContain("Target_InvokesProductionMethod()", fromGeneratedTest.ExampleTest);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task GetMethodContextAsync_UsesOnlyRepositoryBaselineCoverageAndMutants()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDatabaseAsync(connection);
+        await SeedProjectAsync(db, includeDirectInvocation: true);
+        await SeedEvidenceAsync(db, 1, TestReportRole.RepositoryBaseline, lineRate: 0.25);
+        await SeedEvidenceAsync(db, 2, TestReportRole.TargetedBaseline, lineRate: 0.5);
+        await SeedEvidenceAsync(db, 3, TestReportRole.AttemptMeasurement, lineRate: 0.75);
+        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+
+        var context = await service.GetMethodContextAsync(10);
+
+        Assert.Equal(0.25, context!.Method.BaselineCoverage);
+        Assert.Contains("Line 101:", context.CoverageGapSummary);
+        Assert.Contains("Mutant 1:", context.MutationSummary);
+        Assert.DoesNotContain("Mutant 2:", context.MutationSummary);
+        Assert.DoesNotContain("Mutant 3:", context.MutationSummary);
+    }
+
+    [Theory]
+    [InlineData(false, 0.75, "Mutant 2:", "Mutant 1:")]
+    [InlineData(true, 0.25, "Mutant 1:", "Mutant 2:")]
+    [Trait("Category", "Unit")]
+    public async Task GetMethodContextAsync_WithSeveralBaselines_HonoursTheCutoff(
+        bool useCutoff,
+        double expectedCoverage,
+        string expectedMutant,
+        string otherMutant)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDatabaseAsync(connection);
+        await SeedProjectAsync(db, includeDirectInvocation: true);
+        await SeedEvidenceAsync(db, 1, TestReportRole.RepositoryBaseline, lineRate: 0.25);
+        await SeedEvidenceAsync(db, 2, TestReportRole.RepositoryBaseline, lineRate: 0.75);
+        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+
+        var context = await service.GetMethodContextAsync(
+            10,
+            TestContextMappingMode.DirectInvocationOnly,
+            useCutoff ? EvidenceTime(1).AddMinutes(30) : null);
+
+        Assert.Equal(expectedCoverage, context!.Method.BaselineCoverage);
+        Assert.Contains(expectedMutant, context.MutationSummary);
+        Assert.DoesNotContain(otherMutant, context.MutationSummary);
+    }
+
+    private static DateTime EvidenceTime(int id)
+    {
+        return new DateTime(2026, 11, 16, 0, 0, 0, DateTimeKind.Utc).AddHours(id);
+    }
+
+    /// <summary>
+    /// Adds one coverage report and one mutation report for member 10, with a gap on line 100 + id
+    /// and one surviving mutant numbered id.
+    /// </summary>
+    private static async Task SeedEvidenceAsync(TestMapDbContext db, int id, string role, double lineRate)
+    {
+        db.CoverageReports.Add(new CoverageReportEntity
+        {
+            Id = id,
+            ProjectId = 1,
+            ReportRole = role,
+            CreatedAt = EvidenceTime(id)
+        });
+        db.MemberCoverages.Add(new MemberCoverageEntity
+        {
+            Id = id,
+            CoverageReportId = id,
+            MemberId = 10,
+            LineRate = lineRate
+        });
+        db.CoverageGaps.Add(new CoverageGapEntity
+        {
+            Id = id,
+            CoverageReportId = id,
+            MemberId = 10,
+            LineNumber = 100 + id,
+            GapKind = "UncoveredLine"
+        });
+        db.MutationTestingReports.Add(new MutationTestingReportEntity
+        {
+            Id = id,
+            ProjectId = 1,
+            ReportRole = role,
+            CreatedAt = EvidenceTime(id)
+        });
+        db.Mutants.Add(new MutantEntity
+        {
+            Id = id,
+            MutationTestingReportId = id,
+            MemberId = 10,
+            StrykerMutantId = id.ToString(),
+            Status = "Survived",
+            Location = new Location(1, 1, 1, 1)
+        });
+        await db.SaveChangesAsync();
     }
 
     private static async Task<TestMapDbContext> CreateDatabaseAsync(SqliteConnection connection)

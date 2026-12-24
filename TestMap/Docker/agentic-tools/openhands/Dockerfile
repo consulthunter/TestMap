@@ -2,12 +2,17 @@
 
 ARG OPENHANDS_VERSION=1.16.0
 
+# Resolve dependencies as they stood when the full evaluation's images were first built.
+# Pinning the tool alone is not enough: a rebuild otherwise pulls the newest litellm,
+# authlib and friends, which broke openhands and mini-swe-agent in December 2026.
+ARG UV_EXCLUDE_NEWER=2026-11-16T00:00:00Z
+
 # Install OpenHands using uv. The version is pinned so an evaluation sweep cannot
 # silently change tool behaviour partway through; bump it deliberately.
 RUN if [ "$OPENHANDS_VERSION" = "latest" ]; then \
-      uv tool install openhands --python 3.12; \
+      uv tool install --exclude-newer "${UV_EXCLUDE_NEWER}" openhands --python 3.12; \
     else \
-      uv tool install "openhands==${OPENHANDS_VERSION}" --python 3.12; \
+      uv tool install --exclude-newer "${UV_EXCLUDE_NEWER}" "openhands==${OPENHANDS_VERSION}" --python 3.12; \
     fi
 
 # Shared runner helper and OpenHands-specific execution script.
