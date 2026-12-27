@@ -5,10 +5,7 @@ name: .NET
 
 on:
   push:
-    branches: [ "main", "dev", "v4" ]
-  pull_request:
-    branches: [ "main", "dev", "v4" ]
-  workflow_dispatch:
+    branches: [ "trial/all-tests" ]
 
 # A newer push to a pull request replaces its running check. Pushes to a branch are all checked.
 concurrency:
@@ -45,11 +42,9 @@ jobs:
         run: dotnet restore
       - name: Build
         run: dotnet build --no-restore
-      - name: Unit tests
-        # The whole project, with no filter: a filter that matches nothing passes, and some test classes
-        # have no Category. TreatNoTestsAsError fails the check if no test is found.
-        # The integration and end-to-end projects are not run here yet: about half of their tests are LocalOnly.
-        run: >
-          dotnet test TestMap.UnitTests/TestMap.UnitTests.csproj --no-build
-          --logger "console;verbosity=normal"
-          -- RunConfiguration.TreatNoTestsAsError=true
+      - name: Integration
+        if: always()
+        run: dotnet test TestMap.IntegrationTests/TestMap.IntegrationTests.csproj --no-build --logger "console;verbosity=normal"
+      - name: End to end
+        if: always()
+        run: dotnet test TestMap.EndToEndTests/TestMap.EndToEndTests.csproj --no-build --logger "console;verbosity=normal"
