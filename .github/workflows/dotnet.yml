@@ -1,55 +1,119 @@
-# This workflow will build a .NET project
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-net
-
-name: .NET
+# Trial only: runs what the build check doesn't. Not for merging.
+name: Trial v4 step 1
 
 on:
   push:
-    branches: [ "main", "dev", "v4" ]
-  pull_request:
-    branches: [ "main", "dev", "v4" ]
-  workflow_dispatch:
-
-# A newer push to a pull request replaces its running check. Pushes to a branch are all checked.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+    branches: [ "trial/v4-step1" ]
 
 permissions:
   contents: read
   packages: read
 
-jobs:
-  build:
+env:
+  DOTNET_INSTALL_DIR: /opt/dotnet10only
+  DOTNET_NOLOGO: 1
 
+jobs:
+  tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-
     steps:
       - uses: actions/checkout@v4
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - name: Authenticate to GitHub Packages
-        # Adds a token to the "github" source declared in nuget.config so restore can read
-        # DotNetCodeMetrics.Core / XNoseNext.Core. Uses PACKAGES_PAT if set, else the built-in
-        # GITHUB_TOKEN (which only works if the packages grant this repository read access).
-        run: >
-          dotnet nuget update source github
-          --username consulthunter
-          --password ${{ secrets.GITHUB_TOKEN }}
-          --store-password-in-clear-text
-          --configfile nuget.config
-      - name: Restore dependencies
-        run: dotnet restore
-      - name: Build
-        run: dotnet build --no-restore
-      - name: Unit tests
-        # The whole project, with no filter: a filter that matches nothing passes, and some test classes
-        # have no Category. TreatNoTestsAsError fails the check if no test is found.
-        # The integration and end-to-end projects are not run here yet: about half of their tests are LocalOnly.
-        run: >
-          dotnet test TestMap.UnitTests/TestMap.UnitTests.csproj --no-build
-          --logger "console;verbosity=normal"
-          -- RunConfiguration.TreatNoTestsAsError=true
+      - run: sudo mkdir -p /opt/dotnet10only && sudo chown "$USER" /opt/dotnet10only
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet nuget update source github --username consulthunter --password ${{ secrets.GITHUB_TOKEN }} --store-password-in-clear-text --configfile nuget.config
+      - run: dotnet build TestMap.slnx
+      - if: always()
+        run: dotnet test TestMap.UnitTests/TestMap.UnitTests.csproj --no-build
+      - if: always()
+        run: dotnet test TestMap.IntegrationTests/TestMap.IntegrationTests.csproj --no-build --logger "console;verbosity=normal"
+      - if: always()
+        run: dotnet test TestMap.EndToEndTests/TestMap.EndToEndTests.csproj --no-build --logger "console;verbosity=normal"
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo mkdir -p /opt/dotnet10only && sudo chown "$USER" /opt/dotnet10only
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet nuget update source github --username consulthunter --password ${{ secrets.GITHUB_TOKEN }} --store-password-in-clear-text --configfile nuget.config
+      - run: dotnet build TestMap/TestMap.csproj
+      - name: Free disk and name the Docker context as TestMap expects it
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker context create desktop-linux --docker "host=unix:///var/run/docker.sock"
+          df -h / | tail -1
+      - name: Stand-ins for version 3
+        run: |
+          docker pull -q busybox
+          for name in testmap-validation-sdk-all:latest testmap-dotnet-agent-base:0.1 testmap-agent-eval-{aider,claude,codex,copilot,gemini,mini-swe-agent,openhands}:latest; do docker tag busybox "$name"; done
+          docker run -d --name testmap-example-testing busybox sleep 100000
+          docker run -d --name testmap-aider-4-12345678 busybox sleep 100000
+          docker images --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep '^testmap-' | sort > /tmp/v3-images
+          docker ps --no-trunc --format '{{.Names}} {{.ID}}' | sort > /tmp/v3-containers
+          cat /tmp/v3-images /tmp/v3-containers
+      - name: setup
+        run: |
+          mkdir -p /tmp/work/TestMap && cp -r TestMap/Docker TestMap/Data /tmp/work/TestMap/
+          dotnet run --no-build --project TestMap/TestMap.csproj -- setup --base-path /tmp/work/TestMap > /tmp/setup.log 2>&1 || { tail -60 /tmp/setup.log; exit 1; }
+          grep -E "^===|built successfully|Skipping" /tmp/setup.log
+      - name: What the images have
+        if: always()
+        run: |
+          docker images --filter label=testmap.version=4
+          V=testmap4/validation-sdk-all:latest; B=testmap4/dotnet-agent-base:0.1
+          docker run --rm $V sh -c "dotnet --list-sdks; dotnet tool list --global; python3 --version"
+          docker run --rm $B sh -c "dotnet --list-sdks; node --version; npm --version; uv --version; id testmap-agent"
+          docker run --rm --entrypoint sh testmap4/agent-aider:latest -c "aider --version; whoami"
+          docker run --rm --entrypoint sh testmap4/agent-openhands:latest -c "openhands --version"
+          docker run --rm --entrypoint sh testmap4/agent-mini-swe-agent:latest -c "mini --help | head -3"
+          docker run --rm --entrypoint sh testmap4/agent-claude:latest -c "claude --version"
+          docker run --rm --entrypoint sh testmap4/agent-codex:latest -c "codex --version"
+          docker run --rm --entrypoint sh testmap4/agent-copilot:latest -c "copilot --version"
+          docker run --rm --entrypoint sh testmap4/agent-gemini:latest -c "gemini --version"
+      - name: Config for the example repository
+        run: |
+          make() { jq --arg t "$PWD/TestMap/Data/$1" --arg w "/tmp/work/$2" '.RuntimeConfig.FilePaths={TargetFilePath:$t,LogsDirPath:($w+"/Logs"),TempDirPath:($w+"/Temp"),OutputDirPath:($w+"/Output")} | .TestingConfig.MetadataEnrichmentConfig.UseModel=false' TestMap/Config/default-config.json > /tmp/work/$2.json; }
+          make example.yaml example
+          python3 - <<'P'
+          import re
+          text = open('TestMap/Data/evaluation.yaml', encoding='utf-8-sig').read()
+          head, rest = text.split('\ntargets:\n', 1)
+          items = re.split(r'(?m)^(?=  - target_id:)', rest)
+          keep = [i for i in items if 'chickensoft-games/godotenv' in i or 'serilog/serilog-expressions' in i]
+          open('TestMap/Data/pinned.yaml', 'w').write(head + '\ntargets:\n' + ''.join(keep))
+          P
+          make pinned.yaml pinned
+      - name: collect-tests, killed while its container runs
+        run: |
+          (dotnet TestMap/bin/Debug/net10.0/TestMap.dll collect-tests --config /tmp/work/example.json > /tmp/first.log 2>&1 & echo $! > /tmp/pid)
+          for i in $(seq 1 120); do docker ps --format '{{.Names}}' | grep -q '^testmap4-' && break; sleep 1; done
+          docker ps --format '{{.Names}} {{.Labels}}'
+          kill -9 "$(cat /tmp/pid)"; sleep 1
+          # Hold the leftover, so that it is still there when the next run starts.
+          docker run -d --name testmap4-leftover $(docker inspect --format '{{range $k,$v := .Config.Labels}}{{if or (eq $k "testmap.version") (eq $k "testmap.role") (eq $k "testmap.workspace")}}--label {{$k}}={{$v}} {{end}}{{end}}' "$(docker ps -q --filter name=^testmap4-)") busybox sleep 100000
+          docker ps --format '{{.Names}} {{.Labels}}'
+          tail -5 /tmp/first.log
+      - name: collect-tests again
+        run: |
+          rm -f /tmp/work/example/Temp/*.lock
+          timeout 25m dotnet TestMap/bin/Debug/net10.0/TestMap.dll collect-tests --config /tmp/work/example.json > /tmp/second.log 2>&1; echo "exit $?"; tail -15 /tmp/second.log
+          echo "--- left of version 4:"; docker ps -a --format '{{.Names}}' --filter label=testmap.version=4
+          grep -rhE "left behind|WRN|ERR|exited|exit code" /tmp/work/example/Logs | head -30
+          find /tmp/work/example/Output -type f | head -20
+          for db in $(find /tmp/work/example -name '*.db'); do echo "$db"; for t in test_runs test_results mutation_reports mutants; do echo "$t $(sqlite3 "$db" "select count(*) from $t" 2>&1)"; done; done
+      - name: Version 3 is as it was
+        if: always()
+        run: |
+          docker images --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep '^testmap-' | sort | diff /tmp/v3-images - && echo "images unchanged"
+          docker ps --no-trunc --format '{{.Names}} {{.ID}}' | grep -v testmap4 | sort | diff /tmp/v3-containers - && echo "containers unchanged"
+      - name: Repositories whose global.json asks for another SDK, with only .NET 10 here
+        if: always()
+        run: |
+          dotnet --list-sdks
+          timeout 12m dotnet TestMap/bin/Debug/net10.0/TestMap.dll collect-tests --config /tmp/work/pinned.json > /tmp/pinned.log 2>&1; echo "exit $?"
+          for f in $(find /tmp/work/pinned/Temp -name global.json -not -path '*/bin/*' | head); do echo "$f"; cat "$f"; git -C "$(dirname "$f")" status --short | head -5; done
+          grep -rhE "global\.json asks|Failed to load|Solution file found|Project metadata|stopped|Skipping" /tmp/work/pinned/Logs | cut -c1-400 | head -40

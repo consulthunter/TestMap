@@ -1,6 +1,8 @@
 # escape=`
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0-windowsservercore-ltsc2022
+# Every version below is fixed, so that the same Dockerfile gives the same tools on any day. Another Stryker
+# makes other mutants, and other mutants give other scores. Docs/SETUP.md says how to change one.
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405-windowsservercore-ltsc2022@sha256:e0978bc7d9874916bc92e3f35faa8d3921d56eb4ad5686b2efd86322bea624d4
 
 SHELL ["C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "-Command"]
 
@@ -16,14 +18,14 @@ ENV PYTHONPATH="C:\\app\\runner\\src"
 RUN Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile dotnet-install.ps1
 
 RUN Set-ExecutionPolicy Bypass -Scope Process -Force
-RUN ./dotnet-install.ps1 -Channel 9.0 -InstallDir 'C:\Program Files\dotnet'
-RUN ./dotnet-install.ps1 -Channel 8.0 -InstallDir 'C:\Program Files\dotnet'
-RUN ./dotnet-install.ps1 -Channel 7.0 -InstallDir 'C:\Program Files\dotnet'
-RUN ./dotnet-install.ps1 -Channel 6.0 -InstallDir 'C:\Program Files\dotnet'
+RUN ./dotnet-install.ps1 -Version 9.0.321 -InstallDir 'C:\Program Files\dotnet'
+RUN ./dotnet-install.ps1 -Version 8.0.428 -InstallDir 'C:\Program Files\dotnet'
+RUN ./dotnet-install.ps1 -Version 7.0.410 -InstallDir 'C:\Program Files\dotnet'
+RUN ./dotnet-install.ps1 -Version 6.0.428 -InstallDir 'C:\Program Files\dotnet'
 
-RUN & 'C:\Program Files\dotnet\dotnet.exe' tool install -g dotnet-stryker
-RUN & 'C:\Program Files\dotnet\dotnet.exe' tool install -g dotnet-coverage
-RUN & 'C:\Program Files\dotnet\dotnet.exe' tool install -g dotnet-reportgenerator-globaltool
+RUN & 'C:\Program Files\dotnet\dotnet.exe' tool install -g dotnet-stryker --version 5.2.0
+RUN & 'C:\Program Files\dotnet\dotnet.exe' tool install -g dotnet-coverage --version 18.12.0
+RUN & 'C:\Program Files\dotnet\dotnet.exe' tool install -g dotnet-reportgenerator-globaltool --version 5.6.4
 
 RUN Invoke-WebRequest "https://www.python.org/ftp/python/3.12.2/python-3.12.2-amd64.exe" -OutFile python-installer.exe ; `
     Start-Process python-installer.exe -ArgumentList '/quiet InstallAllUsers=1 TargetDir=C:\Python312 PrependPath=1' -Wait ; `
