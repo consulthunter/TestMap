@@ -44,7 +44,7 @@ body:
         TestMap: v4 @ 1a2b3c4
         OS: Windows 11, Docker Desktop 4.x (desktop-linux)
         .NET SDK: 10.0.x
-        Image: testmap-validation-sdk-all, sha256:...
+        Image: testmap4/validation-sdk-all, sha256:...
     validations:
       required: true
   - type: textarea

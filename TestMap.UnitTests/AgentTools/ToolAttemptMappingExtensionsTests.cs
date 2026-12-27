@@ -186,7 +186,7 @@ public sealed class ToolAttemptMappingExtensionsTests
         RunStatus = ToolRunStatus.Completed,
         ValidationOutcome = ToolValidationOutcome.Passed,
         ObservedOutcome = ToolObservedOutcome.ValidatedLowImpact,
-        ImageName = "testmap-agent-eval-codex:latest",
+        ImageName = "testmap4/agent-codex:latest",
         ImageKey = "codex",
         BaseCommit = "deadbeef",
         WorkspacePath = "/workspaces/repo",

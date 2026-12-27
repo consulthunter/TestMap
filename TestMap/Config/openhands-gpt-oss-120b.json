@@ -15,9 +15,9 @@
       "WindowsContext": "desktop-windows",
       "WindowsNetwork": "nat",
       "Images": {
-        "ValidationSdkAll": "testmap-validation-sdk-all:latest",
+        "ValidationSdkAll": "testmap4/validation-sdk-all:latest",
         "AgentTools": {
-          "openhands": "testmap-agent-eval-openhands:latest"
+          "openhands": "testmap4/agent-openhands:latest"
         }
       }
     },

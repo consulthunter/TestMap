@@ -21,7 +21,7 @@ public sealed class DockerToolRunnerEnvironmentTests
                     WorkspacePath = workspace.FullName,
                     ArtifactPath = attempt.FullName
                 },
-                "testmap-agent-eval-mini-swe-agent:latest");
+                "testmap4/agent-mini-swe-agent:latest");
 
             var addHostIndex = args.IndexOf("--add-host");
             Assert.True(addHostIndex >= 0);
