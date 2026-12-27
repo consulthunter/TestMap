@@ -124,6 +124,26 @@ Claude, and Gemini images are also defined there but are not part of the current
 Before a long run, check `docker images` sizes. A broken build can leave an image tagged to an
 empty `FROM scratch` image of a few hundred bytes, which fails only when an attempt starts.
 
+### Fixed versions
+
+The Dockerfiles name an exact version of everything that can change a result: the .NET image by its
+digest, the .NET SDKs, Stryker, `dotnet-coverage`, ReportGenerator, Node, uv and each agent tool. Building
+an image again gives the same tools.
+
+To see what an image has:
+
+```powershell
+docker run --rm testmap4/validation-sdk-all:latest dotnet tool list --global
+docker run --rm testmap4/validation-sdk-all:latest dotnet --list-sdks
+```
+
+To move to a newer version, change it in `TestMap/Docker/validation/linux`, in `validation/windows` and,
+for .NET, in `agentic-tools/testmap-dotnet-agent-base`, and run `setup`. The unit tests check that the
+three agree. Do it between studies, never during one: another Stryker makes other mutants.
+
+Not fixed: the packages of the Linux distribution (Python, git), the Visual Studio Build Tools in the
+Windows image, and the npm packages that Claude, Codex, Copilot and Gemini bring along.
+
 ## First Example Run
 
 Start with a small candidate limit and one target repository.
