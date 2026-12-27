@@ -1,4 +1,5 @@
 using Microsoft.Build.Locator;
+using Microsoft.CodeAnalysis;
 using TestMap.Services.StaticAnalysis;
 
 namespace TestMap.IntegrationTests.StaticAnalysis;
@@ -28,6 +29,44 @@ public sealed class StaticAnalysisWorkspaceIntegrationTests
             Assert.Equal("Integration.Tests", refreshed.Name);
             Assert.Equal(Path.GetFullPath(referenced), opened.FilePath, ignoreCase: true);
             Assert.Contains(opened.Documents, document => document.Name == "Shared.TestsType.cs");
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// SDK 1.0.0 is on no machine, so .NET refuses to work in this repository. Analysis loads it with
+    /// the SDK that is there and leaves global.json as it was.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task OpenSolutionAsync_WhenGlobalJsonAsksForAMissingSdk_LoadsWithTheInstalledOne()
+    {
+        RegisterMSBuild();
+        var root = Path.Combine(Path.GetTempPath(), "testmap-workspace-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var project = WriteProject(root, "Pinned", references: []);
+            var solution = Path.Combine(root, "All.slnx");
+            File.WriteAllText(solution, "<Solution><Project Path=\"Pinned/Pinned.csproj\" /></Solution>");
+            var globalJson = Path.Combine(root, "global.json");
+            const string content = """{ "sdk": { "version": "1.0.0", "rollForward": "disable" } }""";
+            File.WriteAllText(globalJson, content);
+            using var workspace = new StaticAnalysisWorkspace();
+
+            var opened = Assert.Single((await workspace.OpenSolutionAsync(solution)).Projects);
+            var compilation = await opened.GetCompilationAsync();
+            var refreshed = await workspace.RefreshProjectAsync(project);
+
+            Assert.Equal("Pinned", opened.Name);
+            Assert.DoesNotContain(compilation!.GetDiagnostics(), x => x.Severity == DiagnosticSeverity.Error);
+            Assert.Equal("Pinned", refreshed.Name);
+            Assert.Equal(content, File.ReadAllText(globalJson));
+            var pin = Assert.Single(workspace.IgnoredSdkPins);
+            Assert.Equal(globalJson, pin.GlobalJsonPath);
+            Assert.Equal("1.0.0 (rollForward: disable)", pin.RequestedSdk);
         }
         finally
         {
