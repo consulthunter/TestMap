@@ -2,8 +2,7 @@
 
 TestMap is a research tool: what it records is evidence for a study. Changes are judged first by whether they
 keep those records correct, reproducible and honest. Read [AGENTS.md](AGENTS.md) for the invariants every
-change keeps, and the [research constitution](.specify/memory/constitution.md) before you touch measurement
-code.
+change keeps, and [Measurements](Docs/components/measurements.md) before you touch measurement code.
 
 ## Setup
 
@@ -40,6 +39,25 @@ cd Analysis
 uv run pytest -q                                                       # when you touch Analysis or a result column
 ```
 
+## When you change what is measured
+
+That is any change that can alter a number, who counts, or what an empty cell means. Answer these in the plan, or
+in the pull request when it is small:
+
+- **Purpose:** which question does the number answer?
+- **Unit:** an attempt, a test, a method, a source project or a repository?
+- **Who counts,** and who is left out, and where that is written down?
+- **Compared with what?** Same target, same commit, same scope on both sides?
+- **What does missing mean,** and where is the reason?
+- **Where is it recorded:** table, column, result file, and the version name of the rule?
+- **LLM against agents:** does it mean the same in both lanes?
+- **Old results:** do they still compare? If not, the rule gets a new version name.
+
+It needs a test for the rule itself, and one where it crosses into the database, the result file or `Analysis`.
+Then update [Measurements](Docs/components/measurements.md) and the
+[data reference](Analysis/docs/data_reference.md). Before a pilot, run the whole thing once on a few small
+repositories and look at the database, the result files and the notebooks together.
+
 ## What may be public
 
 Issues, pull requests, commits and build logs are public. Leave out:
@@ -62,8 +80,8 @@ What is planned is on GitHub as issues:
 
 `v3` and `v4` say which version an issue is about. `watch` is for issues that come from a watched run.
 
-- **The plan's issue is the plan.** Work that changes what is measured also gets a specification in `specs/`,
-  as the constitution asks; the plan links to it.
+- **The plan's page has the reasons, and its issue has the steps.** The page is `Docs/design/plan-<topic>.md`, with a
+  row in [the list of plans](Docs/design/README.md#live-plans). One page for a plan, none for a single feature.
 - **Start** from the feature's issue. When there is none, open one and add it with **Add sub-issue** on the
   plan's issue.
 - **The pull request** names the feature (`Feature: #<n>`) and updates the docs with the code.
