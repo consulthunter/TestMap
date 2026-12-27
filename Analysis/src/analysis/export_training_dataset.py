@@ -224,8 +224,6 @@ def build_candidate_rows(conn) -> pd.DataFrame:
             cm.source_method_name,
             cm.source_method_signature,
             cm.initial_coverage,
-            cm.initial_covered_lines,
-            cm.initial_total_lines,
             COALESCE(cm.metric_driven_score, ci.metric_driven_score) AS metric_driven_score,
             COALESCE(cm.test_state, ci.test_state) AS test_state,
             COALESCE(cm.recommended_action, ci.recommended_action) AS recommended_action,

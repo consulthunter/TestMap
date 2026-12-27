@@ -139,11 +139,11 @@ public class MutationTestingReportRepository
 
     private async Task PersistMutantsAsync(int reportId, StrykerMutationResults model)
     {
-        var testsById = BuildTestsById(model);
         var existingMutants = await _context.Mutants
             .Where(x => x.MutationTestingReportId == reportId)
             .ToListAsync();
         var memberCandidates = await _context.Members
+            .Where(member => !member.IsTestMember)
             .Join(
                 _context.Objects,
                 member => member.ObjectEntityId,
@@ -155,67 +155,31 @@ public class MutationTestingReportRepository
                 file => file.Id,
                 (memberObject, file) => new MemberCandidate(memberObject.Member, file))
             .ToListAsync();
-        var memberCandidatesByTestFlag = memberCandidates
-            .GroupBy(x => x.Member.IsTestMember)
-            .ToDictionary(x => x.Key, x => x.ToList());
         var resolvedMemberIds = new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase);
         var mutantsByHash = existingMutants.ToDictionary(x => x.ContentHash);
-        var pendingSurvivedTests = new List<(MutantEntity Mutant, string TestId, TestContext? TestContext)>();
 
         foreach (var (filePath, fileResult) in model.files ?? new Dictionary<string, StrykerFileResult>())
         foreach (var mutant in fileResult.mutants ?? new List<StrykerMutant>())
-        {
-            var mutantEntity = UpsertMutant(
+            UpsertMutant(
                 reportId,
                 model.projectRoot,
                 filePath,
                 fileResult.source ?? string.Empty,
                 mutant,
-                memberCandidatesByTestFlag,
+                memberCandidates,
                 resolvedMemberIds,
                 mutantsByHash);
-
-            if (!string.Equals(mutant.status, "Survived", StringComparison.OrdinalIgnoreCase)) continue;
-
-            foreach (var testId in GetSurvivedTestIds(mutant))
-            {
-                testsById.TryGetValue(testId, out var testContext);
-                pendingSurvivedTests.Add((mutantEntity, testId, testContext));
-            }
-        }
-
-        await _context.SaveChangesAsync();
-
-        var mutantIds = existingMutants
-            .Select(x => x.Id)
-            .Concat(pendingSurvivedTests.Select(x => x.Mutant.Id))
-            .Distinct()
-            .ToList();
-        var existingSurvivedTests = await _context.MutantSurvivedTests
-            .Where(x => mutantIds.Contains(x.MutantId))
-            .ToListAsync();
-        var survivedTestsByHash = existingSurvivedTests.ToDictionary(x => x.ContentHash);
-
-        foreach (var pending in pendingSurvivedTests)
-            UpsertSurvivedTest(
-                pending.Mutant,
-                model.projectRoot,
-                pending.TestId,
-                pending.TestContext,
-                memberCandidatesByTestFlag,
-                resolvedMemberIds,
-                survivedTestsByHash);
 
         await _context.SaveChangesAsync();
     }
 
-    private MutantEntity UpsertMutant(
+    private void UpsertMutant(
         int reportId,
         string projectRoot,
         string filePath,
         string fileSource,
         StrykerMutant mutant,
-        IReadOnlyDictionary<bool, List<MemberCandidate>> memberCandidatesByTestFlag,
+        IReadOnlyList<MemberCandidate> memberCandidates,
         IDictionary<string, int?> resolvedMemberIds,
         IDictionary<string, MutantEntity> mutantsByHash)
     {
@@ -228,8 +192,7 @@ public class MutationTestingReportRepository
             filePath,
             projectRoot,
             location,
-            false,
-            memberCandidatesByTestFlag,
+            memberCandidates,
             resolvedMemberIds);
 
         var originalCode = ExtractOriginalCode(fileSource, location);
@@ -244,7 +207,7 @@ public class MutationTestingReportRepository
             // Backfill original_code on rows that predate this column.
             if (string.IsNullOrEmpty(existing.OriginalCode) && !string.IsNullOrEmpty(originalCode))
                 existing.OriginalCode = originalCode;
-            return existing;
+            return;
         }
 
         var entity = new MutantEntity
@@ -268,7 +231,6 @@ public class MutationTestingReportRepository
 
         _context.Mutants.Add(entity);
         mutantsByHash[contentHash] = entity;
-        return entity;
     }
 
     /// <summary>
@@ -314,127 +276,31 @@ public class MutationTestingReportRepository
         return sb.ToString().Trim();
     }
 
-    private void UpsertSurvivedTest(
-        MutantEntity mutantEntity,
-        string projectRoot,
-        string testId,
-        TestContext? testContext,
-        IReadOnlyDictionary<bool, List<MemberCandidate>> memberCandidatesByTestFlag,
-        IDictionary<string, int?> resolvedMemberIds,
-        IDictionary<string, MutantSurvivedTestEntity> survivedTestsByHash)
-    {
-        var contentHash = Utilities.Utilities.ComputeSha256($"{mutantEntity.Id}:{testId}");
-        var testFilePath = testContext?.FilePath ?? string.Empty;
-        var location = ToLocation(testContext?.Test.location);
-        var testMemberId = string.IsNullOrWhiteSpace(testFilePath)
-            ? null
-            : ResolveMemberId(
-                testFilePath,
-                projectRoot,
-                location,
-                true,
-                memberCandidatesByTestFlag,
-                resolvedMemberIds,
-                testContext?.Test.name);
-
-        if (survivedTestsByHash.TryGetValue(contentHash, out var existing))
-        {
-            existing.TestMemberId = testMemberId;
-            existing.TestName = testContext?.Test.name ?? string.Empty;
-            existing.TestFilePath = testFilePath;
-            existing.Location = location;
-            return;
-        }
-
-        var entity = new MutantSurvivedTestEntity
-        {
-            MutantId = mutantEntity.Id,
-            TestMemberId = testMemberId,
-            StrykerTestId = testId,
-            TestName = testContext?.Test.name ?? string.Empty,
-            TestFilePath = testFilePath,
-            Location = location,
-            ContentHash = contentHash
-        };
-
-        _context.MutantSurvivedTests.Add(entity);
-        survivedTestsByHash[contentHash] = entity;
-    }
-
     private static int? ResolveMemberId(
         string reportedFilePath,
         string projectRoot,
         Location location,
-        bool isTestMember,
-        IReadOnlyDictionary<bool, List<MemberCandidate>> memberCandidatesByTestFlag,
-        IDictionary<string, int?> resolvedMemberIds,
-        string? memberName = null)
+        IReadOnlyList<MemberCandidate> memberCandidates,
+        IDictionary<string, int?> resolvedMemberIds)
     {
         var cacheKey = string.Join(
             "|",
-            isTestMember,
             NormalizeForComparison(reportedFilePath),
             NormalizeForComparison(projectRoot),
             location.StartLineNumber,
-            location.EndLineNumber,
-            memberName ?? string.Empty);
+            location.EndLineNumber);
         if (resolvedMemberIds.TryGetValue(cacheKey, out var cached)) return cached;
 
         var line = location.StartLineNumber;
-        memberCandidatesByTestFlag.TryGetValue(isTestMember, out var candidates);
-        candidates ??= [];
-
-        var fileMatches = candidates
+        var match = memberCandidates
             .Where(x => PathsMatch(x.File.FilePath, reportedFilePath, projectRoot))
-            .ToList();
-
-        var lineMatch = fileMatches
             .Where(x => x.Member.Location.StartLineNumber <= line && line <= x.Member.Location.EndLineNumber)
             .OrderBy(x => Math.Max(0, x.Member.Location.EndLineNumber - x.Member.Location.StartLineNumber))
             .Select(x => (int?)x.Member.Id)
             .FirstOrDefault();
 
-        if (lineMatch != null)
-        {
-            resolvedMemberIds[cacheKey] = lineMatch;
-            return lineMatch;
-        }
-
-        if (!string.IsNullOrWhiteSpace(memberName))
-        {
-            var simpleName = memberName.Split('.').Last();
-            var match = fileMatches
-                .Where(x =>
-                    string.Equals(x.Member.Name, simpleName, StringComparison.OrdinalIgnoreCase) ||
-                    memberName.EndsWith("." + x.Member.Name, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(x => x.Member.IsTestMember == isTestMember ? 0 : 1)
-                .Select(x => (int?)x.Member.Id)
-                .FirstOrDefault();
-            resolvedMemberIds[cacheKey] = match;
-            return match;
-        }
-
-        resolvedMemberIds[cacheKey] = null;
-        return null;
-    }
-
-    private static Dictionary<string, TestContext> BuildTestsById(StrykerMutationResults model)
-    {
-        var testsById = new Dictionary<string, TestContext>(StringComparer.Ordinal);
-        foreach (var (filePath, testFile) in model.testFiles ?? new Dictionary<string, StrykerTestFileResult>())
-        foreach (var test in testFile.tests ?? new List<StrykerTest>())
-            if (!string.IsNullOrWhiteSpace(test.id))
-                testsById[test.id] = new TestContext(filePath, test);
-
-        return testsById;
-    }
-
-    private static IEnumerable<string> GetSurvivedTestIds(StrykerMutant mutant)
-    {
-        var killedBy = new HashSet<string>(mutant.killedBy ?? new List<string>(), StringComparer.Ordinal);
-        return (mutant.coveredBy ?? new List<string>())
-            .Where(testId => !killedBy.Contains(testId))
-            .Distinct(StringComparer.Ordinal);
+        resolvedMemberIds[cacheKey] = match;
+        return match;
     }
 
     private static Location ToLocation(StrykerLocation? location)
@@ -498,5 +364,4 @@ public class MutationTestingReportRepository
         Persistence.Ef.Entities.Code.MemberEntity Member,
         Persistence.Ef.Entities.Code.FileEntity File);
 
-    private sealed record TestContext(string FilePath, StrykerTest Test);
 }

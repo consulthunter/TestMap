@@ -67,7 +67,6 @@ public static class ToolAttemptMappingExtensions
         TestFilesChanged = entity.TestFilesChanged,
         ProjectFilesChanged = entity.ProjectFilesChanged,
         DeletedFilesCount = entity.DeletedFilesCount,
-        ConstraintViolationSummary = entity.ConstraintViolationSummary,
         Notes = entity.Notes
     };
 
@@ -132,7 +131,6 @@ public static class ToolAttemptMappingExtensions
         TestFilesChanged = attempt.TestFilesChanged,
         ProjectFilesChanged = attempt.ProjectFilesChanged,
         DeletedFilesCount = attempt.DeletedFilesCount,
-        ConstraintViolationSummary = attempt.ConstraintViolationSummary,
         Notes = attempt.Notes
     };
 

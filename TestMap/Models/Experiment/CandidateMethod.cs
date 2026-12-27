@@ -26,8 +26,6 @@ public class CandidateMethod
     public double? MetricEstimatedCost { get; set; }
     public string MetricGuardrailStatus { get; set; } = string.Empty;
     public string MetricSelectionReason { get; set; } = string.Empty;
-    public double? TestImprovementScore { get; set; }
-    public string TestImprovementReason { get; set; } = string.Empty;
     public CandidateTestState TestState { get; set; } = CandidateTestState.Unknown;
     public CandidateActionKind RecommendedAction { get; set; } = CandidateActionKind.None;
     public string TestStateReason { get; set; } = string.Empty;

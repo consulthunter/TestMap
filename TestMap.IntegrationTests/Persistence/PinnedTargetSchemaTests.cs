@@ -10,7 +10,7 @@ namespace TestMap.IntegrationTests.Persistence;
 public sealed class PinnedTargetSchemaTests
 {
     [Fact]
-    public async Task MigrateAsync_CreatesAttemptProvenanceAndIntegrityAuditSchema()
+    public async Task MigrateAsync_CreatesAttemptProvenanceColumns()
     {
         var path = Path.Combine(Path.GetTempPath(), $"testmap-pinned-schema-{Guid.NewGuid():N}.db");
         try
@@ -23,7 +23,6 @@ public sealed class PinnedTargetSchemaTests
             Assert.Contains("workspace_integrity_status", await ColumnsAsync(db, "tool_attempts"));
             foreach (var column in new[] { "target_id", "repository_identity", "requested_commit", "resolved_commit", "target_manifest_sha256", "workspace_integrity_status" })
                 Assert.Contains(column, await ColumnsAsync(db, "experiment_runs"));
-            Assert.Contains("checkpoint", await ColumnsAsync(db, "workspace_integrity_observations"));
         }
         finally
         {

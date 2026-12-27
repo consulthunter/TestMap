@@ -87,9 +87,8 @@ by `member_id`.
 | `method_mutation_score_before`, `method_mutation_score_after`, `method_mutation_score_delta`, `method_mutants_before`, `method_mutants_after` | Mutation score of the targeted source member only, in percentage points: detected (Killed, Timeout) / valid (detected + Survived + NoCoverage) over that member's non-static mutants in each run; same run pairs as above. `method_mutants_*` is the valid-mutant denominator. All are `NaN` when a run did not mutate the member; the score is `NaN` when the member has no valid mutants. Unlike `mutation_score_*` (whole source project), this changes visibly when one test kills a few mutants. |
 | `mutation_operators.csv` | Per repository revision × baseline report × mutator: status counts and `survival_rate` = Survived / (Survived + Killed). Includes `repository_key`, owner, commit, `mutation_testing_report_id`, and `_source_db`; profiles are restricted to the evaluation cohort. |
 
-These populate only when the relevant SQLite columns exist (added by the
-`AddGeneratedTestExecutionMemberAndBaseline` migration) and the experiment has been run with that
-build — otherwise the diffs stay `NaN`.
+Without the database of a run, or without the two measurements, the diffs stay `NaN`.
+[Database](../../Docs/reference/database.md) lists the tables they come from.
 
 ## Candidate-level additions (`evaluation_candidates.csv`)
 

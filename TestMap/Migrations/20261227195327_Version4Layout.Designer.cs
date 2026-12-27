@@ -11,14 +11,14 @@ using TestMap.Persistence.Ef;
 namespace TestMap.Migrations
 {
     [DbContext(typeof(TestMapDbContext))]
-    [Migration("20260605133524_AddBasicExtensionPatchMetadata")]
-    partial class AddBasicExtensionPatchMetadata
+    [Migration("20261227195327_Version4Layout")]
+    partial class Version4Layout
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.5");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.AgentTools.ToolAttemptEntity", b =>
                 {
@@ -31,6 +31,10 @@ namespace TestMap.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("artifact_path");
+
+                    b.Property<int>("AttemptNumber")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("attempt_number");
 
                     b.Property<string>("BaseCommit")
                         .IsRequired()
@@ -50,10 +54,23 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("completed_at");
 
-                    b.Property<string>("ConstraintViolationSummary")
+                    b.Property<double?>("CoverageAfter")
+                        .HasColumnType("REAL")
+                        .HasColumnName("coverage_after");
+
+                    b.Property<double?>("CoverageBefore")
+                        .HasColumnType("REAL")
+                        .HasColumnName("coverage_before");
+
+                    b.Property<double?>("CoverageDelta")
+                        .HasColumnType("REAL")
+                        .HasColumnName("coverage_delta");
+
+                    b.Property<string>("CoverageMeasurementStatus")
                         .IsRequired()
+                        .HasMaxLength(50)
                         .HasColumnType("TEXT")
-                        .HasColumnName("constraint_violation_summary");
+                        .HasColumnName("coverage_measurement_status");
 
                     b.Property<int>("DeletedFilesCount")
                         .HasColumnType("INTEGER")
@@ -81,6 +98,10 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("experiment_run_id");
 
+                    b.Property<double>("GenerationDurationSeconds")
+                        .HasColumnType("REAL")
+                        .HasColumnName("generation_duration_seconds");
+
                     b.Property<string>("ImageKey")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -93,6 +114,12 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("image_name");
 
+                    b.Property<string>("ImpactMeasurementStatus")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("impact_measurement_status");
+
                     b.Property<int?>("InputTokens")
                         .HasColumnType("INTEGER")
                         .HasColumnName("input_tokens");
@@ -101,15 +128,49 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("jsonl_log_available");
 
+                    b.Property<string>("JsonlLogPath")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("jsonl_log_path");
+
                     b.Property<int?>("MatrixWorkItemId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("matrix_work_item_id");
+
+                    b.Property<string>("MeasurementFailureReason")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("measurement_failure_reason");
+
+                    b.Property<string>("MeasurementPolicyVersion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("measurement_policy_version");
 
                     b.Property<string>("Model")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("TEXT")
                         .HasColumnName("model");
+
+                    b.Property<string>("MutationMeasurementStatus")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("mutation_measurement_status");
+
+                    b.Property<double?>("MutationScoreAfter")
+                        .HasColumnType("REAL")
+                        .HasColumnName("mutation_score_after");
+
+                    b.Property<double?>("MutationScoreBefore")
+                        .HasColumnType("REAL")
+                        .HasColumnName("mutation_score_before");
+
+                    b.Property<double?>("MutationScoreDelta")
+                        .HasColumnType("REAL")
+                        .HasColumnName("mutation_score_delta");
 
                     b.Property<string>("Notes")
                         .IsRequired()
@@ -154,6 +215,16 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("started_at");
 
+                    b.Property<string>("StdErrLogPath")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("stderr_log_path");
+
+                    b.Property<string>("StdOutLogPath")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("stdout_log_path");
+
                     b.Property<int?>("TargetedBaselineId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("targeted_baseline_id");
@@ -178,9 +249,18 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("tool_version");
 
+                    b.Property<double>("TotalAttemptDurationSeconds")
+                        .HasColumnType("REAL")
+                        .HasColumnName("total_attempt_duration_seconds");
+
                     b.Property<bool>("UsageAvailable")
                         .HasColumnType("INTEGER")
                         .HasColumnName("usage_available");
+
+                    b.Property<string>("UsagePolicyVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("usage_policy_version");
 
                     b.Property<string>("UsageSource")
                         .IsRequired()
@@ -188,11 +268,27 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("usage_source");
 
+                    b.Property<string>("UsageStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("usage_status");
+
+                    b.Property<double>("ValidationDurationSeconds")
+                        .HasColumnType("REAL")
+                        .HasColumnName("validation_duration_seconds");
+
                     b.Property<string>("ValidationOutcome")
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("TEXT")
                         .HasColumnName("validation_outcome");
+
+                    b.Property<string>("WorkspaceIntegrityStatus")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("workspace_integrity_status");
 
                     b.Property<string>("WorkspacePath")
                         .IsRequired()
@@ -503,6 +599,24 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("object_id");
 
+                    b.Property<int?>("OriginAttemptId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("origin_attempt_id");
+
+                    b.Property<string>("OriginKind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Baseline")
+                        .HasColumnName("origin_kind");
+
+                    b.Property<string>("Signature")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("signature");
+
                     b.Property<string>("TestCategories")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -529,6 +643,8 @@ namespace TestMap.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ObjectEntityId", "Signature", "OriginKind", "OriginAttemptId");
+
                     b.ToTable("members", (string)null);
                 });
 
@@ -542,19 +658,19 @@ namespace TestMap.Migrations
                     b.Property<string>("RelationshipType")
                         .IsRequired()
                         .HasColumnType("TEXT")
-                        .HasColumnName("RelationshipType");
+                        .HasColumnName("relationship_type");
 
                     b.Property<int>("SourceId")
                         .HasColumnType("INTEGER")
-                        .HasColumnName("SourceId");
+                        .HasColumnName("source_id");
 
                     b.Property<int>("TargetId")
                         .HasColumnType("INTEGER")
-                        .HasColumnName("TargetId");
+                        .HasColumnName("target_id");
 
                     b.HasKey("Id");
 
-                    b.ToTable("MemberRelationships", (string)null);
+                    b.ToTable("member_relationships", (string)null);
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Code.ObjectEntity", b =>
@@ -622,31 +738,6 @@ namespace TestMap.Migrations
                     b.ToTable("objects", (string)null);
                 });
 
-            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Code.ObjectRelationshipEntity", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("id");
-
-                    b.Property<string>("RelationshipType")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("RelationshipType");
-
-                    b.Property<int>("SourceId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("SourceId");
-
-                    b.Property<int>("TargetId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("TargetId");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("ObjectRelationships", (string)null);
-                });
-
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Coverage.CoverageGapEntity", b =>
                 {
                     b.Property<int>("Id")
@@ -711,6 +802,12 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
 
+                    b.Property<bool>("BranchCountsAvailable")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false)
+                        .HasColumnName("branch_counts_available");
+
                     b.Property<double>("BranchRate")
                         .HasColumnType("REAL")
                         .HasColumnName("branch_rate");
@@ -723,6 +820,27 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("branches_valid");
 
+                    b.Property<string>("CollectionMetadataJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("collection_metadata_json");
+
+                    b.Property<string>("CollectionReason")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("collection_reason");
+
+                    b.Property<string>("CollectionStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("LegacyNotMeasured")
+                        .HasColumnName("collection_status");
+
                     b.Property<double>("Complexity")
                         .HasColumnType("REAL")
                         .HasColumnName("complexity");
@@ -730,6 +848,22 @@ namespace TestMap.Migrations
                     b.Property<DateTime?>("CreatedAt")
                         .HasColumnType("TEXT")
                         .HasColumnName("created_at");
+
+                    b.Property<int?>("ExperimentRunId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("experiment_run_id");
+
+                    b.Property<bool>("HasUsableCoverage")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false)
+                        .HasColumnName("has_usable_coverage");
+
+                    b.Property<bool>("LineCountsAvailable")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false)
+                        .HasColumnName("line_counts_available");
 
                     b.Property<double>("LineRate")
                         .HasColumnType("REAL")
@@ -743,9 +877,89 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("lines_valid");
 
+                    b.Property<int>("MappedMemberCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0)
+                        .HasColumnName("mapped_member_count");
+
+                    b.Property<int>("MappedObjectCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0)
+                        .HasColumnName("mapped_object_count");
+
+                    b.Property<string>("MeasurementPolicyVersion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("measurement_policy_version");
+
                     b.Property<int>("ProjectId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("project_id");
+
+                    b.Property<int>("RawMemberCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0)
+                        .HasColumnName("raw_member_count");
+
+                    b.Property<int>("RawObjectCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0)
+                        .HasColumnName("raw_object_count");
+
+                    b.Property<string>("ReportRole")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("RepositoryBaseline")
+                        .HasColumnName("report_role");
+
+                    b.Property<string>("RunId")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("run_id");
+
+                    b.Property<string>("ScopeKind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Solution")
+                        .HasColumnName("scope_kind");
+
+                    b.Property<string>("SourceProjectPath")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("source_project_path");
+
+                    b.Property<string>("SuccessfulCollector")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("successful_collector");
+
+                    b.Property<string>("TargetFramework")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("target_framework");
+
+                    b.Property<string>("TestProjectPath")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("test_project_path");
 
                     b.Property<int?>("TestRunId")
                         .HasColumnType("INTEGER")
@@ -764,6 +978,12 @@ namespace TestMap.Migrations
 
                     b.HasIndex("TestRunId");
 
+                    b.HasIndex("ProjectId", "RunId")
+                        .IsUnique()
+                        .HasFilter("run_id <> ''");
+
+                    b.HasIndex("ProjectId", "ReportRole", "ScopeKind");
+
                     b.ToTable("coverage_reports", (string)null);
                 });
 
@@ -773,6 +993,26 @@ namespace TestMap.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
+
+                    b.Property<string>("AttributionReason")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("attribution_reason");
+
+                    b.Property<string>("AttributionStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("attribution_status");
+
+                    b.Property<bool>("BranchCountsAvailable")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false)
+                        .HasColumnName("branch_counts_available");
 
                     b.Property<double>("BranchRate")
                         .HasColumnType("REAL")
@@ -794,6 +1034,12 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("coverage_report_id");
 
+                    b.Property<bool>("LineCountsAvailable")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false)
+                        .HasColumnName("line_counts_available");
+
                     b.Property<double>("LineRate")
                         .HasColumnType("REAL")
                         .HasColumnName("line_rate");
@@ -806,11 +1052,38 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("lines_valid");
 
-                    b.Property<int>("MemberId")
+                    b.Property<int?>("MemberId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("member_id");
 
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("name");
+
+                    b.Property<int?>("ObjectCoverageId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("object_coverage_id");
+
+                    b.Property<string>("Signature")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("signature");
+
+                    b.Property<int>("SourceOrdinal")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(-1)
+                        .HasColumnName("source_ordinal");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("ObjectCoverageId", "SourceOrdinal")
+                        .IsUnique()
+                        .HasFilter("object_coverage_id IS NOT NULL AND source_ordinal >= 0");
 
                     b.ToTable("member_coverages", (string)null);
                 });
@@ -822,6 +1095,26 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
 
+                    b.Property<string>("AttributionReason")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("attribution_reason");
+
+                    b.Property<string>("AttributionStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("attribution_status");
+
+                    b.Property<bool>("BranchCountsAvailable")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false)
+                        .HasColumnName("branch_counts_available");
+
                     b.Property<double>("BranchRate")
                         .HasColumnType("REAL")
                         .HasColumnName("branch_rate");
@@ -842,6 +1135,19 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("coverage_report_id");
 
+                    b.Property<string>("Filename")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("filename");
+
+                    b.Property<bool>("LineCountsAvailable")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(false)
+                        .HasColumnName("line_counts_available");
+
                     b.Property<double>("LineRate")
                         .HasColumnType("REAL")
                         .HasColumnName("line_rate");
@@ -854,13 +1160,217 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("lines_valid");
 
-                    b.Property<int>("ObjectId")
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("name");
+
+                    b.Property<int?>("ObjectId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("object_id");
 
+                    b.Property<string>("PackageName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("package_name");
+
+                    b.Property<int>("SourceOrdinal")
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(-1)
+                        .HasColumnName("source_ordinal");
+
                     b.HasKey("Id");
 
+                    b.HasIndex("CoverageReportId", "SourceOrdinal")
+                        .IsUnique()
+                        .HasFilter("source_ordinal >= 0");
+
                     b.ToTable("object_coverages", (string)null);
+                });
+
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.CandidateBaselineEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<int>("CandidateMethodId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("candidate_method_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("ExperimentRunId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("experiment_run_id");
+
+                    b.Property<string>("FailureReason")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("failure_reason");
+
+                    b.Property<int>("MemberId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("member_id");
+
+                    b.Property<string>("StableKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("stable_key");
+
+                    b.Property<int?>("TestRunId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("test_run_id");
+
+                    b.Property<bool>("Usable")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("usable");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StableKey")
+                        .IsUnique();
+
+                    b.ToTable("candidate_baselines", (string)null);
+                });
+
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.CandidateCohortEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<int>("CandidateLimit")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("candidate_limit");
+
+                    b.Property<string>("CohortKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cohort_key");
+
+                    b.Property<string>("CommitHash")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("commit_hash");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Objective")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("objective");
+
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("project_id");
+
+                    b.Property<int?>("RandomSeed")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("random_seed");
+
+                    b.Property<string>("RepositoryIdentity")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("repository_identity");
+
+                    b.Property<string>("SelectionConfigurationHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("selection_configuration_hash");
+
+                    b.Property<string>("SelectionStrategy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("selection_strategy");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "CohortKey")
+                        .IsUnique();
+
+                    b.ToTable("candidate_cohorts", (string)null);
+                });
+
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.CandidateCohortMemberEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<int>("CandidateCohortId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("candidate_cohort_id");
+
+                    b.Property<string>("CandidateSnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("candidate_snapshot_json");
+
+                    b.Property<string>("ContainingType")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("containing_type");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("ordinal");
+
+                    b.Property<string>("SourceContentHash")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source_content_hash");
+
+                    b.Property<string>("SourceFilePath")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source_file_path");
+
+                    b.Property<int>("SourceMemberId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("source_member_id");
+
+                    b.Property<string>("SourceMethodName")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source_method_name");
+
+                    b.Property<string>("SourceMethodSignature")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("source_method_signature");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CandidateCohortId", "Ordinal")
+                        .IsUnique();
+
+                    b.HasIndex("CandidateCohortId", "SourceMemberId")
+                        .IsUnique();
+
+                    b.ToTable("candidate_cohort_members", (string)null);
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.CandidateInventoryEntity", b =>
@@ -983,10 +1493,6 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("recommended_action");
 
-                    b.Property<double?>("RiskScore")
-                        .HasColumnType("REAL")
-                        .HasColumnName("risk_score");
-
                     b.Property<string>("SelectionStrategy")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1070,6 +1576,10 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
 
+                    b.Property<int?>("CandidateCohortMemberId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("candidate_cohort_member_id");
+
                     b.Property<int?>("CandidateInventoryId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("candidate_inventory_id");
@@ -1100,14 +1610,6 @@ namespace TestMap.Migrations
                     b.Property<double>("InitialCoverage")
                         .HasColumnType("REAL")
                         .HasColumnName("initial_coverage");
-
-                    b.Property<int>("InitialCoveredLines")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("initial_covered_lines");
-
-                    b.Property<int>("InitialTotalLines")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("initial_total_lines");
 
                     b.Property<double?>("MetricConfidence")
                         .HasColumnType("REAL")
@@ -1162,15 +1664,6 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("source_method_signature");
 
-                    b.Property<string>("TestImprovementReason")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("test_improvement_reason");
-
-                    b.Property<double?>("TestImprovementScore")
-                        .HasColumnType("REAL")
-                        .HasColumnName("test_improvement_score");
-
                     b.Property<string>("TestIntentionsSummary")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -1193,6 +1686,8 @@ namespace TestMap.Migrations
                         .HasColumnName("type_construction_summary");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CandidateCohortMemberId");
 
                     b.HasIndex("CandidateInventoryId");
 
@@ -1325,6 +1820,10 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
 
+                    b.Property<int?>("CandidateCohortId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("candidate_cohort_id");
+
                     b.Property<int>("CandidateLimit")
                         .HasColumnType("INTEGER")
                         .HasColumnName("candidate_limit");
@@ -1345,6 +1844,16 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("end_time");
 
+                    b.Property<string>("ExperimentSeriesId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("experiment_series_id");
+
+                    b.Property<DateTime?>("MaterializedAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("materialized_at_utc");
+
                     b.Property<string>("Objective")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1355,10 +1864,46 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("project_id");
 
+                    b.Property<string>("ProvenancePolicyVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("provenance_policy_version");
+
+                    b.Property<string>("RepositoryIdentity")
+                        .IsRequired()
+                        .HasMaxLength(511)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("repository_identity");
+
+                    b.Property<string>("RequestedCommit")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("requested_commit");
+
+                    b.Property<string>("ResolvedCommit")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("resolved_commit");
+
                     b.Property<string>("ResultsFilePath")
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("results_file_path");
+
+                    b.Property<string>("RulesVersion")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("rules_version");
+
+                    b.Property<string>("RunUid")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("run_uid");
 
                     b.Property<DateTime>("StartTime")
                         .HasColumnType("TEXT")
@@ -1370,7 +1915,40 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("status");
 
+                    b.Property<string>("TargetId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("TargetManifestSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("target_manifest_sha256");
+
+                    b.Property<string>("TargetSourceSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("target_source_sha256");
+
+                    b.Property<string>("WorkspaceIntegrityStatus")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("workspace_integrity_status");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CandidateCohortId");
+
+                    b.HasIndex("ExperimentSeriesId");
+
+                    b.HasIndex("RunUid")
+                        .IsUnique();
+
+                    b.HasIndex("TargetId", "ResolvedCommit");
 
                     b.ToTable("experiment_runs", (string)null);
                 });
@@ -1382,15 +1960,6 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
 
-                    b.Property<string>("AcceptanceReason")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("acceptance_reason");
-
-                    b.Property<bool?>("Accepted")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("accepted");
-
                     b.Property<string>("AssertionErrors")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -1400,10 +1969,14 @@ namespace TestMap.Migrations
                         .HasColumnType("REAL")
                         .HasColumnName("baseline_mutation_score");
 
-                    b.Property<string>("ClassificationRuleDecisionSnapshotJson")
+                    b.Property<int?>("BaselineTestRunId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("baseline_test_run_id");
+
+                    b.Property<string>("ClassificationReason")
                         .IsRequired()
                         .HasColumnType("TEXT")
-                        .HasColumnName("classification_rule_decision_snapshot_json");
+                        .HasColumnName("classification_reason");
 
                     b.Property<string>("CompilationErrors")
                         .IsRequired()
@@ -1414,7 +1987,11 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("compilation_succeeded");
 
-                    b.Property<double>("CoverageDelta")
+                    b.Property<double?>("CoverageBefore")
+                        .HasColumnType("REAL")
+                        .HasColumnName("coverage_before");
+
+                    b.Property<double?>("CoverageDelta")
                         .HasColumnType("REAL")
                         .HasColumnName("coverage_delta");
 
@@ -1426,17 +2003,9 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("execution_time_ms");
 
-                    b.Property<double>("FinalCoverage")
+                    b.Property<double?>("FinalCoverage")
                         .HasColumnType("REAL")
                         .HasColumnName("final_coverage");
-
-                    b.Property<int>("FinalCoveredLines")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("final_covered_lines");
-
-                    b.Property<int>("FinalTotalLines")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("final_total_lines");
 
                     b.Property<string>("GeneratedTestCode")
                         .IsRequired()
@@ -1453,6 +2022,10 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("generation_attempt_id");
 
+                    b.Property<int?>("MemberId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("member_id");
+
                     b.Property<double?>("MutationScoreAfter")
                         .HasColumnType("REAL")
                         .HasColumnName("mutation_score_after");
@@ -1460,10 +2033,6 @@ namespace TestMap.Migrations
                     b.Property<double?>("MutationScoreDelta")
                         .HasColumnType("REAL")
                         .HasColumnName("mutation_score_delta");
-
-                    b.Property<int>("NewLinesCovered")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("new_lines_covered");
 
                     b.Property<string>("RuntimeErrors")
                         .IsRequired()
@@ -1485,15 +2054,14 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("test_passed");
 
+                    b.Property<int?>("TestRunId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("test_run_id");
+
                     b.Property<string>("ValidationResultJson")
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("validation_result_json");
-
-                    b.Property<string>("ValidationRuleDecisionSnapshotJson")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("validation_rule_decision_snapshot_json");
 
                     b.HasKey("Id");
 
@@ -1516,6 +2084,11 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("ablation_variant_id");
 
+                    b.Property<string>("AccessPathJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("access_path_json");
+
                     b.Property<int?>("AppliedHelperCount")
                         .HasColumnType("INTEGER")
                         .HasColumnName("applied_helper_count");
@@ -1527,6 +2100,12 @@ namespace TestMap.Migrations
                     b.Property<int>("AttemptNumber")
                         .HasColumnType("INTEGER")
                         .HasColumnName("attempt_number");
+
+                    b.Property<string>("BaseCommit")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("base_commit");
 
                     b.Property<string>("BudgetMode")
                         .IsRequired()
@@ -1592,6 +2171,14 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("generation_approach");
 
+                    b.Property<double>("GenerationDurationSeconds")
+                        .HasColumnType("REAL")
+                        .HasColumnName("generation_duration_seconds");
+
+                    b.Property<int?>("InputTokens")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("input_tokens");
+
                     b.Property<bool>("IsRepairAttempt")
                         .HasColumnType("INTEGER")
                         .HasColumnName("is_repair_attempt");
@@ -1608,11 +2195,28 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("model_name");
 
+                    b.Property<string>("ModifiedFileContents")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("modified_file_contents");
+
+                    b.Property<string>("ModifiedFilePath")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("modified_file_path");
+
+                    b.Property<string>("ModifiedFileSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("modified_file_sha256");
+
                     b.Property<string>("Objective")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("TEXT")
                         .HasColumnName("objective");
+
+                    b.Property<int?>("OutputTokens")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("output_tokens");
 
                     b.Property<int?>("ParentAttemptId")
                         .HasColumnType("INTEGER")
@@ -1636,11 +2240,6 @@ namespace TestMap.Migrations
                     b.Property<string>("RepairPatchJson")
                         .HasColumnType("TEXT")
                         .HasColumnName("repair_patch_json");
-
-                    b.Property<string>("RuleDecisionSnapshotJson")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("rule_decision_snapshot_json");
 
                     b.Property<DateTime>("StartTime")
                         .HasColumnType("TEXT")
@@ -1667,9 +2266,36 @@ namespace TestMap.Migrations
                         .HasColumnType("REAL")
                         .HasColumnName("temperature");
 
-                    b.Property<int>("TotalTokensUsed")
+                    b.Property<double>("TotalAttemptDurationSeconds")
+                        .HasColumnType("REAL")
+                        .HasColumnName("total_attempt_duration_seconds");
+
+                    b.Property<int?>("TotalTokensUsed")
                         .HasColumnType("INTEGER")
                         .HasColumnName("total_tokens_used");
+
+                    b.Property<string>("UsagePolicyVersion")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("usage_policy_version");
+
+                    b.Property<string>("UsageSource")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("usage_source");
+
+                    b.Property<string>("UsageStatus")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("usage_status");
+
+                    b.Property<double>("ValidationDurationSeconds")
+                        .HasColumnType("REAL")
+                        .HasColumnName("validation_duration_seconds");
+
+                    b.Property<string>("WorkspaceIntegrityStatus")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("workspace_integrity_status");
 
                     b.HasKey("Id");
 
@@ -1720,11 +2346,6 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("response");
 
-                    b.Property<string>("RuleDecisionSnapshotJson")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("rule_decision_snapshot_json");
-
                     b.Property<string>("SkipReason")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -1754,9 +2375,22 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("success");
 
-                    b.Property<int>("TokensUsed")
+                    b.Property<int?>("TokensUsed")
                         .HasColumnType("INTEGER")
                         .HasColumnName("tokens_used");
+
+                    b.Property<string>("UsagePolicyVersion")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("usage_policy_version");
+
+                    b.Property<string>("UsageSource")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("usage_source");
+
+                    b.Property<string>("UsageStatus")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("usage_status");
 
                     b.Property<string>("ValidationResult")
                         .IsRequired()
@@ -1894,117 +2528,6 @@ namespace TestMap.Migrations
                     b.ToTable("source_test_mapping_trace_steps", (string)null);
                 });
 
-            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.FlakyTestDetection.FlakyTestRerunResultEntity", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("id");
-
-                    b.Property<int>("AttemptNumber")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("attempt_number");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("created_at");
-
-                    b.Property<double>("DurationMs")
-                        .HasColumnType("REAL")
-                        .HasColumnName("duration_ms");
-
-                    b.Property<string>("ErrorMessage")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("error_message");
-
-                    b.Property<string>("Outcome")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("outcome");
-
-                    b.Property<string>("RunId")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("run_id");
-
-                    b.Property<int>("TestResultId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("test_result_id");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("RunId");
-
-                    b.HasIndex("TestResultId");
-
-                    b.ToTable("flaky_test_rerun_results", (string)null);
-                });
-
-            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.FlakyTestDetection.FlakyTestScoreEntity", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("id");
-
-                    b.Property<string>("Classification")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("classification");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("Evidence")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("evidence");
-
-                    b.Property<string>("FactorScores")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("factor_scores");
-
-                    b.Property<string>("FilePath")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("file_path");
-
-                    b.Property<double>("FlakinessScore")
-                        .HasColumnType("REAL")
-                        .HasColumnName("flakiness_score");
-
-                    b.Property<string>("RunId")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("run_id");
-
-                    b.Property<int?>("TestMemberId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("test_member_id");
-
-                    b.Property<string>("TestName")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("test_name");
-
-                    b.Property<string>("Weights")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("weights");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("RunId");
-
-                    b.HasIndex("TestMemberId");
-
-                    b.HasIndex("TestName", "FilePath");
-
-                    b.ToTable("flaky_test_scores", (string)null);
-                });
-
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.MutationTesting.MutantEntity", b =>
                 {
                     b.Property<int>("Id")
@@ -2058,6 +2581,11 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("mutator_name");
 
+                    b.Property<string>("OriginalCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("original_code");
+
                     b.Property<string>("Replacement")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -2084,54 +2612,6 @@ namespace TestMap.Migrations
                         .IsUnique();
 
                     b.ToTable("mutants", (string)null);
-                });
-
-            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.MutationTesting.MutantSurvivedTestEntity", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("id");
-
-                    b.Property<string>("ContentHash")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("content_hash");
-
-                    b.Property<string>("Location")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("location");
-
-                    b.Property<int>("MutantId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("mutant_id");
-
-                    b.Property<string>("StrykerTestId")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("stryker_test_id");
-
-                    b.Property<string>("TestFilePath")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("test_file_path");
-
-                    b.Property<int?>("TestMemberId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("test_member_id");
-
-                    b.Property<string>("TestName")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("test_name");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("MutantId", "TestMemberId", "StrykerTestId", "TestName", "ContentHash")
-                        .IsUnique();
-
-                    b.ToTable("mutant_survived_tests", (string)null);
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.MutationTesting.MutationTestingReportEntity", b =>
@@ -2170,6 +2650,13 @@ namespace TestMap.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("project_root");
+
+                    b.Property<string>("ReportRole")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("RepositoryBaseline")
+                        .HasColumnName("report_role");
 
                     b.Property<string>("SchemaVersion")
                         .IsRequired()
@@ -2214,7 +2701,7 @@ namespace TestMap.Migrations
 
                     b.HasIndex("TestRunId");
 
-                    b.HasIndex("ProjectId", "ExperimentRunId", "ScopeKind", "IsBaseline", "SourceProjectPath", "TestProjectPath", "TargetFramework");
+                    b.HasIndex("ProjectId", "ExperimentRunId", "ScopeKind", "ReportRole", "SourceProjectPath", "TestProjectPath", "TargetFramework");
 
                     b.ToTable("mutation_testing_reports", (string)null);
                 });
@@ -2256,17 +2743,56 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("last_analyzed_commit");
 
+                    b.Property<DateTime?>("MaterializedAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("materialized_at_utc");
+
                     b.Property<string>("Owner")
                         .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("TEXT")
                         .HasColumnName("owner");
 
+                    b.Property<string>("ProvenancePolicyVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("provenance_policy_version");
+
                     b.Property<string>("RepoName")
                         .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("TEXT")
                         .HasColumnName("repo_name");
+
+                    b.Property<string>("RepositoryIdentity")
+                        .HasMaxLength(511)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("repository_identity");
+
+                    b.Property<string>("RequestedCommit")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("requested_commit");
+
+                    b.Property<string>("ResolvedCommit")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("resolved_commit");
+
+                    b.Property<string>("TargetId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("TargetManifestSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("target_manifest_sha256");
+
+                    b.Property<string>("TargetSourceSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("target_source_sha256");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("TEXT")
@@ -2279,130 +2805,57 @@ namespace TestMap.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TargetId")
+                        .IsUnique();
+
+                    b.HasIndex("RepositoryIdentity", "ResolvedCommit");
+
                     b.ToTable("projects", (string)null);
                 });
 
-            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.RiskScoring.CandidateMethodRiskScoreEntity", b =>
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Testing.EnvironmentRecordEntity", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
 
-                    b.Property<int?>("CandidateMethodId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("candidate_method_id");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("FactorScores")
+                    b.Property<string>("File")
                         .IsRequired()
+                        .HasMaxLength(2048)
                         .HasColumnType("TEXT")
-                        .HasColumnName("factor_scores");
+                        .HasColumnName("file");
 
-                    b.Property<int>("MemberId")
+                    b.Property<int?>("Line")
                         .HasColumnType("INTEGER")
-                        .HasColumnName("member_id");
-
-                    b.Property<double>("RiskScore")
-                        .HasColumnType("REAL")
-                        .HasColumnName("risk_score");
-
-                    b.Property<string>("SelectionReason")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("selection_reason");
-
-                    b.Property<string>("Weights")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("weights");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CandidateMethodId");
-
-                    b.HasIndex("MemberId");
-
-                    b.ToTable("candidate_method_risk_scores", (string)null);
-                });
-
-            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Rules.RuleDecisionEntity", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("id");
-
-                    b.Property<int?>("CSharpProjectId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("csharp_project_id");
-
-                    b.Property<int?>("CandidateMethodId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("candidate_method_id");
-
-                    b.Property<string>("Confidence")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("confidence");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("DecisionKind")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("decision_kind");
-
-                    b.Property<string>("Evidence")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("evidence");
-
-                    b.Property<int?>("ExperimentRunId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("experiment_run_id");
-
-                    b.Property<int?>("GeneratedTestExecutionId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("generated_test_execution_id");
-
-                    b.Property<int?>("GenerationAttemptId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("generation_attempt_id");
-
-                    b.Property<string>("Notes")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("notes");
+                        .HasColumnName("line");
 
                     b.Property<int>("ProjectId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("project_id");
 
-                    b.Property<string>("RuleId")
+                    b.Property<string>("Question")
                         .IsRequired()
+                        .HasMaxLength(50)
                         .HasColumnType("TEXT")
-                        .HasColumnName("rule_id");
+                        .HasColumnName("question");
 
-                    b.Property<string>("RuleVersion")
+                    b.Property<string>("Reason")
                         .IsRequired()
                         .HasColumnType("TEXT")
-                        .HasColumnName("rule_version");
+                        .HasColumnName("reason");
 
-                    b.Property<string>("ScopeId")
+                    b.Property<string>("RulesVersion")
                         .IsRequired()
+                        .HasMaxLength(50)
                         .HasColumnType("TEXT")
-                        .HasColumnName("scope_id");
+                        .HasColumnName("rules_version");
 
-                    b.Property<string>("ScopeKind")
+                    b.Property<string>("Source")
                         .IsRequired()
+                        .HasMaxLength(50)
                         .HasColumnType("TEXT")
-                        .HasColumnName("scope_kind");
+                        .HasColumnName("source");
 
                     b.Property<string>("Value")
                         .IsRequired()
@@ -2411,65 +2864,105 @@ namespace TestMap.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CSharpProjectId");
+                    b.HasIndex("ProjectId", "Question")
+                        .IsUnique();
 
-                    b.HasIndex("CandidateMethodId");
-
-                    b.HasIndex("ExperimentRunId");
-
-                    b.HasIndex("GeneratedTestExecutionId");
-
-                    b.HasIndex("GenerationAttemptId");
-
-                    b.HasIndex("ProjectId");
-
-                    b.HasIndex("RuleId", "RuleVersion");
-
-                    b.HasIndex("ScopeKind", "ScopeId");
-
-                    b.ToTable("rule_decisions", (string)null);
+                    b.ToTable("environment_records", (string)null);
                 });
 
-            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Rules.RuleDefinitionEntity", b =>
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Testing.TestAssertionStrengthEntity", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
 
-                    b.Property<string>("Category")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("category");
+                    b.Property<int>("AlwaysTrueCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("always_true_count");
 
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("description");
+                    b.Property<int>("AssertionCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("assertion_count");
 
-                    b.Property<string>("Name")
+                    b.Property<string>("AssertionStrength")
                         .IsRequired()
+                        .HasMaxLength(16)
                         .HasColumnType("TEXT")
-                        .HasColumnName("name");
+                        .HasColumnName("assertion_strength");
 
-                    b.Property<string>("RuleId")
+                    b.Property<string>("Basis")
                         .IsRequired()
+                        .HasMaxLength(16)
                         .HasColumnType("TEXT")
-                        .HasColumnName("rule_id");
+                        .HasColumnName("basis");
 
-                    b.Property<string>("RuleVersion")
+                    b.Property<int>("BooleanCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("boolean_count");
+
+                    b.Property<int>("ContainmentCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("containment_count");
+
+                    b.Property<int>("ErrorCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("error_count");
+
+                    b.Property<int>("ExistenceCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("existence_count");
+
+                    b.Property<int?>("GeneratedTestExecutionId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("generated_test_execution_id");
+
+                    b.Property<int>("HelperCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("helper_count");
+
+                    b.Property<int?>("MemberId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("member_id");
+
+                    b.Property<int>("MockCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("mock_count");
+
+                    b.Property<int>("SnapshotCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("snapshot_count");
+
+                    b.Property<string>("StrengthRules")
                         .IsRequired()
+                        .HasMaxLength(64)
                         .HasColumnType("TEXT")
-                        .HasColumnName("rule_version");
+                        .HasColumnName("strength_rules");
+
+                    b.Property<int>("TypeCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("type_count");
+
+                    b.Property<int>("UnknownCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("unknown_count");
+
+                    b.Property<int>("ValueCount")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("value_count");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Category");
-
-                    b.HasIndex("RuleId", "RuleVersion")
+                    b.HasIndex("GeneratedTestExecutionId")
                         .IsUnique();
 
-                    b.ToTable("rule_definitions", (string)null);
+                    b.HasIndex("MemberId")
+                        .IsUnique();
+
+                    b.ToTable("test_assertion_strengths", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_test_assertion_strengths_one_test", "(member_id IS NULL) <> (generated_test_execution_id IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Testing.TestResultEntity", b =>
@@ -2505,10 +2998,6 @@ namespace TestMap.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("run_id");
-
-                    b.Property<string>("StackTrace")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("stack_trace");
 
                     b.Property<string>("TestName")
                         .IsRequired()
@@ -2557,6 +3046,18 @@ namespace TestMap.Migrations
                     b.Property<int>("ProjectId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("project_id");
+
+                    b.Property<string>("ReportRole")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("AttemptMeasurement")
+                        .HasColumnName("report_role");
+
+                    b.Property<string>("RulesVersion")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("rules_version");
 
                     b.Property<string>("RunDate")
                         .IsRequired()
@@ -2777,6 +3278,27 @@ namespace TestMap.Migrations
                     b.Navigation("TestRun");
                 });
 
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Coverage.MemberCoverageEntity", b =>
+                {
+                    b.HasOne("TestMap.Persistence.Ef.Entities.Coverage.ObjectCoverageEntity", "ObjectCoverage")
+                        .WithMany("MemberCoverages")
+                        .HasForeignKey("ObjectCoverageId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("ObjectCoverage");
+                });
+
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.CandidateCohortMemberEntity", b =>
+                {
+                    b.HasOne("TestMap.Persistence.Ef.Entities.Experiment.CandidateCohortEntity", "CandidateCohort")
+                        .WithMany("Members")
+                        .HasForeignKey("CandidateCohortId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CandidateCohort");
+                });
+
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.CandidateInventoryEntity", b =>
                 {
                     b.HasOne("TestMap.Persistence.Ef.Entities.Experiment.SourceTestMappingEntity", "SourceTestMapping")
@@ -2789,6 +3311,11 @@ namespace TestMap.Migrations
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.CandidateMethodEntity", b =>
                 {
+                    b.HasOne("TestMap.Persistence.Ef.Entities.Experiment.CandidateCohortMemberEntity", "CandidateCohortMember")
+                        .WithMany("CandidateMethods")
+                        .HasForeignKey("CandidateCohortMemberId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("TestMap.Persistence.Ef.Entities.Experiment.CandidateInventoryEntity", "CandidateInventory")
                         .WithMany()
                         .HasForeignKey("CandidateInventoryId")
@@ -2799,6 +3326,8 @@ namespace TestMap.Migrations
                         .HasForeignKey("ExperimentRunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("CandidateCohortMember");
 
                     b.Navigation("CandidateInventory");
 
@@ -2822,6 +3351,16 @@ namespace TestMap.Migrations
                     b.Navigation("CandidateMethod");
 
                     b.Navigation("ExperimentRun");
+                });
+
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.ExperimentRunEntity", b =>
+                {
+                    b.HasOne("TestMap.Persistence.Ef.Entities.Experiment.CandidateCohortEntity", "CandidateCohort")
+                        .WithMany("ExperimentRuns")
+                        .HasForeignKey("CandidateCohortId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("CandidateCohort");
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.GeneratedTestExecutionEntity", b =>
@@ -2893,17 +3432,6 @@ namespace TestMap.Migrations
                     b.Navigation("MutationTestingReport");
                 });
 
-            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.MutationTesting.MutantSurvivedTestEntity", b =>
-                {
-                    b.HasOne("TestMap.Persistence.Ef.Entities.MutationTesting.MutantEntity", "Mutant")
-                        .WithMany("SurvivedTests")
-                        .HasForeignKey("MutantId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Mutant");
-                });
-
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.MutationTesting.MutationTestingReportEntity", b =>
                 {
                     b.HasOne("TestMap.Persistence.Ef.Entities.Testing.TestRunEntity", "TestRun")
@@ -2914,35 +3442,32 @@ namespace TestMap.Migrations
                     b.Navigation("TestRun");
                 });
 
-            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Rules.RuleDecisionEntity", b =>
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Testing.EnvironmentRecordEntity", b =>
                 {
-                    b.HasOne("TestMap.Persistence.Ef.Entities.Experiment.CandidateMethodEntity", "CandidateMethod")
-                        .WithMany("RuleDecisions")
-                        .HasForeignKey("CandidateMethodId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                    b.HasOne("TestMap.Persistence.Ef.Entities.ProjectEntity", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
-                    b.HasOne("TestMap.Persistence.Ef.Entities.Experiment.ExperimentRunEntity", "ExperimentRun")
-                        .WithMany("RuleDecisions")
-                        .HasForeignKey("ExperimentRunId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                    b.Navigation("Project");
+                });
 
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Testing.TestAssertionStrengthEntity", b =>
+                {
                     b.HasOne("TestMap.Persistence.Ef.Entities.Experiment.GeneratedTestExecutionEntity", "GeneratedTestExecution")
-                        .WithMany("RuleDecisions")
+                        .WithMany()
                         .HasForeignKey("GeneratedTestExecutionId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                        .OnDelete(DeleteBehavior.Cascade);
 
-                    b.HasOne("TestMap.Persistence.Ef.Entities.Experiment.GenerationAttemptEntity", "GenerationAttempt")
-                        .WithMany("RuleDecisions")
-                        .HasForeignKey("GenerationAttemptId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.Navigation("CandidateMethod");
-
-                    b.Navigation("ExperimentRun");
+                    b.HasOne("TestMap.Persistence.Ef.Entities.Code.MemberEntity", "Member")
+                        .WithMany()
+                        .HasForeignKey("MemberId")
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("GeneratedTestExecution");
 
-                    b.Navigation("GenerationAttempt");
+                    b.Navigation("Member");
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Testing.TestResultEntity", b =>
@@ -2956,13 +3481,28 @@ namespace TestMap.Migrations
                     b.Navigation("TestRun");
                 });
 
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Coverage.ObjectCoverageEntity", b =>
+                {
+                    b.Navigation("MemberCoverages");
+                });
+
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.CandidateCohortEntity", b =>
+                {
+                    b.Navigation("ExperimentRuns");
+
+                    b.Navigation("Members");
+                });
+
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.CandidateCohortMemberEntity", b =>
+                {
+                    b.Navigation("CandidateMethods");
+                });
+
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.CandidateMethodEntity", b =>
                 {
                     b.Navigation("ExperimentMatrixWorkItems");
 
                     b.Navigation("GenerationAttempts");
-
-                    b.Navigation("RuleDecisions");
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.ExperimentMatrixWorkItemEntity", b =>
@@ -2973,20 +3513,11 @@ namespace TestMap.Migrations
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.ExperimentRunEntity", b =>
                 {
                     b.Navigation("CandidateMethods");
-
-                    b.Navigation("RuleDecisions");
-                });
-
-            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.GeneratedTestExecutionEntity", b =>
-                {
-                    b.Navigation("RuleDecisions");
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.GenerationAttemptEntity", b =>
                 {
                     b.Navigation("GenerationSteps");
-
-                    b.Navigation("RuleDecisions");
 
                     b.Navigation("TestExecution");
                 });
@@ -2994,11 +3525,6 @@ namespace TestMap.Migrations
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.SourceTestMappingEntity", b =>
                 {
                     b.Navigation("TraceSteps");
-                });
-
-            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.MutationTesting.MutantEntity", b =>
-                {
-                    b.Navigation("SurvivedTests");
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.MutationTesting.MutationTestingReportEntity", b =>

@@ -659,7 +659,6 @@ public sealed class AnalyzeProjectServiceInvocationTests
             new FileRepository(db),
             new ObjectRepository(db),
             new MemberRepository(db),
-            new ObjectRelationshipRepository(db),
             new MemberRelationshipRepository(db),
             new InvocationRepository(db),
             workspace,

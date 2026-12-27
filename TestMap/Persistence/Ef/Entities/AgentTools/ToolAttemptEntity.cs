@@ -62,7 +62,6 @@ public class ToolAttemptEntity
     public int TestFilesChanged { get; set; }
     public int ProjectFilesChanged { get; set; }
     public int DeletedFilesCount { get; set; }
-    public string ConstraintViolationSummary { get; set; } = string.Empty;
     public string Notes { get; set; } = string.Empty;
 
     public virtual ExperimentRunEntity? ExperimentRun { get; set; }

@@ -11,7 +11,6 @@ public class TestResultEntity
     public string Outcome { get; set; } = string.Empty;
     public TimeSpan Duration { get; set; }
     public string? ErrorMessage { get; set; }
-    public string? StackTrace { get; set; }
 
     public virtual TestRunEntity? TestRun { get; set; }
 }

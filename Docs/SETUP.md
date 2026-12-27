@@ -137,8 +137,9 @@ alone:
 A config copied from version 3 still names its images: change them to `testmap4/...`, and the paths too.
 Use a second clone, never the checkout that is running an experiment.
 
-A database from version 3 isn't converted. Version 4 stops with a message when a config's output folder holds
-one, and leaves the file as it is. The same goes for a results file, which has other columns now. Give version 4
+A database from version 3, or from a build of version 4 before its layout was settled, isn't converted. Version 4
+stops with a message when a config's output folder holds one, and leaves the file as it is
+([database](reference/database.md#versions)). The same goes for a results file, which has other columns now. Give version 4
 an output folder and an `ExperimentConfig.OutputPath` of its own. Analyze results of version 3 with the
 `Analysis` folder of version 3.
 

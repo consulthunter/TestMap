@@ -27,8 +27,6 @@ public static class CandidateMethodMappingExtensions
             MetricEstimatedCost = entity.MetricEstimatedCost,
             MetricGuardrailStatus = entity.MetricGuardrailStatus,
             MetricSelectionReason = entity.MetricSelectionReason,
-            TestImprovementScore = entity.TestImprovementScore,
-            TestImprovementReason = entity.TestImprovementReason,
             TestState = Enum.TryParse<CandidateTestState>(entity.TestState, true, out var testState)
                 ? testState
                 : CandidateTestState.Unknown,
@@ -57,8 +55,6 @@ public static class CandidateMethodMappingExtensions
             SourceMethodSignature = candidateMethod.Signature,
             ExistingTestMethodName = candidateMethod.ExistingTestMethodName ?? string.Empty,
             InitialCoverage = candidateMethod.BaselineCoverage,
-            InitialCoveredLines = 0,
-            InitialTotalLines = 0,
             MetricDrivenScore = candidateMethod.MetricDrivenScore,
             ExpectedMetricDelta = candidateMethod.ExpectedMetricDelta,
             MetricConfidence = candidateMethod.MetricConfidence,
@@ -66,8 +62,6 @@ public static class CandidateMethodMappingExtensions
             MetricEstimatedCost = candidateMethod.MetricEstimatedCost,
             MetricGuardrailStatus = candidateMethod.MetricGuardrailStatus,
             MetricSelectionReason = candidateMethod.MetricSelectionReason,
-            TestImprovementScore = candidateMethod.TestImprovementScore,
-            TestImprovementReason = candidateMethod.TestImprovementReason,
             TestState = candidateMethod.TestState.ToString(),
             RecommendedAction = candidateMethod.RecommendedAction.ToString(),
             TestStateReason = candidateMethod.TestStateReason,

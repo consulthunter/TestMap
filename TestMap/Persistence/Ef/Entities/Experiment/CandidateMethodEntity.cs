@@ -14,8 +14,6 @@ public class CandidateMethodEntity
     [MaxLength(2000)] public string SourceMethodSignature { get; set; } = string.Empty;
     [MaxLength(500)] public string ExistingTestMethodName { get; set; } = string.Empty;
     public double InitialCoverage { get; set; }
-    public int InitialCoveredLines { get; set; }
-    public int InitialTotalLines { get; set; }
     public double? MetricDrivenScore { get; set; }
     public double? ExpectedMetricDelta { get; set; }
     public double? MetricConfidence { get; set; }
@@ -23,8 +21,6 @@ public class CandidateMethodEntity
     public double? MetricEstimatedCost { get; set; }
     [MaxLength(50)] public string MetricGuardrailStatus { get; set; } = string.Empty;
     public string MetricSelectionReason { get; set; } = string.Empty;
-    public double? TestImprovementScore { get; set; }
-    public string TestImprovementReason { get; set; } = string.Empty;
     [MaxLength(50)] public string TestState { get; set; } = string.Empty;
     [MaxLength(50)] public string RecommendedAction { get; set; } = string.Empty;
     public string TestStateReason { get; set; } = string.Empty;

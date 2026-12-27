@@ -126,7 +126,8 @@ attempt is undone, and before results are written. After an attempt, changes are
 the repository have to fit.
 
 A check that fails stops the work, or makes the attempt a failure. Undoing an attempt always goes back to the
-target's commit, never to wherever an agent left the repository. Every check is a row in the database.
+target's commit, never to wherever an agent left the repository. The database keeps the
+status of each experiment and attempt, and the log says what a failed check found.
 
 ## When something goes wrong
 

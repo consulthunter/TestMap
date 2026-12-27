@@ -69,7 +69,6 @@ public sealed class ToolAttemptMappingExtensionsTests
         Assert.Equal(attempt.TestFilesChanged, roundTripped.TestFilesChanged);
         Assert.Equal(attempt.ProjectFilesChanged, roundTripped.ProjectFilesChanged);
         Assert.Equal(attempt.DeletedFilesCount, roundTripped.DeletedFilesCount);
-        Assert.Equal(attempt.ConstraintViolationSummary, roundTripped.ConstraintViolationSummary);
         Assert.Equal(attempt.Notes, roundTripped.Notes);
     }
 
@@ -218,7 +217,6 @@ public sealed class ToolAttemptMappingExtensionsTests
         TestFilesChanged = 2,
         ProjectFilesChanged = 1,
         DeletedFilesCount = 0,
-        ConstraintViolationSummary = string.Empty,
         Notes = "all good"
     };
 
@@ -245,7 +243,6 @@ public sealed class ToolAttemptMappingExtensionsTests
         Model = string.Empty,
         ProviderId = string.Empty,
         UsageSource = string.Empty,
-        ConstraintViolationSummary = string.Empty,
         Notes = string.Empty
     };
 }
