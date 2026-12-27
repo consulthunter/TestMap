@@ -70,7 +70,7 @@ auditable bundle was published but the screening set is incomplete.
 - [Measurements](Docs/components/measurements.md): what each number means, when it counts, and what an empty cell says.
 - [Analysis](Analysis/README.md): building evaluation and MSR datasets from experiment outputs, with
   the [data reference](Analysis/docs/data_reference.md) for every derived column.
-- [Replication](Replication/README.md): data and steps for reproducing the published studies.
+- Replication: the data and steps for reproducing the published studies are in `Replication/`, which isn't in git.
 - [Contributing](CONTRIBUTING.md): branches, pull requests, plans and bugs.
 - [Design docs](Docs/design/README.md): plans, and the reasons behind what is built.
 

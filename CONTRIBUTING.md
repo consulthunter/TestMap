@@ -58,6 +58,27 @@ Then update [Measurements](Docs/components/measurements.md) and the
 [data reference](Analysis/docs/data_reference.md). Before a pilot, run the whole thing once on a few small
 repositories and look at the database, the result files and the notebooks together.
 
+## The documentation
+
+| Part | Where |
+|---|---|
+| How to use TestMap | `README.md` and `Docs/`, by hand |
+| Plans and decisions | [`Docs/design/`](Docs/design/README.md), each page with a status line |
+| Columns of the datasets | [`Analysis/docs/data_reference.md`](Analysis/docs/data_reference.md) |
+
+`README.md`, this page and `Docs/`, without the design docs, are also a site, built with
+[Zensical](https://zensical.org) (`zensical.toml`). It isn't published yet. To see it you need only
+[uv](https://docs.astral.sh/uv/):
+
+```powershell
+uv run scripts/docs.py serve   # preview at http://localhost:8000, reloads when a page changes
+uv run scripts/docs.py build   # strict build into site/, then a check of every link
+```
+
+Run `build` when you change a page. Write links the way GitHub needs them, relative to the file; on the site they
+lead to the right page, and links to anything that is no page go to GitHub. A new page needs a line under `nav` in
+`zensical.toml`.
+
 ## What may be public
 
 Issues, pull requests, commits and build logs are public. Leave out:

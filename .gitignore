@@ -16,6 +16,8 @@ Thumbs.db
 *.tmp
 *.swp
 __pycache__/
+# The built documentation site (scripts/docs.py)
+/site/
 *.py[cod]
 *.sln.DotSettings.user
 *.env

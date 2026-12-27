@@ -184,6 +184,12 @@ agent_minutes: 45
 when a page is out of date, and one page by hand for each part. Fewer settings come first, because each one needs a
 description.
 
+The pages are sorted by reader: `Docs/components/` for users, one page for each part, `Docs/reference/` for looking
+things up, and `Docs/design/` for plans and reasons. All but the last are also a site
+([how to build it](../../CONTRIBUTING.md#the-documentation)). It is published with version 4.0.0, from `main`, because
+until then the released version is 3 and the pages describe 4. GitHub Pages deploys through a workflow, so that comes
+with the release too.
+
 ## Step 7: Install
 
 **TestMap as an image that uses the Docker of the machine**
