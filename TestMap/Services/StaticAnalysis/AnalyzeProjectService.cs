@@ -7,6 +7,7 @@ using TestMap.Models.Code;
 using TestMap.Persistence.Ef.Repositories.Code;
 using TestMap.Persistence.Ef.Repositories.Rules;
 using TestMap.Rules;
+using TestMap.Services.StaticAnalysis.Assertions;
 
 namespace TestMap.Services.StaticAnalysis;
 
@@ -27,6 +28,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
     private readonly RuleAuditRepository _ruleAuditRepository;
     private readonly IStaticAnalysisWorkspace _staticAnalysisWorkspace;
     private readonly SourceTestMappingRefreshService _sourceTestMappingRefreshService;
+    private readonly AssertionPatternCatalog _assertions;
     private readonly Dictionary<string, HashSet<string>> _dispatchTargetAliases = new(StringComparer.Ordinal);
 
     public AnalyzeProjectService(
@@ -55,6 +57,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         _ruleAuditRepository = ruleAuditRepository;
         _staticAnalysisWorkspace = staticAnalysisWorkspace;
         _sourceTestMappingRefreshService = sourceTestMappingRefreshService;
+        _assertions = AssertionPatternCatalog.ForProject(context.Project);
     }
 
     public async Task AnalyzeProjectAsync(
@@ -414,7 +417,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             if (isTestMember &&
                 node is InvocationExpressionSyntax assertionInvocation &&
                 (symbol == null || !state.IsProjectSymbol(symbol)) &&
-                CSharpAnalysisRules.IsAssertionInvocation(assertionInvocation, symbol))
+                _assertions.Match(assertionInvocation, symbol) != null)
             {
                 state.Invocations.Add(new PendingInvocation(
                     memberKey,
@@ -581,11 +584,11 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         }
     }
 
-    private static bool IsAssertionInvocation(SyntaxNode node, bool isTestMember, ISymbol symbol)
+    private bool IsAssertionInvocation(SyntaxNode node, bool isTestMember, ISymbol symbol)
     {
         return isTestMember &&
                node is InvocationExpressionSyntax invocationExpression &&
-               CSharpAnalysisRules.IsAssertionInvocation(invocationExpression, symbol);
+               _assertions.Match(invocationExpression, symbol) != null;
     }
 
     private void CollectDispatchAliases(ISymbol memberSymbol, string memberKey)

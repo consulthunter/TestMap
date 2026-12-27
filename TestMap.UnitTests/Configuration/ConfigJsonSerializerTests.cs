@@ -5,6 +5,7 @@ using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Testing;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
+using TestMap.Models.Testing;
 using TestMap.Services.Configuration;
 using TestMap.Services.TestGeneration.Providers.Abstractions;
 
@@ -184,6 +185,21 @@ public sealed class ConfigJsonSerializerTests
         Assert.Equal(CandidateCohortMode.Create, config.ExperimentConfig.CandidateCohort.Mode);
         Assert.True(config.ExperimentConfig.CandidateCohort.Randomize);
         Assert.Equal(42, config.ExperimentConfig.CandidateCohort.RandomSeed);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Deserialize_ProjectAssertions_ReadsTheKindOfEachMethod()
+    {
+        const string json = """
+                            { "TestingConfig": { "ProjectAssertions": {
+                                "owner/repo": { "BeSuccess()": "boolean", "BeSuccess(value)": "value" } } } }
+                            """;
+
+        var assertions = JsonSerializer.Deserialize<TestMapConfig>(json, _options)!.TestingConfig.ProjectAssertions;
+
+        Assert.Equal(AssertionKind.Boolean, assertions["owner/repo"]["BeSuccess()"]);
+        Assert.Equal(AssertionKind.Value, assertions["owner/repo"]["BeSuccess(value)"]);
     }
 
     /// <summary>

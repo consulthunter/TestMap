@@ -43,40 +43,6 @@ public sealed class AssertionPatternCatalogTests
         Assert.Null(AssertionPatternCatalog.Shared.Match(operation));
     }
 
-    [Theory]
-    [Trait("Category", "Unit")]
-    [InlineData("Contains", "actual.Contains(\"a\")")]
-    [InlineData("Single", "items.Single()")]
-    [InlineData("All", "items.All(x => x > 0)")]
-    [InlineData("Empty", "items.Empty()")]
-    public void MatchLegacy_OperandCallWithoutAssertionReceiver_IsNotRecognized(
-        string methodName,
-        string invocationText)
-    {
-        Assert.Null(AssertionPatternCatalog.Shared.MatchLegacy(
-            methodName,
-            invocationText: invocationText));
-    }
-
-    [Theory]
-    [Trait("Category", "Unit")]
-    [InlineData("IsTrue", "Assert.IsTrue(actual.Contains(\"a\"))")]
-    [InlineData("AreEqual", "Assert.AreEqual(1, actual)")]
-    [InlineData("Contains", "StringAssert.Contains(actual, \"a\")")]
-    [InlineData("ShouldBe", "actual.ShouldBe(1)")]
-    public void MatchLegacy_AssertionCallSiteWithoutSymbol_IsRecognizedAsFallback(
-        string methodName,
-        string invocationText)
-    {
-        var match = AssertionPatternCatalog.Shared.MatchLegacy(
-            methodName,
-            invocationText: invocationText);
-
-        Assert.NotNull(match);
-        Assert.Equal("LegacyOrCustom", match.Framework);
-        Assert.Equal(AssertionRecognitionKind.SyntacticFallback, match.RecognitionKind);
-    }
-
     [Fact]
     [Trait("Category", "Unit")]
     public async Task Match_OperandCallInsideAssertion_IsNotCountedAsAssertion()
