@@ -2,7 +2,7 @@ namespace TestMap.Rules;
 
 /// <summary>
 /// Marks a function that decides something a result depends on, with the text of that rule beside it.
-/// <see cref="RulesPage"/> writes Docs/RULES.md from these, so a rule and its description are changed together.
+/// <see cref="RulesPage"/> writes Docs/reference/rules.md from these, so a rule and its description are changed together.
 ///
 /// A rule is a decision that changes which environment tests run in, which methods are chosen, or what is
 /// reported about a test. Paths, mounts and folder names are just code and get no attribute.

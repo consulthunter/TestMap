@@ -1,0 +1,187 @@
+# Measurements
+
+What TestMap's numbers mean, when a result counts as measured, and what an empty cell says. The rules below are
+the ones in the code; each part names the classes that hold them.
+
+Four things hold for every number:
+
+- **It says what it is about.** An attempt, a test, a method, a source project and a repository are different
+  units. The mutation score of a project stays a number about the project, also when one of its mutants sits in the
+  method you look at.
+- **Missing is empty and has a reason.** It is never zero. Zero means that TestMap looked and found nothing.
+- **Failures are results.** An attempt that didn't compile, timed out or changed nothing has a row like any other.
+- **An attempt is measured as a whole.** When an agent writes four tests, the change in coverage belongs to all
+  four together, and none of them has a share of its own.
+
+A rule that changes what a number means gets a new version name, and rows carry that name. Never put rows with
+different names in one comparison.
+
+## What an attempt counts as
+
+[The rules](../reference/rules.md#results) say why a run failed, what an attempt counts as (`ValidatedEvidencePositive`
+and the other labels) and when coverage or the mutation score got better. The same page has the environment that a
+repository's tests run in and which methods can be chosen. Their versions stand together in `rules_version`.
+
+**The lanes differ in one thing:** a test that is skipped counts as not passed for a model's attempt, and doesn't
+matter for an agent's. So in a test project with a skipped test, no attempt of a model gets a `Validated` label.
+
+## Coverage
+
+Version name: `coverage-integrity-v1`, in the report's `measurement_policy_version`.
+
+### How it is collected
+
+1. The runner in the container tries the collector that was asked for. When that gives no coverage file, it tries
+   the others in turn and stops at the first that does. **Each try runs the tests again.**
+2. Only files written since that try started count, so a file from an earlier run can't slip in.
+3. Tests that fail don't stop it. What ran is covered.
+4. The files of all test projects are merged. The same file twice counts once.
+5. The runner writes `coverage/collection_<run id>.json`, which lists every try and how it ended. TestMap keeps
+   the whole text on the coverage report.
+
+Then TestMap reads the merged file, saves every class and method in it as it stands, and only after that looks
+for the class and method in its own analysis. So nothing is lost when a match fails.
+
+### How a report ends
+
+| `measurement_status` | Meaning | Can be used |
+|---|---|---|
+| `Mapped` | every class and every method was matched | yes |
+| `PartiallyMapped` | some were, and at least one method when the file has methods | yes, for the matched ones |
+| `ParsedNoUsableCoverage` | the file was read and nothing in it could be matched | no |
+| `ParsedNoData` | the file has no classes | no |
+| `ParseFailed` | the file can't be read, or says that more was covered than there is | no |
+| `ProviderUnavailable` | no collector could start | no |
+| `CollectionFailed` | a try failed, no test results came out, or the runner's list is missing | no |
+| `NoArtifact` | every try ended well and none left a coverage file | no |
+| `MergeFailed` | the files couldn't be merged | no |
+| `PendingAttribution` | saved, not matched yet. If it stays, the run stopped in between | no |
+| `LegacyNotMeasured` | from a version without these rules | no |
+
+**The exact rule for "can be used":** at least one class was matched, and, when the file has methods, at least one
+method too.
+
+### How a class or method ends
+
+| `mapping_status` | Meaning |
+|---|---|
+| `Mapped` | one match |
+| `Unmatched` | TestMap's analysis has no such class or method |
+| `Ambiguous` | more than one fits, so none is chosen |
+| `OutOfProject` | a class from outside the project |
+| `ParentUnmatched` | a method whose class wasn't matched |
+| `Unsupported` | the compiler made it, such as the body of a lambda, or its numbers contradict each other |
+| `Pending` | not looked at yet |
+
+Constructors match only constructors. `get_` and `set_` methods match their property or indexer.
+
+### The numbers
+
+- **Lines** are different line numbers. A line that the file lists twice counts once.
+- **Branches** come from the `(covered/total)` in the file, or else from its list of conditions. When neither can
+  be read, the branch numbers are empty and the line numbers stay.
+- **Coverage gaps**, the lines and branches that no test reaches, are stored only for matched methods. So a method
+  without gaps is fully covered only if its own row is `Mapped` in a usable report.
+
+### Who uses them
+
+Choosing methods, the evidence in a prompt and the comparison before and after all ask for three things: the
+version name above, a usable report and a `Mapped` row.
+
+A before and after pair must also have the same scope, source project, test project and framework:
+
+| | |
+|---|---|
+| `Paired` | both sides are there and fit |
+| `MissingBaseline`, `MissingPost`, `MissingBoth` | one side or both weren't measured. An LLM attempt says only `Missing` |
+| `ScopeMismatch` | both were measured, but not the same thing |
+
+An attempt's `impact_measurement_status` is `Complete` when coverage and mutation both have a pair, `Partial` when
+one of them has, and `Missing` when neither has. In `project-validation.csv`, `HasCoverage` is true only for a usable report with this version name.
+
+## Tokens
+
+Version name: `token-accounting-v1`. The words are in `TokenUsageVocabulary`.
+
+**The two lanes count differently, and no rule makes them the same.** TestMap estimates the tokens of its own LLM
+attempts from the text. For an agent it takes what the tool reports. Say so wherever you compare the two.
+
+| Status | Meaning |
+|---|---|
+| `complete-reported` | the tool reported input and output |
+| `complete-estimated` | TestMap counted the text of every call |
+| `partial` | only a part is known |
+| `missing` | nothing is known |
+| `not-applicable` | nothing was sent to a model |
+
+A total is there only when input and output are both known.
+
+### LLM attempts
+
+Counted with the `cl100k_base` tokenizer, whichever model answers, so the numbers compare lengths of text and not
+bills. In `TestGenerationPipelineService`:
+
+- **Input** is the system prompt and the prompt, or the prompt alone in a mode that sends no system prompt. What
+  the provider adds around it isn't counted.
+- **Output** is the text that came back, also when it was empty or no use.
+- **A repeated call counts again**, with its input each time.
+- **A call that fails** has input and no known output. The step is `partial` and has no total.
+
+An attempt adds up its steps. A part that one step lacks is empty for the attempt.
+
+**Repairs add up.** `cumulative_tokens` is what a method has cost since its first answer, this repair included. It
+starts again with each new first answer. Once a step in the chain has no count, the sum is empty from there on.
+Never add up the cumulative values of a chain: the last one is the cost of all of it.
+
+### Agent attempts
+
+Read from what the tool leaves behind, in `AgentToolEvaluationLane`:
+
+| Tool | From | Input | Output |
+|---|---|---|---|
+| Codex | the last `turn.completed` | as given, cached input included | as given, reasoning included |
+| Claude Code | the last `result` | input, plus written and read cache | as given |
+| Gemini CLI | the last result, by model where it says | prompt | total minus prompt, or answer, thoughts and tools |
+| OpenHands | the state it saves, summed over its models. A state with only zeros isn't used | prompt, cache included | completion, reasoning included |
+| mini-swe-agent | every message | summed | summed |
+| Aider | every "Tokens:" line, summed | as printed, so rounded, such as 12k | the same |
+| Copilot CLI | its usage metric, else its calls summed, else the last line it prints | with cache | with reasoning |
+
+For the tools that are summed, a call or a model that reports only one of the two adds nothing to the other. So a
+sum can be `complete-reported` and still too low. The size of the prompt that
+TestMap sent is stored too, as an aid, and is never the cost.
+
+### In the analysis
+
+`effective_tokens` is the cost to compare. For one attempt it is the agent's total, or the LLM attempt's
+cumulative count. For one method it is the sum of the agent's attempts, or the last cumulative count that is
+known. When a repair chain has a step without a count, that last known one leaves out what came after it, so read
+it as "at least". [The data reference](../../Analysis/docs/data_reference.md) has every column.
+
+## Assertions
+
+A count and a label for how strong a test's checks are. [Assertions](../ASSERTIONS.md) has the rules, under the
+version name `strength-1`. When you compare the lanes:
+
+- **An agent's test is always read as part of its project.** A model's test that didn't compile is read as text,
+  where mock checks and helpers outside its code are missed. Its label can be too weak, never too strong. Compare
+  failed attempts within one `assertion_basis`, or leave them out.
+- **An agent often writes several tests in one attempt**, and the label of the attempt is the strongest they earn
+  together. Use the rows of single tests to compare how tests are written, and the attempt's row to compare what
+  an attempt delivers.
+- **There is no before.** A label describes a test, not a change.
+- **Fill in the list of a project's own assertions before a study starts**
+  ([settings](../CONFIG.md#assertions-a-project-wrote-itself)). It holds for every lane, and without it many labels
+  are `Unknown`.
+
+The labels haven't been compared with labels by hand yet. Do that for about 100 tests before a paper uses them.
+
+## Versions that don't mix
+
+| Results from | With these | |
+|---|---|---|
+| version 3 | version 4 | no. Read version 3's results with version 3's `Analysis`. Version 4 stops at a result file older than schema 5.0 |
+| before `coverage-integrity-v1` | later coverage | no. Collect again. Old rows aren't filled in, since the files they came from can't show what went wrong |
+| before `token-accounting-v1` | later token counts | no. The counts covered other parts |
+| one `strength-` version | another | no |
+| one version of a group in `rules_version` | another | no, for what that group decides |

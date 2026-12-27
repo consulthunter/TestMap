@@ -29,8 +29,8 @@ loads the projects, puts the file back, and writes a warning to the project's lo
 The tests run in a container and follow the file as it is.
 
 Before the first run, TestMap decides which system, SDK, target framework and command the tests get, and saves
-each answer with its source and reason. [RULES.md](RULES.md) lists these rules, and the ones that choose methods and
-name results.
+each answer with its source and reason. [The rules](reference/rules.md) are on one page, together with those that
+choose methods and name results.
 
 If a solution can't be loaded, the repository stops with a message that names it. A file that isn't a
 valid solution, such as test data, is skipped with a warning, unless the repository has no valid one.
@@ -84,7 +84,7 @@ construction.
 Candidate methods are selected from stored analysis data. Strategies can focus on existing mapped
 tests, low coverage, mutation weakness, or metric-driven improvement. Candidate selection is
 intentionally data-driven so experiment rows can be traced back to the same method and evidence.
-[RULES.md](RULES.md#choosing-methods) says which methods can be chosen, and in which order.
+[The rules](reference/rules.md#choosing-methods) say which methods can be chosen, and in which order.
 
 For experiments split across multiple invocations, candidate cohorts separate sampling from
 execution. A `create` run performs a seeded random ordering after eligibility and context resolution,
@@ -146,7 +146,7 @@ The key distinction:
 - Agent tools can make broader repository changes, usually adding one or more tests.
 
 Both lanes are evaluated through the same persisted evidence and result reporting path.
-[RULES.md](RULES.md#results) says how a failure is sorted and what an attempt counts as.
+[The rules](reference/rules.md#results) say how a failure is sorted and what an attempt counts as.
 
 ## 9. Reporting
 

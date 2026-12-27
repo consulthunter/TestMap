@@ -8,20 +8,20 @@ namespace TestMap.UnitTests.Rules;
 public sealed class RulesPageTests
 {
     /// <summary>
-    /// Docs/RULES.md is written from the rules in the code. Run the tests with TESTMAP_UPDATE_DOCS=1 to write it
+    /// Docs/reference/rules.md is written from the rules in the code. Run the tests with TESTMAP_UPDATE_DOCS=1 to write it
     /// again after changing a rule.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
     public void Page_IsTheOneTheRulesGive()
     {
-        var path = Path.Combine(RepositoryRoot.Path, "Docs", RulesPage.FileName);
+        var path = Path.Combine(RepositoryRoot.Path, RulesPage.FilePath);
         var page = RulesPage.Write();
         if (Environment.GetEnvironmentVariable("TESTMAP_UPDATE_DOCS") == "1") File.WriteAllText(path, page);
 
         var saved = File.Exists(path) ? File.ReadAllText(path).Replace("\r\n", "\n") : string.Empty;
         Assert.True(saved == page,
-            "Docs/RULES.md is out of date. Run the unit tests with TESTMAP_UPDATE_DOCS=1 to write it again.");
+            "Docs/reference/rules.md is out of date. Run the unit tests with TESTMAP_UPDATE_DOCS=1 to write it again.");
     }
 
     [Fact]
@@ -50,8 +50,9 @@ public sealed class RulesPageTests
             .ToHashSet();
 
         Assert.All(Regex.Matches(page, @"\]\(#([^)]+)\)"), link => Assert.Contains(link.Groups[1].Value, headings));
-        Assert.All(Regex.Matches(page, @"\]\(([A-Z_]+\.md)\)"), link =>
-            Assert.True(File.Exists(Path.Combine(RepositoryRoot.Path, "Docs", link.Groups[1].Value))));
+        Assert.All(Regex.Matches(page, @"\]\((\.\.?/[^)#]+)\)"), link => Assert.True(
+            File.Exists(Path.Combine(RepositoryRoot.Path, "Docs", "reference", link.Groups[1].Value)),
+            link.Groups[1].Value));
     }
 
     /// <summary>The text of the impact rule names the two limits, so they can't change alone.</summary>

@@ -38,7 +38,9 @@ plan, one at a time, then the bugs, pull requests and docs that belong to none.
 3. **Open pull requests:** which names no feature, conflicts with another, or is finished and waiting for the user.
 4. **Links:** a feature with no parent, a plan whose sub-issues are all closed.
 5. **Is `dev` in `v4`?** `git log --oneline origin/v4..origin/dev` lists version 3 fixes that `v4` doesn't have yet.
-6. **Docs:** pages in `Docs/`, `README.md` and `AGENTS.md`, and issue texts, that say something else than the code.
+6. **Plans in `Docs/design/`:** each status line against the code. Is what `left` names still open, and is
+   anything open that it doesn't name?
+7. **Docs:** the other pages in `Docs/`, `README.md` and `AGENTS.md`, and issue texts, that say something else than the code.
 
 Write the report as [report.md](report.md) shows. Give every proposed change a number, with its exact effect, so
 the user can answer "all", "1, 3 and 4" or "none". Then **stop**. No comment, label, issue or doc changes before

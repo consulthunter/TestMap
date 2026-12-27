@@ -3,8 +3,8 @@
 TestMap is a C#/.NET 10 tool that mines C# repositories, persists a Roslyn model of their source and
 tests to a per-project SQLite database, and evaluates LLM-generated tests and agentic coding tools
 against coverage and mutation evidence. `Analysis/` is the Python package (with notebooks and R
-models) that turns experiment outputs into datasets. Read `README.md`, `Docs/HOW_IT_WORKS.md`, and
-the research constitution in `.specify/memory/constitution.md` before changing measurement code.
+models) that turns experiment outputs into datasets. Read `README.md` and `Docs/HOW_IT_WORKS.md` first,
+and `Docs/components/measurements.md` before changing measurement code.
 
 ## Layout
 
@@ -17,7 +17,7 @@ TestMap.IntegrationTests/     migrations, git materialization, real MSBuild work
 TestMap.EndToEndTests/        command-level tests
 Analysis/                     Python analysis package (uv), notebooks, R models, docs/data_reference.md
 Replication/                  data and instructions for the published studies and pilots
-specs/                        feature specs and plans (spec-kit)
+Docs/design/                  plans and decisions, each with a status
 ```
 
 ## Commands
@@ -53,8 +53,16 @@ terminal, not from an IDE.
 - **Schema changes need an EF Core migration**, and the database is migrated at startup. Ask before
   adding one; prefer a change that fits the existing schema.
 - **A decision that can change a result is a rule:** one function with a `[Rule]` attribute that describes it.
-  `Docs/RULES.md` is written from these. After changing one, run the unit tests with `TESTMAP_UPDATE_DOCS=1`, and
+  `Docs/reference/rules.md` is written from these. After changing one, run the unit tests with `TESTMAP_UPDATE_DOCS=1`, and
   raise its group's number in `RuleVersions` when it decides differently.
+- **Missing is empty and has a reason, never zero.** Zero means that TestMap looked and found nothing.
+- **Every number says what it is about:** attempt, test, method, source project or repository. A project's
+  mutation score stays the project's, also for a mutant inside the target method.
+- **A changed meaning gets a new version name** (`coverage-integrity-v1`, `strength-1`), and rows with different
+  names are never compared. The checklist is in
+  [CONTRIBUTING.md](CONTRIBUTING.md#when-you-change-what-is-measured).
+- **Failures are results.** An attempt that didn't compile, timed out or changed nothing keeps its row.
+- **An attempt with several tests is measured as a whole.** No test gets a share of its coverage or mutation change.
 - **The study design is frozen.** New agent or architecture ideas are future work, not changes to the
   running evaluation. Changes that could shift analysis results (Roslyn, MSBuild, Semantic Kernel,
   pandas) must be called out.
@@ -80,11 +88,12 @@ results, folder paths from someone's machine, keys, and private endpoint details
 - **Open bugs are GitHub issues** with the `bug` label (the Bug report form). File one when you find a bug
   you are not fixing now. It stays open until the fix is on `main`: put `Fixes #<n>` in the fixing commit's
   message, and GitHub closes it when that commit reaches `main`.
-- **Every feature belongs to a plan.** A plan with work left is an issue with the label `plan`, and each
-  feature is a sub-issue of it (label `enhancement`, or `run` when it is a real run). Before you build one,
+- **Every feature belongs to a plan.** A plan with work left is a page in
+  [Docs/design](Docs/design/README.md#live-plans) and an issue with the label `plan`, and each feature is a
+  sub-issue of it (label `enhancement`, or `run` when it is a real run). Before you build one,
   find its issue, or add it under its plan. Name it in the pull request (`Feature: #<n>`).
 - **A finished feature updates its docs in the same pull request:** the page in `Docs/` that describes what
-  changed, and `Analysis/docs/data_reference.md` when a column changes.
+  changed, `Analysis/docs/data_reference.md` when a column changes, and the plan's page with its status line.
 - **A feature's issue closes when it is built on `v4`.** Closing keywords only work on `main`, so close it by
   hand after the merge, with the pull request in the comment ([how](CONTRIBUTING.md#plans-and-features)).
 
@@ -101,9 +110,3 @@ The steps we repeat are skills in `.claude/skills/`; `/<name>` starts one. The r
 | [review-project](.claude/skills/review-project/SKILL.md) | to compare plans, docs, issues and pull requests with the code. Reports first, changes only what is picked |
 
 None of them merges, or posts anything, without a yes.
-
-<!-- SPECKIT START -->
-For additional context about technologies to be used, project structure,
-shell commands, and other important information, read the current plan
-at specs/007-token-usage-accounting/plan.md
-<!-- SPECKIT END -->

@@ -16,6 +16,8 @@ Thumbs.db
 *.tmp
 *.swp
 __pycache__/
+# The built documentation site (scripts/docs.py)
+/site/
 *.py[cod]
 *.sln.DotSettings.user
 *.env
@@ -30,15 +32,4 @@ coverage/
 .claude/*
 !.claude/skills/
 !.claude/references/
-# Keep generated Spec Kit state local, but version the research constitution and
-# the templates whose behavior it governs.
-.specify/*
-!.specify/memory/
-.specify/memory/*
-!.specify/memory/constitution.md
-!.specify/templates/
-.specify/templates/*
-!.specify/templates/plan-template.md
-!.specify/templates/spec-template.md
-!.specify/templates/tasks-template.md
 .agents/

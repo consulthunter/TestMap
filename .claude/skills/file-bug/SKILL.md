@@ -15,7 +15,7 @@ Read first: "Records" in [AGENTS.md](../../../AGENTS.md), and
 
 - Search issues, **open and closed**, with at least three different words: the step or command, the tool, the
   error's own text, the class. Read the ones that come close, and the open pull requests that touch the code.
-- `git grep` `Docs/` and `specs/`. It may already be named as a known limit.
+- `git grep` `Docs/`, its plans in `Docs/design/` included. It may already be named as a known limit.
 - **The same bug, open:** offer to add only what is new as a comment. **The same bug, closed:** check whether its
   fix is in the version that failed. If it is, file a new issue that names the old one.
 

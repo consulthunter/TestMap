@@ -75,7 +75,7 @@ record, database, and target-execution report rather than encoded into the log d
 not stored under any individual repository or commit directory. `collect-tests` replaces this file
 at the start of an invocation so rows from different target-list runs are not mixed. Its last column,
 `Environment`, says which system, SDK, framework and command the tests got, each with its source
-([RULES.md](RULES.md#environment)).
+([rules](reference/rules.md#environment)).
 
 ## TestingConfig.GenerationConfig
 

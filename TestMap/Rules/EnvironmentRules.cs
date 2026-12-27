@@ -95,7 +95,7 @@ public static class EnvironmentRules
         Notes =
         [
             "TestMap passes no version on. This is how `dotnet` chooses, and the record says what it was given. " +
-            "[SETUP.md](SETUP.md) lists the SDKs in the images.",
+            "[SETUP.md](../SETUP.md) lists the SDKs in the images.",
             "A `global.json` in a deeper folder isn't used, because the build and the tests start at the top. " +
             "Two later steps start in a project's folder, where the nearest one counts: the build that checks a " +
             "generated test, and the mutation run for one method."

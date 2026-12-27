@@ -3,12 +3,12 @@ using System.Text;
 namespace TestMap.Rules;
 
 /// <summary>
-/// Writes Docs/RULES.md from the rules. A unit test fails when the page in the repository is another one, and
+/// Writes Docs/reference/rules.md from the rules. A unit test fails when the page in the repository is another one, and
 /// writes it when TESTMAP_UPDATE_DOCS is set to 1.
 /// </summary>
 public static class RulesPage
 {
-    public const string FileName = "RULES.md";
+    public const string FilePath = "Docs/reference/rules.md";
 
     private const string Intro = """
                                  # Rules
@@ -92,7 +92,7 @@ public static class RulesPage
         page.Append("| Rules | Version |\n|---|---|\n");
         foreach (var group in Enum.GetValues<RuleGroup>())
             page.Append($"| {TitleOf(group)} | `{RuleVersions.For(group)}` |\n");
-        page.Append($"| [Assertions and how strong they are](ASSERTIONS.md) | `{Models.Testing.AssertionCounts.RulesVersion}` |\n");
+        page.Append($"| [Assertions and how strong they are](../ASSERTIONS.md) | `{Models.Testing.AssertionCounts.RulesVersion}` |\n");
     }
 
     private static string TitleOf(RuleGroup group)

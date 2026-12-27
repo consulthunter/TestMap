@@ -14,6 +14,6 @@ public class TestRunModel
     public FailureAnalysisModel? FailureAnalysis { get; set; }
     public string ReportRole { get; set; } = TestReportRole.AttemptMeasurement;
 
-    /// <summary>The rules that this run decided with, see Docs/RULES.md.</summary>
+    /// <summary>The rules that this run decided with, see Docs/reference/rules.md.</summary>
     public string RulesVersion { get; set; } = TestMap.Rules.RuleVersions.All;
 }

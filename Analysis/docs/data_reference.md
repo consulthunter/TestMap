@@ -25,7 +25,7 @@ Column and semantics reference for the datasets in `data/`. For the operational 
 - `outcome_classification` — authoritative label: `ValidatedEvidencePositive` (VEP),
   `ValidatedLowImpact` (VLI), `ValidatedImpactUnknown`, `FailedEvidencePositive`, `ValidationFailed`, `BuildFailed`,
   `TestsFailed`, `TimedOut`, `ToolFailed`, `ConstraintViolation`, `NoChange`, `NotEvaluated`.
-  [RULES.md](../../Docs/RULES.md#outcome) says how the validated ones are chosen. The manifest beside the results
+  [Rules](../../Docs/reference/rules.md#outcome) says how the validated ones are chosen. The manifest beside the results
   names the version of the rules in `rules_version`.
 - `validated_success` — VEP, VLI, or `ValidatedImpactUnknown` (validation passed).
 - `validated_evidence_positive` / `positive_impact` — VEP only (passed **and** metrics improved
@@ -66,7 +66,7 @@ Column and semantics reference for the datasets in `data/`. For the operational 
 ## Assertions
 
 From the result file, for attempts and for generated tests. [Docs/ASSERTIONS.md](../../Docs/ASSERTIONS.md) has the
-rules, and [the specification](../../specs/008-assertion-strength/spec.md) says what to mind in a comparison.
+rules, and [Measurements](../../Docs/components/measurements.md#assertions) says what to mind in a comparison.
 
 | Column | Meaning |
 |---|---|

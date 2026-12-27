@@ -37,7 +37,6 @@ TestMap.UnitTests/            unit test project
 TestMap.IntegrationTests/     integration tests (migration schema, real MSBuild workspace, git)
 TestMap.EndToEndTests/        end-to-end command tests
 Docs/                         user-facing documentation
-specs/                        feature specifications and implementation plans
 Analysis/                     Python analysis package, notebooks, and R models for result datasets
 Replication/                  replication material for the published studies
 ```
@@ -63,17 +62,18 @@ auditable bundle was published but the screening set is incomplete.
 
 ## Documentation
 
-- [Research Constitution](.specify/memory/constitution.md): non-negotiable principles for
-  reproducibility, measurement validity, lane fairness, provenance, and research review.
 - [Setup](Docs/SETUP.md): dependencies, first-time setup, `.env`, Docker images, and a first example run.
 - [Configuration](Docs/CONFIG.md): config model, override rules, tool model settings, secrets, and experimental switches.
 - [How It Works](Docs/HOW_IT_WORKS.md): high-level architecture and execution flow.
-- [Rules](Docs/RULES.md): how TestMap picks the environment, chooses methods and names results. Written from the code.
+- [Rules](Docs/reference/rules.md): how TestMap picks the environment, chooses methods and names results. Written from the code.
 - [How To Use](Docs/HOW_TO_USE.md): regular generation, experiments, tool evaluation, outputs, and practical workflows.
+- [Targets](Docs/components/targets.md): making and checking the list of repositories a study runs on.
+- [Measurements](Docs/components/measurements.md): what each number means, when it counts, and what an empty cell says.
 - [Analysis](Analysis/README.md): building evaluation and MSR datasets from experiment outputs, with
   the [data reference](Analysis/docs/data_reference.md) for every derived column.
-- [Replication](Replication/README.md): data and steps for reproducing the published studies.
+- Replication: the data and steps for reproducing the published studies are in `Replication/`, which isn't in git.
 - [Contributing](CONTRIBUTING.md): branches, pull requests, plans and bugs.
+- [Design docs](Docs/design/README.md): plans, and the reasons behind what is built.
 
 ## Stable And Experimental Surfaces
 
