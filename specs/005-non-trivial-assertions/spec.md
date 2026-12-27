@@ -4,7 +4,8 @@
 
 **Created**: 2026-07-25
 
-**Status**: Draft
+**Status**: Superseded in TestMap 4 by [008-assertion-strength](../008-assertion-strength/spec.md). The code is gone;
+version 3 still has it.
 
 **Input**: User description: "Classify generated-test assertions by whether their asserted values have a backward data-flow lineage to production code, while preserving trivial, traced/non-trivial, unresolved, and unavailable outcomes for defensible generated-test evaluation."
 

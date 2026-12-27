@@ -45,8 +45,8 @@ Roslyn analysis extracts source structure into a database model:
 
 This gives later generation steps a grounded picture of how a test can legally reach a target method.
 
-Calls in tests that check something are marked as assertions. [ASSERTIONS.md](ASSERTIONS.md) lists what counts
-as one.
+Calls in tests that check something are marked as assertions. Every test method gets a count of them and a label
+for how strong they are together. [ASSERTIONS.md](ASSERTIONS.md) has the rules.
 
 Members are versioned rather than overwritten. The baseline analysis writes `Baseline` rows. When an
 attempt is analyzed, unchanged members reuse their baseline row, and members the attempt added or
