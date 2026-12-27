@@ -1,7 +1,6 @@
 using LibGit2Sharp;
 using TestMap.App;
 using TestMap.Models.Targets;
-using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Services.RepoOperations;
 
 namespace TestMap.Services.TestGeneration.Workspace;
@@ -20,8 +19,7 @@ public interface IWorkspaceIntegrityService
 
 public sealed class WorkspaceIntegrityService(
     ProjectContext context,
-    RepositoryUrlService urls,
-    WorkspaceIntegrityObservationRepository? repository = null) : IWorkspaceIntegrityService
+    RepositoryUrlService urls) : IWorkspaceIntegrityService
 {
     public async Task<WorkspaceIntegrityObservation> EvaluateAsync(
         IntegrityCheckpoint checkpoint,
@@ -104,8 +102,10 @@ public sealed class WorkspaceIntegrityService(
             status,
             details,
             DateTimeOffset.UtcNow);
-        if (repository is not null && context.Project.DbId > 0)
-            await repository.InsertAsync(observation, cancellationToken);
+        if (!status.IsVerified())
+            context.Project.Logger?.Warning(
+                "Workspace check '{Checkpoint}' found {Status}: {Details} Expected commit {Expected}, found {Actual}.",
+                checkpoint, status, details, expected, actual);
         return observation;
     }
 }

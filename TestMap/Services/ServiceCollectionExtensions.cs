@@ -201,7 +201,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<FileRepository>();
         services.AddScoped<ObjectRepository>();
         services.AddScoped<MemberRepository>();
-        services.AddScoped<ObjectRelationshipRepository>();
         services.AddScoped<MemberRelationshipRepository>();
         services.AddScoped<InvocationRepository>();
         services.AddScoped<CodeMetricRepository>();
@@ -231,7 +230,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<SourceTestMappingRefreshService>();
         services.AddScoped<CandidateMethodRepository>();
         services.AddScoped<GenerationAttemptRepository>();
-        services.AddScoped<WorkspaceIntegrityObservationRepository>();
         services.AddScoped<ICandidateBaselineStore, CandidateBaselineRepository>();
         services.AddScoped<GenerationStepRepository>();
         services.AddScoped<TestExecutionRepository>();

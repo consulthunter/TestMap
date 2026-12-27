@@ -6,7 +6,7 @@ using TestMap.Persistence.Ef;
 namespace TestMap.IntegrationTests.Persistence;
 
 /// <summary>
-/// Integration tests that verify the EF Core migration chain against a real file-based
+/// Integration tests that verify the EF Core migrations against a real file-based
 /// SQLite database. Each test creates a unique temp file and deletes it on completion.
 /// These tests are the acceptance criteria for "migrations as source of truth":
 /// <c>MigrateAsync</c> on a blank database must produce a correct, complete schema.
@@ -16,61 +16,21 @@ namespace TestMap.IntegrationTests.Persistence;
 public sealed class MigrationSchemaTests
 {
     /// <summary>
-    /// Running MigrateAsync on a blank SQLite file creates all expected application tables.
-    /// This is the primary acceptance test for the migration reset — it would have failed
-    /// before InitialCreate.Up was properly populated.
+    /// A new database has exactly the tables of the model, so a table that is taken out of the code can't stay
+    /// behind in the migrations.
     /// </summary>
     [Fact]
-    public async Task MigrateAsync_OnBlankDatabase_CreatesAllExpectedTables()
+    public async Task MigrateAsync_OnBlankDatabase_CreatesTheTablesOfTheModel()
     {
         await WithTempDatabaseAsync(async (db, _) =>
         {
             await db.Database.MigrateAsync();
 
-            var tables = await GetTableNamesAsync(db);
-
-            // Core project and code tables
-            Assert.Contains("projects", tables);
-            Assert.Contains("csharp_solutions", tables);
-            Assert.Contains("csharp_projects", tables);
-            Assert.Contains("members", tables);
-            Assert.Contains("invocations", tables);
-
-            // Testing
-            Assert.Contains("test_runs", tables);
-            Assert.Contains("test_results", tables);
-
-            // Coverage and mutation
-            Assert.Contains("coverage_reports", tables);
-            Assert.Contains("coverage_gaps", tables);
-            Assert.Contains("mutation_testing_reports", tables);
-            Assert.Contains("mutants", tables);
-
-            // Experiment
-            Assert.Contains("experiment_runs", tables);
-            Assert.Contains("candidate_inventory", tables);
-            Assert.Contains("candidate_methods", tables);
-            Assert.Contains("generation_attempts", tables);
-            Assert.Contains("generated_test_executions", tables);
-            Assert.Contains("tool_attempts", tables);
-            Assert.Contains("source_test_mappings", tables);
-            Assert.Contains("source_test_mapping_trace_steps", tables);
-            Assert.Contains("test_assertion_strengths", tables);
-
-            // Rules
-            Assert.Contains("environment_records", tables);
-            Assert.DoesNotContain("rule_definitions", tables);
-            Assert.DoesNotContain("rule_decisions", tables);
-
-            // Removed in version 4
-            Assert.DoesNotContain("candidate_method_risk_scores", tables);
-            Assert.DoesNotContain("flaky_test_scores", tables);
-            Assert.DoesNotContain("flaky_test_rerun_results", tables);
-            Assert.DoesNotContain("assertion_lineage_measurements", tables);
-            Assert.DoesNotContain("generated_test_assertion_summaries", tables);
-            Assert.DoesNotContain("assertion_observations", tables);
-            Assert.DoesNotContain("assertion_lineage_steps", tables);
-            Assert.DoesNotContain("risk_score", await GetColumnNamesAsync(db, "candidate_inventory"));
+            var expected = db.Model.GetEntityTypes().Select(x => x.GetTableName()!).Distinct();
+            Assert.Equal(
+                expected.Order(StringComparer.Ordinal),
+                (await GetTableNamesAsync(db)).Where(x => !x.StartsWith("__EF")).Order(StringComparer.Ordinal));
+            Assert.False(db.Database.HasPendingModelChanges());
         });
     }
 
@@ -89,47 +49,8 @@ public sealed class MigrationSchemaTests
         });
     }
 
-    /// <summary>
-    /// After migration the expected migration IDs are recorded in __EFMigrationsHistory.
-    /// </summary>
     [Fact]
-    public async Task MigrationHistory_ContainsExpectedMigrations()
-    {
-        await WithTempDatabaseAsync(async (db, _) =>
-        {
-            await db.Database.MigrateAsync();
-
-            var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
-
-            Assert.Equal(23, applied.Count);
-            Assert.Contains(applied, x => x.Contains("InitialCreate"));
-            Assert.Contains(applied, x => x.Contains("AddToolAttempts"));
-            Assert.Contains(applied, x => x.Contains("AddToolAttemptPostMeasurement"));
-            Assert.Contains(applied, x => x.Contains("AddBasicExtensionPatchMetadata"));
-            Assert.Contains(applied, x => x.Contains("AddEvaluationTimingMetrics"));
-            Assert.Contains(applied, x => x.Contains("AddToolAttemptLogPaths"));
-            Assert.Contains(applied, x => x.Contains("AddGenerationAttemptModifiedFileSnapshot"));
-            Assert.Contains(applied, x => x.Contains("AddMutantOriginalCode"));
-            Assert.Contains(applied, x => x.Contains("AddGeneratedTestExecutionTestRunId"));
-            Assert.Contains(applied, x => x.Contains("AddGeneratedTestExecutionMemberAndBaseline"));
-            Assert.Contains(applied, x => x.Contains("AddCandidateCohorts"));
-            Assert.Contains(applied, x => x.Contains("HardenEvaluationMeasurements"));
-            Assert.Contains(applied, x => x.Contains("AddToolAttemptNumber"));
-            Assert.Contains(applied, x => x.Contains("AddPinnedProjectProvenance"));
-            Assert.Contains(applied, x => x.Contains("AddPinnedExperimentProvenanceAndIntegrity"));
-            Assert.Contains(applied, x => x.Contains("AddAssertionLineageEvidence"));
-            Assert.Contains(applied, x => x.Contains("AddCoverageDataIntegrity"));
-            Assert.Contains(applied, x => x.Contains("AddTokenUsageAccounting"));
-            Assert.Contains(applied, x => x.Contains("AddAnalysisOriginAndReportRoles"));
-            Assert.Contains(applied, x => x.Contains("AddCandidateBaselines"));
-            Assert.Contains(applied, x => x.Contains("RemoveRiskAndFlakyScoring"));
-            Assert.Contains(applied, x => x.Contains("ReplaceAssertionLineage"));
-            Assert.Contains(applied, x => x.Contains("ReplaceRuleAuditWithEnvironmentRecords"));
-        });
-    }
-
-    [Fact]
-    public async Task MigrateAsync_AddsCoverageIntegrityColumnsAndIndexesWithoutNewTables()
+    public async Task MigrateAsync_CreatesCoverageIntegrityColumnsAndIndexes()
     {
         await WithTempDatabaseAsync(async (db, _) =>
         {
@@ -158,7 +79,7 @@ public sealed class MigrationSchemaTests
     }
 
     [Fact]
-    public async Task MigrateAsync_AddsAnalysisOriginsReportRolesAndCoverageScope()
+    public async Task MigrateAsync_CreatesAnalysisOriginsReportRolesAndCoverageScope()
     {
         await WithTempDatabaseAsync(async (db, _) =>
         {
@@ -184,7 +105,7 @@ public sealed class MigrationSchemaTests
     }
 
     [Fact]
-    public async Task MigrateAsync_AddsEvaluationTimingColumnsToBothAttemptTables()
+    public async Task MigrateAsync_CreatesEvaluationTimingColumnsToBothAttemptTables()
     {
         await WithTempDatabaseAsync(async (db, _) =>
         {
@@ -207,7 +128,7 @@ public sealed class MigrationSchemaTests
     }
 
     [Fact]
-    public async Task MigrateAsync_AddsToolAttemptLogPathColumns()
+    public async Task MigrateAsync_CreatesToolAttemptLogPathColumns()
     {
         await WithTempDatabaseAsync(async (db, _) =>
         {
@@ -222,7 +143,7 @@ public sealed class MigrationSchemaTests
     }
 
     [Fact]
-    public async Task MigrateAsync_AddsGenerationAttemptModifiedFileColumns()
+    public async Task MigrateAsync_CreatesGenerationAttemptModifiedFileColumns()
     {
         await WithTempDatabaseAsync(async (db, _) =>
         {
@@ -237,7 +158,7 @@ public sealed class MigrationSchemaTests
     }
 
     [Fact]
-    public async Task MigrateAsync_AddsTokenUsageColumnsAndNullableGenerationTotals()
+    public async Task MigrateAsync_CreatesTokenUsageColumnsAndNullableGenerationTotals()
     {
         await WithTempDatabaseAsync(async (db, _) =>
         {

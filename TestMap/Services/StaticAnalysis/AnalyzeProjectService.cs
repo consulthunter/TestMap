@@ -21,7 +21,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
     private readonly FileRepository _fileRepository;
     private readonly ObjectRepository _objectRepository;
     private readonly MemberRepository _memberRepository;
-    private readonly ObjectRelationshipRepository _objectRelationshipRepository;
     private readonly MemberRelationshipRepository _memberRelationshipRepository;
     private readonly InvocationRepository _invocationRepository;
     private readonly IStaticAnalysisWorkspace _staticAnalysisWorkspace;
@@ -38,7 +37,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         FileRepository fileRepository,
         ObjectRepository objectRepository,
         MemberRepository memberRepository,
-        ObjectRelationshipRepository objectRelationshipRepository,
         MemberRelationshipRepository memberRelationshipRepository,
         InvocationRepository invocationRepository,
         IStaticAnalysisWorkspace staticAnalysisWorkspace,
@@ -51,7 +49,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         _fileRepository = fileRepository;
         _objectRepository = objectRepository;
         _memberRepository = memberRepository;
-        _objectRelationshipRepository = objectRelationshipRepository;
         _memberRelationshipRepository = memberRelationshipRepository;
         _invocationRepository = invocationRepository;
         _staticAnalysisWorkspace = staticAnalysisWorkspace;
@@ -188,10 +185,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
                 state.DeclarationObjectIds[declarationKey] = objectId;
             }
 
-            // Type-level relationships are recorded once, against the first declaration's row.
-            if (state.ObjectIds.TryAdd(objectKey, objectId))
-                CollectObjectRelationships(objectSymbol, objectKey, state);
-
             foreach (var memberDeclaration in GetMemberDeclarations(objectDeclaration))
             foreach (var pendingMember in CreateMembers(memberDeclaration, semanticModel, objectId, origin))
             {
@@ -206,9 +199,8 @@ public class AnalyzeProjectService : IAnalyzeProjectService
                         origin);
                 CollectDispatchAliases(pendingMember.Symbol, pendingMember.SymbolKey);
 
-                CollectSignatureRelationships(objectKey, pendingMember.Symbol, pendingMember.SymbolKey, state);
+                CollectSignatureRelationships(pendingMember.Symbol, pendingMember.SymbolKey, state);
                 CollectBodyRelationships(
-                    objectKey,
                     pendingMember.SymbolKey,
                     memberDeclaration,
                     pendingMember.Model.IsTestMember,
@@ -363,41 +355,14 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             originAttemptId: origin.AttemptId);
     }
 
-    private void CollectObjectRelationships(INamedTypeSymbol symbol, string objectKey, AnalysisState state)
+    private void CollectSignatureRelationships(ISymbol memberSymbol, string memberKey, AnalysisState state)
     {
-        if (symbol.ContainingType != null && state.IsProjectSymbol(symbol.ContainingType))
-            state.ObjectRelationships.Add(new PendingRelationship(objectKey, GetSymbolKey(symbol.ContainingType),
-                "contained_by"));
-
-        if (symbol.BaseType != null &&
-            symbol.BaseType.SpecialType != SpecialType.System_Object &&
-            state.IsProjectSymbol(symbol.BaseType))
-            state.ObjectRelationships.Add(new PendingRelationship(objectKey, GetSymbolKey(symbol.BaseType),
-                "inherits"));
-
-        foreach (var interfaceType in symbol.Interfaces.Where(state.IsProjectSymbol))
-            state.ObjectRelationships.Add(new PendingRelationship(objectKey, GetSymbolKey(interfaceType),
-                "implements"));
-    }
-
-    private void CollectSignatureRelationships(string objectKey, ISymbol memberSymbol, string memberKey,
-        AnalysisState state)
-    {
-        foreach (var typeSymbol in GetReferencedTypes(memberSymbol).Where(state.IsProjectSymbol))
-            state.ObjectRelationships.Add(new PendingRelationship(objectKey, GetSymbolKey(typeSymbol), "uses"));
-
         foreach (var relatedMember in GetReferencedMembersFromSignature(memberSymbol).Where(state.IsProjectSymbol))
-        {
             state.MemberRelationships.Add(new PendingRelationship(memberKey, GetSymbolKey(relatedMember),
                 "references"));
-            if (relatedMember.ContainingType != null && state.IsProjectSymbol(relatedMember.ContainingType))
-                state.ObjectRelationships.Add(new PendingRelationship(objectKey,
-                    GetSymbolKey(relatedMember.ContainingType), "uses"));
-        }
     }
 
     private void CollectBodyRelationships(
-        string objectKey,
         string memberKey,
         MemberDeclarationSyntax declaration,
         bool isTestMember,
@@ -512,26 +477,11 @@ public class AnalyzeProjectService : IAnalyzeProjectService
                             callerFilePath));
                 }
             }
-
-            if (symbol.ContainingType != null && state.IsProjectSymbol(symbol.ContainingType))
-                state.ObjectRelationships.Add(new PendingRelationship(objectKey, GetSymbolKey(symbol.ContainingType),
-                    "uses"));
         }
     }
 
     private async Task PersistRelationshipsAsync(AnalysisState state)
     {
-        foreach (var relationship in state.ObjectRelationships)
-        {
-            if (!state.ObjectIds.TryGetValue(relationship.SourceKey, out var sourceId) ||
-                !state.ObjectIds.TryGetValue(relationship.TargetKey, out var targetId) ||
-                (sourceId == targetId && relationship.RelationshipType == "uses"))
-                continue;
-
-            await _objectRelationshipRepository.InsertOrUpdateAsync(
-                new ObjectRelationshipModel(sourceId, targetId, relationship.RelationshipType));
-        }
-
         foreach (var relationship in state.MemberRelationships)
         {
             if (!state.MemberIds.TryGetValue(relationship.SourceKey, out var sourceId) ||
@@ -659,33 +609,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             .ToList();
     }
 
-    private static IEnumerable<ITypeSymbol> GetReferencedTypes(ISymbol symbol)
-    {
-        var types = new List<ITypeSymbol>();
-
-        switch (symbol)
-        {
-            case IMethodSymbol methodSymbol:
-                AddType(types, methodSymbol.ReturnType);
-                foreach (var parameter in methodSymbol.Parameters) AddType(types, parameter.Type);
-
-                break;
-            case IPropertySymbol propertySymbol:
-                AddType(types, propertySymbol.Type);
-                foreach (var parameter in propertySymbol.Parameters) AddType(types, parameter.Type);
-
-                break;
-            case IFieldSymbol fieldSymbol:
-                AddType(types, fieldSymbol.Type);
-                break;
-            case IEventSymbol eventSymbol:
-                AddType(types, eventSymbol.Type);
-                break;
-        }
-
-        return types;
-    }
-
     private static IEnumerable<ISymbol> GetReferencedMembersFromSignature(ISymbol symbol)
     {
         if (symbol is IPropertySymbol propertySymbol)
@@ -694,17 +617,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
 
             if (propertySymbol.SetMethod != null) yield return propertySymbol.SetMethod;
         }
-    }
-
-    private static void AddType(List<ITypeSymbol> types, ITypeSymbol? typeSymbol)
-    {
-        if (typeSymbol == null) return;
-
-        types.Add(typeSymbol);
-
-        if (typeSymbol is INamedTypeSymbol namedType)
-            foreach (var argument in namedType.TypeArguments.OfType<ITypeSymbol>())
-                types.Add(argument);
     }
 
     private static ISymbol? ResolveReferencedSymbol(SyntaxNode node, SemanticModel semanticModel)
@@ -777,11 +689,8 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             _sharedMemberIds = sharedMemberIds;
         }
 
-        public Dictionary<string, int> ObjectIds { get; } = new(StringComparer.Ordinal);
-
         /// <summary>
-        /// Object row per (file, type) declaration. Equals <see cref="ObjectIds"/> except for
-        /// partial types, which have one row per file that declares part of them.
+        /// Object row per (file, type) declaration. A partial type has one row per file that declares part of it.
         /// </summary>
         public Dictionary<string, int> DeclarationObjectIds { get; } = new(StringComparer.Ordinal);
 
@@ -792,7 +701,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         /// </summary>
         public Dictionary<string, int> MemberIds => _sharedMemberIds;
 
-        public HashSet<PendingRelationship> ObjectRelationships { get; } = new();
         public HashSet<PendingRelationship> MemberRelationships { get; } = new();
         public HashSet<PendingInvocation> Invocations { get; } = new();
 

@@ -22,6 +22,4 @@ public class MutantEntity
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public virtual MutationTestingReportEntity? MutationTestingReport { get; set; }
-    public virtual ICollection<MutantSurvivedTestEntity> SurvivedTests { get; set; } =
-        new List<MutantSurvivedTestEntity>();
 }

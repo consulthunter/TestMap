@@ -19,13 +19,10 @@ public class GeneratedTestExecutionEntity
     public long ExecutionTimeMs { get; set; }
     public double? CoverageBefore { get; set; }
     public double? FinalCoverage { get; set; }
-    public int FinalCoveredLines { get; set; }
-    public int FinalTotalLines { get; set; }
     public double? CoverageDelta { get; set; }
     public double? BaselineMutationScore { get; set; }
     public double? MutationScoreAfter { get; set; }
     public double? MutationScoreDelta { get; set; }
-    public int NewLinesCovered { get; set; }
     [MaxLength(50)] public string TestClassification { get; set; } = string.Empty;
     public string ClassificationReason { get; set; } = string.Empty;
     public string ValidationResultJson { get; set; } = string.Empty;

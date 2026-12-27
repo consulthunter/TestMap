@@ -27,13 +27,10 @@ public class GeneratedTestExecutionEntityConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.ExecutionTimeMs).HasColumnName("execution_time_ms").IsRequired();
         builder.Property(x => x.CoverageBefore).HasColumnName("coverage_before");
         builder.Property(x => x.FinalCoverage).HasColumnName("final_coverage");
-        builder.Property(x => x.FinalCoveredLines).HasColumnName("final_covered_lines").IsRequired();
-        builder.Property(x => x.FinalTotalLines).HasColumnName("final_total_lines").IsRequired();
         builder.Property(x => x.CoverageDelta).HasColumnName("coverage_delta");
         builder.Property(x => x.BaselineMutationScore).HasColumnName("baseline_mutation_score");
         builder.Property(x => x.MutationScoreAfter).HasColumnName("mutation_score_after");
         builder.Property(x => x.MutationScoreDelta).HasColumnName("mutation_score_delta");
-        builder.Property(x => x.NewLinesCovered).HasColumnName("new_lines_covered").IsRequired();
         builder.Property(x => x.TestClassification).HasColumnName("test_classification").IsRequired();
         builder.Property(x => x.ClassificationReason).HasColumnName("classification_reason").IsRequired();
         builder.Property(x => x.ValidationResultJson).HasColumnName("validation_result_json");

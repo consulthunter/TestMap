@@ -1,6 +1,6 @@
 # Plan: TestMap 4
 
-Status: live plan · last checked 2026-12-27 at 5fe7828 · left: the database of step 3, and steps 4 to 8
+Status: live plan · last checked 2026-12-27 at 5fe7828 · left: steps 4 to 8
 
 Approved on December 27, 2026. The steps are the sub-issues of
 [#35](https://github.com/consulthunter/testmap/issues/35), which says how far each one is. This page has the
@@ -51,7 +51,7 @@ that no longer builds everything twice.
 | the flaky scoring ([#40](https://github.com/consulthunter/testmap/issues/40)) | nothing called it. Step 4 has the replacement |
 | tracing assertions to the method under test ([#41](https://github.com/consulthunter/testmap/issues/41), [#42](https://github.com/consulthunter/testmap/issues/42)) | the mutation score answers its question better. A count and a label for each test take its place: [assertions](../ASSERTIONS.md) |
 
-## Step 3: Rules and database
+## Step 3: Rules and database (built)
 
 **Rules** ([#43](https://github.com/consulthunter/testmap/issues/43), built). TestMap had 166 rule definitions and
 saved a record for every decision. No guide mentioned them, "a mount was created" counted as much as "this test was
@@ -70,7 +70,8 @@ accepted", and no analysis read them. Fifteen are left, on [one page](../referen
 What is picked didn't change with it.
 
 **Database** ([#44](https://github.com/consulthunter/testmap/issues/44)). One new layout in place of the chain of
-migrations, with only the tables that something writes and reads.
+migrations, with only the tables that something writes and reads: 34, where version 3 has 44.
+[The page about them](../reference/database.md) says who reads each.
 
 ## Step 4: Images
 

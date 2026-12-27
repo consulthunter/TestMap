@@ -221,7 +221,7 @@ Use the CSV for quick analysis:
 - token totals where available
 - generation, validation, and total attempt duration
 
-Use the SQLite database for detailed forensic analysis:
+Use the SQLite database for detailed forensic analysis ([every table](reference/database.md)):
 
 - full generation attempts
 - patch JSON and repair patch JSON

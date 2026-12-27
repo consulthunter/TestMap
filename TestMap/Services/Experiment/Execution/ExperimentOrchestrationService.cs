@@ -2978,7 +2978,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             cancellationToken);
         if (!observation.Status.IsVerified())
             throw new InvalidOperationException(
-                $"Workspace integrity checkpoint '{checkpoint}' failed with status '{observation.Status}'.");
+                $"Workspace integrity checkpoint '{checkpoint}' failed with status '{observation.Status}'. " +
+                observation.Details);
         return observation;
     }
 

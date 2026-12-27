@@ -67,7 +67,6 @@ public class ToolAttemptEntityConfiguration : IEntityTypeConfiguration<ToolAttem
         builder.Property(x => x.TestFilesChanged).HasColumnName("test_files_changed").IsRequired();
         builder.Property(x => x.ProjectFilesChanged).HasColumnName("project_files_changed").IsRequired();
         builder.Property(x => x.DeletedFilesCount).HasColumnName("deleted_files_count").IsRequired();
-        builder.Property(x => x.ConstraintViolationSummary).HasColumnName("constraint_violation_summary").IsRequired();
         builder.Property(x => x.Notes).HasColumnName("notes").IsRequired();
 
         builder.HasOne(x => x.ExperimentRun)

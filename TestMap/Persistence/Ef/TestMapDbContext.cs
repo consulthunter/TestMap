@@ -25,14 +25,12 @@ public class TestMapDbContext : DbContext
     public DbSet<MemberEntity> Members => Set<MemberEntity>();
     public DbSet<MemberRelationshipEntity> MemberRelationships => Set<MemberRelationshipEntity>();
     public DbSet<ObjectEntity> Objects => Set<ObjectEntity>();
-    public DbSet<ObjectRelationshipEntity> ObjectRelationships => Set<ObjectRelationshipEntity>();
     public DbSet<CoverageReportEntity> CoverageReports => Set<CoverageReportEntity>();
     public DbSet<CoverageGapEntity> CoverageGaps => Set<CoverageGapEntity>();
     public DbSet<MemberCoverageEntity> MemberCoverages => Set<MemberCoverageEntity>();
     public DbSet<ObjectCoverageEntity> ObjectCoverages => Set<ObjectCoverageEntity>();
     public DbSet<MutationTestingReportEntity> MutationTestingReports => Set<MutationTestingReportEntity>();
     public DbSet<MutantEntity> Mutants => Set<MutantEntity>();
-    public DbSet<MutantSurvivedTestEntity> MutantSurvivedTests => Set<MutantSurvivedTestEntity>();
     public DbSet<TestResultEntity> TestResults => Set<TestResultEntity>();
     public DbSet<TestRunEntity> TestRuns => Set<TestRunEntity>();
     public DbSet<TestSmellEntity> TestSmells => Set<TestSmellEntity>();
@@ -51,7 +49,6 @@ public class TestMapDbContext : DbContext
     public DbSet<EnvironmentRecordEntity> EnvironmentRecords => Set<EnvironmentRecordEntity>();
     public DbSet<ToolAttemptEntity> ToolAttempts => Set<ToolAttemptEntity>();
     public DbSet<ToolAttemptGeneratedTestEntity> ToolAttemptGeneratedTests => Set<ToolAttemptGeneratedTestEntity>();
-    public DbSet<WorkspaceIntegrityObservationEntity> WorkspaceIntegrityObservations => Set<WorkspaceIntegrityObservationEntity>();
     public DbSet<CandidateBaselineEntity> CandidateBaselines => Set<CandidateBaselineEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

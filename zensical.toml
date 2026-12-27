@@ -45,6 +45,7 @@ nav = [
     { "Settings" = "CONFIG.md" },
     { "Assertions" = "ASSERTIONS.md" },
     { "Rules" = "reference/rules.md" },
+    { "Database" = "reference/database.md" },
     { "Target files" = "reference/target-files.md" },
   ] },
   { "Contributing" = "contributing.md" },
