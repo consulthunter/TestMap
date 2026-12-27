@@ -50,7 +50,7 @@ def test_normalize_attempts_coerces_split_tokens_and_computes_effective_componen
 def _llm_row(**kwargs) -> dict:
     """Minimal LLM attempt row matching pilot CSV structure."""
     defaults = {
-        "results_schema_version": "3.0",
+        "results_schema_version": "5.0",
         "row_kind": "attempt",
         "experiment_run_uid": "run-1",
         "experiment_run_id": "1",
@@ -93,7 +93,7 @@ def _llm_row(**kwargs) -> dict:
 def _agentic_row(**kwargs) -> dict:
     """Minimal agentic generated-test row matching pilot CSV structure."""
     defaults = {
-        "results_schema_version": "3.0",
+        "results_schema_version": "5.0",
         "row_kind": "attempt",
         "experiment_run_uid": "run-1",
         "experiment_run_id": "1",

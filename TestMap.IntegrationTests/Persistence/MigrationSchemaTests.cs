@@ -55,10 +55,7 @@ public sealed class MigrationSchemaTests
             Assert.Contains("tool_attempts", tables);
             Assert.Contains("source_test_mappings", tables);
             Assert.Contains("source_test_mapping_trace_steps", tables);
-            Assert.Contains("assertion_lineage_measurements", tables);
-            Assert.Contains("generated_test_assertion_summaries", tables);
-            Assert.Contains("assertion_observations", tables);
-            Assert.Contains("assertion_lineage_steps", tables);
+            Assert.Contains("test_assertion_strengths", tables);
 
             // Rules
             Assert.Contains("rule_definitions", tables);
@@ -68,6 +65,10 @@ public sealed class MigrationSchemaTests
             Assert.DoesNotContain("candidate_method_risk_scores", tables);
             Assert.DoesNotContain("flaky_test_scores", tables);
             Assert.DoesNotContain("flaky_test_rerun_results", tables);
+            Assert.DoesNotContain("assertion_lineage_measurements", tables);
+            Assert.DoesNotContain("generated_test_assertion_summaries", tables);
+            Assert.DoesNotContain("assertion_observations", tables);
+            Assert.DoesNotContain("assertion_lineage_steps", tables);
             Assert.DoesNotContain("risk_score", await GetColumnNamesAsync(db, "candidate_inventory"));
         });
     }
@@ -99,7 +100,7 @@ public sealed class MigrationSchemaTests
 
             var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
 
-            Assert.Equal(21, applied.Count);
+            Assert.Equal(22, applied.Count);
             Assert.Contains(applied, x => x.Contains("InitialCreate"));
             Assert.Contains(applied, x => x.Contains("AddToolAttempts"));
             Assert.Contains(applied, x => x.Contains("AddToolAttemptPostMeasurement"));
@@ -121,6 +122,7 @@ public sealed class MigrationSchemaTests
             Assert.Contains(applied, x => x.Contains("AddAnalysisOriginAndReportRoles"));
             Assert.Contains(applied, x => x.Contains("AddCandidateBaselines"));
             Assert.Contains(applied, x => x.Contains("RemoveRiskAndFlakyScoring"));
+            Assert.Contains(applied, x => x.Contains("ReplaceAssertionLineage"));
         });
     }
 

@@ -7,12 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from analysis.schema import (
-    ASSERTION_RESULTS_SCHEMA_VERSION,
-    ASSERTION_SIDECAR_REQUIRED_FIELDS,
-    ASSERTION_SIDECAR_SCHEMA_VERSION,
-    LEGACY_RESULTS_SCHEMA_VERSION,
-)
+from analysis.schema import RESULTS_SCHEMA_VERSION
 
 
 def glob_paths(patterns: list[str] | tuple[str, ...]) -> list[Path]:
@@ -53,34 +48,23 @@ def read_results_csvs(patterns: list[str] | tuple[str, ...]) -> pd.DataFrame:
 
 def read_result_grains(
     patterns: list[str] | tuple[str, ...],
-    *,
-    expected_schema_version: str = LEGACY_RESULTS_SCHEMA_VERSION,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Read one explicitly selected result schema and partition its row grains.
+    """Read result CSVs and partition them into attempts, generated tests and test results.
 
     When an attempt file is selected directly, its generated-test and test-result
-    siblings are discovered automatically. Assertion sidecars are deliberately
-    excluded from this reader. Result files must declare
+    siblings are discovered automatically. Result files must declare
     ``results_schema_version``, ``row_kind``, and a non-empty ``attempt_id``.
 
-    Schema 3 remains available as the default legacy path. Callers making
-    assertion-lineage claims must explicitly request schema 4.
+    Only the current results schema is read. A file of TestMap version 3 (schema 3.0 or
+    4.0) is refused, because it lacks the count and strength of assertions.
     """
-    if expected_schema_version not in {
-        LEGACY_RESULTS_SCHEMA_VERSION,
-        ASSERTION_RESULTS_SCHEMA_VERSION,
-    }:
-        raise ValueError(
-            f"Unsupported expected results schema: {expected_schema_version}."
-        )
-
     paths = glob_paths(patterns)
     if not paths:
         return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
 
     result_paths = {
         path for path in paths
-        if path.suffix.lower() == ".csv" and not path.name.endswith(".assertions.csv")
+        if path.suffix.lower() == ".csv"
     }
     discovered = set(result_paths)
     for path in list(result_paths):
@@ -99,13 +83,9 @@ def read_result_grains(
         missing = required - set(df.columns)
         if missing:
             raise ValueError(f"{path} is not a current result CSV; missing {sorted(missing)}.")
-        versions = df["results_schema_version"].astype(str).str.strip()
-        if not versions.eq(expected_schema_version).all():
-            found = sorted(versions.unique().tolist())
-            raise ValueError(
-                f"{path} does not contain only results_schema_version "
-                f"{expected_schema_version}; found {found}."
-            )
+        versions = {str(version).strip() for version in df["results_schema_version"]}
+        if versions - {RESULTS_SCHEMA_VERSION}:
+            raise ValueError(_wrong_schema_message(path, versions))
         if df["attempt_id"].isna().any() or df["attempt_id"].astype(str).str.strip().eq("").any():
             raise ValueError(f"{path} contains rows without canonical attempt_id values.")
         df["_source_file"] = str(path)
@@ -124,77 +104,17 @@ def read_result_grains(
     return grain("attempt"), grain("generated_test"), grain("test_result")
 
 
-def assertion_sidecar_path(results_path: str | Path) -> Path:
-    """Return the schema-4 assertion sidecar path for an attempt result CSV."""
-    path = Path(results_path)
-    if path.suffix.lower() != ".csv":
-        raise ValueError(f"Results path must end in .csv: {path}")
-    return path.with_suffix(".assertions.csv")
-
-
-def read_assertion_observations(
-    patterns: list[str] | tuple[str, ...],
-    *,
-    require_files: bool = False,
-) -> pd.DataFrame:
-    """Read assertion schema 1.0 sidecars at their canonical raw grain."""
-    selected = glob_paths(patterns)
-    discovered: set[Path] = {
-        path for path in selected if path.name.endswith(".assertions.csv")
-    }
-    for path in selected:
-        if (
-            path.suffix.lower() == ".csv"
-            and not path.name.endswith(
-                (".assertions.csv", "-generated-tests.csv", "-test-results.csv")
-            )
-        ):
-            sibling = assertion_sidecar_path(path)
-            if sibling.exists():
-                discovered.add(sibling)
-
-    if not discovered:
-        if require_files:
-            raise ValueError("Schema 4 assertion evidence requires an assertion sidecar.")
-        return pd.DataFrame()
-
-    frames: list[pd.DataFrame] = []
-    for path in sorted(discovered):
-        frame = pd.read_csv(path, low_memory=False)
-        missing = ASSERTION_SIDECAR_REQUIRED_FIELDS - set(frame.columns)
-        if missing:
-            raise ValueError(
-                f"{path} is not an assertion sidecar; missing {sorted(missing)}."
-            )
-        versions = frame["assertion_schema_version"].astype(str).str.strip()
-        if not versions.eq(ASSERTION_SIDECAR_SCHEMA_VERSION).all():
-            found = sorted(versions.unique().tolist())
-            raise ValueError(
-                f"{path} does not contain only assertion_schema_version "
-                f"{ASSERTION_SIDECAR_SCHEMA_VERSION}; found {found}."
-            )
-        frame["_source_file"] = str(path)
-        frames.append(frame)
-    result = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
-    result.attrs["sidecar_present"] = bool(discovered)
-    return result
-
-
-def read_schema4_result_bundle(
-    patterns: list[str] | tuple[str, ...],
-    *,
-    require_assertion_sidecar: bool = True,
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Read schema-4 result grains and their assertion schema-1 sidecar."""
-    attempts, generated, test_results = read_result_grains(
-        patterns,
-        expected_schema_version=ASSERTION_RESULTS_SCHEMA_VERSION,
+def _wrong_schema_message(path: Path, versions: set[str]) -> str:
+    message = (
+        f"{path} has results_schema_version {', '.join(sorted(versions))}, and this version of "
+        f"TestMap reads only {RESULTS_SCHEMA_VERSION}."
     )
-    assertions = read_assertion_observations(
-        patterns,
-        require_files=require_assertion_sidecar and not attempts.empty,
-    )
-    return attempts, generated, test_results, assertions
+    if versions & {"3.0", "4.0"}:
+        message += (
+            " TestMap version 3 wrote it, so analyze it with the Analysis folder of that version: "
+            "the tag eval-jan10 for the evaluation of January 2027, or the newest v3 tag."
+        )
+    return message
 
 
 def find_databases(patterns: list[str] | tuple[str, ...]) -> list[Path]:

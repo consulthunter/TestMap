@@ -29,16 +29,13 @@ from analysis.files import (
     find_artifact_dir,
     read_log_excerpt,
     read_result_grains,
-    read_schema4_result_bundle,
     read_text_artifact,
 )
 from analysis.build_evaluation_dataset import build_attempts_dataset
 from analysis.normalize import chain_key_columns
 from analysis.schema import (
-    ASSERTION_RESULTS_SCHEMA_VERSION,
     FAILURE_CASE_FIELDS,
     LANE_AGENTIC,
-    LEGACY_RESULTS_SCHEMA_VERSION,
     PRELIMINARY_FAILURE_LABELS,
 )
 
@@ -551,7 +548,6 @@ def run(
     sample: str = "all",
     top_n: int = 0,
     write_markdown: bool = False,
-    results_schema_version: str = ASSERTION_RESULTS_SCHEMA_VERSION,
     include_infrastructure: bool = False,
     seed: int = DEFAULT_SAMPLE_SEED,
     logs_root: Optional[str] = None,
@@ -559,18 +555,7 @@ def run(
     """Entry point for the ``export-failures`` CLI command."""
     out = ensure_output_dir(output_dir)
 
-    # Same schema dispatch as build-datasets and audit: schema 4 is the default,
-    # schema 3 is the explicit legacy path.
-    if results_schema_version == ASSERTION_RESULTS_SCHEMA_VERSION:
-        raw, generated, _, _ = read_schema4_result_bundle(
-            list(results), require_assertion_sidecar=False
-        )
-    elif results_schema_version == LEGACY_RESULTS_SCHEMA_VERSION:
-        raw, generated, _ = read_result_grains(
-            list(results), expected_schema_version=LEGACY_RESULTS_SCHEMA_VERSION
-        )
-    else:
-        raise ValueError(f"Unsupported results_schema_version: {results_schema_version}.")
+    raw, generated, _ = read_result_grains(list(results))
     attempts = build_attempts_dataset(raw, generated)
     cases = build_failure_cases(attempts, db_paths, artifacts_root,
                                 include_infrastructure=include_infrastructure,

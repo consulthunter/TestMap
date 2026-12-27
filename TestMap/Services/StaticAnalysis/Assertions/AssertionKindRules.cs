@@ -371,7 +371,7 @@ internal static class AssertionKindRules
             }
     }
 
-    private static AssertionKind Strongest(IReadOnlyCollection<AssertionKind> kinds)
+    public static AssertionKind Strongest(IReadOnlyCollection<AssertionKind> kinds)
     {
         return StrongestFirst.FirstOrDefault(kinds.Contains);
     }

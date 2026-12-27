@@ -12,7 +12,6 @@ Outputs written to --out:
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 import pandas as pd
@@ -20,20 +19,13 @@ import pandas as pd
 from analysis.files import (
     ensure_output_dir,
     read_result_grains,
-    read_schema4_result_bundle,
 )
 from analysis.normalize import (
-    build_traced_assertions_dataset,
     build_candidate_summary,
     build_generated_tests_dataset,
     build_repository_summary,
     build_repository_family_summary,
-    normalize_assertion_observations,
     normalize_attempts,
-)
-from analysis.schema import (
-    ASSERTION_RESULTS_SCHEMA_VERSION,
-    LEGACY_RESULTS_SCHEMA_VERSION,
 )
 from analysis.summaries import build_overview
 
@@ -166,127 +158,6 @@ def build_tool_generated_test_links(
             frames.append(merged)
 
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
-
-
-# Heuristic assertion detector for common C# test frameworks (MSTest/NUnit/xUnit
-# assertions + FluentAssertions ``.Should(``).
-_ASSERT_RE = re.compile(
-    r"Assert\s*\.|\bStringAssert\s*\.|\bCollectionAssert\s*\.|\bClassicAssert\s*\.|\.Should\s*\(",
-    re.IGNORECASE,
-)
-
-
-def _count_assertions(code: object) -> int:
-    if not isinstance(code, str) or not code:
-        return 0
-    return len(_ASSERT_RE.findall(code))
-
-
-def build_assertion_counts(
-    db_paths: list[str] | tuple[str, ...] = (),
-) -> pd.DataFrame:
-    """Legacy per-attempt assertion inventory (never classified lineage).
-
-    A generated test is persisted as a member and parsed into the ``invocations``
-    table (with ``is_assertion``) only when it *validates*. The agentic lane links
-    tests to members via ``tool_attempt_generated_tests``, so it uses **real Roslyn
-    assertion detection** from invocations. The LLM lane has no member FK on
-    ``generated_test_executions`` and its generated test names collide with agentic
-    members, so it falls back to a heuristic regex over the stored
-    ``generated_test_code``. ``assertion_source`` records which method was used.
-
-    Results from this function cannot populate Traced, Trivial, or Unresolved.
-    Returns one row per ``attempt_id`` with ``assertion_count``, ``invocation_count``
-    (NA for the regex lane), ``generated_test_n``, and ``assertion_source``.
-    """
-    if not db_paths:
-        return pd.DataFrame()
-
-    from analysis.db import (
-        connect,
-        get_canonical_attempt_identities,
-        get_generated_test_executions,
-        get_invocations,
-        get_tool_attempt_generated_tests,
-    )
-    from analysis.files import find_databases
-
-    rows: list[dict] = []
-    for db_path in find_databases(list(db_paths)):
-        with connect(db_path) as conn:
-            execs = get_generated_test_executions(conn)
-            links = get_tool_attempt_generated_tests(conn)
-            invocations = get_invocations(conn)
-            identities = get_canonical_attempt_identities(conn)
-
-        llm_keys = {
-            int(row.local_attempt_id): row.attempt_id
-            for row in identities[identities["lane"] == "llm"].itertuples()
-        }
-        agentic_keys = {
-            int(row.local_attempt_id): row.attempt_id
-            for row in identities[identities["lane"] == "agentic"].itertuples()
-        }
-
-        # Per-member assertion/invocation counts (real Roslyn detection).
-        per_member = pd.DataFrame()
-        if not invocations.empty and "member_id" in invocations.columns:
-            inv = invocations.copy()
-            inv["is_assertion"] = pd.to_numeric(inv["is_assertion"], errors="coerce").fillna(0)
-            per_member = inv.groupby("member_id").agg(
-                assertions=("is_assertion", "sum"), invs=("is_assertion", "size"))
-
-        # LLM: prefer real invocations via member_id (populated post-migration + re-run);
-        # otherwise fall back to a regex over the stored generated test code.
-        if not execs.empty and "generation_attempt_id" in execs.columns:
-            has_member = "member_id" in execs.columns
-            for gaid, grp in execs.groupby("generation_attempt_id"):
-                aid = llm_keys.get(int(gaid))
-                if aid is None:
-                    continue
-                mids = ([int(m) for m in grp["member_id"].dropna()]
-                        if has_member and not per_member.empty else [])
-                mids = [m for m in mids if m in per_member.index]
-                if mids:
-                    rows.append({"attempt_id": aid,
-                                 "assertion_count": int(per_member.loc[mids, "assertions"].sum()),
-                                 "invocation_count": int(per_member.loc[mids, "invs"].sum()),
-                                 "generated_test_n": len(grp),
-                                 "assertion_source": "invocations"})
-                else:
-                    rows.append({"attempt_id": aid,
-                                 "assertion_count": int(grp.get("generated_test_code", pd.Series(dtype=str))
-                                                        .map(_count_assertions).sum()),
-                                 "invocation_count": pd.NA,
-                                 "generated_test_n": len(grp),
-                                 "assertion_source": "code_regex"})
-
-        # Agentic: real assertion detection from invocations on the test members.
-        if (not links.empty and "tool_attempt_id" in links.columns and not per_member.empty):
-            links = links.drop_duplicates(["tool_attempt_id", "member_id"])
-            for taid, grp in links.groupby("tool_attempt_id"):
-                aid = agentic_keys.get(int(taid))
-                if aid is None:
-                    continue
-                mids = [m for m in grp["member_id"] if m in per_member.index]
-                asserts = int(per_member.loc[mids, "assertions"].sum()) if mids else 0
-                ninv = int(per_member.loc[mids, "invs"].sum()) if mids else 0
-                rows.append({"attempt_id": aid,
-                             "assertion_count": asserts,
-                             "invocation_count": ninv,
-                             "generated_test_n": len(grp),
-                             "assertion_source": "invocations"})
-
-    if not rows:
-        return pd.DataFrame()
-    # Dedup is now a safety no-op for unique keys (LLM keys are repo-qualified, agentic keys
-    # use the unique artifact path); kept to guard against any residual duplicates.
-    return (pd.DataFrame(rows)
-            .groupby("attempt_id", as_index=False)
-            .agg(assertion_count=("assertion_count", "sum"),
-                 invocation_count=("invocation_count", "sum"),
-                 generated_test_n=("generated_test_n", "sum"),
-                 assertion_source=("assertion_source", "first")))
 
 
 def _baseline_mutants(mutants: pd.DataFrame, reports: pd.DataFrame) -> pd.DataFrame:
@@ -612,8 +483,6 @@ def save_datasets(
     output_dir: Path,
     tool_generated_test_links: pd.DataFrame | None = None,
     mutation_operators: pd.DataFrame | None = None,
-    assertion_observations: pd.DataFrame | None = None,
-    traced_assertions: pd.DataFrame | None = None,
     repository_families: pd.DataFrame | None = None,
 ) -> None:
     """Write all datasets to *output_dir*."""
@@ -624,8 +493,6 @@ def save_datasets(
         "generated_tests.csv": generated_tests,
         "tool_generated_test_links.csv": tool_generated_test_links,
         "mutation_operators.csv": mutation_operators,
-        "assertion_observations.csv": assertion_observations,
-        "traced_assertions.csv": traced_assertions,
         "evaluation_repository_families.csv": repository_families,
     }
     for filename, frame in optional.items():
@@ -653,26 +520,12 @@ def run(
     db_paths: list[str] | tuple[str, ...],
     artifacts_root: str | None,
     output_dir: str,
-    results_schema_version: str = ASSERTION_RESULTS_SCHEMA_VERSION,
 ) -> None:
-    """Build datasets for schema 4, or the explicit legacy schema-3 path."""
+    """Build all datasets from the result files, with the databases where they add to them."""
     out = ensure_output_dir(output_dir)
 
     print("Loading raw attempts...")
-    if results_schema_version == ASSERTION_RESULTS_SCHEMA_VERSION:
-        raw, raw_generated_tests, _, raw_assertions = read_schema4_result_bundle(
-            list(results), require_assertion_sidecar=True
-        )
-    elif results_schema_version == LEGACY_RESULTS_SCHEMA_VERSION:
-        raw, raw_generated_tests, _ = read_result_grains(
-            list(results),
-            expected_schema_version=LEGACY_RESULTS_SCHEMA_VERSION,
-        )
-        raw_assertions = pd.DataFrame()
-    else:
-        raise ValueError(
-            f"Unsupported results_schema_version: {results_schema_version}."
-        )
+    raw, raw_generated_tests, _ = read_result_grains(list(results))
     print(f"  {len(raw)} raw rows loaded.")
 
     # Normalize child rows separately so attempt counts cannot be inflated.
@@ -680,18 +533,6 @@ def run(
     tool_generated_test_links = build_tool_generated_test_links(db_paths)
 
     attempts = build_attempts_dataset(raw, raw_generated_tests)
-
-    assertions = normalize_assertion_observations(raw_assertions)
-    traced_assertions = build_traced_assertions_dataset(assertions)
-
-    # Schema 3 retains its explicitly labelled inventory-only fallback. Schema 4
-    # uses persisted/exported semantic evidence and never derives categories from
-    # regexes or invocation counts.
-    assertion_counts = pd.DataFrame()
-    if results_schema_version == LEGACY_RESULTS_SCHEMA_VERSION:
-        assertion_counts = build_assertion_counts(db_paths)
-        if not assertion_counts.empty and "attempt_id" in attempts.columns:
-            attempts = attempts.merge(assertion_counts, on="attempt_id", how="left")
 
     # RQ6 before/after diffs: coverage lines closed + mutants newly killed.
     metric_diffs = build_metric_diffs(db_paths)
@@ -719,8 +560,6 @@ def run(
         out,
         tool_generated_test_links=tool_generated_test_links,
         mutation_operators=mutation_operators,
-        assertion_observations=assertions if results_schema_version == ASSERTION_RESULTS_SCHEMA_VERSION else None,
-        traced_assertions=traced_assertions if results_schema_version == ASSERTION_RESULTS_SCHEMA_VERSION else None,
         repository_families=repository_families,
     )
 
@@ -731,7 +570,4 @@ def run(
     print(f"  repo families: {len(repository_families):,}")
     print(f"  gen. tests:   {len(generated_tests):,}")
     print(f"  tool links:   {len(tool_generated_test_links):,}")
-    print(f"  assertion observations: {len(assertions):,}")
-    if results_schema_version == LEGACY_RESULTS_SCHEMA_VERSION:
-        print(f"  legacy assertion inventory rows: {len(assertion_counts):,}")
     print(f"  mutation ops:   {len(mutation_operators):,}")

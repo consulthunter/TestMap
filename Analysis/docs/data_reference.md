@@ -6,7 +6,7 @@ Column and semantics reference for the datasets in `data/`. For the operational 
 ## Lanes and grain
 
 - `lane`: `llm` (direct LLM generation) or `agentic` (external tool).
-- Result schema v3 writes separate attempt, generated-test, and test-result CSVs with pinned target,
+- Result schema 5.0 writes separate attempt, generated-test, and test-result CSVs with pinned target,
   revision, manifest, and workspace-integrity provenance. Agentic attempts
   remain one row at attempt grain even when one tool invocation creates several tests.
 - `attempt_id` is a deterministic SHA-256 key over repository, experiment series/run, lane, stable
@@ -61,20 +61,33 @@ Column and semantics reference for the datasets in `data/`. For the operational 
   `test_files_changed`, `project_files_changed`, `deleted_files_count`. A non-zero production-file
   rate is a correctness risk.
 
+## Assertions
+
+From the result file, for attempts and for generated tests. [Docs/ASSERTIONS.md](../../Docs/ASSERTIONS.md) has the
+rules, and [the specification](../../specs/008-assertion-strength/spec.md) says what to mind in a comparison.
+
+| Column | Meaning |
+|---|---|
+| `assertion_count` | All assertions of the test, or of all tests of the attempt. Empty when there was no test to read, never zero. |
+| `assertion_strength` | `W1` to `W5` for weak checks, `S1` to `S3` for strong ones, `Unknown` when the test checks something of a kind TestMap doesn't know. |
+| `assertion_kinds` | How many check what, such as `value=2;error=1`. `always_true` counts assertions that can't fail; the label ignores them. |
+| `assertion_basis` | `Project` when the test was read as part of its project, `Text` when it was read from its code alone, because it was never applied or didn't compile. |
+| `assertion_strength_rules` | Version of the rules, `strength-1`. |
+
+The labels of the repository's own tests are only in the database: `test_assertion_strengths`, joined to `members`
+by `member_id`.
+
 ## DB-derived columns (require `--db` at build time)
 
 | Column(s) | Meaning |
 |---|---|
-| `assertion_count`, `invocation_count`, `assertion_source` | Assertions in the generated test. `assertion_source = invocations` is real Roslyn detection (validated tests with a persisted member); `code_regex` is the fallback for tests with no member. |
 | `lines_closed`, `mutants_newly_killed` | Before/after set differences vs the targeted source member: coverage-gap lines closed, and mutants that survived the baseline but were killed after. Tool lane uses `targeted_baseline_id` + `post_attempt_test_run_id`; LLM lane uses `baseline_test_run_id` + `test_run_id`. Gap differences require explicitly usable member and report coverage on both sides; an absent gap row alone is not evidence of coverage. |
 | `method_mutation_score_before`, `method_mutation_score_after`, `method_mutation_score_delta`, `method_mutants_before`, `method_mutants_after` | Mutation score of the targeted source member only, in percentage points: detected (Killed, Timeout) / valid (detected + Survived + NoCoverage) over that member's non-static mutants in each run; same run pairs as above. `method_mutants_*` is the valid-mutant denominator. All are `NaN` when a run did not mutate the member; the score is `NaN` when the member has no valid mutants. Unlike `mutation_score_*` (whole source project), this changes visibly when one test kills a few mutants. |
-| `generated_test_n` | Number of generated tests counted for the attempt (agents often produce several). |
 | `mutation_operators.csv` | Per repository revision × baseline report × mutator: status counts and `survival_rate` = Survived / (Survived + Killed). Includes `repository_key`, owner, commit, `mutation_testing_report_id`, and `_source_db`; profiles are restricted to the evaluation cohort. |
 
 These populate only when the relevant SQLite columns exist (added by the
 `AddGeneratedTestExecutionMemberAndBaseline` migration) and the experiment has been run with that
-build — otherwise the analysis degrades gracefully (e.g. LLM assertions fall back to regex; diffs
-stay `NaN`).
+build — otherwise the diffs stay `NaN`.
 
 ## Candidate-level additions (`evaluation_candidates.csv`)
 
@@ -111,9 +124,7 @@ in the same file share one member row, so its mapping reflects the latest attemp
 
 ## Empty datasets and rebuilds
 
-Header-only result grains and assertion sidecars are valid under the explicitly selected
-schema. Nonempty rows still require the correct version. A present, empty assertion sidecar
-is distinct from a missing sidecar. A successful rebuild overwrites or removes each optional
-evaluation output so an older cohort's generated tests, assertions, profiles, or families
-cannot remain in that output directory. MSR appends validate and align columns; legacy trace
-metadata stays nullable within the same CSV schema.
+Header-only result grains are valid. Nonempty rows still require the correct schema version. A
+successful rebuild overwrites or removes each optional evaluation output so an older cohort's
+generated tests, profiles, or families cannot remain in that output directory. MSR appends validate
+and align columns; legacy trace metadata stays nullable within the same CSV schema.

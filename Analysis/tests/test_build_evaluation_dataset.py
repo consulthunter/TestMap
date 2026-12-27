@@ -24,7 +24,7 @@ COMMIT_B = "89abcdef0123456789abcdef0123456789abcdef"
 
 def _llm_row(**kwargs) -> dict:
     row = {
-        "results_schema_version": "3.0",
+        "results_schema_version": "5.0",
         "row_kind": "attempt",
         "attempt_id": "llm-1",
         "experiment_run_uid": "run-1",
@@ -67,7 +67,7 @@ def _llm_row(**kwargs) -> dict:
 
 def _agentic_row(**kwargs) -> dict:
     row = {
-        "results_schema_version": "3.0",
+        "results_schema_version": "5.0",
         "row_kind": "attempt",
         "attempt_id": "agent-101",
         "experiment_run_uid": "run-1",
@@ -182,13 +182,6 @@ def gen_tests(raw_generated_tests):
 
 def test_attempt_dataset_has_both_lanes(attempts):
     assert set(attempts["lane"]) == {LANE_LLM, LANE_AGENTIC}
-
-
-def test_schema3_attempts_are_explicitly_not_measured_for_assertion_lineage(attempts):
-    assert set(attempts["assertion_measurement_status"]) == {"NotMeasured"}
-    assert set(attempts["assertion_measurement_reason"]) == {"HistoricalNotMeasured"}
-    assert attempts["recognized_assertion_count"].isna().all()
-    assert attempts["traced_assertion_count"].isna().all()
 
 
 def test_agentic_multi_test_attempt_collapses_once(attempts):

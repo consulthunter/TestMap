@@ -1,34 +1,11 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Operations;
 using TestMap.Models;
-using TestMap.Models.Experiment.Assertions;
 using TestMap.Models.Testing;
 
 namespace TestMap.Services.StaticAnalysis.Assertions;
 
-public enum AssertionOperandShape
-{
-    Unknown,
-    StaticArguments,
-    NUnitConstraint,
-    FluentReceiver,
-    ShouldlyReceiver,
-    ExceptionDelegate
-}
-
-public sealed record AssertionPatternMatch(
-    string Framework,
-    string Style,
-    string MethodName,
-    string MethodDisplay,
-    AssertionRecognitionKind RecognitionKind,
-    AssertionOperandShape OperandShape,
-    AssertionKind Kind)
-{
-    /// <summary>Whether the operands of this assertion can be traced.</summary>
-    public bool IsSupported => Kind != AssertionKind.Unknown && OperandShape != AssertionOperandShape.Unknown;
-}
+public sealed record AssertionPatternMatch(string Framework, string MethodName, AssertionKind Kind);
 
 /// <summary>
 /// Decides whether a call is an assertion, of which framework, and what kind of check it is. One call is one
@@ -36,9 +13,7 @@ public sealed record AssertionPatternMatch(
 /// </summary>
 public sealed class AssertionPatternCatalog
 {
-    public const string Version = AssertionLineagePolicy.CurrentCatalogVersion;
-
-    private const string CustomFramework = "LegacyOrCustom";
+    internal const string CustomFramework = "LegacyOrCustom";
 
     private readonly ProjectAssertionList _projectAssertions;
 
@@ -61,13 +36,6 @@ public sealed class AssertionPatternCatalog
             project.Config.TestingConfig, project.Owner, project.RepoName));
     }
 
-    public AssertionPatternMatch? Match(IInvocationOperation invocation)
-    {
-        return invocation.Syntax is InvocationExpressionSyntax syntax
-            ? Match(syntax, invocation.TargetMethod)
-            : null;
-    }
-
     public AssertionPatternMatch? Match(InvocationExpressionSyntax invocation, ISymbol? symbol)
     {
         return symbol is IMethodSymbol method
@@ -81,21 +49,7 @@ public sealed class AssertionPatternCatalog
         var type = method.ContainingType?.Name ?? string.Empty;
         var ns = method.ContainingNamespace?.ToDisplayString() ?? string.Empty;
 
-        AssertionPatternMatch Found(
-            string framework,
-            string style,
-            AssertionKind kind,
-            AssertionOperandShape shape = AssertionOperandShape.Unknown)
-        {
-            return new AssertionPatternMatch(
-                framework,
-                style,
-                name,
-                method.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat),
-                AssertionRecognitionKind.Semantic,
-                shape,
-                kind);
-        }
+        AssertionPatternMatch Found(string framework, AssertionKind kind) => new(framework, name, kind);
 
         if (IsIn(ns, "FluentAssertions") || IsIn(ns, "AwesomeAssertions"))
         {
@@ -110,45 +64,35 @@ public sealed class AssertionPatternCatalog
             // nothing tells those versions apart and they are recorded as FluentAssertions.
             return Found(
                 IsIn(ns, "AwesomeAssertions") ? "AwesomeAssertions" : "FluentAssertions",
-                "Fluent",
-                AssertionKindRules.ForFluent(name, invocation),
-                FluentShape(name));
+                AssertionKindRules.ForFluent(name, invocation));
         }
 
         if (IsIn(ns, "Shouldly"))
         {
             var isCheck = type == "Should" || name.StartsWith("Should", StringComparison.Ordinal);
             return isCheck && name != "ShouldSatisfyAllConditions"
-                ? Found("Shouldly", "Extension", AssertionKindRules.ForShouldly(name, invocation),
-                    AssertionOperandShape.ShouldlyReceiver)
+                ? Found("Shouldly", AssertionKindRules.ForShouldly(name, invocation))
                 : null;
         }
 
         if (FindClassicFramework(ns, type) is { } classic)
             return AssertionKindRules.IsClassicWithoutCheck(name)
                 ? null
-                : Found(classic, ClassicStyle(name), AssertionKindRules.ForClassic(name, invocation, method),
-                    ClassicShape(name));
+                : Found(classic, AssertionKindRules.ForClassic(name, invocation, method));
 
-        if (FindMockFramework(ns, type, name) is { } mock) return Found(mock, "Mock", AssertionKind.Mock);
+        if (FindMockFramework(ns, type, name) is { } mock) return Found(mock, AssertionKind.Mock);
         if (FindSnapshotFramework(ns, name) is { } snapshot)
-            return Found(snapshot, "Snapshot", AssertionKind.Snapshot);
+            return Found(snapshot, AssertionKind.Snapshot);
 
         if (_projectAssertions.Find(name, invocation.ArgumentList.Arguments.Count) is { } listed)
-            return Found("Project", "Listed", listed) with
-            {
-                RecognitionKind = AssertionRecognitionKind.SyntacticFallback
-            };
+            return Found("Project", listed);
 
         // Not a framework we know. Recognition has to rest on the declaring type and never on the method's
         // name alone: names such as Contains, Single, All and Empty are ordinary calls as well
         // (string.Contains, list.Single), and matching those counts an assertion's operands as assertions.
         if (name == "Should" || !type.Contains("Assert", StringComparison.OrdinalIgnoreCase)) return null;
 
-        return Found(CustomFramework, "Fallback", AssertionKind.Unknown) with
-        {
-            RecognitionKind = AssertionRecognitionKind.SyntacticFallback
-        };
+        return Found(CustomFramework, AssertionKind.Unknown);
     }
 
     /// <summary>
@@ -159,17 +103,7 @@ public sealed class AssertionPatternCatalog
     {
         var name = CSharpAnalysisRules.ExtractInvocationMethodName(invocation);
 
-        AssertionPatternMatch Found(AssertionKind kind)
-        {
-            return new AssertionPatternMatch(
-                CustomFramework,
-                "Fallback",
-                name,
-                name,
-                AssertionRecognitionKind.SyntacticFallback,
-                AssertionOperandShape.Unknown,
-                kind);
-        }
+        AssertionPatternMatch Found(AssertionKind kind) => new(CustomFramework, name, kind);
 
         if (_projectAssertions.Find(name, invocation.ArgumentList.Arguments.Count) is { } listed)
             return Found(listed);
@@ -264,27 +198,5 @@ public sealed class AssertionPatternCatalog
                 : null;
 
         return IsIn(ns, "Snapshooter") && name.StartsWith("Match", StringComparison.Ordinal) ? "Snapshooter" : null;
-    }
-
-    private static string ClassicStyle(string name)
-    {
-        if (name.StartsWith("That", StringComparison.Ordinal)) return "Constraint";
-        return RunsDelegate(name) ? "Exception" : "Classic";
-    }
-
-    private static AssertionOperandShape ClassicShape(string name)
-    {
-        if (name.StartsWith("That", StringComparison.Ordinal)) return AssertionOperandShape.NUnitConstraint;
-        return RunsDelegate(name) ? AssertionOperandShape.ExceptionDelegate : AssertionOperandShape.StaticArguments;
-    }
-
-    private static AssertionOperandShape FluentShape(string name)
-    {
-        return RunsDelegate(name) ? AssertionOperandShape.ExceptionDelegate : AssertionOperandShape.FluentReceiver;
-    }
-
-    private static bool RunsDelegate(string name)
-    {
-        return name.Contains("Throw", StringComparison.Ordinal) || name.StartsWith("Catch", StringComparison.Ordinal);
     }
 }

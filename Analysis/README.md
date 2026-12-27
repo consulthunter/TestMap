@@ -61,8 +61,6 @@ per repository database.
 | `evaluation_repository_families.csv` | one row per (repository family, lane), aggregating revisions explicitly |
 | `generated_tests.csv` | one row per generated/linked test |
 | `tool_generated_test_links.csv` | agentic tool attempt → generated test member links |
-| `assertion_observations.csv` | one row per recognized assertion from the schema-1 sidecar |
-| `traced_assertions.csv` | derived view containing only semantic `Traced` observations |
 | `mutation_operators.csv` | mutation-operator survival profile per repo (needs `--db`) |
 | `evaluation_overview.json` / `.csv` | headline totals and outcome counts |
 | `failures/failure_cases.csv` / `.jsonl` | qualitative failure dataset |
@@ -136,16 +134,13 @@ the repair step. Outcomes: `success` = any validated success in the chain; `vep`
 - Independent runs/work items remain separate chains. Repair costs follow numeric attempt order.
   VEP cost comparisons select successful VEP chains and pool both LLM arms; missing usage stays missing.
 - Candidate-weighted views are the primary headline; attempt-weighted is a sensitivity check.
-- `read_result_grains()` is the explicit schema-3 compatibility reader. Because schema 3 has no
-  classified lineage, its assertion status is `NotMeasured` and its category counts remain null.
-- `read_schema4_result_bundle()` reads schema-4 attempts/children together with the schema-1
-  `*.assertions.csv` sidecar. Only these persisted semantic observations can populate `Traced`,
-  `Trivial`, and `Unresolved`; legacy regex or invocation counts remain inventory-only.
-- Run the strict audit before publishing assertion-quality results. It blocks unsupported versions,
-  missing policy/reasons, duplicate or orphan identities, broken trace paths, count mismatches,
-  missing sidecars, and cross-lane policy differences.
-- Assertion lineage measures direct data dependence only. `Traced` does not establish oracle
-  strength or mutation sensitivity, and it does not attribute a mutant kill to the assertion.
+- `read_result_grains()` reads results schema 5.0 only. A file of TestMap version 3 (schema 3.0 or 4.0) is refused:
+  analyze it with version 3, for the evaluation of January 2027 with the tag `eval-jan10`.
+- `assertion_count` and `assertion_strength` say how many checks a test makes and of what kind, `W1` to `S3`. They
+  don't say that the checks are right or that they kill mutants, so read them beside the mutation score.
+  The rules are in [Docs/ASSERTIONS.md](../Docs/ASSERTIONS.md).
+- Run the audit before you publish results about assertions. It reports counts without a label, labels made with
+  other rules, and attempts whose count isn't the sum of their tests.
 
 Design rationale and methodology: [analysis_plan.md](analysis_plan.md).
 Column dictionary and lane-specific details: [docs/data_reference.md](docs/data_reference.md).

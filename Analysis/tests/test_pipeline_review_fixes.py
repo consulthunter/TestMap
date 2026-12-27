@@ -6,14 +6,14 @@ import pytest
 
 from analysis.build_evaluation_dataset import build_metric_diffs, build_mutation_operators, save_datasets
 from analysis.build_evaluation_dataset import run as build_datasets
-from analysis.audit_evaluation_data import audit_assertion_lineage
+from analysis.audit_evaluation_data import audit_assertion_strength
 from analysis.build_msr_datasets import _CsvAppender
 from analysis.export_training_dataset import build_mapping_rows, build_pair_rows
-from analysis.files import read_result_grains, read_schema4_result_bundle
+from analysis.files import read_result_grains
 from analysis.msr_frames import load_mappings
 from analysis.normalize import build_candidate_summary, build_paired_comparison
 from analysis.export_failure_cases import build_failure_cases
-from tests.test_assertion_lineage import _result_row, _assertion_row
+from tests.test_assertion_strength import result_row
 
 
 def _attempt(aid, number=1, success=True, run="run-1", work="work-1", **extra):
@@ -235,7 +235,7 @@ def test_training_does_not_pool_unattributed_measurements(database, table, colum
 
 def test_optional_outputs_do_not_survive_a_new_cohort(tmp_path):
     optional = ["generated_tests.csv", "tool_generated_test_links.csv", "mutation_operators.csv",
-                "assertion_observations.csv", "traced_assertions.csv", "evaluation_repository_families.csv"]
+                "evaluation_repository_families.csv"]
     for name in optional:
         pd.DataFrame([{"attempt_id": "old"}]).to_csv(tmp_path / name, index=False)
     save_datasets(pd.DataFrame([{"attempt_id": "new"}]), pd.DataFrame(), pd.DataFrame(),
@@ -243,39 +243,33 @@ def test_optional_outputs_do_not_survive_a_new_cohort(tmp_path):
     assert all(not (tmp_path / name).exists() for name in optional)
 
 
-def test_empty_result_children_and_sidecar_are_valid(tmp_path):
+def test_empty_result_children_are_valid(tmp_path):
     path = tmp_path / "results.csv"
-    pd.DataFrame([_result_row(recognized_assertion_count=0)]).to_csv(path, index=False)
+    pd.DataFrame([result_row()]).to_csv(path, index=False)
     for suffix in ("generated-tests", "test-results"):
-        pd.DataFrame(columns=_result_row()).to_csv(tmp_path / f"results-{suffix}.csv", index=False)
-    pd.DataFrame(columns=_assertion_row(1, "Traced", 0)).to_csv(tmp_path / "results.assertions.csv", index=False)
-    attempts, generated, tests, assertions = read_schema4_result_bundle([str(path)])
+        pd.DataFrame(columns=result_row()).to_csv(tmp_path / f"results-{suffix}.csv", index=False)
+    attempts, generated, tests = read_result_grains([str(path)])
     assert len(attempts) == 1
-    assert generated.empty and tests.empty and assertions.empty
-    assert assertions.attrs["sidecar_present"]
+    assert generated.empty and tests.empty
 
 
 def test_failed_cohort_with_empty_children_builds_and_audits(tmp_path):
     path = tmp_path / "results.csv"
-    row = _result_row(
-        outcome_classification="ValidationFailed", assertion_measurement_status="Unavailable",
-        assertion_measurement_reason="NoAppliedTestArtifact", generated_test_member_id=None,
-        recognized_assertion_count=None, traced_assertion_count=None,
-        trivial_assertion_count=None, unresolved_assertion_count=None,
-        no_recognized_assertions=None,
+    row = result_row(
+        outcome_classification="ValidationFailed", generated_test_member_id=None,
+        assertion_count=None, assertion_strength=None, assertion_kinds=None,
+        assertion_basis=None, assertion_strength_rules=None,
     )
     pd.DataFrame([row]).to_csv(path, index=False)
     for suffix in ("generated-tests", "test-results"):
         pd.DataFrame(columns=row).to_csv(tmp_path / f"results-{suffix}.csv", index=False)
-    pd.DataFrame(columns=_assertion_row(1, "Traced", 0)).to_csv(tmp_path / "results.assertions.csv", index=False)
     output = tmp_path / "built"
     build_datasets([str(path)], (), None, str(output))
     attempts = pd.read_csv(output / "evaluation_attempts.csv")
     assert len(attempts) == 1
     assert not attempts.positive_impact.iloc[0]
-    assertions = pd.read_csv(output / "assertion_observations.csv")
-    assert assertions.empty
-    assert audit_assertion_lineage(attempts, pd.DataFrame(), assertions, sidecar_present=True) == []
+    assert attempts.assertion_count.isna().all()
+    assert audit_assertion_strength(attempts, pd.DataFrame()) == []
 
 
 def test_blank_schema_on_nonempty_row_still_fails(tmp_path):
