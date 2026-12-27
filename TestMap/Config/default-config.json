@@ -236,10 +236,6 @@
         "Enabled": true,
         "ToolIds": ["openhands"],
         "RequireAvailabilityInSetup": true
-      },
-      "Assertions": {
-        "Enabled": true,
-        "MaxDepth": 4
       }
     },
     "Tools": [

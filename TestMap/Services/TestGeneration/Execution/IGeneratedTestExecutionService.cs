@@ -74,12 +74,7 @@ public sealed class GeneratedTestExecutionResult
     public int? BaselineTestRunId { get; init; }
     /// <summary>DB id of the persisted generated-test member (when it validated and was analyzed).</summary>
     public int? GeneratedTestMemberId { get; init; }
-    /// <summary>The source member this attempt was asked to exercise.</summary>
-    public int? IntendedSourceMemberId { get; init; }
-    /// <summary>
-    /// Transient assertion evidence captured while the applied test source still exists.
-    /// It is persisted only after the attempt and test-execution identifiers are allocated.
-    /// </summary>
-    public AssertionLineageAnalysisResult? AssertionLineageAnalysis { get; init; }
+    /// <summary>The assertions of the test as it stands in its project; null when it never became part of it.</summary>
+    public TestAssertions? Assertions { get; init; }
     public DateTime ExecutedAt { get; init; } = DateTime.UtcNow;
 }

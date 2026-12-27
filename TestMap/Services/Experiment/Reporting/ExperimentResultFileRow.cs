@@ -1,12 +1,16 @@
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
+using TestMap.Models.Testing;
 
 namespace TestMap.Services.Experiment.Reporting;
 
 public sealed class ExperimentResultFileRow
 {
-    public string ResultsSchemaVersion { get; init; } = "4.0";
+    /// <summary>5.0 has the count and strength of the assertions in place of 4.0's tracing of them.</summary>
+    public const string CurrentSchemaVersion = "5.0";
+
+    public string ResultsSchemaVersion { get; init; } = CurrentSchemaVersion;
     public string RowKind { get; init; } = "attempt";
     public string AttemptId { get; init; } = string.Empty;
     public int ExperimentRunId { get; init; }
@@ -111,19 +115,15 @@ public sealed class ExperimentResultFileRow
     public string ImpactMeasurementStatus { get; init; } = string.Empty;
     public string ImpactAttribution { get; init; } = "attempt_level";
     public string MeasurementPolicyVersion { get; init; } = EvaluationImpactPolicy.Version;
-    public string AssertionMeasurementStatus { get; init; } = string.Empty;
-    public string AssertionMeasurementReason { get; init; } = string.Empty;
-    public string AssertionPolicyVersion { get; init; } = string.Empty;
-    public string AssertionCatalogVersion { get; init; } = string.Empty;
-    public int? AssertionMaxDepth { get; init; }
-    public int? RecognizedAssertionCount { get; init; }
-    public int? UnrecognizedAssertionCount { get; init; }
-    public int? TracedAssertionCount { get; init; }
-    public int? TrivialAssertionCount { get; init; }
-    public int? UnresolvedAssertionCount { get; init; }
-    public bool? NoRecognizedAssertions { get; init; }
-    public double? AssertionAnalysisDurationMs { get; init; }
-    public string AssertionAttribution { get; init; } = string.Empty;
+
+    /// <summary>All assertions of the test, or of all tests of the attempt; null when they weren't read.</summary>
+    public int? AssertionCount { get; init; }
+    public AssertionStrength? AssertionStrength { get; init; }
+
+    /// <summary>How many of them check what, as "value=2;error=1".</summary>
+    public string? AssertionKinds { get; init; }
+    public AssertionBasis? AssertionBasis { get; init; }
+
     public string ToolObservedOutcome { get; init; } = string.Empty;
     public string FailureKind { get; init; } = string.Empty;
     public string FailureStage { get; init; } = string.Empty;

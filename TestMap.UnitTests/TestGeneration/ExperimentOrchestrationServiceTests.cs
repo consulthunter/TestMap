@@ -436,6 +436,7 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             generationApproaches: [],
             new RollbackWorkspaceService(context),
             new AlwaysCleanWorkspaceIntegrityService(),
+            assertionStrengthRepository: null!,
             candidateBaselineStore: candidateBaselineStore);
     }
 

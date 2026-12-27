@@ -9,6 +9,7 @@ using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
 using TestMap.Persistence.Ef.Entities.Testing;
+using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Services.Experiment.Execution;
 
 namespace TestMap.UnitTests.AgentTools;
@@ -567,5 +568,6 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
             toolPostAttemptMeasurementService: null!,
             generationApproaches: [],
             workspace: null!,
-            workspaceIntegrity: null!);
+            workspaceIntegrity: null!,
+            assertionStrengthRepository: new TestAssertionStrengthRepository(db));
 }

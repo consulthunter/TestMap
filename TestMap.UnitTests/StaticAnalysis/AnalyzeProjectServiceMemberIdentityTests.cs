@@ -11,6 +11,7 @@ using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities;
 using TestMap.Persistence.Ef.Repositories.Code;
 using TestMap.Persistence.Ef.Repositories.Rules;
+using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Services.StaticAnalysis;
 using CSharpSolutionModel = TestMap.Models.Code.CSharpSolutionModel;
 
@@ -220,6 +221,63 @@ public sealed class AnalyzeProjectServiceMemberIdentityTests
         Assert.Contains("List<T> values", concat.FullString);
     }
 
+    /// <summary>
+    /// The assertions of the repository's own tests stay as they were mined, also when an attempt changes a
+    /// helper they call. A test that an attempt adds or changes gets a row of its own.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task AnalyzeProjectAsync_AssertionsOfMinedTests_AreNotRewrittenByAnAttempt()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDbAsync(connection);
+
+        const string checks = """
+                              namespace Xunit
+                              {
+                                  public static class Assert
+                                  {
+                                      public static void Equal(int a, int b) { }
+                                      public static void NotNull(object a) { }
+                                  }
+                              }
+                              namespace Source { public static class Checks { public static void Two(int x) => Xunit.Assert.Equal(2, x); } }
+                              """;
+        static string Tests(string helper, string added) => $$"""
+            namespace Source.Tests;
+            public class FactAttribute : System.Attribute { }
+            public class ThingTests
+            {
+                [Fact] public void Mined() { Helper(2); Source.Checks.Two(2); }
+                private void Helper(int x) { {{helper}} }
+                {{added}}
+            }
+            """;
+
+        var testProject = MakeProjectModel(TestProjPath, [SourceProjPath]);
+        var before = CreateSolution(
+            [("src/Source/Checks.cs", checks)],
+            [("tests/Source.Tests/ThingTests.cs", Tests("Xunit.Assert.NotNull(x);", ""))]);
+        await CreateService(db, before).AnalyzeProjectAsync(testProject);
+
+        var after = CreateSolution(
+            [("src/Source/Checks.cs", checks)],
+            [("tests/Source.Tests/ThingTests.cs",
+                Tests("Xunit.Assert.Equal(2, x);", "[Fact] public void Added() { Xunit.Assert.NotNull(this); }"))]);
+        await CreateService(db, after)
+            .AnalyzeProjectAsync(testProject, origin: MemberAnalysisOrigin.ToolAttempt(7));
+
+        var rows = await db.TestAssertionStrengths.Include(x => x.Member).ToListAsync();
+        Assert.Equal(2, rows.Count);
+        var mined = Assert.Single(rows, x => x.Member!.Name == "Mined");
+        Assert.Equal((2, 1, 1, 2), (mined.AssertionCount, mined.ExistenceCount, mined.ValueCount, mined.HelperCount));
+        Assert.Equal("S1", mined.AssertionStrength);
+        var added = Assert.Single(rows, x => x.Member!.Name == "Added");
+        Assert.Equal((1, "W2", "Project", "strength-1"),
+            (added.AssertionCount, added.AssertionStrength, added.Basis, added.StrengthRules));
+    }
+
     // ─── helpers ─────────────────────────────────────────────────────────────
 
     private static async Task<TestMapDbContext> CreateDbAsync(SqliteConnection connection)
@@ -314,7 +372,8 @@ public sealed class AnalyzeProjectServiceMemberIdentityTests
             new InvocationRepository(db),
             new RuleAuditRepository(db),
             workspace,
-            mappingService);
+            mappingService,
+            new TestAssertionStrengthRepository(db));
     }
 
     private sealed class InMemoryStaticAnalysisWorkspace : IStaticAnalysisWorkspace

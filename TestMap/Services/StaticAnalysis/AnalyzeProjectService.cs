@@ -6,6 +6,7 @@ using TestMap.App;
 using TestMap.Models.Code;
 using TestMap.Persistence.Ef.Repositories.Code;
 using TestMap.Persistence.Ef.Repositories.Rules;
+using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Rules;
 using TestMap.Services.StaticAnalysis.Assertions;
 
@@ -29,6 +30,8 @@ public class AnalyzeProjectService : IAnalyzeProjectService
     private readonly IStaticAnalysisWorkspace _staticAnalysisWorkspace;
     private readonly SourceTestMappingRefreshService _sourceTestMappingRefreshService;
     private readonly AssertionPatternCatalog _assertions;
+    private readonly AssertionStrengthAnalyzer _assertionStrengthAnalyzer;
+    private readonly TestAssertionStrengthRepository _assertionStrengthRepository;
     private readonly Dictionary<string, HashSet<string>> _dispatchTargetAliases = new(StringComparer.Ordinal);
 
     public AnalyzeProjectService(
@@ -43,7 +46,8 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         InvocationRepository invocationRepository,
         RuleAuditRepository ruleAuditRepository,
         IStaticAnalysisWorkspace staticAnalysisWorkspace,
-        SourceTestMappingRefreshService sourceTestMappingRefreshService)
+        SourceTestMappingRefreshService sourceTestMappingRefreshService,
+        TestAssertionStrengthRepository assertionStrengthRepository)
     {
         _context = context;
         _cSharpProjectRepository = cSharpProjectRepository;
@@ -58,6 +62,8 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         _staticAnalysisWorkspace = staticAnalysisWorkspace;
         _sourceTestMappingRefreshService = sourceTestMappingRefreshService;
         _assertions = AssertionPatternCatalog.ForProject(context.Project);
+        _assertionStrengthAnalyzer = new AssertionStrengthAnalyzer(_assertions);
+        _assertionStrengthRepository = assertionStrengthRepository;
     }
 
     public async Task AnalyzeProjectAsync(
@@ -203,6 +209,11 @@ public class AnalyzeProjectService : IAnalyzeProjectService
 
                 var memberId = await _memberRepository.InsertOrUpdateAsync(pendingMember.Model);
                 state.MemberIds[pendingMember.SymbolKey] = memberId;
+                if (pendingMember.Model.IsTestMember)
+                    await _assertionStrengthRepository.SaveForMemberAsync(
+                        memberId,
+                        _assertionStrengthAnalyzer.Analyze(memberDeclaration, semanticModel),
+                        origin);
                 CollectDispatchAliases(pendingMember.Symbol, pendingMember.SymbolKey);
 
                 CollectSignatureRelationships(objectKey, pendingMember.Symbol, pendingMember.SymbolKey, state);

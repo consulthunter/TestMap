@@ -4,7 +4,6 @@ using TestMap.Persistence.Ef.Entities.AgentTools;
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.Experiment;
-using TestMap.Persistence.Ef.Entities.Experiment.Assertions;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
 using TestMap.Persistence.Ef.Entities.Rules;
 using TestMap.Persistence.Ef.Entities.Testing;
@@ -38,6 +37,7 @@ public class TestMapDbContext : DbContext
     public DbSet<TestResultEntity> TestResults => Set<TestResultEntity>();
     public DbSet<TestRunEntity> TestRuns => Set<TestRunEntity>();
     public DbSet<TestSmellEntity> TestSmells => Set<TestSmellEntity>();
+    public DbSet<TestAssertionStrengthEntity> TestAssertionStrengths => Set<TestAssertionStrengthEntity>();
     public DbSet<ExperimentRunEntity> ExperimentRuns => Set<ExperimentRunEntity>();
     public DbSet<CandidateCohortEntity> CandidateCohorts => Set<CandidateCohortEntity>();
     public DbSet<CandidateCohortMemberEntity> CandidateCohortMembers => Set<CandidateCohortMemberEntity>();
@@ -55,12 +55,6 @@ public class TestMapDbContext : DbContext
     public DbSet<ToolAttemptGeneratedTestEntity> ToolAttemptGeneratedTests => Set<ToolAttemptGeneratedTestEntity>();
     public DbSet<WorkspaceIntegrityObservationEntity> WorkspaceIntegrityObservations => Set<WorkspaceIntegrityObservationEntity>();
     public DbSet<CandidateBaselineEntity> CandidateBaselines => Set<CandidateBaselineEntity>();
-    public DbSet<AssertionLineageMeasurementEntity> AssertionLineageMeasurements =>
-        Set<AssertionLineageMeasurementEntity>();
-    public DbSet<GeneratedTestAssertionSummaryEntity> GeneratedTestAssertionSummaries =>
-        Set<GeneratedTestAssertionSummaryEntity>();
-    public DbSet<AssertionObservationEntity> AssertionObservations => Set<AssertionObservationEntity>();
-    public DbSet<AssertionLineageStepEntity> AssertionLineageSteps => Set<AssertionLineageStepEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

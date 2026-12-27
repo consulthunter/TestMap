@@ -224,6 +224,12 @@ public sealed class AssertionStrengthTests
         Assert.Equal(AssertionStrength.S3, counts.Strength);
     }
 
+    [Fact]
+    public void Sum_WithoutTestsIsNotMeasured()
+    {
+        Assert.Null(TestAssertions.Sum([]));
+    }
+
     private static AssertionStrengthAnalyzer Analyzer() => new(AssertionPatternCatalog.Shared);
 
     private static AssertionCounts Count(string body, string usings = "Xunit", string members = "", string types = "")

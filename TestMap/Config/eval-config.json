@@ -241,10 +241,6 @@
           "openhands-openai"
         ],
         "RequireAvailabilityInSetup": true
-      },
-      "Assertions": {
-        "Enabled": true,
-        "MaxDepth": 4
       }
     },
     "Tools": [

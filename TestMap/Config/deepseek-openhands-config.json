@@ -240,10 +240,6 @@
         "Enabled": true,
         "ToolIds": ["openhands-custom-deepseek"],
         "RequireAvailabilityInSetup": true
-      },
-      "Assertions": {
-        "Enabled": true,
-        "MaxDepth": 4
       }
     },
     "Tools": [

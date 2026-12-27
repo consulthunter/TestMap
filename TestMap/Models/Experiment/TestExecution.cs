@@ -69,12 +69,6 @@ public class TestExecution
     /// <summary>Number of helper methods added by the patch applier (0 for non-patch paths).</summary>
     public int AppliedHelperCount { get; set; }
 
-    /// <summary>The source member identity used for assertion-lineage attribution.</summary>
-    public int? IntendedSourceMemberId { get; set; }
-
-    /// <summary>
-    /// Attempt-time assertion evidence. This property is transient and is never mapped to
-    /// <c>generated_test_executions</c>.
-    /// </summary>
-    public AssertionLineageAnalysisResult? AssertionLineageAnalysis { get; set; }
+    /// <summary>The assertions of the test, saved in their own table; null when they couldn't be read.</summary>
+    public TestAssertions? Assertions { get; set; }
 }
