@@ -26,7 +26,6 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(x => x.ExistingTestOutcome).HasColumnName("existing_test_outcome");
         builder.Property(x => x.IsExperimentEligible).HasColumnName("is_experiment_eligible").IsRequired();
         builder.Property(x => x.IneligibilityReason).HasColumnName("ineligibility_reason");
-        builder.Property(x => x.RiskScore).HasColumnName("risk_score");
         builder.Property(x => x.MetricDrivenScore).HasColumnName("metric_driven_score");
         builder.Property(x => x.ExpectedMetricDelta).HasColumnName("expected_metric_delta");
         builder.Property(x => x.MetricGuardrailStatus).HasColumnName("metric_guardrail_status");

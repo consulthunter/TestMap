@@ -19,10 +19,6 @@ public class CandidateMethod
     public string? ExistingTestMethodName { get; set; }
     public double BaselineCoverage { get; set; }
     public double ComplexityScore { get; set; }
-    public double? RiskScore { get; set; }
-    public Dictionary<RiskFactorKind, double> RiskFactorScores { get; set; } = new();
-    public Dictionary<RiskFactorKind, double> RiskWeights { get; set; } = new();
-    public string RiskSelectionReason { get; set; } = string.Empty;
     public double? MetricDrivenScore { get; set; }
     public double? ExpectedMetricDelta { get; set; }
     public double? MetricConfidence { get; set; }

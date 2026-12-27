@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using TestMap.Persistence.Ef;
 
 namespace TestMap.UnitTests.Persistence;
@@ -49,6 +51,46 @@ public sealed class TestMapDatabaseInitializerTests
         Assert.Null(ex);
     }
 
+    /// <summary>
+    /// A database whose newest migration is the last one of version 3 is refused, and keeps its tables,
+    /// columns and migration history.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task InitializeAsync_OnVersion3Database_RefusesAndChangesNothing()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = CreateDbContext(connection);
+        await db.GetService<IMigrator>().MigrateAsync("AddCandidateBaselines");
+        var before = await ReadSchemaAsync(connection);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new TestMapDatabaseInitializer().InitializeAsync(db));
+
+        Assert.Contains("was made by TestMap 3", exception.Message);
+        Assert.Contains("nothing in it was changed", exception.Message);
+        Assert.True(await TableExistsAsync(connection, "candidate_method_risk_scores"));
+        Assert.Equal(before, await ReadSchemaAsync(connection));
+    }
+
+    /// <summary>
+    /// The name the initializer looks for has to be the one of a migration that exists, or every
+    /// version 4 database would be refused.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task FirstVersion4Migration_IsTheOneAfterVersion3()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var db = CreateDbContext(connection);
+        var migrations = db.Database.GetMigrations().ToList();
+
+        var lastOfVersion3 = migrations.FindIndex(id => id.EndsWith("_AddCandidateBaselines"));
+
+        Assert.EndsWith("_" + TestMapDatabaseInitializer.FirstVersion4Migration, migrations[lastOfVersion3 + 1]);
+    }
+
     // ─── Infrastructure ───────────────────────────────────────────────────────
 
     private static TestMapDbContext CreateDbContext(SqliteConnection connection)
@@ -57,6 +99,18 @@ public sealed class TestMapDatabaseInitializerTests
             .UseSqlite(connection)
             .Options;
         return new TestMapDbContext(options);
+    }
+
+    private static async Task<List<string>> ReadSchemaAsync(SqliteConnection connection)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT name || ':' || coalesce(sql, '') FROM sqlite_master UNION ALL " +
+            "SELECT MigrationId FROM __EFMigrationsHistory ORDER BY 1;";
+        await using var reader = await command.ExecuteReaderAsync();
+        var rows = new List<string>();
+        while (await reader.ReadAsync()) rows.Add(reader.GetString(0));
+        return rows;
     }
 
     private static async Task<bool> TableExistsAsync(SqliteConnection connection, string tableName)

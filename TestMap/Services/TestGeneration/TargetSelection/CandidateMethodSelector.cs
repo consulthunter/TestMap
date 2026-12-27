@@ -73,9 +73,7 @@ public sealed class CandidateMethodSelector
             Strategy = strategy,
             CandidateLimit = configuredSelection.CandidateLimit,
             ContextMappingMode = config.ContextMappingMode ?? configuredSelection.ContextMappingMode,
-            RiskWeights = configuredSelection.RiskWeights,
-            MetricDrivenImprovement = configuredSelection.MetricDrivenImprovement,
-            FailOnMissingRiskInputs = configuredSelection.FailOnMissingRiskInputs
+            MetricDrivenImprovement = configuredSelection.MetricDrivenImprovement
         };
     }
 

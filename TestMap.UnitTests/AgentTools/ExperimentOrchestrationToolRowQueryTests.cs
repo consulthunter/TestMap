@@ -546,7 +546,6 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
             attemptRepo: null!,
             stepRepo: null!,
             executionRepo: null!,
-            riskScoreRepo: null!,
             generatedTestExecutionService: null!,
             generationValidationService: null!,
             generationClassificationService: null!,

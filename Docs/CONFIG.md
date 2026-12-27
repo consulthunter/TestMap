@@ -140,7 +140,9 @@ Config values win over environment values. If the JSON field is non-empty, TestM
 Core fields:
 
 - `Objective`: usually `test-suite-expansion`.
-- `CandidateSelectionStrategy`: target selection strategy.
+- `CandidateSelectionStrategy`: how candidate methods are ordered: `existing` (as they are read from the database) or
+  `metric-driven-improvement`. `risk-weighted` was removed in version 4, and a config that names it stops
+  with a message.
 - `Approaches`: generation approaches to compare.
 - `MetricsPaths`: evidence modes, such as `coverage`, `mutation`, or `coverage-and-mutation`.
 - `BudgetModes`: `pass-at1`, `pass-at5`, or `pass-at1-repair-at5`.

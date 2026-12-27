@@ -5,9 +5,7 @@ using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Entities.Experiment.Assertions;
-using TestMap.Persistence.Ef.Entities.FlakyTestDetection;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
-using TestMap.Persistence.Ef.Entities.RiskScoring;
 using TestMap.Persistence.Ef.Entities.Rules;
 using TestMap.Persistence.Ef.Entities.Testing;
 
@@ -37,9 +35,6 @@ public class TestMapDbContext : DbContext
     public DbSet<MutationTestingReportEntity> MutationTestingReports => Set<MutationTestingReportEntity>();
     public DbSet<MutantEntity> Mutants => Set<MutantEntity>();
     public DbSet<MutantSurvivedTestEntity> MutantSurvivedTests => Set<MutantSurvivedTestEntity>();
-    public DbSet<CandidateMethodRiskScoreEntity> CandidateMethodRiskScores => Set<CandidateMethodRiskScoreEntity>();
-    public DbSet<FlakyTestScoreEntity> FlakyTestScores => Set<FlakyTestScoreEntity>();
-    public DbSet<FlakyTestRerunResultEntity> FlakyTestRerunResults => Set<FlakyTestRerunResultEntity>();
     public DbSet<TestResultEntity> TestResults => Set<TestResultEntity>();
     public DbSet<TestRunEntity> TestRuns => Set<TestRunEntity>();
     public DbSet<TestSmellEntity> TestSmells => Set<TestSmellEntity>();

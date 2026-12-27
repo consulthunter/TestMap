@@ -115,7 +115,7 @@ public sealed class CandidateInventoryRepositoryTests
 
     /// <summary>
     /// Replacing rows for the Existing strategy does not delete or modify rows that were
-    /// inserted under the RiskWeighted strategy for the same project.
+    /// inserted under the MetricDrivenImprovement strategy for the same project.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
@@ -129,13 +129,13 @@ public sealed class CandidateInventoryRepositoryTests
         await repo.ReplaceForProjectStrategyAsync(1, TargetSelectionStrategy.Existing,
             [MakeItem(1, 10, "ExistingMethod", strategy: TargetSelectionStrategy.Existing)]);
 
-        await repo.ReplaceForProjectStrategyAsync(1, TargetSelectionStrategy.RiskWeighted,
-            [MakeItem(1, 20, "RiskMethod", strategy: TargetSelectionStrategy.RiskWeighted)]);
+        await repo.ReplaceForProjectStrategyAsync(1, TargetSelectionStrategy.MetricDrivenImprovement,
+            [MakeItem(1, 20, "MetricMethod", strategy: TargetSelectionStrategy.MetricDrivenImprovement)]);
 
         Assert.Equal(1, await db.CandidateInventory.CountAsync(x =>
             x.SelectionStrategy == "Existing"));
         Assert.Equal(1, await db.CandidateInventory.CountAsync(x =>
-            x.SelectionStrategy == "RiskWeighted"));
+            x.SelectionStrategy == "MetricDrivenImprovement"));
     }
 
     /// <summary>
@@ -188,7 +188,7 @@ public sealed class CandidateInventoryRepositoryTests
 
         Assert.Equal(3, await repo.CountAsync(1, TargetSelectionStrategy.Existing));
         Assert.Equal(1, await repo.CountAsync(2, TargetSelectionStrategy.Existing));
-        Assert.Equal(0, await repo.CountAsync(1, TargetSelectionStrategy.RiskWeighted));
+        Assert.Equal(0, await repo.CountAsync(1, TargetSelectionStrategy.MetricDrivenImprovement));
     }
 
     /// <summary>

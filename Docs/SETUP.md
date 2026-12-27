@@ -137,6 +137,9 @@ alone:
 A config copied from version 3 still names its images: change them to `testmap4/...`, and the paths too.
 Use a second clone, never the checkout that is running an experiment.
 
+A database from version 3 isn't converted. Version 4 stops with a message when a config's output folder holds
+one, and leaves the file as it is. Give version 4 an output folder of its own.
+
 To see everything version 4 has, or to remove its containers:
 
 ```powershell
