@@ -7,6 +7,7 @@
  */
 
 using System.Text.RegularExpressions;
+using System.Xml;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.MSBuild;
 using TestMap.App;
@@ -21,12 +22,33 @@ public class ExtractInformationService(
     IProjectBuildAnalysisService projectBuildAnalysisService,
     IStaticAnalysisWorkspace staticAnalysisWorkspace) : IExtractInformationService
 {
+    private readonly List<string> _loadFailures = [];
+
     /// <summary>
     ///     Entry point for service
     /// </summary>
+    /// <exception cref="InvalidOperationException">
+    ///     A solution couldn't be loaded here. Going on would record the repository as if the projects of
+    ///     that solution didn't exist.
+    /// </exception>
     public virtual async Task ExtractInfoAsync()
     {
+        _loadFailures.Clear();
         await FindAllSolutionFilesAsync();
+
+        foreach (var pin in staticAnalysisWorkspace.IgnoredSdkPins)
+            context.Project.Logger?.Warning(
+                "{GlobalJsonPath} asks for .NET SDK {RequestedSdk}, which isn't installed. The projects were loaded for analysis with SDK {UsedSdk}; the tests still follow the file.",
+                pin.GlobalJsonPath,
+                pin.RequestedSdk,
+                pin.UsedSdk);
+
+        if (_loadFailures.Count == 0) return;
+
+        var message = "The repository is stopped, because its projects can't all be loaded. " +
+                      string.Join(" ", _loadFailures);
+        context.Project.Logger?.Error("{LoadFailures}", message);
+        throw new InvalidOperationException(message);
     }
 
     /// <summary>
@@ -48,6 +70,9 @@ public class ExtractInformationService(
             context.Project.Logger?.Information($"Solution file found: {solution}");
             await LoadSolutionAsync(solution);
         }
+
+        if (solutions.Count > 0 && _loadFailures.Count == 0 && context.Project.Solutions.Count == 0)
+            _loadFailures.Add($"None of its {solutions.Count} solution files is valid.");
     }
 
     /// <summary>
@@ -110,9 +135,15 @@ public class ExtractInformationService(
                 context.Project.Logger?.Warning($"Solution {solution.FilePath} already exists in the list.");
             }
         }
+        catch (Exception ex) when (ex is FormatException or XmlException)
+        {
+            // The file itself is broken. Repositories keep such files on purpose, as test data.
+            context.Project.Logger?.Warning(ex, "Skipping {SolutionPath}: it isn't a valid solution file.", solutionPath);
+        }
         catch (Exception ex)
         {
             context.Project.Logger?.Error(ex, "Failed to load solution {SolutionPath}", solutionPath);
+            _loadFailures.Add($"{Path.GetFileName(solutionPath)}: {ex.Message}");
         }
 
         context.Project.Logger?.Information($"Loading {solutionPath} finished.");

@@ -15,10 +15,10 @@
       "WindowsContext": "desktop-windows",
       "WindowsNetwork": "nat",
       "Images": {
-        "ValidationSdkAll": "testmap-validation-sdk-all:latest",
+        "ValidationSdkAll": "testmap4/validation-sdk-all:latest",
         "AgentTools": {
-          "codex": "testmap-agent-eval-codex:latest",
-          "gemini": "testmap-agent-eval-gemini:latest"
+          "codex": "testmap4/agent-codex:latest",
+          "gemini": "testmap4/agent-gemini:latest"
         }
       }
     },

@@ -20,16 +20,16 @@ public sealed class DockerToolRunnerContainerLifecycleTests : IDisposable
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public void CreateContainerName_SameToolAndAttemptId_IsUniquePerRun()
+    public void CreateContainerIdentity_SameToolAndAttemptId_HasUniqueNamePerRun()
     {
         var request = Request(attemptId: 4);
 
-        var first = DockerToolRunner.CreateContainerName(request);
-        var second = DockerToolRunner.CreateContainerName(request);
+        var first = DockerToolRunner.CreateContainerIdentity(request).Name;
+        var second = DockerToolRunner.CreateContainerIdentity(request).Name;
 
         Assert.NotEqual(first, second);
-        Assert.StartsWith("testmap-aider-custom-glm-4-", first);
-        Assert.StartsWith("testmap-aider-custom-glm-4-", second);
+        Assert.StartsWith("testmap4-aider-custom-glm-4-", first);
+        Assert.StartsWith("testmap4-aider-custom-glm-4-", second);
     }
 
     /// <summary>
@@ -95,7 +95,7 @@ public sealed class DockerToolRunnerContainerLifecycleTests : IDisposable
                 {
                     AgentTools = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                     {
-                        ["aider"] = "testmap-agent-eval-aider:latest"
+                        ["aider"] = "testmap4/agent-aider:latest"
                     }
                 }
             }

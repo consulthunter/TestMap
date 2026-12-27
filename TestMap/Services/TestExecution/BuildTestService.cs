@@ -20,7 +20,7 @@ public class BuildTestService : IBuildTestService
     private readonly ProjectArtifactCleanupService _artifactCleanupService;
     private readonly DockerRuntimePathMapper _pathMapper;
     private readonly DockerCommandRunner _dockerCommandRunner;
-    private readonly string _containerName;
+    private DockerContainerIdentity _container = null!;
     private string _runId = string.Empty;
     private string _runDate = string.Empty;
     private string? _dockerContextOverride;
@@ -65,7 +65,6 @@ public class BuildTestService : IBuildTestService
         _artifactCleanupService = artifactCleanupService;
         _pathMapper = pathMapper;
         _dockerCommandRunner = dockerCommandRunner;
-        _containerName = _context.Project.RepoName.ToLowerInvariant() + "-testing";
     }
 
     public async Task<TestRunModel> BuildTestAsync(BuildTestRunRequest request)
@@ -79,6 +78,7 @@ public class BuildTestService : IBuildTestService
             TestReportRole.TargetedBaseline => "targeted_baseline_" + Guid.NewGuid(),
             _ => "attempt_" + Guid.NewGuid()
         };
+        _container = CreateContainerIdentity();
         _runDate = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
 
         var result = request.IsBaseline ? new TestRunModel() : new GeneratedTestRunModel();
@@ -214,6 +214,7 @@ public class BuildTestService : IBuildTestService
         ResetLatestState();
         _artifactCleanupService.CleanupProjectDirectory(false);
         _runId = $"compile_{Guid.NewGuid()}";
+        _container = CreateContainerIdentity();
         _runDate = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
 
         try
@@ -228,7 +229,7 @@ public class BuildTestService : IBuildTestService
 
             try
             {
-                await WaitForContainerExitAsync(_containerName);
+                await WaitForContainerExitAsync(_container.Name);
             }
             finally
             {
@@ -267,6 +268,7 @@ public class BuildTestService : IBuildTestService
 
     public async Task RunDockerContainerAsync(string solutions)
     {
+        _container = CreateContainerIdentity();
         var localDir = _context.Project.DirectoryPath!;
         var context = CurrentDockerContext;
         var imageName = ValidationDockerImage;
@@ -274,13 +276,13 @@ public class BuildTestService : IBuildTestService
         var quotedSolutions = QuoteDockerArgument(solutions);
 
         await _dockerCommandRunner.EnsureDockerContextReadyAsync(context);
-        await RemoveContainerIfExistsAsync(_containerName);
+        await RemoveLeftoverContainersAsync();
 
         var mount = _pathMapper.GetMountArgument(localDir, context);
         if (_pathMapper.IsWindowsContext(context))
         {
             var args =
-                $"--context {context} run -d --name {_containerName} " +
+                $"--context {context} run -d {string.Join(" ", _container.RunArguments)} " +
                 $"{mount} {imageName} " +
                 $"{DockerRuntimePathMapper.WindowsPythonCommand} -m testmap_runner main --run-id {quotedRunId} --solutions {quotedSolutions} --include-stryker" +
                 BuildTestDockerCommandFactory.StrykerConcurrencyArgs(StrykerConcurrency);
@@ -289,7 +291,7 @@ public class BuildTestService : IBuildTestService
         else
         {
             var args =
-                $"--context {context} run -d --name {_containerName} {mount} {imageName} python3 -m testmap_runner main --run-id {quotedRunId} --solutions {quotedSolutions}";
+                $"--context {context} run -d {string.Join(" ", _container.RunArguments)} {mount} {imageName} python3 -m testmap_runner main --run-id {quotedRunId} --solutions {quotedSolutions}";
             await _dockerCommandRunner.RunProcessAsync("docker", args);
         }
     }
@@ -301,12 +303,12 @@ public class BuildTestService : IBuildTestService
         var imageName = ValidationDockerImage;
 
         await _dockerCommandRunner.EnsureDockerContextReadyAsync(context);
-        await RemoveContainerIfExistsAsync(_containerName);
+        await RemoveLeftoverContainersAsync();
 
         var mount = _pathMapper.GetMountArgument(localDir, context);
         var args = BuildTestDockerCommandFactory.CreateTargetedTestsArgs(
             context,
-            _containerName,
+            _container,
             mount,
             imageName,
             _runId,
@@ -368,12 +370,12 @@ public class BuildTestService : IBuildTestService
         var imageName = ValidationDockerImage;
 
         await _dockerCommandRunner.EnsureDockerContextReadyAsync(context);
-        await RemoveContainerIfExistsAsync(_containerName);
+        await RemoveLeftoverContainersAsync();
 
         var mount = _pathMapper.GetMountArgument(localDir, context);
         var args = BuildTestDockerCommandFactory.CreateBaselineTestsArgs(
             context,
-            _containerName,
+            _container,
             mount,
             imageName,
             _runId,
@@ -390,12 +392,12 @@ public class BuildTestService : IBuildTestService
         var imageName = ValidationDockerImage;
 
         await _dockerCommandRunner.EnsureDockerContextReadyAsync(context);
-        await RemoveContainerIfExistsAsync(_containerName);
+        await RemoveLeftoverContainersAsync();
 
         var mount = _pathMapper.GetMountArgument(localDir, context);
         var args = BuildTestDockerCommandFactory.CreateBaselineMutationArgs(
             context,
-            _containerName,
+            _container,
             mount,
             imageName,
             _runId,
@@ -412,12 +414,12 @@ public class BuildTestService : IBuildTestService
         var imageName = ValidationDockerImage;
 
         await _dockerCommandRunner.EnsureDockerContextReadyAsync(context);
-        await RemoveContainerIfExistsAsync(_containerName);
+        await RemoveLeftoverContainersAsync();
 
         var mount = _pathMapper.GetMountArgument(localDir, context);
         var args = BuildTestDockerCommandFactory.CreateBaselineBuildArgs(
             context,
-            _containerName,
+            _container,
             mount,
             imageName,
             _runId,
@@ -436,12 +438,12 @@ public class BuildTestService : IBuildTestService
         var imageName = ValidationDockerImage;
 
         await _dockerCommandRunner.EnsureDockerContextReadyAsync(context);
-        await RemoveContainerIfExistsAsync(_containerName);
+        await RemoveLeftoverContainersAsync();
 
         var mount = _pathMapper.GetMountArgument(localDir, context);
         var args = BuildTestDockerCommandFactory.CreateTargetedMutationArgs(
             context,
-            _containerName,
+            _container,
             mount,
             imageName,
             _runId,
@@ -457,7 +459,7 @@ public class BuildTestService : IBuildTestService
     {
         try
         {
-            return await WaitForContainerExitAsync(_containerName, allowNonZeroExit);
+            return await WaitForContainerExitAsync(_container.Name, allowNonZeroExit);
         }
         finally
         {
@@ -472,12 +474,12 @@ public class BuildTestService : IBuildTestService
         var imageName = ValidationDockerImage;
 
         await _dockerCommandRunner.EnsureDockerContextReadyAsync(context);
-        await RemoveContainerIfExistsAsync(_containerName);
+        await RemoveLeftoverContainersAsync();
 
         var mount = _pathMapper.GetMountArgument(localDir, context);
         var args = BuildTestDockerCommandFactory.CreateDotnetPassthroughArgs(
             context,
-            _containerName,
+            _container,
             mount,
             imageName,
             dotnetArgs,
@@ -624,7 +626,7 @@ public class BuildTestService : IBuildTestService
 
     private async Task TryCaptureContainerLogsAsync()
     {
-        if (!await ContainerExistsAsync(_containerName)) return;
+        if (!await ContainerExistsAsync(_container.Name)) return;
 
         await CaptureContainerLogsAsync();
     }
@@ -637,16 +639,33 @@ public class BuildTestService : IBuildTestService
         return result.ExitCode == 0;
     }
 
-    private async Task RemoveContainerIfExistsAsync(string containerName)
+    private DockerContainerIdentity CreateContainerIdentity()
     {
-        if (!await ContainerExistsAsync(containerName)) return;
+        return DockerNames.ForValidationRun(_context.Project.RepoName, _runId, _context.Project.DirectoryPath!);
+    }
 
-        _context.Project.Logger?.Warning(
-            "Removing stale container '{ContainerName}' before starting a new run.",
-            containerName);
-        await _dockerCommandRunner.RunProcessAllowFailureAsync(
+    /// <summary>
+    /// An interrupted run leaves its container behind, and that container may still be writing to the
+    /// workspace. Only this version's containers on this workspace are removed.
+    /// </summary>
+    private async Task RemoveLeftoverContainersAsync()
+    {
+        var listed = await _dockerCommandRunner.RunProcessAllowFailureAsync(
             "docker",
-            $"--context {CurrentDockerContext} rm -f {containerName}");
+            DockerNames.CreateListArguments(CurrentDockerContext, _container));
+        if (listed.ExitCode != 0) return;
+
+        foreach (var containerId in listed.StdOut.Split(
+                     ['\r', '\n'],
+                     StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            _context.Project.Logger?.Warning(
+                "Removing container '{ContainerId}', left behind on this workspace by an earlier run.",
+                containerId);
+            await _dockerCommandRunner.RunProcessAllowFailureAsync(
+                "docker",
+                $"--context {CurrentDockerContext} rm -f {containerId}");
+        }
     }
 
     private async Task CaptureContainerLogsAsync()
@@ -659,13 +678,13 @@ public class BuildTestService : IBuildTestService
         var context = CurrentDockerContext;
         var logs = await _dockerCommandRunner.RunProcessAllowFailureAsync(
             "docker",
-            $"--context {context} logs --since 24h {_containerName}");
+            $"--context {context} logs --since 24h {_container.Name}");
         var content = string.Join(Environment.NewLine,
             new[] { logs.StdOut, logs.StdErr }.Where(x => !string.IsNullOrWhiteSpace(x)));
         var logEntry = string.Join(
             Environment.NewLine,
             [
-                $"===== Docker container logs: {_containerName} ({DateTimeOffset.Now:O}) =====",
+                $"===== Docker container logs: {_container.Name} ({DateTimeOffset.Now:O}) =====",
                 content,
                 string.Empty
             ]);
@@ -674,7 +693,7 @@ public class BuildTestService : IBuildTestService
 
         await _dockerCommandRunner.RunProcessAllowFailureAsync(
             "docker",
-            $"--context {context} rm {_containerName}");
+            $"--context {context} rm {_container.Name}");
     }
 
     private async Task EnsureDiagnosticLogAsync(string diagnostics)

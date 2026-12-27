@@ -3,6 +3,7 @@ using System.Text;
 using TestMap.Models.AgentTools;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Runtime;
+using TestMap.Services.TestExecution;
 
 namespace TestMap.Services.AgentTools;
 
@@ -169,8 +170,9 @@ public sealed class DockerToolRunner : IAgentToolRunner
             ? TimeSpan.FromSeconds(request.Attempt.TimeoutSeconds)
             : TimeSpan.FromMinutes(Math.Max(1, request.ToolConfig.TimeoutMinutes));
 
-        var containerName = CreateContainerName(request);
-        var args = BuildDockerRunArguments(request, imageName, containerName);
+        var container = CreateContainerIdentity(request);
+        var containerName = container.Name;
+        var args = BuildDockerRunArguments(request, imageName, container);
 
         ProcessExecutionResult result;
         try
@@ -204,24 +206,23 @@ public sealed class DockerToolRunner : IAgentToolRunner
         };
     }
 
-    public static List<string> BuildDockerRunArguments(
+    internal static List<string> BuildDockerRunArguments(
         ToolRunRequest request,
         string imageName,
-        string? containerName = null)
+        DockerContainerIdentity? container = null)
     {
-        var args = new List<string>
-        {
+        List<string> args =
+        [
             "run",
             "--rm",
             "--add-host",
             "host.docker.internal:host-gateway",
-            "--name",
-            containerName ?? CreateContainerName(request),
+            .. (container ?? CreateContainerIdentity(request)).RunArguments,
             "-v",
             $"{Path.GetFullPath(request.WorkspacePath)}:/workspace",
             "-v",
             $"{Path.GetFullPath(request.ArtifactPath)}:/attempt"
-        };
+        ];
 
         foreach (var (name, value) in BuildContainerEnvironment(request))
         {
@@ -458,17 +459,10 @@ public sealed class DockerToolRunner : IAgentToolRunner
     /// reuse them; the random suffix keeps two live containers from claiming the same name, which
     /// Docker rejects with exit code 125 before the tool ever starts.
     /// </summary>
-    internal static string CreateContainerName(ToolRunRequest request)
+    internal static DockerContainerIdentity CreateContainerIdentity(ToolRunRequest request)
     {
-        var toolId = SanitizeForDockerName(request.ToolConfig.Id);
         var attemptId = request.Attempt.Id == 0 ? "attempt" : request.Attempt.Id.ToString();
-        return $"testmap-{toolId}-{attemptId}-{Guid.NewGuid().ToString("N")[..8]}";
-    }
-
-    private static string SanitizeForDockerName(string value)
-    {
-        var chars = value.Select(c => char.IsLetterOrDigit(c) || c == '-' || c == '_' ? c : '-').ToArray();
-        return new string(chars).Trim('-');
+        return DockerNames.ForAgentRun(request.ToolConfig.Id, attemptId, request.WorkspacePath);
     }
 
     private static async Task<ProcessExecutionResult> RunProcessAsync(

@@ -37,7 +37,7 @@ internal static class BuildTestDockerCommandFactory
 
     public static string CreateBaselineBuildArgs(
         string dockerContext,
-        string containerName,
+        DockerContainerIdentity container,
         string mount,
         string imageName,
         string runId,
@@ -46,7 +46,7 @@ internal static class BuildTestDockerCommandFactory
     {
         return CreateRunnerArgs(
             dockerContext,
-            containerName,
+            container,
             mount,
             imageName,
             $"dotnet-build --run-id {Quote(runId)} --solutions {Quote(string.Join(",", solutionFilenames))}",
@@ -55,7 +55,7 @@ internal static class BuildTestDockerCommandFactory
 
     public static string CreateBaselineTestsArgs(
         string dockerContext,
-        string containerName,
+        DockerContainerIdentity container,
         string mount,
         string imageName,
         string runId,
@@ -69,7 +69,7 @@ internal static class BuildTestDockerCommandFactory
 
         return CreateRunnerArgs(
             dockerContext,
-            containerName,
+            container,
             mount,
             imageName,
             $"dotnet-tests --run-id {Quote(runId)} --solutions {Quote(string.Join(",", solutionFilenames))}{frameworkArgs}",
@@ -78,7 +78,7 @@ internal static class BuildTestDockerCommandFactory
 
     public static string CreateBaselineMutationArgs(
         string dockerContext,
-        string containerName,
+        DockerContainerIdentity container,
         string mount,
         string imageName,
         string runId,
@@ -88,7 +88,7 @@ internal static class BuildTestDockerCommandFactory
     {
         return CreateRunnerArgs(
             dockerContext,
-            containerName,
+            container,
             mount,
             imageName,
             $"dotnet-stryker --run-id {Quote(runId)} --solutions {Quote(string.Join(",", solutionFilenames))}{StrykerConcurrencyArgs(strykerConcurrency)}",
@@ -97,7 +97,7 @@ internal static class BuildTestDockerCommandFactory
 
     public static string CreateTargetedTestsArgs(
         string dockerContext,
-        string containerName,
+        DockerContainerIdentity container,
         string mount,
         string imageName,
         string runId,
@@ -115,7 +115,7 @@ internal static class BuildTestDockerCommandFactory
 
         return CreateRunnerArgs(
             dockerContext,
-            containerName,
+            container,
             mount,
             imageName,
             $"dotnet-test-project --run-id {Quote(runId)} --project {Quote(containerProjectPath)}{frameworkArgs}{collectorArgs}",
@@ -124,7 +124,7 @@ internal static class BuildTestDockerCommandFactory
 
     public static string CreateTargetedMutationArgs(
         string dockerContext,
-        string containerName,
+        DockerContainerIdentity container,
         string mount,
         string imageName,
         string runId,
@@ -140,7 +140,7 @@ internal static class BuildTestDockerCommandFactory
 
         return CreateRunnerArgs(
             dockerContext,
-            containerName,
+            container,
             mount,
             imageName,
             $"dotnet-stryker-project --run-id {Quote(runId)} --report-name {Quote(Path.GetFileNameWithoutExtension(containerSourceProjectPath))} --project {Quote(containerSourceProjectPath)} --test-project {Quote(containerTestProjectPath)}{frameworkArgs}{StrykerConcurrencyArgs(strykerConcurrency)}",
@@ -160,7 +160,7 @@ internal static class BuildTestDockerCommandFactory
 
     public static string CreateDotnetPassthroughArgs(
         string dockerContext,
-        string containerName,
+        DockerContainerIdentity container,
         string mount,
         string imageName,
         IReadOnlyList<string> dotnetArgs,
@@ -174,7 +174,7 @@ internal static class BuildTestDockerCommandFactory
 
         return CreateRunnerArgs(
             dockerContext,
-            containerName,
+            container,
             mount,
             imageName,
             $"dotnet{workingDirectoryArg} {dotnetArgumentText}",
@@ -183,7 +183,7 @@ internal static class BuildTestDockerCommandFactory
 
     private static string CreateRunnerArgs(
         string dockerContext,
-        string containerName,
+        DockerContainerIdentity container,
         string mount,
         string imageName,
         string runnerArguments,
@@ -196,7 +196,7 @@ internal static class BuildTestDockerCommandFactory
         var networkArgs = isWindowsContext
             ? CreateNetworkArgs(windowsNetwork)
             : string.Empty;
-        return $"--context {dockerContext} run -d --name {containerName}{networkArgs} {mount} {imageName} {pythonCommand} -m testmap_runner {runnerArguments}";
+        return $"--context {dockerContext} run -d {string.Join(" ", container.RunArguments)}{networkArgs} {mount} {imageName} {pythonCommand} -m testmap_runner {runnerArguments}";
     }
 
     private static bool IsWindowsContext(string dockerContext)

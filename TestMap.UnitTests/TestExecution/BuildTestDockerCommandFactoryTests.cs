@@ -7,6 +7,8 @@ namespace TestMap.UnitTests.TestExecution;
 
 public sealed class BuildTestDockerCommandFactoryTests
 {
+    private static readonly DockerContainerIdentity Container = new("sample-testing", ["testmap.version=4"]);
+
     [Theory]
     [Trait("Category", "Unit")]
     [InlineData(true)]
@@ -244,7 +246,7 @@ public sealed class BuildTestDockerCommandFactoryTests
         // Act
         var args = BuildTestDockerCommandFactory.CreateBaselineTestsArgs(
             DockerRuntimePathMapper.LinuxContextName,
-            "sample-testing",
+            Container,
             "-v \"D:\\repo:/app/project\"",
             "testmap-runner",
             "baseline_123",
@@ -253,7 +255,7 @@ public sealed class BuildTestDockerCommandFactoryTests
 
         // Assert
         Assert.Equal(
-            "--context desktop-linux run -d --name sample-testing -v \"D:\\repo:/app/project\" testmap-runner python3 -m testmap_runner dotnet-tests --run-id \"baseline_123\" --solutions \"Sample.sln\" --framework \"net10.0\"",
+            "--context desktop-linux run -d --name sample-testing --label testmap.version=4 -v \"D:\\repo:/app/project\" testmap-runner python3 -m testmap_runner dotnet-tests --run-id \"baseline_123\" --solutions \"Sample.sln\" --framework \"net10.0\"",
             args);
     }
 
@@ -267,7 +269,7 @@ public sealed class BuildTestDockerCommandFactoryTests
         // Act
         var args = BuildTestDockerCommandFactory.CreateBaselineTestsArgs(
             DockerRuntimePathMapper.LinuxContextName,
-            "sample-testing",
+            Container,
             "-v \"D:\\repo:/app/project\"",
             "testmap-runner",
             "baseline_123",
@@ -289,7 +291,7 @@ public sealed class BuildTestDockerCommandFactoryTests
         // Act
         var args = BuildTestDockerCommandFactory.CreateTargetedTestsArgs(
             DockerRuntimePathMapper.WindowsContextName,
-            "sample-testing",
+            Container,
             "-v \"D:\\repo:C:\\app\\project\"",
             "testmap-runner",
             "iteration_123",
@@ -299,7 +301,7 @@ public sealed class BuildTestDockerCommandFactoryTests
 
         // Assert
         Assert.Equal(
-            "--context desktop-windows run -d --name sample-testing -v \"D:\\repo:C:\\app\\project\" testmap-runner C:\\Python312\\python.exe -m testmap_runner dotnet-test-project --run-id \"iteration_123\" --project \"C:\\app\\project\\Tests\\Tests.csproj\" --framework \"net481\" --collector \"Code Coverage;Format=Cobertura\"",
+            "--context desktop-windows run -d --name sample-testing --label testmap.version=4 -v \"D:\\repo:C:\\app\\project\" testmap-runner C:\\Python312\\python.exe -m testmap_runner dotnet-test-project --run-id \"iteration_123\" --project \"C:\\app\\project\\Tests\\Tests.csproj\" --framework \"net481\" --collector \"Code Coverage;Format=Cobertura\"",
             args);
     }
 
@@ -313,7 +315,7 @@ public sealed class BuildTestDockerCommandFactoryTests
         // Act
         var args = BuildTestDockerCommandFactory.CreateTargetedTestsArgs(
             DockerRuntimePathMapper.WindowsContextName,
-            "sample-testing",
+            Container,
             "-v \"D:\\repo:C:\\app\\project\"",
             "testmap-runner",
             "iteration_123",
@@ -324,7 +326,7 @@ public sealed class BuildTestDockerCommandFactoryTests
 
         // Assert
         Assert.Equal(
-            "--context desktop-windows run -d --name sample-testing --network=host -v \"D:\\repo:C:\\app\\project\" testmap-runner C:\\Python312\\python.exe -m testmap_runner dotnet-test-project --run-id \"iteration_123\" --project \"C:\\app\\project\\Tests\\Tests.csproj\" --framework \"net481\" --collector \"Code Coverage;Format=Cobertura\"",
+            "--context desktop-windows run -d --name sample-testing --label testmap.version=4 --network=host -v \"D:\\repo:C:\\app\\project\" testmap-runner C:\\Python312\\python.exe -m testmap_runner dotnet-test-project --run-id \"iteration_123\" --project \"C:\\app\\project\\Tests\\Tests.csproj\" --framework \"net481\" --collector \"Code Coverage;Format=Cobertura\"",
             args);
     }
 
@@ -335,7 +337,7 @@ public sealed class BuildTestDockerCommandFactoryTests
         // Act
         var args = BuildTestDockerCommandFactory.CreateBaselineTestsArgs(
             DockerRuntimePathMapper.LinuxContextName,
-            "sample-testing",
+            Container,
             "-v \"D:\\repo:/app/project\"",
             "testmap-runner",
             "baseline_123",
@@ -346,7 +348,7 @@ public sealed class BuildTestDockerCommandFactoryTests
         // Assert
         Assert.DoesNotContain("--network", args);
         Assert.Equal(
-            "--context desktop-linux run -d --name sample-testing -v \"D:\\repo:/app/project\" testmap-runner python3 -m testmap_runner dotnet-tests --run-id \"baseline_123\" --solutions \"Sample.sln\" --framework \"net10.0\"",
+            "--context desktop-linux run -d --name sample-testing --label testmap.version=4 -v \"D:\\repo:/app/project\" testmap-runner python3 -m testmap_runner dotnet-tests --run-id \"baseline_123\" --solutions \"Sample.sln\" --framework \"net10.0\"",
             args);
     }
 
@@ -356,7 +358,7 @@ public sealed class BuildTestDockerCommandFactoryTests
     {
         var args = BuildTestDockerCommandFactory.CreateTargetedMutationArgs(
             DockerRuntimePathMapper.LinuxContextName,
-            "sample-testing",
+            Container,
             "-v \"D:\\repo:/app/project\"",
             "testmap-runner",
             "iteration_123",
@@ -366,7 +368,7 @@ public sealed class BuildTestDockerCommandFactoryTests
             3);
 
         Assert.Equal(
-            "--context desktop-linux run -d --name sample-testing -v \"D:\\repo:/app/project\" testmap-runner python3 -m testmap_runner dotnet-stryker-project --run-id \"iteration_123\" --report-name \"Sample\" --project \"/app/project/src/Sample/Sample.csproj\" --test-project \"/app/project/tests/Sample.Tests/Sample.Tests.csproj\" --target-framework \"net9.0\" --stryker-concurrency 3",
+            "--context desktop-linux run -d --name sample-testing --label testmap.version=4 -v \"D:\\repo:/app/project\" testmap-runner python3 -m testmap_runner dotnet-stryker-project --run-id \"iteration_123\" --report-name \"Sample\" --project \"/app/project/src/Sample/Sample.csproj\" --test-project \"/app/project/tests/Sample.Tests/Sample.Tests.csproj\" --target-framework \"net9.0\" --stryker-concurrency 3",
             args);
         Assert.Contains("--project \"/app/project/src/Sample/Sample.csproj\"", args);
         Assert.Contains("--target-framework \"net9.0\"", args);
@@ -379,7 +381,7 @@ public sealed class BuildTestDockerCommandFactoryTests
     {
         var args = BuildTestDockerCommandFactory.CreateBaselineMutationArgs(
             DockerRuntimePathMapper.LinuxContextName,
-            "sample-testing",
+            Container,
             "-v \"D:\\repo:/app/project\"",
             "testmap-runner",
             "baseline_123",
@@ -387,7 +389,7 @@ public sealed class BuildTestDockerCommandFactoryTests
             5);
 
         Assert.Equal(
-            "--context desktop-linux run -d --name sample-testing -v \"D:\\repo:/app/project\" testmap-runner python3 -m testmap_runner dotnet-stryker --run-id \"baseline_123\" --solutions \"Sample.sln\" --stryker-concurrency 5",
+            "--context desktop-linux run -d --name sample-testing --label testmap.version=4 -v \"D:\\repo:/app/project\" testmap-runner python3 -m testmap_runner dotnet-stryker --run-id \"baseline_123\" --solutions \"Sample.sln\" --stryker-concurrency 5",
             args);
     }
 
@@ -398,10 +400,10 @@ public sealed class BuildTestDockerCommandFactoryTests
     public void MutationArgs_WithNonPositiveStrykerConcurrency_OmitFlagForStrykerDefault(int concurrency)
     {
         var baseline = BuildTestDockerCommandFactory.CreateBaselineMutationArgs(
-            DockerRuntimePathMapper.LinuxContextName, "sample-testing", "-v \"D:\\repo:/app/project\"",
+            DockerRuntimePathMapper.LinuxContextName, Container, "-v \"D:\\repo:/app/project\"",
             "testmap-runner", "baseline_123", ["Sample.sln"], concurrency);
         var targeted = BuildTestDockerCommandFactory.CreateTargetedMutationArgs(
-            DockerRuntimePathMapper.LinuxContextName, "sample-testing", "-v \"D:\\repo:/app/project\"",
+            DockerRuntimePathMapper.LinuxContextName, Container, "-v \"D:\\repo:/app/project\"",
             "testmap-runner", "iteration_123", "/app/project/src/Sample/Sample.csproj",
             "/app/project/tests/Sample.Tests/Sample.Tests.csproj", null, concurrency);
 

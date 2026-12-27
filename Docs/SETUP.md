@@ -6,9 +6,8 @@ This guide gets TestMap from a fresh checkout to a small local experiment.
 
 Install:
 
-- .NET SDK 10
->Note: You need to install the SDKs for the projects you wish to analyze. If you're trying 
-to replicate the experiment. You'd need the SDK for 5, 6, 7, 8, 9, and 10.
+- .NET SDK 10. It is enough for repositories that target older versions too: it loads their projects for
+  analysis, and their tests run in the validation image, which has the SDKs 6 to 10.
 - Git
 - Docker Desktop
 - A Docker context that can run Linux containers, usually `desktop-linux`
@@ -107,22 +106,48 @@ remain commit-scoped, and their exact revision remains in provenance records.
 The default config expects local Docker images such as:
 
 ```text
-testmap-validation-sdk-all:latest
-testmap-dotnet-agent-base:0.1
-testmap-agent-eval-openhands:latest
-testmap-agent-eval-mini-swe-agent:latest
-testmap-agent-eval-aider:latest
-testmap-agent-eval-copilot:latest
+testmap4/validation-sdk-all:latest
+testmap4/dotnet-agent-base:0.1
+testmap4/agent-openhands:latest
+testmap4/agent-mini-swe-agent:latest
+testmap4/agent-aider:latest
+testmap4/agent-copilot:latest
 ```
 
 The exact images needed depend on the commands and tool lanes you run. Validation uses the validation
 image. Agent-tool experiments use the corresponding tool images listed under
 `RuntimeConfig.Docker.Images.AgentTools`; their Dockerfiles live under
-`TestMap/Docker/agentic-tools/`, and the tool images build on `testmap-dotnet-agent-base`. Codex,
+`TestMap/Docker/agentic-tools/`, and the tool images build on `testmap4/dotnet-agent-base`. Codex,
 Claude, and Gemini images are also defined there but are not part of the current evaluation.
 
 Before a long run, check `docker images` sizes. A broken build can leave an image tagged to an
 empty `FROM scratch` image of a few hundred bytes, which fails only when an attempt starts.
+
+### Beside version 3
+
+Version 4 has names of its own, so `setup` and its runs leave the images and containers of version 3
+alone:
+
+- Images are named `testmap4/...`.
+- A test container is named `testmap4-<repository>-<run id>`, an agent container
+  `testmap4-<tool>-<attempt>-<random>`.
+- Every image and container has the label `testmap.version=4`. A run removes only containers with that
+  label that an earlier run left on the same workspace.
+
+A config copied from version 3 still names its images: change them to `testmap4/...`, and the paths too.
+Use a second clone, never the checkout that is running an experiment.
+
+To see everything version 4 has, or to remove its containers:
+
+```powershell
+docker images --filter label=testmap.version=4
+docker ps --all --filter label=testmap.version=4
+docker rm --force $(docker ps --all --quiet --filter label=testmap.version=4)
+```
+
+One thing is shared: Docker Desktop reaches either Linux or Windows containers. `setup` doesn't switch it
+while Linux containers are running, and skips the Windows image instead. A run does switch it for a
+repository that needs Windows, so don't start one while version 3 is running.
 
 ### Fixed versions
 

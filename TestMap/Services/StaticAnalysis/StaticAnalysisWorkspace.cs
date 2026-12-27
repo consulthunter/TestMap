@@ -15,6 +15,9 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
     // survives ResetWorkspace and must not be retried when the in-memory workspace is rebuilt.
     private readonly HashSet<string> _restoreAttempted = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly GlobalJsonSdkPins _sdkPins = new();
+    private readonly SemaphoreSlim _pinGate = new(1);
+
     private static readonly TimeSpan RestoreTimeout = TimeSpan.FromMinutes(5);
 
     public StaticAnalysisWorkspace()
@@ -23,6 +26,8 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
     }
 
     public IReadOnlyList<string> WorkspaceFailures => _workspaceFailures;
+
+    public IReadOnlyList<IgnoredSdkPin> IgnoredSdkPins => _sdkPins.Ignored;
 
     public void ClearWorkspaceFailures()
     {
@@ -88,11 +93,15 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
     public void Dispose()
     {
         _workspace.Dispose();
+        _pinGate.Dispose();
     }
 
     private MSBuildWorkspace CreateWorkspace()
     {
-        var workspace = MSBuildWorkspace.Create();
+        // WPF and Windows Forms projects load on Linux only with this property. Windows needs nothing.
+        var workspace = OperatingSystem.IsWindows()
+            ? MSBuildWorkspace.Create()
+            : MSBuildWorkspace.Create(new Dictionary<string, string> { ["EnableWindowsTargeting"] = "true" });
         workspace.RegisterWorkspaceFailedHandler(args =>
         {
             _workspaceFailures.Add($"{args.Diagnostic.Kind}: {args.Diagnostic.Message}");
@@ -117,8 +126,10 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
 
     private async Task<Solution> OpenSanitizedSolutionAsync(string solutionPath, CancellationToken cancellationToken)
     {
-        await EnsureRestoredAsync(solutionPath, cancellationToken);
-        var solution = await _workspace.OpenSolutionAsync(solutionPath, cancellationToken: cancellationToken);
+        var solution = await LoadAsync(
+            solutionPath,
+            () => _workspace.OpenSolutionAsync(solutionPath, cancellationToken: cancellationToken),
+            cancellationToken);
         return RemoveAnalyzerReferences(solution);
     }
 
@@ -126,10 +137,35 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
         string projectPath,
         CancellationToken cancellationToken)
     {
-        await EnsureRestoredAsync(projectPath, cancellationToken);
-        var project = await _workspace.OpenProjectAsync(projectPath, cancellationToken: cancellationToken);
+        var project = await LoadAsync(
+            projectPath,
+            () => _workspace.OpenProjectAsync(projectPath, cancellationToken: cancellationToken),
+            cancellationToken);
         var solution = RemoveAnalyzerReferences(project.Solution);
         return solution.GetProject(project.Id) ?? project;
+    }
+
+    /// <summary>
+    /// Restores and opens a solution or project, also when its global.json asks for an SDK that isn't
+    /// installed. The file is changed only while the workspace reads the projects, not during the
+    /// restore, which can take minutes.
+    /// </summary>
+    private async Task<T> LoadAsync<T>(string path, Func<Task<T>> openAsync, CancellationToken cancellationToken)
+    {
+        var pins = await _sdkPins.FindUnusableAsync(path, cancellationToken);
+        await EnsureRestoredAsync(path, pins.Count > 0, cancellationToken);
+        if (pins.Count == 0) return await openAsync();
+
+        await _pinGate.WaitAsync(cancellationToken);
+        try
+        {
+            using (GlobalJsonSdkPins.Suspend(pins))
+                return await openAsync();
+        }
+        finally
+        {
+            _pinGate.Release();
+        }
     }
 
     /// <summary>
@@ -143,8 +179,11 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
     /// Restore is enrichment, never a gate. A repository that cannot restore -- no network, a
     /// private feed, an unsupported SDK -- is recorded as a workspace failure and opened anyway,
     /// which is exactly the behaviour that existed before this ran at all.
+    ///
+    /// dotnet picks its SDK by the global.json above the working directory, so a repository that asks
+    /// for a missing SDK is restored from outside.
     /// </summary>
-    private async Task EnsureRestoredAsync(string path, CancellationToken cancellationToken)
+    private async Task EnsureRestoredAsync(string path, bool ignoreSdkPin, CancellationToken cancellationToken)
     {
         if (!_restoreAttempted.Add(path)) return;
         if (!File.Exists(path)) return;
@@ -154,12 +193,15 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
             var startInfo = new ProcessStartInfo
             {
                 FileName = "dotnet",
-                Arguments = $"restore \"{path}\"",
+                Arguments = $"restore \"{path}\"" +
+                            (OperatingSystem.IsWindows() ? string.Empty : " -p:EnableWindowsTargeting=true"),
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true,
-                WorkingDirectory = Path.GetDirectoryName(path) ?? Environment.CurrentDirectory
+                WorkingDirectory = ignoreSdkPin
+                    ? Path.GetTempPath()
+                    : Path.GetDirectoryName(path) ?? Environment.CurrentDirectory
             };
 
             // MSBuildLocator points these at the Roslyn host's MSBuild. A child dotnet that

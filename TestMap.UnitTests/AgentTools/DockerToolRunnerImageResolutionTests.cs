@@ -21,9 +21,9 @@ public sealed class DockerToolRunnerImageResolutionTests
                 {
                     AgentTools = images ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                     {
-                        ["codex"] = "testmap-agent-eval-codex:latest",
-                        ["claude"] = "testmap-agent-eval-claude:latest",
-                        ["aider"] = "testmap-agent-eval-aider:latest"
+                        ["codex"] = "testmap4/agent-codex:latest",
+                        ["claude"] = "testmap4/agent-claude:latest",
+                        ["aider"] = "testmap4/agent-aider:latest"
                     }
                 }
             }
@@ -47,7 +47,7 @@ public sealed class DockerToolRunnerImageResolutionTests
         var image = runner.ResolveImageName(tool);
 
         // Assert
-        Assert.Equal("testmap-agent-eval-codex:latest", image);
+        Assert.Equal("testmap4/agent-codex:latest", image);
     }
 
     /// <summary>
@@ -65,7 +65,7 @@ public sealed class DockerToolRunnerImageResolutionTests
         var image = runner.ResolveImageName(tool);
 
         // Assert
-        Assert.Equal("testmap-agent-eval-codex:latest", image);
+        Assert.Equal("testmap4/agent-codex:latest", image);
     }
 
     /// <summary>
@@ -83,7 +83,7 @@ public sealed class DockerToolRunnerImageResolutionTests
         var image = runner.ResolveImageName(tool);
 
         // Assert
-        Assert.Equal("testmap-agent-eval-aider:latest", image);
+        Assert.Equal("testmap4/agent-aider:latest", image);
     }
 
     /// <summary>
@@ -122,6 +122,6 @@ public sealed class DockerToolRunnerImageResolutionTests
         var image = runner.ResolveImageName(tool);
 
         // Assert
-        Assert.Equal("testmap-agent-eval-codex:latest", image);
+        Assert.Equal("testmap4/agent-codex:latest", image);
     }
 }
