@@ -117,6 +117,32 @@ recommended Basic Extension one-shot path:
 They can be enabled when intentionally studying multi-step prompting, but they may turn early model
 assumptions into downstream constraints.
 
+### Assertions a project wrote itself
+
+TestMap knows the assertions of xUnit, NUnit, MSTest, FluentAssertions, AwesomeAssertions and Shouldly, the mock
+checks of Moq, NSubstitute and FakeItEasy, and a few snapshot libraries. An assertion that a repository wrote
+itself counts, but its kind is `unknown`. `TestingConfig.ProjectAssertions` tells what it checks:
+
+```json
+{
+  "TestingConfig": {
+    "ProjectAssertions": {
+      "owner/repository": {
+        "BeSuccess()": "boolean",
+        "BeSuccess(value)": "value",
+        "ShouldBePaid": "boolean"
+      }
+    }
+  }
+}
+```
+
+- An entry with parentheses matches only calls with as many arguments, and wins over one without.
+- A listed method also counts when nothing else shows that it is an assertion.
+- The kinds are `existence`, `boolean`, `value`, `error`, `containment`, `type`, `mock` and `snapshot`.
+  [ASSERTIONS.md](ASSERTIONS.md) says what each means.
+- A mistake in an entry stops the run before it starts.
+
 ## AiProviderConfig
 
 Provider configs define model, endpoint, and credential defaults.

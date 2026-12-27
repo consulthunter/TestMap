@@ -1,6 +1,5 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using TestMap.Services.StaticAnalysis.Assertions;
 
 namespace TestMap.Services.StaticAnalysis;
 
@@ -14,24 +13,6 @@ internal static class CSharpAnalysisRules
         return !filePath.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase)
                && !filePath.EndsWith("AssemblyInfo.cs", StringComparison.OrdinalIgnoreCase)
                && !filePath.EndsWith("AssemblyAttributes.cs", StringComparison.OrdinalIgnoreCase);
-    }
-
-    public static bool IsAssertionInvocation(InvocationExpressionSyntax invocation, ISymbol? symbol)
-    {
-        return AssertionPatternCatalog.Shared.Match(invocation, symbol) != null;
-    }
-
-    public static bool IsAssertionInvocation(
-        string methodName,
-        string containingTypeName = "",
-        string containingNamespace = "",
-        string invocationText = "")
-    {
-        return AssertionPatternCatalog.Shared.MatchLegacy(
-            methodName,
-            containingTypeName,
-            containingNamespace,
-            invocationText) != null;
     }
 
     public static string ExtractInvocationMethodName(InvocationExpressionSyntax invocation)

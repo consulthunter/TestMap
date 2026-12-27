@@ -15,6 +15,7 @@ using TestMap.Models.Targets;
 using TestMap.Services.Targets;
 using TestMap.Services.Targets.Contracts;
 using TestMap.Services.Logging;
+using TestMap.Services.StaticAnalysis.Assertions;
 using System.Globalization;
 
 namespace TestMap.Services.Configuration;
@@ -52,6 +53,7 @@ public class ConfigurationService : IConfigurationService
 
     public async Task ConfigureRunAsync()
     {
+        ProjectAssertionList.Validate(Config.TestingConfig);
         EnsureDirectory(
             Config.RuntimeConfig.FilePaths.LogsDirPath,
             RunStartedAtUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
