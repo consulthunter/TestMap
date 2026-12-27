@@ -211,8 +211,8 @@ public sealed class DockerToolRunner : IAgentToolRunner
         string imageName,
         DockerContainerIdentity? container = null)
     {
-        var args = new List<string>
-        {
+        List<string> args =
+        [
             "run",
             "--rm",
             "--add-host",
@@ -222,7 +222,7 @@ public sealed class DockerToolRunner : IAgentToolRunner
             $"{Path.GetFullPath(request.WorkspacePath)}:/workspace",
             "-v",
             $"{Path.GetFullPath(request.ArtifactPath)}:/attempt"
-        };
+        ];
 
         foreach (var (name, value) in BuildContainerEnvironment(request))
         {
