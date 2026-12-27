@@ -1,5 +1,4 @@
 using TestMap.App;
-using TestMap.Rules.TestExecution;
 
 namespace TestMap.Services.TestExecution;
 
@@ -14,8 +13,7 @@ public class ProjectArtifactCleanupService
 
     public void CleanupProjectDirectory(bool preserveArtifacts)
     {
-        var decision = TestExecutionDecisionEngine.DecideArtifactCleanup(preserveArtifacts);
-        if (decision.RuleId == TestExecutionRuleDefinitions.CleanupPreserveArtifacts.Id)
+        if (preserveArtifacts)
         {
             _context.Project.Logger?.Information(
                 "Preserving coverage and mutation directories for failed run diagnostics.");

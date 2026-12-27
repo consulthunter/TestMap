@@ -9,14 +9,12 @@ using TestMap.Persistence.Ef.Repositories.Coverage;
 using TestMap.Persistence.Ef.Repositories.AgentTools;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Persistence.Ef.Repositories.MutationTesting;
-using TestMap.Persistence.Ef.Repositories.Rules;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Runs;
 using TestMap.Services.ProjectDiscovery;
 using TestMap.Services.Configuration;
 using TestMap.Services.TestExecution.Mapping;
 using TestMap.Services.RepoOperations;
-using TestMap.Services.Rules;
 using TestMap.Services.StaticAnalysis;
 using TestMap.Services.StaticAnalysis.Assertions;
 using TestMap.Services.StaticAnalysis.Enrichment;
@@ -72,7 +70,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<DockerCommandRunner>();
         services.AddScoped<BuildTestResultCollector>();
         services.AddScoped<TestGenerator>();
-        services.AddScoped<IRuleDecisionRecorder, RuleDecisionRecorder>();
         services.AddScoped<ITestBootstrapDetectionService, TestBootstrapDetectionService>();
         services.AddScoped<ITestProjectBootstrapService, TestProjectBootstrapService>();
         services.AddScoped<ITestProjectScaffoldingService, TestProjectScaffoldingService>();
@@ -217,7 +214,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<TestResultRepository>();
         services.AddScoped<TestSmellRepository>();
         services.AddScoped<TestAssertionStrengthRepository>();
-        services.AddScoped<RuleAuditRepository>();
+        services.AddScoped<EnvironmentRecordRepository>();
 
         return services;
     }

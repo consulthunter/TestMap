@@ -421,7 +421,6 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             budgetExecutor: null!,
             buildTestService: null!,
             resumeService: null!,
-            ruleDecisionRecorder: null!,
             resultsWriter: null!,
             artifactCleanupService: null!,
             dbContext: null!,

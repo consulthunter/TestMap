@@ -11,7 +11,6 @@ using TestMap.Models.Configuration;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities;
 using TestMap.Persistence.Ef.Repositories.Code;
-using TestMap.Persistence.Ef.Repositories.Rules;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Services.StaticAnalysis;
 
@@ -663,7 +662,6 @@ public sealed class AnalyzeProjectServiceInvocationTests
             new ObjectRelationshipRepository(db),
             new MemberRelationshipRepository(db),
             new InvocationRepository(db),
-            new RuleAuditRepository(db),
             workspace,
             mappingService,
             new TestAssertionStrengthRepository(db));

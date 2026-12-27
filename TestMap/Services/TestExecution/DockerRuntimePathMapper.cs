@@ -1,5 +1,3 @@
-using TestMap.Rules.TestExecution;
-
 namespace TestMap.Services.TestExecution;
 
 public class DockerRuntimePathMapper
@@ -12,16 +10,21 @@ public class DockerRuntimePathMapper
 
     public string GetContainerPath(string hostPath, string projectDirectory, string dockerContext)
     {
-        var decision = TestExecutionDecisionEngine.DecideContainerPath(hostPath, projectDirectory, dockerContext);
-        if (decision.RuleId == TestExecutionRuleDefinitions.ContainerPathOutsideProject.Id)
+        var relativePath = TryGetRelativePathInsideProject(
+            Path.GetFullPath(hostPath),
+            Path.GetFullPath(projectDirectory));
+        if (relativePath == null)
             throw new InvalidOperationException($"Path '{hostPath}' is outside the mounted project directory.");
 
-        return decision.Value;
+        return IsWindowsContext(dockerContext)
+            ? $@"{WindowsProjectRoot}\{relativePath.Replace('/', '\\')}"
+            : $"{LinuxProjectRoot}/{relativePath.Replace('\\', '/')}";
     }
 
     public string GetMountArgument(string projectDirectory, string dockerContext)
     {
-        return TestExecutionDecisionEngine.DecideMountArgument(projectDirectory, dockerContext).Value;
+        var containerRoot = IsWindowsContext(dockerContext) ? WindowsProjectRoot : LinuxProjectRoot;
+        return $"-v \"{projectDirectory}:{containerRoot}\"";
     }
 
     public bool IsWindowsContext(string dockerContext)
@@ -31,6 +34,19 @@ public class DockerRuntimePathMapper
 
     public string ResolveExpectedOs(string dockerContext)
     {
-        return TestExecutionDecisionEngine.DecideExpectedOs(dockerContext).Value;
+        return IsWindowsContext(dockerContext) ? "windows" : "linux";
+    }
+
+    private static string? TryGetRelativePathInsideProject(string fullPath, string projectRoot)
+    {
+        var relativePath = Path.GetRelativePath(projectRoot, fullPath);
+        if (relativePath == ".") return string.Empty;
+        if (Path.IsPathFullyQualified(relativePath) ||
+            relativePath.StartsWith("..", StringComparison.Ordinal) &&
+            (relativePath.Length == 2 || Path.DirectorySeparatorChar == relativePath[2] ||
+             Path.AltDirectorySeparatorChar == relativePath[2]))
+            return null;
+
+        return relativePath;
     }
 }

@@ -554,7 +554,6 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
             budgetExecutor: null!,
             buildTestService: null!,
             resumeService: null!,
-            ruleDecisionRecorder: null!,
             resultsWriter: null!,
             artifactCleanupService: null!,
             dbContext: db,

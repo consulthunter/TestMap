@@ -29,7 +29,6 @@ public sealed class ExperimentMetadataMappingTests
             AttemptNumber = 2,
             IsRepairAttempt = true,
             ParentAttemptId = 9,
-            RuleDecisionSnapshotJson = "[]",
             StartedAt = DateTime.UtcNow
         };
 
@@ -61,14 +60,12 @@ public sealed class ExperimentMetadataMappingTests
             Response = "",
             Success = true,
             StartedAt = DateTime.UtcNow,
-            RuleDecisionSnapshotJson = "[]"
         };
 
         var roundTrip = step.ToEntity().ToDomain();
 
         Assert.Equal(GenerationStepStatus.Fallback, roundTrip.Status);
         Assert.Equal("disabled by ablation", roundTrip.SkipReason);
-        Assert.Equal("[]", roundTrip.RuleDecisionSnapshotJson);
     }
 
     [Fact]
@@ -82,8 +79,6 @@ public sealed class ExperimentMetadataMappingTests
             CoverageImprovement = 0.2,
             Classification = TestClassification.FailedEvidencePositive,
             ValidationResultJson = "{\"CoverageImproved\":true}",
-            ValidationRuleDecisionSnapshotJson = "[]",
-            ClassificationRuleDecisionSnapshotJson = "[]",
             ExecutedAt = DateTime.UtcNow
         };
 
@@ -91,8 +86,6 @@ public sealed class ExperimentMetadataMappingTests
 
         Assert.Equal(TestClassification.FailedEvidencePositive, roundTrip.Classification);
         Assert.Equal("{\"CoverageImproved\":true}", roundTrip.ValidationResultJson);
-        Assert.Equal("[]", roundTrip.ValidationRuleDecisionSnapshotJson);
-        Assert.Equal("[]", roundTrip.ClassificationRuleDecisionSnapshotJson);
     }
 
     [Fact]

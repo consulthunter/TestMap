@@ -251,7 +251,6 @@ public sealed class GenerationStepRepositoryTests
             StepConfigJson = string.Empty,
             EffectiveProfileJson = string.Empty,
             EffectiveProfileHash = string.Empty,
-            RuleDecisionSnapshotJson = string.Empty,
             MetricsPath = string.Empty,
             AblationVariantId = string.Empty
         };
@@ -278,6 +277,5 @@ public sealed class GenerationStepRepositoryTests
         UsagePolicyVersion = TokenUsageVocabulary.PolicyV1,
         StartedAt = DateTime.UtcNow,
         Success = true,
-        RuleDecisionSnapshotJson = string.Empty
     };
 }

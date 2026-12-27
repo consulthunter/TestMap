@@ -583,6 +583,7 @@ public sealed class ExperimentResultsWriter : IExperimentResultsWriter
             coverage_noise_floor = EvaluationImpactPolicy.CoverageNoiseFloor,
             mutation_noise_floor = EvaluationImpactPolicy.MutationNoiseFloor,
             measurement_policy_version = EvaluationImpactPolicy.Version
+            ,rules_version = experimentRun.RulesVersion
             ,assertion_strength_rules = AssertionCounts.RulesVersion
             ,target_id = experimentRun.TargetId
             ,repository_identity = experimentRun.RepositoryIdentity

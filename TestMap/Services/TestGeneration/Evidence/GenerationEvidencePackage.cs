@@ -1,5 +1,4 @@
 using TestMap.Models.Configuration.Testing.Generation;
-using TestMap.Models.Rules;
 using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.Services.TestGeneration.Evidence;
@@ -16,7 +15,6 @@ public sealed class GenerationEvidencePackage
     public string CandidateMetadataJson { get; init; } = "{}";
     public CoverageEvidence? Coverage { get; init; }
     public MutationEvidence? Mutation { get; init; }
-    public IReadOnlyList<RuleDecisionRecord> RuleDecisions { get; init; } = [];
 }
 
 public sealed class CoverageEvidence

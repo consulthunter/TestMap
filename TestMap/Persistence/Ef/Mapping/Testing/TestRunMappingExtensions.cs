@@ -2,6 +2,7 @@ using TestMap.Models;
 using TestMap.Models.Results;
 using TestMap.Models.Testing;
 using TestMap.Persistence.Ef.Entities.Testing;
+using TestMap.Rules;
 
 namespace TestMap.Persistence.Ef.Mappings;
 
@@ -20,7 +21,8 @@ public static class TestRunMappingExtensions
             MutationScore = entity.MutationScore,
             LogPath = entity.LogPath,
             FailureAnalysis = entity.FailureAnalysis,
-            ReportRole = entity.ReportRole
+            ReportRole = entity.ReportRole,
+            RulesVersion = entity.RulesVersion
         };
     }
 
@@ -37,7 +39,8 @@ public static class TestRunMappingExtensions
             LogPath = model.LogPath,
             FailureAnalysis = model.FailureAnalysis,
             CreatedAt = DateTime.UtcNow,
-            ReportRole = model.ReportRole
+            ReportRole = model.ReportRole,
+            RulesVersion = model.RulesVersion
         };
     }
 
@@ -54,7 +57,8 @@ public static class TestRunMappingExtensions
             LogPath = logPath,
             FailureAnalysis = null,
             CreatedAt = DateTime.UtcNow,
-            ReportRole = TestReportRole.RepositoryBaseline
+            ReportRole = TestReportRole.RepositoryBaseline,
+            RulesVersion = RuleVersions.All
         };
     }
 }

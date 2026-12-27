@@ -37,8 +37,7 @@ public sealed class GeneratedTestApplicationService : IGeneratedTestApplicationS
             ErrorMessage = result.ErrorMessage,
             PatchApplicationOutcome = result.PatchApplicationOutcome,
             AppliedUsingCount = result.AppliedUsingCount,
-            AppliedHelperCount = result.AppliedHelperCount,
-            RuleDecisions = result.RuleDecisions
+            AppliedHelperCount = result.AppliedHelperCount
         };
     }
 }

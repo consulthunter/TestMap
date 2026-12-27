@@ -3,7 +3,6 @@ using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
-using TestMap.Rules.Generation;
 
 namespace TestMap.Services.TestGeneration.Evidence;
 
@@ -21,40 +20,18 @@ public sealed class GenerationEvidenceService : IGenerationEvidenceService
         CancellationToken cancellationToken = default)
     {
         var methodId = options.CandidateContext.Method.MemberId;
-        var ruleDecisions = new List<Models.Rules.RuleDecisionRecord>
-        {
-            GenerationEvidenceDecisionEngine.IncludeProjectContext(methodId)
-        };
 
         CoverageEvidence? coverage = null;
         MutationEvidence? mutation = null;
 
-        if (options.Approach == TestGenerationApproach.Naive)
-        {
-            ruleDecisions.Add(GenerationEvidenceDecisionEngine.SuppressMetricsForNaiveApproach(options.Approach));
-        }
-        else if (options.Approach == TestGenerationApproach.MetricsDriven)
+        // The naive approach gets the same candidate without any metric.
+        if (options.Approach == TestGenerationApproach.MetricsDriven)
         {
             if (ShouldIncludeCoverage(options.MetricsPath))
-            {
-                var coverageEvidence = await BuildCoverageEvidenceAsync(methodId, cancellationToken);
-                coverage = coverageEvidence.Evidence;
-                ruleDecisions.Add(coverageEvidence.Evidence.Gaps.Count > 0
-                    ? GenerationEvidenceDecisionEngine.IncludeCoverageEvidence(
-                        coverageEvidence.Evidence.Gaps.Count,
-                        options.MetricsPath)
-                    : GenerationEvidenceDecisionEngine.CoverageEvidenceUnavailable(options.MetricsPath));
-            }
+                coverage = await BuildCoverageEvidenceAsync(methodId, cancellationToken);
 
             if (ShouldIncludeMutation(options.MetricsPath))
-            {
                 mutation = await BuildMutationEvidenceAsync(methodId, cancellationToken);
-                ruleDecisions.Add(mutation.SurvivingMutants.Count > 0
-                    ? GenerationEvidenceDecisionEngine.IncludeMutationEvidence(
-                        mutation.SurvivingMutants.Count,
-                        options.MetricsPath)
-                    : GenerationEvidenceDecisionEngine.MutationEvidenceUnavailable(options.MetricsPath));
-            }
         }
 
         return new GenerationEvidencePackage
@@ -68,12 +45,11 @@ public sealed class GenerationEvidenceService : IGenerationEvidenceService
             CandidateTypeConstructionSummary = options.CandidateContext.CandidateTypeConstructionSummary,
             CandidateMetadataJson = options.CandidateContext.CandidateMetadataJson,
             Coverage = coverage,
-            Mutation = mutation,
-            RuleDecisions = ruleDecisions
+            Mutation = mutation
         };
     }
 
-    private async Task<(CoverageEvidence Evidence, MemberCoverageEntity? Coverage)> BuildCoverageEvidenceAsync(
+    private async Task<CoverageEvidence> BuildCoverageEvidenceAsync(
         int methodId,
         CancellationToken cancellationToken)
     {
@@ -98,7 +74,7 @@ public sealed class GenerationEvidenceService : IGenerationEvidenceService
                 .ToListAsync(cancellationToken)
             : [];
 
-        return (new CoverageEvidence
+        return new CoverageEvidence
         {
             CurrentLineCoverage = latestCoverage?.LineRate,
             CurrentBranchCoverage = latestCoverage?.BranchRate,
@@ -107,7 +83,7 @@ public sealed class GenerationEvidenceService : IGenerationEvidenceService
                 ? "No line-level coverage gap data is available for this method."
                 : $"Coverage evidence includes {gaps.Count} gap(s).",
             Gaps = gaps.Select(ToCoverageGapEvidence).ToList()
-        }, latestCoverage);
+        };
     }
 
     private async Task<MutationEvidence> BuildMutationEvidenceAsync(

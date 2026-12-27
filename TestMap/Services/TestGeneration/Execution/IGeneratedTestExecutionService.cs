@@ -1,6 +1,5 @@
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
-using TestMap.Models.Rules;
 using TestMap.Models.Testing;
 using TestMap.Services.TestGeneration.TargetSelection;
 using TestMap.Services.TestGeneration.Validation;
@@ -54,8 +53,6 @@ public sealed class GeneratedTestExecutionResult
     public IReadOnlyList<RoslynDiagnosticSnapshot> RoslynDiagnosticsBefore { get; init; } = [];
     public IReadOnlyList<RoslynDiagnosticSnapshot> RoslynDiagnosticsAfter { get; init; } = [];
     public IReadOnlyList<RoslynDiagnosticSnapshot> NewRoslynDiagnostics { get; init; } = [];
-    public IReadOnlyList<RuleDecisionRecord> ApplicationRuleDecisions { get; init; } = [];
-    public IReadOnlyList<RuleDecisionRecord> RoslynPreBuildRuleDecisions { get; init; } = [];
     /// <summary>
     /// Machine-readable patch outcome token from <c>BasicExtensionPatchApplicationService</c>.
     /// Null for non-Basic-Extension executor paths.

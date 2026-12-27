@@ -4,6 +4,7 @@ using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
+using TestMap.Rules;
 using TestMap.Services.TestGeneration.TargetSelection.Strategies;
 
 namespace TestMap.Services.TestGeneration.TargetSelection;
@@ -77,6 +78,22 @@ public sealed class CandidateMethodSelector
         };
     }
 
+    [Rule(RuleGroup.Selection, 1, "candidate-method", "Which methods are looked at?",
+        Steps =
+        [
+            "It is a method of the repository as it was cloned: no constructor or property, no generated code, " +
+            "nothing TestMap added.",
+            "It isn't in a test class, a test project, or a folder or project named `test` or `tests`.",
+            "The run of the repository's own tests measured its line coverage, and that coverage is between " +
+            "`MinCoverageThreshold` and `MaxCoverageThreshold` (0% to 99% by default)."
+        ],
+        Notes =
+        [
+            "Only coverage that was matched to exactly this method counts. A method without a measurement is left " +
+            "out; it doesn't count as 0%.",
+            "With several measurements in the range, the newest one counts."
+        ],
+        Recorded = "`candidate_inventory`, one row for each method that was looked at")]
     private async Task<List<CandidateSelectionRow>> LoadCoverageCandidatePoolAsync(
         double minCoverageThreshold,
         double maxCoverageThreshold,

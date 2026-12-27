@@ -63,6 +63,7 @@ repositories and look at the database, the result files and the notebooks togeth
 | Part | Where |
 |---|---|
 | How to use TestMap | `README.md` and `Docs/`, by hand |
+| The rules | [`Docs/reference/rules.md`](Docs/reference/rules.md), written from the code. A unit test fails when it is out of date, and `TESTMAP_UPDATE_DOCS=1` writes it again |
 | Plans and decisions | [`Docs/design/`](Docs/design/README.md), each page with a status line |
 | Columns of the datasets | [`Analysis/docs/data_reference.md`](Analysis/docs/data_reference.md) |
 

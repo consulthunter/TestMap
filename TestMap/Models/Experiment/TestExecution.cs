@@ -26,11 +26,9 @@ public class TestExecution
     public double? MutationScoreAfter { get; set; }
     public double? MutationScoreImprovement { get; set; }
     public TestClassification Classification { get; set; } = TestClassification.ValidationFailed;
+    /// <summary>Why the test got this classification, from the rule that gave it.</summary>
+    public string ClassificationReason { get; set; } = string.Empty;
     public string ValidationResultJson { get; set; } = string.Empty;
-    public bool? Accepted { get; set; }
-    public string? AcceptanceReason { get; set; }
-    public string ValidationRuleDecisionSnapshotJson { get; set; } = string.Empty;
-    public string ClassificationRuleDecisionSnapshotJson { get; set; } = string.Empty;
     public TestFailureKind FailureKind { get; set; } = TestFailureKind.None;
     public string? CompilationErrors { get; set; }
     public string? RuntimeErrors { get; set; }

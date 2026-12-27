@@ -32,6 +32,7 @@ public class TestRunEntityConfiguration : IEntityTypeConfiguration<TestRunEntity
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
         builder.Property(x => x.ReportRole).HasColumnName("report_role")
             .HasDefaultValue(TestReportRole.AttemptMeasurement).IsRequired();
+        builder.Property(x => x.RulesVersion).HasColumnName("rules_version").IsRequired();
 
         builder.HasIndex(x => x.RunId).IsUnique();
     }

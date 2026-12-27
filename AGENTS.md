@@ -52,6 +52,9 @@ terminal, not from an IDE.
   `core.eol=lf` are pinned so container rewrites do not leave phantom changes.
 - **Schema changes need an EF Core migration**, and the database is migrated at startup. Ask before
   adding one; prefer a change that fits the existing schema.
+- **A decision that can change a result is a rule:** one function with a `[Rule]` attribute that describes it.
+  `Docs/reference/rules.md` is written from these. After changing one, run the unit tests with `TESTMAP_UPDATE_DOCS=1`, and
+  raise its group's number in `RuleVersions` when it decides differently.
 - **Missing is empty and has a reason, never zero.** Zero means that TestMap looked and found nothing.
 - **Every number says what it is about:** attempt, test, method, source project or repository. A project's
   mutation score stays the project's, also for a mutant inside the target method.

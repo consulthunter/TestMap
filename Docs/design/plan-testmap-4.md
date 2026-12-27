@@ -1,6 +1,6 @@
 # Plan: TestMap 4
 
-Status: live plan · last checked 2026-12-27 at 4196f2a · left: steps 3 to 8
+Status: live plan · last checked 2026-12-27 at 5fe7828 · left: the database of step 3, and steps 4 to 8
 
 Approved on December 27, 2026. The steps are the sub-issues of
 [#35](https://github.com/consulthunter/testmap/issues/35), which says how far each one is. This page has the
@@ -53,28 +53,21 @@ that no longer builds everything twice.
 
 ## Step 3: Rules and database
 
-**Rules** ([#43](https://github.com/consulthunter/testmap/issues/43)). TestMap has 166 rule definitions and saves a
-record for every decision. No guide mentions them, "a mount was created" counts as much as "this test was
-accepted", and no analysis reads them. They become about a dozen, in this shape:
+**Rules** ([#43](https://github.com/consulthunter/testmap/issues/43), built). TestMap had 166 rule definitions and
+saved a record for every decision. No guide mentioned them, "a mount was created" counted as much as "this test was
+accepted", and no analysis read them. Fifteen are left, on [one page](../reference/rules.md), in this shape:
 
 1. **The same order for every question about the environment:** the project's CI, then its files, then a default.
-   The questions are the system, the SDK, the target framework and the test command.
-2. **Every answer says where it came from,** for example: SDK 8.0.x, from CI, `.github/workflows/dotnet.yml` line 21.
-   One small record for each repository.
-3. **Each rule is one function with its description beside it,** and the page about the rules is written from
-   those. So the page can't be out of date.
+   The order is there, and CI has no answers until step 4 reads it.
+2. **Every answer says where it came from,** for example: SDK 8.0.100, from `global.json`, line 3. One small record
+   for each repository, in `environment_records`.
+3. **Each rule is one function with its description beside it,** and the page is written from those. So it can't be
+   out of date.
 4. **Rules that decide about results** (which methods can be chosen, when a test is accepted, how a failure is
-   sorted) are on the same page. The rows they decide about have a reason, and a run saves the version of the rules.
+   sorted) are on the same page. The rows they decide about have a reason, and a run saves the versions of the rules.
 5. **Everything else is code** and needs no record.
 
-What the environment rules say today, so that the change can be judged:
-
-| Question | Today |
-|---|---|
-| Linux or Windows | Linux, unless a project uses WPF or Windows Forms, targets Windows or the old .NET Framework, or needs a Windows package |
-| SDK | the newest of 6 to 10 in the image, unless `global.json` names one |
-| Target framework | the newest that all test projects share |
-| Runtime | always the newest, because the image sets `DOTNET_ROLL_FORWARD=latestMajor`. A test written for .NET 8 runs on .NET 10 |
+What is picked didn't change with it.
 
 **Database** ([#44](https://github.com/consulthunter/testmap/issues/44)). One new layout in place of the chain of
 migrations, with only the tables that something writes and reads.

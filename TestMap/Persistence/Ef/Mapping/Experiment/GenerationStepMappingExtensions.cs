@@ -36,8 +36,7 @@ public static class GenerationStepMappingExtensions
             OutputTokens = entity.OutputTokens,
             UsageStatus = entity.UsageStatus,
             UsageSource = EmptyToNull(entity.UsageSource),
-            UsagePolicyVersion = EmptyToNull(entity.UsagePolicyVersion),
-            RuleDecisionSnapshotJson = entity.RuleDecisionSnapshotJson
+            UsagePolicyVersion = EmptyToNull(entity.UsagePolicyVersion)
         };
     }
 
@@ -65,8 +64,7 @@ public static class GenerationStepMappingExtensions
             OutputTokens = step.OutputTokens,
             UsageStatus = step.UsageStatus,
             UsageSource = step.UsageSource,
-            UsagePolicyVersion = step.UsagePolicyVersion,
-            RuleDecisionSnapshotJson = step.RuleDecisionSnapshotJson
+            UsagePolicyVersion = step.UsagePolicyVersion
         };
     }
 

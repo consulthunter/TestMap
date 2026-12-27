@@ -80,8 +80,7 @@ public sealed class BasicExtensionTestActionExecutor : ITestActionExecutor
                 PatchApplicationOutcome = patchResult.PatchApplicationOutcome,
                 AppliedUsingCount = patchResult.AppliedUsingCount,
                 AppliedHelperCount = patchResult.AppliedHelperCount,
-                ErrorMessage = patchResult.Success ? null : patchResult.ErrorMessage,
-                RuleDecisions = patchResult.RuleDecisions
+                ErrorMessage = patchResult.Success ? null : patchResult.ErrorMessage
             });
         }
 
@@ -96,8 +95,7 @@ public sealed class BasicExtensionTestActionExecutor : ITestActionExecutor
             ActionKind = CandidateActionKind.ExtendExistingTestSuite,
             ErrorMessage = appendResult.Success
                 ? null
-                : appendResult.ErrorMessage ?? $"Failed to append generated test to {context.TestFilePath}.",
-            RuleDecisions = appendResult.RuleDecisions
+                : appendResult.ErrorMessage ?? $"Failed to append generated test to {context.TestFilePath}."
         });
     }
 

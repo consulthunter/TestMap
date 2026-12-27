@@ -298,7 +298,6 @@ public sealed class CandidateMethodRepositoryTests
         StepConfigJson = string.Empty,
         EffectiveProfileJson = string.Empty,
         EffectiveProfileHash = string.Empty,
-        RuleDecisionSnapshotJson = string.Empty,
         MetricsPath = string.Empty,
         AblationVariantId = string.Empty
     };

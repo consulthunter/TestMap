@@ -16,6 +16,15 @@ Four things hold for every number:
 A rule that changes what a number means gets a new version name, and rows carry that name. Never put rows with
 different names in one comparison.
 
+## What an attempt counts as
+
+[The rules](../reference/rules.md#results) say why a run failed, what an attempt counts as (`ValidatedEvidencePositive`
+and the other labels) and when coverage or the mutation score got better. The same page has the environment that a
+repository's tests run in and which methods can be chosen. Their versions stand together in `rules_version`.
+
+**The lanes differ in one thing:** a test that is skipped counts as not passed for a model's attempt, and doesn't
+matter for an agent's. So in a test project with a skipped test, no attempt of a model gets a `Validated` label.
+
 ## Coverage
 
 Version name: `coverage-integrity-v1`, in the report's `measurement_policy_version`.
@@ -175,3 +184,4 @@ The labels haven't been compared with labels by hand yet. Do that for about 100 
 | before `coverage-integrity-v1` | later coverage | no. Collect again. Old rows aren't filled in, since the files they came from can't show what went wrong |
 | before `token-accounting-v1` | later token counts | no. The counts covered other parts |
 | one `strength-` version | another | no |
+| one version of a group in `rules_version` | another | no, for what that group decides |

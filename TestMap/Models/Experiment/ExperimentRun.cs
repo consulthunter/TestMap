@@ -29,5 +29,8 @@ public class ExperimentRun
     public string WorkspaceIntegrityStatus { get; set; } = string.Empty;
     public string ProvenancePolicyVersion { get; set; } = string.Empty;
 
+    /// <summary>The rules that this run decided with, see Docs/reference/rules.md.</summary>
+    public string RulesVersion { get; set; } = string.Empty;
+
     public virtual ICollection<CandidateMethod> CandidateMethods { get; set; } = new List<CandidateMethod>();
 }

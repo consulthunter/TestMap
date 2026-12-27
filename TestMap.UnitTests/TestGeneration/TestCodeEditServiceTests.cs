@@ -57,10 +57,6 @@ public sealed class TestCodeEditServiceTests
             Assert.True(result.Success);
             Assert.Contains(targetClass.Members.OfType<MethodDeclarationSyntax>(), x => x.Identifier.Text == "Add_ReturnsSum");
             Assert.DoesNotContain(otherClass.Members.OfType<MethodDeclarationSyntax>(), x => x.Identifier.Text == "Add_ReturnsSum");
-            Assert.Contains(result.RuleDecisions, x => x.Value == "AppendTargetSelected");
-            Assert.Contains(result.RuleDecisions, x => x.Value == "GeneratedMethodInserted");
-            Assert.Contains(result.RuleDecisions.SelectMany(x => x.Evidence), x =>
-                x.Key == "InsideExpectedObject" && x.Value == "True");
         }
         finally
         {
@@ -93,7 +89,6 @@ public sealed class TestCodeEditServiceTests
                 "this is not a method");
 
             Assert.False(result.Success);
-            Assert.Contains(result.RuleDecisions, x => x.Value == "GeneratedMethodParseFailed");
         }
         finally
         {

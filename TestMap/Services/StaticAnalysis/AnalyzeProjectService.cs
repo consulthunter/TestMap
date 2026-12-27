@@ -5,9 +5,7 @@ using Microsoft.CodeAnalysis.MSBuild;
 using TestMap.App;
 using TestMap.Models.Code;
 using TestMap.Persistence.Ef.Repositories.Code;
-using TestMap.Persistence.Ef.Repositories.Rules;
 using TestMap.Persistence.Ef.Repositories.Testing;
-using TestMap.Rules;
 using TestMap.Services.StaticAnalysis.Assertions;
 
 namespace TestMap.Services.StaticAnalysis;
@@ -26,7 +24,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
     private readonly ObjectRelationshipRepository _objectRelationshipRepository;
     private readonly MemberRelationshipRepository _memberRelationshipRepository;
     private readonly InvocationRepository _invocationRepository;
-    private readonly RuleAuditRepository _ruleAuditRepository;
     private readonly IStaticAnalysisWorkspace _staticAnalysisWorkspace;
     private readonly SourceTestMappingRefreshService _sourceTestMappingRefreshService;
     private readonly AssertionPatternCatalog _assertions;
@@ -44,7 +41,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         ObjectRelationshipRepository objectRelationshipRepository,
         MemberRelationshipRepository memberRelationshipRepository,
         InvocationRepository invocationRepository,
-        RuleAuditRepository ruleAuditRepository,
         IStaticAnalysisWorkspace staticAnalysisWorkspace,
         SourceTestMappingRefreshService sourceTestMappingRefreshService,
         TestAssertionStrengthRepository assertionStrengthRepository)
@@ -58,7 +54,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         _objectRelationshipRepository = objectRelationshipRepository;
         _memberRelationshipRepository = memberRelationshipRepository;
         _invocationRepository = invocationRepository;
-        _ruleAuditRepository = ruleAuditRepository;
         _staticAnalysisWorkspace = staticAnalysisWorkspace;
         _sourceTestMappingRefreshService = sourceTestMappingRefreshService;
         _assertions = AssertionPatternCatalog.ForProject(context.Project);
@@ -152,11 +147,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         solutionModel.Id = analysisProject.SolutionId;
 
         analysisProject.Id = await _cSharpProjectRepository.InsertOrUpdateAsync(analysisProject);
-        await _ruleAuditRepository.UpsertRuleDefinitionsAsync(RuleDefinitionRegistry.All);
-        await _ruleAuditRepository.ReplaceProjectDecisionsAsync(
-            _context.Project.DbId,
-            analysisProject.Id,
-            analysisProject.BuildMetadata.RuleDecisions);
     }
 
     private async Task AnalyzeDocumentAsync(

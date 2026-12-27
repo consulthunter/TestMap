@@ -1,9 +1,6 @@
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.Testing.Generation;
-using TestMap.Models.Rules;
-using TestMap.Rules;
-using TestMap.Rules.Generation;
 
 namespace TestMap.Services.Experiment.Execution;
 
@@ -33,12 +30,10 @@ public sealed class GenerationExperimentMatrixGenerator : IGenerationExperimentM
         ExperimentConfig config,
         IReadOnlyList<GenerationLlmArm> arms)
     {
-        var decisions = new List<RuleDecisionRecord>();
-        var contextModes = GetContextModes(config, decisions);
+        var contextModes = GetContextModes(config);
         var stepVariants = _stepAblationVariantGenerator.Generate(
             config.StepAblation,
             _testMapConfig.TestingConfig.GenerationConfig.Steps);
-        decisions.AddRange(stepVariants.RuleDecisions);
 
         var approaches = config.Approaches.Distinct().ToList();
         var budgetModes = config.BudgetModes.Count > 0
@@ -49,7 +44,7 @@ public sealed class GenerationExperimentMatrixGenerator : IGenerationExperimentM
 
         foreach (var arm in arms)
         foreach (var approach in approaches)
-        foreach (var metricsPath in GetMetricsPaths(config, approach, decisions))
+        foreach (var metricsPath in GetMetricsPaths(config, approach))
         foreach (var contextMode in contextModes)
         foreach (var budgetMode in budgetModes)
         foreach (var steps in stepVariants.Variants)
@@ -105,8 +100,7 @@ public sealed class GenerationExperimentMatrixGenerator : IGenerationExperimentM
 
         return new GenerationExperimentMatrix
         {
-            Items = items,
-            RuleDecisions = decisions
+            Items = items
         };
     }
 
@@ -116,23 +110,12 @@ public sealed class GenerationExperimentMatrixGenerator : IGenerationExperimentM
     }
 
     private static IReadOnlyList<GenerationContextMode> GetContextModes(
-        ExperimentConfig config,
-        List<RuleDecisionRecord> decisions)
+        ExperimentConfig config)
     {
         if (config.CompareHistoryModes)
         {
-            decisions.Add(Decision(
-                GenerationExperimentRuleDefinitions.HistoryComparisonExpanded,
-                "HistoryComparisonExpanded",
-                "History comparison expanded to no-history and chained-history variants."));
-
             return [GenerationContextMode.NoHistory, GenerationContextMode.ChainedHistory];
         }
-
-        decisions.Add(Decision(
-            GenerationExperimentRuleDefinitions.SingleHistoryModeUsed,
-            "SingleHistoryModeUsed",
-            "Configured context modes were used without expanding history comparison."));
 
         return config.ContextModes.Count > 0
             ? config.ContextModes.Distinct().ToList()
@@ -141,46 +124,20 @@ public sealed class GenerationExperimentMatrixGenerator : IGenerationExperimentM
 
     private static IReadOnlyList<MetricsDrivenPath?> GetMetricsPaths(
         ExperimentConfig config,
-        TestGenerationApproach approach,
-        List<RuleDecisionRecord> decisions)
+        TestGenerationApproach approach)
     {
         if (approach == TestGenerationApproach.Naive)
         {
-            decisions.Add(Decision(
-                GenerationExperimentRuleDefinitions.MetricsPathSkippedForNaive,
-                "MetricsPathSkippedForNaive",
-                "Metrics path expansion was skipped for the naive approach."));
-
             return [null];
         }
 
         if (approach == TestGenerationApproach.MetricsDriven)
         {
-            decisions.Add(Decision(
-                GenerationExperimentRuleDefinitions.MetricsPathExpanded,
-                "MetricsPathExpanded",
-                "Metrics paths were expanded for a metrics-driven approach."));
-
             return config.MetricsPaths.Count > 0
                 ? config.MetricsPaths.Distinct().Cast<MetricsDrivenPath?>().ToList()
                 : [MetricsDrivenPath.CoverageAndMutation];
         }
 
         return [config.MetricsPaths.FirstOrDefault()];
-    }
-
-    private static RuleDecisionRecord Decision(
-        RuleDefinition rule,
-        string value,
-        string notes,
-        params RuleEvidenceRecord[] evidence)
-    {
-        return RuleDecisionFactory.CreateDecision(
-            "GenerationExperiment",
-            value,
-            rule,
-            RuleConfidence.High,
-            evidence,
-            notes);
     }
 }

@@ -1,7 +1,6 @@
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
-using TestMap.Models.Rules;
 using TestMap.Services.TestGeneration;
 using TestMap.Services.TestGeneration.Evidence;
 using TestMap.Services.TestGeneration.TargetSelection;
@@ -74,16 +73,8 @@ public sealed class GenerationRequestModelTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public void GenerationEvidencePackage_CarriesPipelineControlsAndRuleDecisions()
+    public void GenerationEvidencePackage_CarriesPipelineControls()
     {
-        var ruleDecision = new RuleDecisionRecord
-        {
-            DecisionKind = "Evidence",
-            Value = "Included",
-            RuleId = "generation.evidence.context",
-            RuleVersion = "1.0",
-            Confidence = RuleConfidence.High
-        };
         var candidateContext = CreateCandidateContext();
 
         var package = new GenerationEvidencePackage
@@ -121,8 +112,7 @@ public sealed class GenerationRequestModelTests
                         ReplacementCode = ">="
                     }
                 ]
-            },
-            RuleDecisions = [ruleDecision]
+            }
         };
 
         Assert.Equal(TestGenerationApproach.MetricsDriven, package.Approach);
@@ -132,7 +122,6 @@ public sealed class GenerationRequestModelTests
         Assert.Single(package.Coverage?.Gaps ?? []);
         Assert.Equal(0.55, package.Mutation?.BaselineMutationScore);
         Assert.Single(package.Mutation?.SurvivingMutants ?? []);
-        Assert.Single(package.RuleDecisions);
     }
 
     private static TestGenerationRequest CreateGenerationRequest()

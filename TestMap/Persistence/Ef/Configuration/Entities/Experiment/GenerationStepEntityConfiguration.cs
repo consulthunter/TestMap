@@ -31,6 +31,5 @@ public class GenerationStepEntityConfiguration : IEntityTypeConfiguration<Genera
         builder.Property(x => x.UsageStatus).HasColumnName("usage_status").IsRequired();
         builder.Property(x => x.UsageSource).HasColumnName("usage_source");
         builder.Property(x => x.UsagePolicyVersion).HasColumnName("usage_policy_version");
-        builder.Property(x => x.RuleDecisionSnapshotJson).HasColumnName("rule_decision_snapshot_json");
     }
 }

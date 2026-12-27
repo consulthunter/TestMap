@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using TestMap.Persistence.Ef.Entities.Rules;
 
 namespace TestMap.Persistence.Ef.Entities.Experiment;
 
@@ -28,15 +27,10 @@ public class GeneratedTestExecutionEntity
     public double? MutationScoreDelta { get; set; }
     public int NewLinesCovered { get; set; }
     [MaxLength(50)] public string TestClassification { get; set; } = string.Empty;
+    public string ClassificationReason { get; set; } = string.Empty;
     public string ValidationResultJson { get; set; } = string.Empty;
-    public bool? Accepted { get; set; }
-    public string AcceptanceReason { get; set; } = string.Empty;
-    public string ValidationRuleDecisionSnapshotJson { get; set; } = string.Empty;
-    public string ClassificationRuleDecisionSnapshotJson { get; set; } = string.Empty;
     public DateTime ExecutionTime { get; set; }
     public string StructuredErrors { get; set; } = string.Empty;
 
     public virtual GenerationAttemptEntity? GenerationAttempt { get; set; }
-    public virtual ICollection<RuleDecisionEntity> RuleDecisions { get; set; } =
-        new List<RuleDecisionEntity>();
 }

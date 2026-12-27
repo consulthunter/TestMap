@@ -25,10 +25,6 @@ public sealed class CallFailureServiceTests
         Assert.Equal("docker", analysis.Source);
         Assert.Contains("Cannot connect to the Docker daemon", analysis.MatchedPatterns);
         Assert.Contains("Cannot connect to the Docker daemon", analysis.Evidence);
-        Assert.NotNull(analysis.RuleDecision);
-        Assert.Equal("FailureClassification", analysis.RuleDecision.DecisionKind);
-        Assert.Equal("test-execution.failure.docker-engine", analysis.RuleDecision.RuleId);
-        Assert.Equal("1.0", analysis.RuleDecision.RuleVersion);
     }
 
     /// <summary>
@@ -50,8 +46,6 @@ public sealed class CallFailureServiceTests
         Assert.Equal("package_restore_failure", analysis.Category);
         Assert.Contains("NU1101", analysis.MatchedPatterns);
         Assert.Contains("NU1101", analysis.Evidence);
-        Assert.NotNull(analysis.RuleDecision);
-        Assert.Equal("test-execution.failure.package-restore", analysis.RuleDecision.RuleId);
     }
 
     /// <summary>
@@ -73,8 +67,6 @@ public sealed class CallFailureServiceTests
         Assert.Equal("unknown_failure", analysis.Category);
         Assert.Empty(analysis.MatchedPatterns);
         Assert.Contains("Unexpected exception", analysis.Evidence);
-        Assert.NotNull(analysis.RuleDecision);
-        Assert.Equal("test-execution.failure.unknown", analysis.RuleDecision.RuleId);
     }
 
     /// <summary>

@@ -29,5 +29,6 @@ public record ProjectValidationResult(
     int? RawCoverageMemberCount,
     int? MappedCoverageMemberCount,
     string MutationStatus = "",
-    string MutationReason = ""
+    string MutationReason = "",
+    string Environment = ""
 );

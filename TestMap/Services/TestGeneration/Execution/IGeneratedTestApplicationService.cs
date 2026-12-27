@@ -1,6 +1,5 @@
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
-using TestMap.Models.Rules;
 using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.Services.TestGeneration.Execution;
@@ -31,5 +30,4 @@ public sealed class GeneratedTestApplicationResult
     public int AppliedUsingCount { get; init; }
     /// <summary>Number of helper methods added by the patch applier (0 for non-patch paths).</summary>
     public int AppliedHelperCount { get; init; }
-    public IReadOnlyList<RuleDecisionRecord> RuleDecisions { get; init; } = [];
 }

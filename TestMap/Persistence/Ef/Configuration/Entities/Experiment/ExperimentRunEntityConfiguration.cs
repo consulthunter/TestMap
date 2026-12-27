@@ -34,6 +34,7 @@ public class ExperimentRunEntityConfiguration : IEntityTypeConfiguration<Experim
         builder.Property(x => x.MaterializedAtUtc).HasColumnName("materialized_at_utc");
         builder.Property(x => x.WorkspaceIntegrityStatus).HasColumnName("workspace_integrity_status").IsRequired();
         builder.Property(x => x.ProvenancePolicyVersion).HasColumnName("provenance_policy_version").IsRequired();
+        builder.Property(x => x.RulesVersion).HasColumnName("rules_version").IsRequired();
 
         builder.HasMany(x => x.CandidateMethods)
             .WithOne(x => x.ExperimentRun)

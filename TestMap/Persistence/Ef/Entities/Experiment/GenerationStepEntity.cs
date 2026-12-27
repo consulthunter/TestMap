@@ -24,7 +24,6 @@ public class GenerationStepEntity
     public string UsageStatus { get; set; } = TokenUsageVocabulary.Missing;
     public string? UsageSource { get; set; }
     public string? UsagePolicyVersion { get; set; }
-    public string RuleDecisionSnapshotJson { get; set; } = string.Empty;
 
     public virtual GenerationAttemptEntity? GenerationAttempt { get; set; }
 }

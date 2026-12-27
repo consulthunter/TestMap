@@ -1,13 +1,11 @@
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.Testing.Generation;
-using TestMap.Models.Rules;
 
 namespace TestMap.Services.Experiment.Execution;
 
 public sealed class GenerationExperimentMatrix
 {
     public IReadOnlyList<GenerationExperimentMatrixItem> Items { get; init; } = [];
-    public IReadOnlyList<RuleDecisionRecord> RuleDecisions { get; init; } = [];
 }
 
 /// <summary>

@@ -11,19 +11,16 @@ using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Testing;
 using TestMap.Models.Experiment;
-using TestMap.Models.Rules;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Persistence.Ef.Repositories.AgentTools;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Rules;
-using TestMap.Rules.Generation;
 using TestMap.Services.AgentTools;
 using TestMap.Services.Experiment.Evaluation;
 using TestMap.Services.Experiment.Evaluation.AgentTools;
 using TestMap.Services.Configuration;
 using TestMap.Services.RepoOperations;
-using TestMap.Services.Rules;
 using TestMap.Services.Experiment.Reporting;
 using TestMap.Services.Experiment.TaskCards;
 using TestMap.Services.TestExecution;
@@ -61,7 +58,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     private readonly IGenerationBudgetExecutor _budgetExecutor;
     private readonly BuildTestService _buildTestService;
     private readonly IExperimentResumeService _resumeService;
-    private readonly IRuleDecisionRecorder _ruleDecisionRecorder;
     private readonly IExperimentResultsWriter _resultsWriter;
     private readonly ProjectArtifactCleanupService _artifactCleanupService;
     private readonly TestMapDbContext _dbContext;
@@ -113,7 +109,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         IGenerationBudgetExecutor budgetExecutor,
         BuildTestService buildTestService,
         IExperimentResumeService resumeService,
-        IRuleDecisionRecorder ruleDecisionRecorder,
         IExperimentResultsWriter resultsWriter,
         ProjectArtifactCleanupService artifactCleanupService,
         TestMapDbContext dbContext,
@@ -150,7 +145,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         _budgetExecutor = budgetExecutor;
         _buildTestService = buildTestService;
         _resumeService = resumeService;
-        _ruleDecisionRecorder = ruleDecisionRecorder;
         _resultsWriter = resultsWriter;
         _artifactCleanupService = artifactCleanupService;
         _dbContext = dbContext;
@@ -204,6 +198,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             ConfigurationJson = JsonSerializer.Serialize(config),
             StartedAt = DateTime.UtcNow,
             ProjectId = _context.Project.DbId,
+            RulesVersion = RuleVersions.All,
             Objective = config.Objective.ToString(),
             CandidateSelectionStrategy = config.CandidateSelectionStrategy?.ToString()
                                          ?? string.Empty,
@@ -297,12 +292,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             {
                 var arms = GetLlmArmsToTest(config);
                 matrix = _matrixGenerator.Generate(config, arms);
-                await _ruleDecisionRecorder.RecordAsync(
-                    _context.Project.DbId,
-                    RuleDecisionScope.ExperimentRun(experimentRun.Id),
-                    matrix.RuleDecisions,
-                    experimentRunId: experimentRun.Id,
-                    cancellationToken: cancellationToken);
                 _context.Project.Logger?.Information("Expanded {MatrixCount} experiment matrix item(s).", matrix.Items.Count);
             }
 
@@ -699,13 +688,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             cancellationToken);
         var resumeDecision = _resumeService.Evaluate(workItem, _activeExperimentConfig!.Resume, DateTime.UtcNow);
         workItem = resumeDecision.WorkItem;
-        await _ruleDecisionRecorder.RecordAsync(
-            _context.Project.DbId,
-            RuleDecisionScope.ExperimentMatrixWorkItem(workItem.Id),
-            resumeDecision.RuleDecisions,
-            experimentRunId: experimentRun.Id,
-            candidateMethodId: candidateMethod.Id,
-            cancellationToken: cancellationToken);
+        if (resumeDecision.Reason.Length > 0)
+            _context.Project.Logger?.Information("  {VariantId}: {Reason}", matrixItem.VariantId, resumeDecision.Reason);
 
         if (!resumeDecision.ShouldExecute)
         {
@@ -1242,7 +1226,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             candidateMethod.ExistingTestMethodName,
             candidateMethod.ExistingTestMemberId,
             cancellationToken);
-        var accessReport = ResolveAccessPathReport(attempt.RuleDecisionSnapshotJson);
+        var accessPath = AttemptAccessPath.FromJson(attempt.AccessPathJson);
         var classificationValidated = IsValidatedClassification(execution?.Classification);
         var impact = EvaluationImpactPolicy.Evaluate(
             generatedTestPassed && classificationValidated,
@@ -1320,11 +1304,11 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             BudgetMode = attempt.BudgetMode,
             AblationVariantId = attempt.AblationVariantId,
             StepsIncluded = attempt.StepConfigJson,
-            SourceMemberVisibility = accessReport.Visibility,
-            AccessStrategy = accessReport.AccessStrategy,
-            AccessPathMemberIds = accessReport.PathMemberIds,
-            TestMappingCount = accessReport.MappingCount,
-            SetupBindingCount = accessReport.SetupBindingCount,
+            SourceMemberVisibility = accessPath.Visibility,
+            AccessStrategy = accessPath.Strategy,
+            AccessPathMemberIds = accessPath.PathMemberIds,
+            TestMappingCount = accessPath.MappingCount,
+            SetupBindingCount = accessPath.SetupBindingCount,
             AttemptNumber = attempt.AttemptNumber,
             RepairAttemptNumber = attempt.IsRepairAttempt ? attempt.AttemptNumber : null,
             SourceMemberId = candidateMethod.MemberId,
@@ -1850,20 +1834,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         return members.Select(x => x.Name).ToList();
     }
 
-    private static AccessPathReport ResolveAccessPathReport(string? decisionJson)
-    {
-        var decision = ParseRuleDecisions(decisionJson)
-            .FirstOrDefault(x => x.RuleId == GenerationExperimentRuleDefinitions.ContextAccessPathSelected.Id);
-        if (decision == null) return AccessPathReport.Empty;
-
-        return new AccessPathReport(
-            EvidenceValue(decision, "visibility"),
-            EvidenceValue(decision, "access_strategy", decision.Value),
-            EvidenceValue(decision, "path_member_ids"),
-            ParseIntEvidence(decision, "mapping_count"),
-            ParseIntEvidence(decision, "setup_binding_count"));
-    }
-
     /// <summary>
     /// Strips display arguments appended by test frameworks to parameterized test names.
     /// xUnit [Theory] tests write names like "Ns.Class.Method(x: 1, y: 2)" into TRX files;
@@ -1873,30 +1843,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     {
         var idx = testName.IndexOf('(');
         return idx >= 0 ? testName[..idx].TrimEnd() : testName;
-    }
-
-    private static string EvidenceValue(
-        RuleDecisionRecord decision,
-        string key,
-        string fallback = "")
-    {
-        return decision.Evidence.FirstOrDefault(x =>
-            string.Equals(x.Key, key, StringComparison.OrdinalIgnoreCase))?.Value ?? fallback;
-    }
-
-    private static int ParseIntEvidence(RuleDecisionRecord decision, string key)
-    {
-        return int.TryParse(EvidenceValue(decision, key), out var value) ? value : 0;
-    }
-
-    private sealed record AccessPathReport(
-        string Visibility,
-        string AccessStrategy,
-        string PathMemberIds,
-        int MappingCount,
-        int SetupBindingCount)
-    {
-        public static AccessPathReport Empty { get; } = new(string.Empty, string.Empty, string.Empty, 0, 0);
     }
 
     private sealed record PostAttemptTestResultDetail(
@@ -2566,9 +2512,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             MutationScoreAfter = execution.MutationScoreAfter,
             MutationScoreImprovement = execution.MutationScoreImprovement,
             Classification = MapClassification(classification.Classification),
+            ClassificationReason = classification.Reason,
             ValidationResultJson = JsonSerializer.Serialize(validation),
-            ValidationRuleDecisionSnapshotJson = _ruleDecisionRecorder.CreateSnapshotJson(validation.RuleDecisions),
-            ClassificationRuleDecisionSnapshotJson = _ruleDecisionRecorder.CreateSnapshotJson(classification.RuleDecisions),
             FailureKind = execution.FailureKind,
             CompilationErrors = execution.CompilationErrors,
             RuntimeErrors = execution.RuntimeErrors,
@@ -2830,27 +2775,11 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                     await _dbContext.SaveChangesAsync(cancellationToken);
                 }
             }
-            await RecordSnapshotDecisionsAsync(
-                RuleDecisionScope.GenerationAttempt(attempt.Id),
-                attempt.RuleDecisionSnapshotJson,
-                experimentRunId,
-                candidateMethodId,
-                generationAttemptId: attempt.Id,
-                testExecutionId: null,
-                cancellationToken);
 
             foreach (var step in attempt.GenerationSteps)
             {
                 step.GenerationAttemptId = attempt.Id;
                 step.Id = await _stepRepo.InsertAsync(step, cancellationToken);
-                await RecordSnapshotDecisionsAsync(
-                    RuleDecisionScope.GenerationStep(step.Id),
-                    step.RuleDecisionSnapshotJson,
-                    experimentRunId,
-                    candidateMethodId,
-                    generationAttemptId: attempt.Id,
-                    testExecutionId: null,
-                    cancellationToken);
             }
 
             if (attempt.TestExecution != null)
@@ -2860,18 +2789,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 if (attempt.TestExecution.Assertions is { } assertions)
                     await _assertionStrengthRepository.SaveForExecutionAsync(
                         attempt.TestExecution.Id, assertions, cancellationToken);
-                var executionDecisions = ParseRuleDecisions(attempt.TestExecution.ValidationRuleDecisionSnapshotJson)
-                    .Concat(ParseRuleDecisions(attempt.TestExecution.ClassificationRuleDecisionSnapshotJson))
-                    .ToList();
-                await _ruleDecisionRecorder.RecordAsync(
-                    _context.Project.DbId,
-                    RuleDecisionScope.TestExecution(attempt.TestExecution.Id),
-                    executionDecisions,
-                    experimentRunId,
-                    candidateMethodId,
-                    attempt.Id,
-                    attempt.TestExecution.Id,
-                    cancellationToken);
             }
 
             return attempt.Id;
@@ -2898,40 +2815,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         return _assertionStrengthAnalyzer.AnalyzeText(generatedTest, testMethodName) is { } counts
             ? new TestAssertions(counts, AssertionBasis.Text)
             : null;
-    }
-
-    private async Task RecordSnapshotDecisionsAsync(
-        RuleDecisionScope scope,
-        string decisionJson,
-        int experimentRunId,
-        int candidateMethodId,
-        int? generationAttemptId,
-        int? testExecutionId,
-        CancellationToken cancellationToken)
-    {
-        await _ruleDecisionRecorder.RecordAsync(
-            _context.Project.DbId,
-            scope,
-            ParseRuleDecisions(decisionJson),
-            experimentRunId,
-            candidateMethodId,
-            generationAttemptId,
-            testExecutionId,
-            cancellationToken);
-    }
-
-    private static IReadOnlyList<TestMap.Models.Rules.RuleDecisionRecord> ParseRuleDecisions(string? decisionJson)
-    {
-        if (string.IsNullOrWhiteSpace(decisionJson)) return [];
-
-        try
-        {
-            return JsonSerializer.Deserialize<List<TestMap.Models.Rules.RuleDecisionRecord>>(decisionJson) ?? [];
-        }
-        catch (JsonException)
-        {
-            return [];
-        }
     }
 
     private GenerationAttempt CreateAttempt(
@@ -2963,85 +2846,25 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             EffectiveProfileHash = matrixItem?.EffectiveProfile?.ToStableHash() ?? string.Empty,
             Temperature = matrixItem?.Temperature ?? _activeExperimentConfig?.Temperature ?? 0.0,
             AttemptNumber = attemptNumber,
-            RuleDecisionSnapshotJson = BuildContextGraphDecisionSnapshot(context),
+            AccessPathJson = DescribeAccessPath(context),
             BaseCommit = GetCommitHash(),
             WorkspaceIntegrityStatus = WorkspaceIntegrityStatus.VerifiedClean.ToString(),
             StartedAt = DateTime.UtcNow
         };
     }
 
-    private string BuildContextGraphDecisionSnapshot(CandidateMethodContext? context)
+    private static string DescribeAccessPath(CandidateMethodContext? context)
     {
         if (context?.Testability == null) return string.Empty;
 
         var testability = context.Testability;
-        var selectedAccessPath = testability.AccessPaths.FirstOrDefault();
-        var evidence = new List<RuleEvidenceRecord>
-        {
-            RuleDecisionFactory.CreateEvidence(
-                "ContextGraph",
-                "source_member_id",
-                testability.SourceMemberId.ToString()),
-            RuleDecisionFactory.CreateEvidence(
-                "ContextGraph",
-                "visibility",
-                testability.Visibility.ToString()),
-            RuleDecisionFactory.CreateEvidence(
-                "ContextGraph",
-                "evidence_statuses",
-                string.Join(",", testability.EvidenceStatuses)),
-            RuleDecisionFactory.CreateEvidence(
-                "ContextGraph",
-                "mapping_count",
-                testability.TestMappings.Count.ToString()),
-            RuleDecisionFactory.CreateEvidence(
-                "ContextGraph",
-                "setup_binding_count",
-                testability.SetupBindings.Count.ToString()),
-            RuleDecisionFactory.CreateEvidence(
-                "ContextGraph",
-                "access_path_summary",
-                context.AccessPathSummary)
-        };
-
-        if (selectedAccessPath != null)
-            evidence.AddRange(
-            [
-                RuleDecisionFactory.CreateEvidence(
-                    "ContextGraph",
-                    "access_strategy",
-                    selectedAccessPath.Strategy.ToString()),
-                RuleDecisionFactory.CreateEvidence(
-                    "ContextGraph",
-                    "entrypoint_member_id",
-                    selectedAccessPath.EntrypointMemberId.ToString()),
-                RuleDecisionFactory.CreateEvidence(
-                    "ContextGraph",
-                    "target_member_id",
-                    selectedAccessPath.TargetMemberId.ToString()),
-                RuleDecisionFactory.CreateEvidence(
-                    "ContextGraph",
-                    "path_member_ids",
-                    string.Join(">", selectedAccessPath.PathMemberIds)),
-                RuleDecisionFactory.CreateEvidence(
-                    "ContextGraph",
-                    "legal_from_test",
-                    selectedAccessPath.IsLegalFromTest.ToString()),
-                RuleDecisionFactory.CreateEvidence(
-                    "ContextGraph",
-                    "requires_reflection",
-                    selectedAccessPath.RequiresReflection.ToString())
-            ]);
-
-        var decision = RuleDecisionFactory.CreateDecision(
-            "ContextAccessPath",
+        var selected = testability.AccessPaths.FirstOrDefault();
+        return new AttemptAccessPath(
+            testability.Visibility.ToString(),
             ResolveReportedAccessStrategy(testability).ToString(),
-            GenerationExperimentRuleDefinitions.ContextAccessPathSelected,
-            selectedAccessPath == null ? RuleConfidence.Low : RuleConfidence.High,
-            evidence,
-            "Selected context graph access path captured before generation.");
-
-        return _ruleDecisionRecorder.CreateSnapshotJson([decision]);
+            selected == null ? string.Empty : string.Join(">", selected.PathMemberIds),
+            testability.TestMappings.Count,
+            testability.SetupBindings.Count).ToJson();
     }
 
     private GenerationAttempt CreateFailedAttempt(

@@ -1,6 +1,5 @@
 using TestMap.Models.Experiment;
 using TestMap.Models.Generation;
-using TestMap.Models.Rules;
 using TestMap.Services.TestGeneration.Editing;
 using TestMap.Services.TestGeneration.Execution;
 using TestMap.Services.TestGeneration.TargetSelection;
@@ -292,18 +291,7 @@ public sealed class BasicExtensionTestActionExecutorTests
             AppendCalls++;
             return new TestMethodAppendResult
             {
-                Success = true,
-                RuleDecisions =
-                [
-                    new RuleDecisionRecord
-                    {
-                        DecisionKind = "GenerationAppend",
-                        Value = "AppendTargetSelected",
-                        RuleId = "generation.append.target-selected",
-                        RuleVersion = "1.0",
-                        Confidence = RuleConfidence.High
-                    }
-                ]
+                Success = true
             };
         }
 
