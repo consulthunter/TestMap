@@ -1,0 +1,226 @@
+# Plan: TestMap 4
+
+Status: live plan · last checked 2026-12-27 at 4196f2a · left: steps 3 to 8
+
+Approved on December 27, 2026. The steps are the sub-issues of
+[#35](https://github.com/consulthunter/testmap/issues/35), which says how far each one is. This page has the
+reasons and the design.
+
+## The short answer
+
+TestMap 4 makes a study cheaper to run and easier to check.
+
+1. **Take things out first.** What nobody reads makes every later step larger.
+2. **One saved image for each repository,** built the way the project's own CI builds it. Then nothing is
+   downloaded or compiled twice, and an outage of the network no longer spoils results.
+3. **Rules that can be looked up.** For every repository, a record says which system, SDK and command were used and
+   where that came from.
+4. **Runs that pause,** by hand or in an outage, and go on later without losing results.
+5. **Fewer settings, and pages written from the code.**
+6. **TestMap as an image,** so that a new user needs only Docker.
+
+Stopping after step 3 already leaves a smaller TestMap that is easier to install. Stopping after step 5 leaves one
+that no longer builds everything twice.
+
+## Version 3 and version 4
+
+- `dev` is version 3, and takes only fixes that a running study needs. `v4` is this plan. A fix goes into `dev`
+  first, and `dev` is then merged into `v4`, never the other way round.
+- **Results from the two are never mixed in one study.** Version 4 runs tests on another .NET version and counts
+  some things differently.
+- Version 4 doesn't open a version 3 database, and its analysis refuses version 3's result files and says which
+  version reads them. That is what makes the removals cheap: nothing has to be converted.
+- Both can be on one machine. Version 4's images and containers have names of their own
+  ([setup](../SETUP.md)).
+
+## Step 1: Groundwork (built)
+
+- Names of its own for images and containers ([#36](https://github.com/consulthunter/testmap/issues/36)).
+- Exact versions of .NET, Stryker and the coverage tools
+  ([#37](https://github.com/consulthunter/testmap/issues/37)). Without them, an image built next month can create
+  other mutants.
+- .NET 10 alone is enough to load a project, also when its `global.json` asks for an older SDK
+  ([#38](https://github.com/consulthunter/testmap/issues/38)). An older SDK is needed only to *run* tests, and that
+  happens in a container.
+
+## Step 2: Smaller (built)
+
+| Out | Why |
+|---|---|
+| the risk score ([#39](https://github.com/consulthunter/testmap/issues/39)) | no config in the repository chose methods by it |
+| the flaky scoring ([#40](https://github.com/consulthunter/testmap/issues/40)) | nothing called it. Step 4 has the replacement |
+| tracing assertions to the method under test ([#41](https://github.com/consulthunter/testmap/issues/41), [#42](https://github.com/consulthunter/testmap/issues/42)) | the mutation score answers its question better. A count and a label for each test take its place: [assertions](../ASSERTIONS.md) |
+
+## Step 3: Rules and database
+
+**Rules** ([#43](https://github.com/consulthunter/testmap/issues/43)). TestMap has 166 rule definitions and saves a
+record for every decision. No guide mentions them, "a mount was created" counts as much as "this test was
+accepted", and no analysis reads them. They become about a dozen, in this shape:
+
+1. **The same order for every question about the environment:** the project's CI, then its files, then a default.
+   The questions are the system, the SDK, the target framework and the test command.
+2. **Every answer says where it came from,** for example: SDK 8.0.x, from CI, `.github/workflows/dotnet.yml` line 21.
+   One small record for each repository.
+3. **Each rule is one function with its description beside it,** and the page about the rules is written from
+   those. So the page can't be out of date.
+4. **Rules that decide about results** (which methods can be chosen, when a test is accepted, how a failure is
+   sorted) are on the same page. The rows they decide about have a reason, and a run saves the version of the rules.
+5. **Everything else is code** and needs no record.
+
+What the environment rules say today, so that the change can be judged:
+
+| Question | Today |
+|---|---|
+| Linux or Windows | Linux, unless a project uses WPF or Windows Forms, targets Windows or the old .NET Framework, or needs a Windows package |
+| SDK | the newest of 6 to 10 in the image, unless `global.json` names one |
+| Target framework | the newest that all test projects share |
+| Runtime | always the newest, because the image sets `DOTNET_ROLL_FORWARD=latestMajor`. A test written for .NET 8 runs on .NET 10 |
+
+**Database** ([#44](https://github.com/consulthunter/testmap/issues/44)). One new layout in place of the chain of
+migrations, with only the tables that something writes and reads.
+
+## Step 4: Images
+
+This is the largest step. **Today** one image serves all repositories, and every container starts without
+packages, so each one downloads and compiles everything again. An experiment also repeats the whole collection,
+mutation testing included, each time it starts.
+
+### Read the project's CI first ([#45](https://github.com/consulthunter/testmap/issues/45))
+
+"Do what the project does" replaces a guess, and anyone can check it. Reading the workflow files of the 34
+repositories in `TestMap/Data/evaluation.yaml`, at their commits and without running anything, shows:
+
+- 29 run their tests in GitHub Actions, and in 24 of them `dotnet test` stands in the workflow itself.
+- 10 ask for an older SDK than the one TestMap uses.
+- 6 test only on Windows, though no project file of theirs asks for it.
+
+So CI is a good guide for the SDK and the command, and a poor one for the system. The rules:
+
+- Linux when CI tests on Linux. When CI has only Windows and the project files don't need it, try Linux first and
+  write that down.
+- **Picking the wrong job is the main risk.** A job counts only if it covers the test projects that TestMap has found
+  itself, and has no filter that leaves most of them out.
+- Follow the repository's own second files and actions. Leave out scripts, other CI systems and other people's
+  shared workflows: the project's files are the fallback for those.
+
+### One image for each repository and commit ([#46](https://github.com/consulthunter/testmap/issues/46))
+
+- It holds the .NET version the project asks for, the older runtimes its tests target, its packages, its source
+  and the compiled output.
+- Stryker and TestMap's own tools are a thin layer on top, so a new version of them replaces only that layer.
+- **It is checked by running the tests three times without a network.** It is kept only if every run finds the same
+  tests.
+- A test that passes in one of these runs and fails in another is **flaky**
+  ([#50](https://github.com/consulthunter/testmap/issues/50)). There is no score. A generated test also runs
+  three times. Tests that fail rarely slip through, so a paper should say "flaky in three runs".
+- Parts of the recipe come from GitBug-Actions (MIT), with its notice.
+- Windows-only repositories keep the present way at first.
+
+**It changes what is measured:** tests run on another .NET version, and other repositories may qualify. That is why
+[a trial with five different repositories](https://github.com/consulthunter/testmap/issues/47) comes before
+anything is built on it.
+
+### Keep it and use it again ([#48](https://github.com/consulthunter/testmap/issues/48), [#49](https://github.com/consulthunter/testmap/issues/49))
+
+- The name holds the repository, the commit, and a fingerprint of the .NET image and the recipe. The commit never
+  changes, so only a new .NET image or a new recipe retires an image.
+- A file beside the targets lists every image with its id, size, date and number of tests, and every attempt
+  records the id of the image it ran on ([#67](https://github.com/consulthunter/testmap/issues/67)).
+- An experiment uses the image that matches. If there is none, it is built. If the fingerprint is another one, the
+  run stops and says so, unless a rebuild is allowed.
+- Containers work on a copy inside the image, and only the changed test files go in.
+- The results of the collection are used again when commit and image are the same.
+- Saving stops at a size limit, and `testmap images prune` removes only TestMap's own.
+
+A saved image also protects a study when a package is withdrawn later. Images of other people's repositories
+don't go into a public registry, since that would hand out their code and packages. They can be written to a file.
+
+### The shared images ([#51](https://github.com/consulthunter/testmap/issues/51))
+
+GitHub builds them when something under `TestMap/Docker/` changes, and `setup` downloads exactly those. The agent
+images stay private until the licenses of the tools in them have been checked.
+
+## Step 5: Runs
+
+- **An event file** ([#52](https://github.com/consulthunter/testmap/issues/52)), with one line for each thing that
+  happens. Everything else that wants to know about a run reads this file, never the database or the text log. So it
+  can't get in the way, and doesn't break when a message is reworded.
+- **Pause** ([#54](https://github.com/consulthunter/testmap/issues/54)): the running item finishes and nothing new
+  starts. TestMap also pauses by itself when Docker, the network or a model server is gone, or the disk is nearly
+  full.
+- **An item that an outage hit is not a result** ([#53](https://github.com/consulthunter/testmap/issues/53),
+  [#72](https://github.com/consulthunter/testmap/issues/72)). It becomes `Interrupted` and runs again.
+- **Messages when a run needs someone** ([#55](https://github.com/consulthunter/testmap/issues/55)), from a separate
+  command that reads the event file. It never opens an issue by itself.
+
+Pausing gets cheap only with step 4, since a restart repeats the collection until then.
+
+## Step 6: Use
+
+**Settings** ([#56](https://github.com/consulthunter/testmap/issues/56)), in this order: remove what no config
+changes, refuse unknown names, and only then a new shape. That is one file for the machine, which isn't in git, and one
+for the study, without a folder path in it. Agent tools are tools times models, not one entry for each pair:
+
+```yaml
+# a sketch, not a decided format
+targets: evaluation.yaml
+candidates: 12
+models:
+  small: {provider: custom, model: <name>}
+  large: {provider: openai, model: <name>}
+llm: {models: all, budgets: [pass-at1, pass-at1-repair-at5]}
+agents:
+  - {tools: [openhands, aider], models: all}
+  - {tools: [codex], models: [large]}
+agent_minutes: 45
+```
+
+**Commands** ([#62](https://github.com/consulthunter/testmap/issues/62), the first half of
+[#27](https://github.com/consulthunter/testmap/issues/27)): one for each job, `mine`, `analyze`, `run`,
+`generate` and `experiment`. The runner, which builds and tests in Docker, becomes a part of its own.
+
+**Docs** ([#57](https://github.com/consulthunter/testmap/issues/57),
+[#58](https://github.com/consulthunter/testmap/issues/58)): reference pages from the code, with a check that fails
+when a page is out of date, and one page by hand for each part. Fewer settings come first, because each one needs a
+description.
+
+## Step 7: Install
+
+**TestMap as an image that uses the Docker of the machine**
+([#60](https://github.com/consulthunter/testmap/issues/60)), with a compose file, one volume, and an `.env` file for
+keys. No .NET, no package token, and no build.
+
+- **Not Docker in Docker.** Every image would exist twice, it needs more rights, and Windows containers are out.
+- When TestMap asks Docker for a folder, Docker looks on the machine and not in TestMap's container. So files are
+  copied into agent containers and not connected
+  ([#59](https://github.com/consulthunter/testmap/issues/59)); step 4 does the same for tests.
+- A container that may use the machine's Docker controls that machine. Fine on your own, and not on a shared server.
+  The docs have to say so.
+- Installing without a container stays, for development and for Windows-only repositories.
+
+## Step 8: Later
+
+An agent that repairs an image that doesn't build ([#61](https://github.com/consulthunter/testmap/issues/61)). It may
+change the recipe, never the project's code, and the three runs decide. Worth it only once it is known how many
+repositories fail and why: a few common causes are cheaper to fix in the recipe.
+
+## Decisions
+
+| Decided on December 27, 2026 | |
+|---|---|
+| TestMap builds its own images | so that others can repeat a study with nothing else |
+| The assertion labels | a count, and labels adapted from [Banik, Chowdhury and Shamim](https://arxiv.org/pdf/2606.18168) |
+| Watching a run | part of step 5, not a program of its own |
+
+**Still open:** how far the split in [#27](https://github.com/consulthunter/testmap/issues/27) goes. The suggestion is
+the commands and the runner first, and then a new decision about the analyzer and the generator, since that is a
+large rewrite.
+
+**Not planned:** languages other than C#, and scores for choosing repositories.
+
+## Not checked
+
+- How much of an item's time goes into downloading and compiling.
+- How many repositories build with the recipe of step 4. The trial will say.
+- How tests behave on their own .NET version compared with .NET 10.
+- TestMap itself in a container. The design comes from its code and Docker's documentation.

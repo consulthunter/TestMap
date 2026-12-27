@@ -1,0 +1,145 @@
+# Decisions
+
+Status: reference · last checked 2026-12-27 at 4196f2a · left: nothing
+
+Why things are the way they are, so that nobody has to work it out again or undo it by accident. What the rules
+say is on the pages for users; here is only the reason, and what was turned down. When a decision changes, change
+its entry and say what replaced it.
+
+## Targets
+
+How they work: [targets](../components/targets.md).
+
+**An exact commit, never a branch.** A branch moves, and then two models no longer work on the same code. The
+commit is checked out by itself, without a branch, and looked up again after the checkout.
+*Turned down:* short commits and tags, which can come to mean something else.
+
+**The full history is fetched.** A shortened copy is faster, but an old commit may be missing from it.
+
+**One folder, one database and one set of artifacts for each commit.** The tables describe a repository and don't
+say at which commit. Keeping commits apart by folder needs no change to them, and nothing can mix.
+*Turned down:* the commit as a key in every table, a much larger change with the same result.
+
+**A target that can't be fetched stays in the list, with its reason.** It was drawn into the sample, so leaving it
+out silently would change the sample.
+
+**Two fingerprints.** One says which list the targets came from, the other which target file a run used.
+
+**`check-projects` reads the list of files at the commit.** GitHub's usual pages show the default branch, which has
+moved on. Going from the commit to its list of files gives the right one, without cloning.
+
+**A list of files that was cut short can prove tests, never their absence.** GitHub cuts very large lists. What is
+in the part it sent is there; what isn't may be in the rest.
+
+**The rule for "has tests" looks only at paths.** It is a cheap first look, and the build finds out the rest. `test`
+has to be a word of its own, so `contest` isn't one.
+*Turned down:* reading project files for test packages, which needs a request for every file, and folder names alone,
+which miss repositories that have only `Foo.Tests.csproj`.
+
+**Exit code 2 for "finished, but not everything is settled".** A script has to see the difference between a list
+that is complete, one with gaps, and a command that failed.
+
+**Files that never change, and one that points to them.** Several files can't be replaced in one step. So those with
+the content carry their fingerprint in the name, and the one that points to them is written last.
+
+**A renamed repository is refused.** Following it would study another repository than the one that was drawn.
+
+**The default branch is read, then its newest commit, then the default branch again.** If it changed in between, the
+commit may belong to neither, so the whole reading is done once more, and then it stops.
+
+**No waiting for GitHub's limits.** It can take up to an hour, and a command that seems to hang helps nobody. The
+file says when to try again.
+
+**Whether there was a token is recorded, the token never.** It explains limits and private repositories.
+
+## The working copy
+
+**One service makes every check, for both lanes.** Checks spread over the code would drift apart, and then the
+lanes would no longer be held to the same thing.
+
+**Undoing an attempt goes back to the target's commit, not to where the repository stands.** An agent may have
+committed.
+
+**Changes that TestMap didn't make are never deleted.** It refuses the folder instead. What a killed attempt left
+behind is marked as TestMap's own, and that is cleaned up.
+
+**Line ends are fixed to what the commit has.** Otherwise Windows changes them on checkout, and a container on Linux
+sees every file as edited.
+
+## Logs
+
+**One folder for each run, named by date, time and repository, in UTC.** The folders sort by time, and a run that
+crosses midnight stays in one place. Two runs in the same second get a number, which is reserved with a file,
+because creating a folder that already exists isn't an error.
+
+## Coverage
+
+What the rules are: [measurements](../components/measurements.md#coverage).
+
+**Rows are saved before they are matched.** They used to be saved only when a match was found, so everything else
+disappeared, and a repository without coverage looked like one where matching had failed.
+
+**The runner writes down what it did, in a file.** Only the runner knows which collectors it tried. Reading that out
+of log messages breaks when a message is reworded.
+
+**The runner's file is kept as it is, on the report.** Two more tables would have held the same for a few questions
+a year.
+
+**When a collector gives no file, the next one is tried.** Repositories differ in which one works. It costs
+another run of the tests, so the second one runs only when it is needed.
+
+**Only files of this run, by hash and not by name.** Test projects like to give their files the same name, and an old
+file looks like a new one.
+
+**Counts, not only rates.** A rate can't be turned back into a number of lines. Each count says whether it could
+be read, so zero lines covered and no answer stay apart.
+
+**No guess between two matches.** A line counted for the wrong method is worse than one that is missing.
+
+**Old rows weren't filled in.** What was dropped is gone, so the repositories have to be collected again. A new
+label on old rows would only hide that.
+
+## Tokens
+
+What the rules are: [measurements](../components/measurements.md#tokens).
+
+**LLM attempts are always estimated, also where the provider reports usage.** Providers report it in different ways
+or not at all. One method for all of them can be compared, and a mix can't.
+
+**What the provider adds isn't guessed.** It differs by model and isn't visible.
+
+**Repeated calls count.** They cost something, and leaving them out makes an unreliable model look cheap.
+
+**A call that failed has unknown output, not zero.**
+
+**Totals are worked out, not stored beside their parts** where the parts are there, so that the two can't
+contradict each other.
+
+**The cumulative cost of repairs is worked out in the order of the attempts.** Stored on every attempt, it would be
+wrong as soon as one is measured again.
+
+## Assertions
+
+What the rules are: [assertions](../ASSERTIONS.md).
+
+**A count and a label took the place of tracing each assertion to the method under test.** The tracing was
+experimental, and the mutation score answers its question better: does the test notice when the method is wrong?
+
+**An assertion that isn't known is `unknown`.** A guess would look like a measurement.
+
+**An attempt gets the label of all its tests together.** An agent chooses how many tests to write, so the attempt is
+what can be compared.
+
+## Studies
+
+**Both lanes share the methods, the commit, the baseline and the definition of success.** What only one lane has,
+such as an agent's log, is looked at apart.
+
+**A passing test and a useful test are two outcomes.** A test that passes and changes nothing is a success of the
+first kind only.
+
+**Averages over attempts, methods and repositories are kept apart.** Repositories differ in size, so each answers
+another question.
+
+**A changed meaning gets a new version name.** That is what makes it safe to change a rule at all: old and new rows
+can be told apart, and nobody has to remember when it happened.
