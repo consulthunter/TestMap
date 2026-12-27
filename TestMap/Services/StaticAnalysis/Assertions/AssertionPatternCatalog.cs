@@ -38,7 +38,7 @@ public sealed class AssertionPatternCatalog
 {
     public const string Version = AssertionLineagePolicy.CurrentCatalogVersion;
 
-    private const string CustomFramework = "LegacyOrCustom";
+    internal const string CustomFramework = "LegacyOrCustom";
 
     private readonly ProjectAssertionList _projectAssertions;
 
