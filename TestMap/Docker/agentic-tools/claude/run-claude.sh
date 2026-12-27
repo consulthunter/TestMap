@@ -33,15 +33,27 @@ EOF
 set +e
 cd /workspace
 
-claude -p "$(cat /attempt/prompt.md)" \
-  "${CLAUDE_ARGS[@]}" \
-  --permission-mode "${CLAUDE_PERMISSION_MODE:-dontAsk}" \
-  --output-format stream-json \
-  --max-turns "${CLAUDE_MAX_TURNS:-40}" \
-  --debug-file /attempt/claude-debug.log \
-  --verbose \
-  > /attempt/claude.events.jsonl \
-  2> /attempt/claude.stderr.log
+CLAUDE_RUN_ARGS=(
+  "${CLAUDE_ARGS[@]}"
+  --permission-mode "${CLAUDE_PERMISSION_MODE:-dontAsk}"
+  --output-format stream-json
+  --max-turns "${CLAUDE_MAX_TURNS:-40}"
+  --debug-file /attempt/claude-debug.log
+  --verbose
+)
+
+if prompt_fits_in_argv; then
+  record_prompt_delivery "argument"
+  claude -p "$(cat /attempt/prompt.md)" "${CLAUDE_RUN_ARGS[@]}" \
+    > /attempt/claude.events.jsonl \
+    2> /attempt/claude.stderr.log
+else
+  # claude -p reads the prompt from stdin when none is given as an argument.
+  record_prompt_delivery "stdin"
+  claude -p "${CLAUDE_RUN_ARGS[@]}" < /attempt/prompt.md \
+    > /attempt/claude.events.jsonl \
+    2> /attempt/claude.stderr.log
+fi
 
 EXIT_CODE=$?
 set -e

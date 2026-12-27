@@ -112,6 +112,21 @@ public sealed class ExperimentResumeService : IExperimentResumeService
             };
         }
 
+        if (workItem.Status == ExperimentMatrixWorkItemStatus.Failed && !config.RetryFailed)
+        {
+            decisions.Add(Decision(
+                GenerationExperimentRuleDefinitions.ResumeFailedItemSkipped,
+                "ResumeFailedItemSkipped",
+                "Matrix item skipped because its earlier attempt failed and RetryFailed is off."));
+
+            return new ExperimentResumeDecision
+            {
+                WorkItem = workItem,
+                ShouldExecute = false,
+                RuleDecisions = decisions
+            };
+        }
+
         if (workItem.Status == ExperimentMatrixWorkItemStatus.Running)
         {
             var lastActive = workItem.LastHeartbeatAt ?? workItem.StartedAt ?? workItem.CreatedAt;
@@ -172,6 +187,26 @@ public sealed class ExperimentResumeService : IExperimentResumeService
     private static string Normalize(string? value)
     {
         return string.IsNullOrWhiteSpace(value) ? "none" : value.Trim();
+    }
+
+    /// <summary>
+    /// The leading part of every work-item key in a resume group, for the LLM lane and the tool
+    /// lane. It ends just before the candidate identity, so it matches all of the group's
+    /// candidates for this commit and objective and no other group's ("1" never matches "10").
+    /// </summary>
+    public static IReadOnlyList<string> BuildResumeGroupKeyPrefixes(
+        string resumeGroupId,
+        string repositoryIdentity,
+        string commitHash,
+        TestGenerationObjective objective)
+    {
+        var prefix = string.Join(
+            "|",
+            Normalize(resumeGroupId),
+            Normalize(repositoryIdentity),
+            Normalize(commitHash),
+            objective) + "|";
+        return [prefix, $"tool|{prefix}"];
     }
 
     /// <summary>

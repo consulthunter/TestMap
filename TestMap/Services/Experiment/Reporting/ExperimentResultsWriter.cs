@@ -631,12 +631,24 @@ public sealed class ExperimentResultsWriter : IExperimentResultsWriter
             ,provenance_policy_version = experimentRun.ProvenancePolicyVersion
             ,workspace_integrity_status = experimentRun.WorkspaceIntegrityStatus
         };
-        var path = ResolveManifestPath(experimentRun);
-        Directory.CreateDirectory(Path.GetDirectoryName(path) ?? ".");
-        await File.WriteAllTextAsync(
-            path,
-            JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }),
-            cancellationToken);
+        // Concurrent targets that share one results file rewrite the same manifest after every
+        // row. Unserialized, two writes collide on the open file and the IOException fails the
+        // whole target pipeline, so the manifest takes the same per-path lock as the row appends.
+        var path = Path.GetFullPath(ResolveManifestPath(experimentRun));
+        var manifestLock = AppendLocks.GetOrAdd(path, _ => new SemaphoreSlim(1, 1));
+        await manifestLock.WaitAsync(cancellationToken);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path) ?? ".");
+            await File.WriteAllTextAsync(
+                path,
+                JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }),
+                cancellationToken);
+        }
+        finally
+        {
+            manifestLock.Release();
+        }
     }
 
     private static string AddSuffix(string path, string suffix)

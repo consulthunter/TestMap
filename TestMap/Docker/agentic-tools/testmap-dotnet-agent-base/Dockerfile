@@ -4,6 +4,9 @@ WORKDIR /workspace
 
 # Allow repos with global.json to roll forward across installed SDKs.
 ENV DOTNET_ROLL_FORWARD=latestMajor
+# Agents build the same pinned targets as the validation image, so restores must not depend on
+# advisories published after the pin; see Docker/validation/linux/Dockerfile.
+ENV NuGetAudit=false
 ENV DOTNET_ROOT=/usr/share/dotnet
 ENV PATH="${DOTNET_ROOT}:${PATH}"
 

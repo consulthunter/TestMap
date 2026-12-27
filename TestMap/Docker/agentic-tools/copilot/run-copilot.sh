@@ -98,8 +98,18 @@ fi
 
 set +e
 
+# copilot ignores stdin when --prompt is given and has no prompt-file option, so an oversized
+# prompt is replaced by a pointer at /attempt/prompt.md.
+if prompt_fits_in_argv; then
+  record_prompt_delivery "argument"
+  COPILOT_PROMPT="$(cat /attempt/prompt.md)"
+else
+  record_prompt_delivery "file-pointer"
+  COPILOT_PROMPT="$(prompt_file_pointer)"
+fi
+
 copilot \
-  --prompt "$(cat /attempt/prompt.md)" \
+  --prompt "$COPILOT_PROMPT" \
   --output-format json \
   --no-color \
   "${ALLOW_ARGS[@]}" \

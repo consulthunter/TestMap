@@ -153,6 +153,72 @@ public sealed class ExperimentResumeServiceTests
 
     [Fact]
     [Trait("Category", "Unit")]
+    public void Evaluate_SkipsFailedWorkItemWhenRetryFailedIsOff()
+    {
+        var service = new ExperimentResumeService();
+
+        var decision = service.Evaluate(
+            new ExperimentMatrixWorkItem
+            {
+                StableKey = "key",
+                Status = ExperimentMatrixWorkItemStatus.Failed,
+                CreatedAt = DateTime.UtcNow
+            },
+            new ExperimentResumeConfig { Enabled = true, RetryFailed = false },
+            DateTime.UtcNow);
+
+        Assert.False(decision.ShouldExecute);
+        Assert.Equal(ExperimentMatrixWorkItemStatus.Failed, decision.WorkItem.Status);
+        Assert.Contains(decision.RuleDecisions, x => x.Value == "ResumeFailedItemSkipped");
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Evaluate_RetriesFailedWorkItemByDefault()
+    {
+        var service = new ExperimentResumeService();
+
+        var decision = service.Evaluate(
+            new ExperimentMatrixWorkItem
+            {
+                StableKey = "key",
+                Status = ExperimentMatrixWorkItemStatus.Failed,
+                CreatedAt = DateTime.UtcNow
+            },
+            new ExperimentResumeConfig { Enabled = true },
+            DateTime.UtcNow);
+
+        Assert.True(decision.ShouldExecute);
+        Assert.DoesNotContain(decision.RuleDecisions, x => x.Value == "ResumeFailedItemSkipped");
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void BuildResumeGroupKeyPrefixes_MatchesGeneratedStableKey()
+    {
+        var key = new ExperimentResumeService().BuildStableKey(
+            "1", "owner/repo", "abc", TestGenerationObjective.TestSuiteExpansion,
+            new CandidateMethod { MemberId = 123 },
+            new GenerationExperimentMatrixItem
+            {
+                VariantId = "v1",
+                Provider = AiProvider.OpenAi,
+                Approach = TestGenerationApproach.MetricsDriven,
+                ContextMode = GenerationContextMode.NoHistory,
+                BudgetMode = GenerationBudgetMode.PassAt1,
+                Steps = new GenerationStepConfig { VariantId = "baseline" },
+                Temperature = 0
+            });
+
+        var prefixes = ExperimentResumeService.BuildResumeGroupKeyPrefixes(
+            "1", "owner/repo", "abc", TestGenerationObjective.TestSuiteExpansion);
+
+        Assert.StartsWith(prefixes[0] + "source-member:123", key);
+        Assert.Equal("tool|" + prefixes[0], prefixes[1]);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
     public void BuildCandidateBaselineKey_FollowsCandidateIdentityNotRowId()
     {
         var original = new CandidateMethod { Id = 1, MemberId = 123 };

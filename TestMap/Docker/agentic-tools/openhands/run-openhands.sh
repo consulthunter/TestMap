@@ -95,13 +95,22 @@ EOF
 
 set +e
 
+# openhands --headless accepts the task from a file with -f/--file instead of --task.
+if prompt_fits_in_argv; then
+  record_prompt_delivery "argument"
+  OPENHANDS_TASK_ARGS=(--task "$(cat /attempt/prompt.md)")
+else
+  record_prompt_delivery "file"
+  OPENHANDS_TASK_ARGS=(--file /attempt/prompt.md)
+fi
+
 openhands \
   --headless \
   --json \
   --override-with-envs \
   "${APPROVAL_ARGS[@]}" \
   "${EXTRA_ARGS[@]}" \
-  --task "$(cat /attempt/prompt.md)" \
+  "${OPENHANDS_TASK_ARGS[@]}" \
   > /attempt/openhands.stdout.log \
   2> /attempt/openhands.stderr.log
 

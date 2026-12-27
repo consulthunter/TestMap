@@ -5,6 +5,12 @@ WORKDIR /app
 # Use latest major roll-forward to allow global.json flexibility
 ENV DOTNET_ROLL_FORWARD=latestMajor
 
+# Targets are pinned to a commit, but NuGet audit checks packages against today's advisory
+# feed, so a project with TreatWarningsAsErrors stops restoring once an advisory is published
+# after its pin (NU1901-NU1904). MSBuild reads environment variables as properties, so this
+# turns the audit off for every restore unless a project sets NuGetAudit itself.
+ENV NuGetAudit=false
+
 # Install multiple SDKs and ensure DOTNET_ROOT is set
 RUN wget https://dot.net/v1/dotnet-install.sh -O dotnet-install.sh \
     && chmod +x dotnet-install.sh \

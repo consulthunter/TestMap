@@ -1,6 +1,7 @@
 using LibGit2Sharp;
 using TestMap.App;
 using TestMap.Models.Targets;
+using TestMap.Services.TestGeneration.Workspace;
 
 namespace TestMap.Services.RepoOperations;
 
@@ -21,7 +22,7 @@ public sealed class RepositoryMaterializationService(
         await using var handle = await workspaceLock.AcquireAsync(current.Paths.WorkspacePath, cancellationToken);
         try
         {
-            await Task.Run(() => Materialize(target, current.Paths.WorkspacePath, cancellationToken), cancellationToken);
+            await Task.Run(() => MaterializeWorkspaceAsync(target, current.Paths.WorkspacePath, cancellationToken), cancellationToken);
             using var repository = new Repository(current.Paths.WorkspacePath);
             var resolved = repository.Head.Tip?.Sha?.ToLowerInvariant();
             if (!string.Equals(resolved, target.Commit, StringComparison.Ordinal))
@@ -55,7 +56,10 @@ public sealed class RepositoryMaterializationService(
         }
     }
 
-    private void Materialize(RepositoryTarget target, string workspacePath, CancellationToken cancellationToken)
+    private async Task MaterializeWorkspaceAsync(
+        RepositoryTarget target,
+        string workspacePath,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (Directory.Exists(workspacePath) && !Repository.IsValid(workspacePath))
@@ -67,16 +71,52 @@ public sealed class RepositoryMaterializationService(
             Repository.Clone(target.Url, workspacePath);
         }
 
+        await DiscardInterruptedAttemptAsync(target, workspacePath, cancellationToken);
         CheckoutCommit(target, workspacePath);
         RepositoryLineEndings.EnsureExactCheckout(workspacePath, target.Commit);
+    }
+
+    /// <summary>
+    /// An experiment that is killed mid-attempt leaves that attempt's edits in the workspace. The
+    /// attempt is repeated on resume, so its leftovers are discarded here; otherwise the
+    /// uncommitted-changes check below would keep the target from ever resuming. Changes in a
+    /// workspace without a leftover marker are not TestMap's, and that check still refuses them.
+    /// </summary>
+    private async Task DiscardInterruptedAttemptAsync(
+        RepositoryTarget target,
+        string workspacePath,
+        CancellationToken cancellationToken)
+    {
+        using var interrupted = ExperimentWorkspaceMarker.TakeOverInterrupted(workspacePath);
+        if (interrupted is null) return;
+
+        using (var repository = new Repository(workspacePath))
+        {
+            RequireOrigin(repository, target);
+            var changes = repository.RetrieveStatus()
+                .Where(x => x.State != FileStatus.Ignored && x.State != FileStatus.Unaltered)
+                .Select(x => x.FilePath)
+                .ToList();
+            context.Project.Logger?.Warning(
+                "An earlier experiment was interrupted in {WorkspacePath}. Discarding what it left behind: {Changes}",
+                workspacePath,
+                changes.Count == 0 ? "no uncommitted changes" : string.Join(", ", changes));
+        }
+
+        await new RollbackWorkspaceService(context).RollbackChangesAsync(cancellationToken);
+    }
+
+    private void RequireOrigin(Repository repository, RepositoryTarget target)
+    {
+        var origin = repository.Network.Remotes["origin"]?.Url;
+        if (origin is null || !urls.Equivalent(origin, target.Url))
+            throw new RepositoryMaterializationException(MaterializationStatus.WrongOrigin, "Existing workspace origin does not match the target repository.");
     }
 
     private void CheckoutCommit(RepositoryTarget target, string workspacePath)
     {
         using var repository = new Repository(workspacePath);
-        var origin = repository.Network.Remotes["origin"]?.Url;
-        if (origin is null || !urls.Equivalent(origin, target.Url))
-            throw new RepositoryMaterializationException(MaterializationStatus.WrongOrigin, "Existing workspace origin does not match the target repository.");
+        RequireOrigin(repository, target);
         RepositoryManagedArtifactExclusions.Ensure(repository);
         if (repository.RetrieveStatus().IsDirty)
             throw new RepositoryMaterializationException(MaterializationStatus.WorkspaceDirty, "Existing workspace has uncommitted changes.");

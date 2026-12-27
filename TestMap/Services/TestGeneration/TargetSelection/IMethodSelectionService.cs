@@ -31,9 +31,22 @@ public interface IMethodSelectionService
         int memberId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Gets the context of a candidate method from the repository's own baseline evidence. Tests,
+    /// coverage and mutants recorded by generation attempts are never included.
+    /// </summary>
+    /// <param name="memberId">Database ID of the member</param>
+    /// <param name="contextMappingMode">How a related test may be found</param>
+    /// <param name="baselineRecordedBefore">
+    /// Ignores repository baselines recorded after this time (UTC). A resumed run passes the start
+    /// of its group's first run, so every arm is prompted from the same baseline. Null uses the
+    /// latest baseline.
+    /// </param>
+    /// <param name="cancellationToken">Cancellation token</param>
     Task<CandidateMethodContext?> GetMethodContextAsync(
         int memberId,
         TestContextMappingMode contextMappingMode,
+        DateTime? baselineRecordedBefore = null,
         CancellationToken cancellationToken = default);
 }
 

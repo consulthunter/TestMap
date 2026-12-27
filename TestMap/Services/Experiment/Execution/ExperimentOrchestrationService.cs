@@ -24,6 +24,7 @@ using TestMap.Services.AgentTools;
 using TestMap.Services.Experiment.Evaluation;
 using TestMap.Services.Experiment.Evaluation.AgentTools;
 using TestMap.Services.Configuration;
+using TestMap.Services.RepoOperations;
 using TestMap.Services.Rules;
 using TestMap.Services.Experiment.Reporting;
 using TestMap.Services.Experiment.TaskCards;
@@ -185,6 +186,9 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         ExperimentConfigurationValidator.ValidateMatrixSettings(config);
         var assertionLineagePolicy = AssertionLineagePolicy.Resolve(config.Evaluation.Assertions);
         CandidateCohortService.PrepareConfiguration(config);
+        // Held for the whole run. If the process dies mid-attempt, the next start finds the marker
+        // unheld and knows the workspace's uncommitted changes are that attempt's leftovers.
+        using var workspaceInUse = ExperimentWorkspaceMarker.Hold(_context.Project.DirectoryPath);
         await _workspace.EnsureWorkspaceReadyAsync(cancellationToken);
         var revision = _context.MaterializedRevision is { Status: MaterializationStatus.Available, ResolvedCommit: not null } materialized
             ? materialized
@@ -239,6 +243,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             var commitHash = GetCommitHash();
             CandidateCohortResolution? cohortResolution = null;
             List<CandidateMethod> candidateMethods;
+            DateTime? baselineRecordedBefore = null;
 
             if (config.CandidateCohort.Mode == CandidateCohortMode.Reuse)
             {
@@ -253,10 +258,22 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             }
             else
             {
-                candidateMethods = await _methodSelection.SelectCandidateMethodsAsync(
+                candidateMethods = await LoadResumedCandidatesAsync(
                     config,
-                    requirePassingExistingTest: ShouldRequirePassingExistingTest(config.Objective),
+                    ResolveResumeGroupId(experimentRun),
+                    repositoryIdentity,
+                    commitHash,
                     cancellationToken);
+                if (candidateMethods.Count > 0)
+                    // The resumed run has just measured a baseline of its own. Prompts keep using the
+                    // one the group started from, so arms that already ran stay comparable.
+                    baselineRecordedBefore = (await _experimentRunRepo.GetByIdAsync(
+                        candidateMethods[0].ExperimentRunId, cancellationToken))?.StartedAt;
+                else
+                    candidateMethods = await _methodSelection.SelectCandidateMethodsAsync(
+                        config,
+                        requirePassingExistingTest: ShouldRequirePassingExistingTest(config.Objective),
+                        cancellationToken);
 
                 if (config.CandidateCohort.Mode == CandidateCohortMode.Create)
                 {
@@ -310,6 +327,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             var methodContextsByMemberId = await ResolveCandidateContextsAsync(
                 candidateMethods,
                 config,
+                baselineRecordedBefore,
                 cancellationToken);
             await EnsureExperimentMutationBaselinesAsync(
                 experimentRun.Id,
@@ -414,9 +432,53 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         }
     }
 
+    /// <summary>
+    /// Returns the candidates a resumed run must continue with, or an empty list when there is
+    /// nothing to resume and candidates should be selected as usual.
+    /// </summary>
+    /// <remarks>
+    /// Selecting again on resume is not safe even with a fixed seed. Earlier attempts leave their
+    /// own versions of edited tests in the database, a test with several versions can no longer be
+    /// matched to its baseline result, and its candidate then looks ineligible and is replaced.
+    /// </remarks>
+    internal async Task<List<CandidateMethod>> LoadResumedCandidatesAsync(
+        ExperimentConfig config,
+        string resumeGroupId,
+        string repositoryIdentity,
+        string commitHash,
+        CancellationToken cancellationToken)
+    {
+        if (!config.Resume.Enabled || config.CandidateCohort.Mode != CandidateCohortMode.Disabled) return [];
+
+        var recorded = await _candidateMethodRepo.GetForResumeGroupAsync(
+            _context.Project.DbId,
+            ExperimentResumeService.BuildResumeGroupKeyPrefixes(
+                resumeGroupId, repositoryIdentity, commitHash, config.Objective),
+            cancellationToken);
+        if (recorded.Count == 0) return [];
+
+        var limit = Math.Max(1, config.CandidateLimit);
+        if (recorded.Count < limit)
+            _context.Project.Logger?.Warning(
+                "Resume group {ResumeGroupId} recorded {Recorded} candidate(s), fewer than the candidate limit of {Limit}. The resumed run keeps the recorded candidates and adds none.",
+                resumeGroupId,
+                recorded.Count,
+                limit);
+
+        var candidates = recorded.Take(limit).ToList();
+        foreach (var candidate in candidates) candidate.Id = 0;
+
+        _context.Project.Logger?.Information(
+            "Resuming group {ResumeGroupId} with its {Count} recorded candidate(s); selection was not repeated.",
+            resumeGroupId,
+            candidates.Count);
+        return candidates;
+    }
+
     private async Task<Dictionary<int, CandidateMethodContext>> ResolveCandidateContextsAsync(
         IReadOnlyCollection<CandidateMethod> candidateMethods,
         ExperimentConfig config,
+        DateTime? baselineRecordedBefore,
         CancellationToken cancellationToken)
     {
         var contexts = new Dictionary<int, CandidateMethodContext>();
@@ -428,6 +490,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             var context = await _methodSelection.GetMethodContextAsync(
                 candidateMethod.MemberId,
                 contextMappingMode,
+                baselineRecordedBefore,
                 cancellationToken);
 
             if (context != null)
