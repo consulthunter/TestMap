@@ -6,9 +6,9 @@ namespace TestMap.Services.Configuration;
 
 public class SetupService
 {
-    public const string ValidationImageName = "testmap-validation-sdk-all:latest";
-    public const string AgentToolImagePrefix = "testmap-agent-eval-";
-    public const string AgentBaseImageName = "testmap-dotnet-agent-base:0.1";
+    public const string ValidationImageName = DockerNames.ImagePrefix + "validation-sdk-all:latest";
+    public const string AgentToolImagePrefix = DockerNames.ImagePrefix + "agent-";
+    public const string AgentBaseImageName = DockerNames.ImagePrefix + "dotnet-agent-base:0.1";
 
     private readonly string _basePath;
     private readonly string _parentDir;
@@ -77,6 +77,18 @@ public class SetupService
                    .Any(line => line.StartsWith(contextName + " ", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// Docker Desktop reaches one engine at a time. While it is on Windows containers, a TestMap that
+    /// is waiting for a Linux container can't see it any more and its attempt fails.
+    /// </summary>
+    internal bool SwitchingEngineWouldCutOffLinuxContainers()
+    {
+        if (IsDockerDaemon("desktop-windows", "windows")) return false;
+
+        var result = _processExecutor.Run("docker", "--context desktop-linux ps --quiet", false);
+        return result.ExitCode == 0 && !string.IsNullOrWhiteSpace(result.StdOut);
+    }
+
     private bool IsWindowsDaemon(string contextName)
     {
         return IsDockerDaemon(contextName, "windows");
@@ -91,6 +103,14 @@ public class SetupService
 
         if (!DockerContextExists(windowsContext))
             return false;
+
+        if (SwitchingEngineWouldCutOffLinuxContainers())
+        {
+            _output.WriteLine(
+                "Linux containers are running, so Docker Desktop is not switched to Windows containers. " +
+                "Run setup again when they are done to build the Windows image.");
+            return false;
+        }
 
         if (!EnsureDockerContextReady(windowsContext, "windows"))
             return false;
@@ -124,7 +144,7 @@ public class SetupService
 
         var result = _processExecutor.Run(
             "docker",
-            $"--context {contextName} build{networkArgs} -t {imageName} -f \"{dockerfilePath}\" \"{buildContextDir}\"",
+            $"--context {contextName} build{networkArgs} --label {DockerNames.VersionLabel} -t {imageName} -f \"{dockerfilePath}\" \"{buildContextDir}\"",
             false);
 
         WriteProcessOutput(result);

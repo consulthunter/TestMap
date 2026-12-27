@@ -29,7 +29,8 @@ Important fields:
   for reuse and inspection. Pre-materialization failures are not allowed to delete an unverified or
   busy workspace.
 - `Docker.DefaultContext`: Docker context used for Linux containers.
-- `Docker.Images.ValidationSdkAll`: image used for build/test/coverage validation.
+- `Docker.Images.ValidationSdkAll`: image used for build/test/coverage validation. Version 4's images
+  are named `testmap4/...`; a config from version 3 names other images and has to be changed.
 - `Docker.Images.AgentTools`: image map for agent tool lanes.
 - `Docker.StrykerConcurrency`: parallel Stryker test sessions per validation container (default
   `3`). It multiplies with `MaxConcurrency`, since each project runs its own container. `0` passes

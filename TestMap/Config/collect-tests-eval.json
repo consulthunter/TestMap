@@ -15,15 +15,15 @@
       "WindowsContext": "desktop-windows",
       "WindowsNetwork": "nat",
       "Images": {
-        "ValidationSdkAll": "testmap-validation-sdk-all:latest",
+        "ValidationSdkAll": "testmap4/validation-sdk-all:latest",
         "AgentTools": {
-          "codex": "testmap-agent-eval-codex:latest",
-          "claude": "testmap-agent-eval-claude:latest",
-          "copilot": "testmap-agent-eval-copilot:latest",
-          "openhands": "testmap-agent-eval-openhands:latest",
-          "mini-swe-agent": "testmap-agent-eval-mini-swe-agent:latest",
-          "aider": "testmap-agent-eval-aider:latest",
-          "gemini": "testmap-agent-eval-gemini:latest"
+          "codex": "testmap4/agent-codex:latest",
+          "claude": "testmap4/agent-claude:latest",
+          "copilot": "testmap4/agent-copilot:latest",
+          "openhands": "testmap4/agent-openhands:latest",
+          "mini-swe-agent": "testmap4/agent-mini-swe-agent:latest",
+          "aider": "testmap4/agent-aider:latest",
+          "gemini": "testmap4/agent-gemini:latest"
         }
       }
     },

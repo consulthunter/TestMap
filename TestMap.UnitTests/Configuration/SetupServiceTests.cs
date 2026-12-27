@@ -27,17 +27,63 @@ public sealed class SetupServiceTests : IDisposable
         service.BuildAllImages();
 
         Assert.Contains(executor.Commands, x =>
-            x.Arguments.Contains("-t testmap-validation-sdk-all:latest", StringComparison.Ordinal) &&
+            x.Arguments.Contains("-t testmap4/validation-sdk-all:latest", StringComparison.Ordinal) &&
             x.Arguments.Contains(Path.Combine("Docker", "validation"), StringComparison.Ordinal));
         Assert.Contains(executor.Commands, x =>
-            x.Arguments.Contains("-t testmap-dotnet-agent-base:0.1", StringComparison.Ordinal) &&
+            x.Arguments.Contains("-t testmap4/dotnet-agent-base:0.1", StringComparison.Ordinal) &&
             x.Arguments.Contains(Path.Combine("Docker", "agentic-tools"), StringComparison.Ordinal));
         Assert.Contains(executor.Commands, x =>
-            x.Arguments.Contains("-t testmap-agent-eval-codex:latest", StringComparison.Ordinal));
+            x.Arguments.Contains("-t testmap4/agent-codex:latest", StringComparison.Ordinal));
         Assert.Contains(executor.Commands, x =>
-            x.Arguments.Contains("-t testmap-agent-eval-openhands:latest", StringComparison.Ordinal));
+            x.Arguments.Contains("-t testmap4/agent-openhands:latest", StringComparison.Ordinal));
         Assert.DoesNotContain(executor.Commands, x =>
-            x.Arguments.Contains("-t testmap-agent-eval-common:latest", StringComparison.Ordinal));
+            x.Arguments.Contains("-t testmap4/agent-common:latest", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// An image without the label would be missed when this version's images are cleaned up, and a
+    /// name without the version would replace the image that version 3 is using.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void BuildAllImages_NamesAndLabelsEveryImageForThisVersion()
+    {
+        var basePath = CreateTemporaryDirectory();
+        CreateDockerfile(basePath, "Docker", "validation", "linux", "Dockerfile");
+        CreateDockerfile(basePath, "Docker", "agentic-tools", "testmap-dotnet-agent-base", "Dockerfile");
+        CreateDockerfile(basePath, "Docker", "agentic-tools", "codex", "Dockerfile");
+        CreateFile(basePath, "Docker", "agentic-tools", "codex", "run-codex.sh");
+        var executor = new FakeSetupProcessExecutor();
+
+        new SetupService(basePath, new StringWriter(), new StringWriter(), executor).BuildAllImages();
+
+        var builds = executor.Commands.Where(x => x.Arguments.Contains(" build ", StringComparison.Ordinal)).ToList();
+        Assert.True(builds.Count >= 3);
+        Assert.All(builds, x =>
+        {
+            Assert.Contains(" --label testmap.version=4 ", x.Arguments, StringComparison.Ordinal);
+            Assert.Contains(" -t testmap4/", x.Arguments, StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("linux", "3f2a9c1b77de\n", true)]
+    [InlineData("linux", "", false)]
+    [InlineData("windows", "3f2a9c1b77de\n", false)]
+    public void SwitchingEngineWouldCutOffLinuxContainers_OnlyWhenTheyRunAndASwitchIsNeeded(
+        string activeEngine,
+        string runningContainers,
+        bool expected)
+    {
+        var executor = new FakeSetupProcessExecutor
+        {
+            ActiveEngine = activeEngine,
+            RunningContainers = runningContainers
+        };
+        var service = new SetupService(CreateTemporaryDirectory(), new StringWriter(), new StringWriter(), executor);
+
+        Assert.Equal(expected, service.SwitchingEngineWouldCutOffLinuxContainers());
     }
 
     [Fact]
@@ -90,6 +136,8 @@ public sealed class SetupServiceTests : IDisposable
     private sealed class FakeSetupProcessExecutor : ISetupProcessExecutor
     {
         public List<CommandCall> Commands { get; } = [];
+        public string ActiveEngine { get; init; } = "windows";
+        public string RunningContainers { get; init; } = string.Empty;
 
         public SetupProcessExecutionResult Run(string fileName, string arguments, bool throwOnFailure)
         {
@@ -112,7 +160,12 @@ public sealed class SetupServiceTests : IDisposable
             if (fileName == "docker" &&
                 arguments.Contains("--context desktop-windows info", StringComparison.Ordinal))
             {
-                return new SetupProcessExecutionResult(0, "windows", string.Empty);
+                return new SetupProcessExecutionResult(0, ActiveEngine, string.Empty);
+            }
+
+            if (fileName == "docker" && arguments == "--context desktop-linux ps --quiet")
+            {
+                return new SetupProcessExecutionResult(0, RunningContainers, string.Empty);
             }
 
             return new SetupProcessExecutionResult(0, string.Empty, string.Empty);

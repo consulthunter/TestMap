@@ -1,4 +1,4 @@
-﻿FROM testmap-dotnet-agent-base:0.1
+﻿FROM testmap4/dotnet-agent-base:0.1
 
 ARG MINI_SWE_AGENT_VERSION=2.4.6
 
