@@ -26,6 +26,10 @@ its own. Until then the issue stays open after the merge.
       `README.md` and `Analysis/`
 - [ ] A setting changed: `Docs/CONFIG.md`, and the example configs in `TestMap/Config/`
 - [ ] A result column changed: `Analysis/docs/data_reference.md`, and the schema version
+- [ ] What a number means, who counts or what an empty cell says changed: `Docs/components/measurements.md`, and the
+      [checklist](../../../CONTRIBUTING.md#when-you-change-what-is-measured)
+- [ ] The plan's page in `Docs/design/`: its status line (date, commit, what is left), and the step itself when it
+      turned out differently. A plan with nothing left moves to `Docs/design/archive/`, and its row with it
 - [ ] The plan's issue, when a step turned out differently: propose the new text
 
 Write what is there now, not what was done. Say "not run for real" where that is so.

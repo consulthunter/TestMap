@@ -64,7 +64,7 @@ Column and semantics reference for the datasets in `data/`. For the operational 
 ## Assertions
 
 From the result file, for attempts and for generated tests. [Docs/ASSERTIONS.md](../../Docs/ASSERTIONS.md) has the
-rules, and [the specification](../../specs/008-assertion-strength/spec.md) says what to mind in a comparison.
+rules, and [Measurements](../../Docs/components/measurements.md#assertions) says what to mind in a comparison.
 
 | Column | Meaning |
 |---|---|
