@@ -319,6 +319,7 @@ public sealed class CollectTestsEndToEndTests : IDisposable
             {
                 ProjectId = context.Project.DbId,
                 RunId = "e2e-seeded-baseline",
+                ReportRole = TestReportRole.RepositoryBaseline,
                 RunDate = DateTime.UtcNow.ToString("O"),
                 Success = true,
                 Coverage = 85,

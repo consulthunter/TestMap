@@ -5,9 +5,15 @@ name: .NET
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "dev", "v4" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "dev", "v4" ]
+  workflow_dispatch:
+
+# A newer push to a pull request replaces its running check. Pushes to a branch are all checked.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -17,6 +23,7 @@ jobs:
   build:
 
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@v4
@@ -38,5 +45,11 @@ jobs:
         run: dotnet restore
       - name: Build
         run: dotnet build --no-restore
-      - name: Test
-        run: dotnet test --no-build --verbosity normal --filter "Category=CI"
+      - name: Unit tests
+        # The whole project, with no filter: a filter that matches nothing passes, and some test classes
+        # have no Category. TreatNoTestsAsError fails the check if no test is found.
+        # The integration and end-to-end projects are not run here yet: about half of their tests are LocalOnly.
+        run: >
+          dotnet test TestMap.UnitTests/TestMap.UnitTests.csproj --no-build
+          --logger "console;verbosity=normal"
+          -- RunConfiguration.TreatNoTestsAsError=true
