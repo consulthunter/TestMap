@@ -31,7 +31,8 @@ public static class ExperimentRunMappingExtensions
             TargetSourceSha256 = entity.TargetSourceSha256,
             MaterializedAtUtc = entity.MaterializedAtUtc,
             WorkspaceIntegrityStatus = entity.WorkspaceIntegrityStatus,
-            ProvenancePolicyVersion = entity.ProvenancePolicyVersion
+            ProvenancePolicyVersion = entity.ProvenancePolicyVersion,
+            RulesVersion = entity.RulesVersion
         };
     }
 
@@ -60,7 +61,8 @@ public static class ExperimentRunMappingExtensions
             TargetSourceSha256 = run.TargetSourceSha256,
             MaterializedAtUtc = run.MaterializedAtUtc,
             WorkspaceIntegrityStatus = run.WorkspaceIntegrityStatus,
-            ProvenancePolicyVersion = run.ProvenancePolicyVersion
+            ProvenancePolicyVersion = run.ProvenancePolicyVersion,
+            RulesVersion = run.RulesVersion
         };
     }
 }

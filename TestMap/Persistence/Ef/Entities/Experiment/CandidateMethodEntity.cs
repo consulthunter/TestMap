@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using TestMap.Persistence.Ef.Entities.Rules;
 
 namespace TestMap.Persistence.Ef.Entities.Experiment;
 
@@ -43,7 +42,4 @@ public class CandidateMethodEntity
 
     public virtual ICollection<ExperimentMatrixWorkItemEntity> ExperimentMatrixWorkItems { get; set; } =
         new List<ExperimentMatrixWorkItemEntity>();
-
-    public virtual ICollection<RuleDecisionEntity> RuleDecisions { get; set; } =
-        new List<RuleDecisionEntity>();
 }

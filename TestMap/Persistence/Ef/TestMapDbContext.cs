@@ -5,7 +5,6 @@ using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
-using TestMap.Persistence.Ef.Entities.Rules;
 using TestMap.Persistence.Ef.Entities.Testing;
 
 namespace TestMap.Persistence.Ef;
@@ -49,8 +48,7 @@ public class TestMapDbContext : DbContext
     public DbSet<GenerationAttemptEntity> GenerationAttempts => Set<GenerationAttemptEntity>();
     public DbSet<GenerationStepEntity> GenerationSteps => Set<GenerationStepEntity>();
     public DbSet<GeneratedTestExecutionEntity> TestExecutions => Set<GeneratedTestExecutionEntity>();
-    public DbSet<RuleDefinitionEntity> RuleDefinitions => Set<RuleDefinitionEntity>();
-    public DbSet<RuleDecisionEntity> RuleDecisions => Set<RuleDecisionEntity>();
+    public DbSet<EnvironmentRecordEntity> EnvironmentRecords => Set<EnvironmentRecordEntity>();
     public DbSet<ToolAttemptEntity> ToolAttempts => Set<ToolAttemptEntity>();
     public DbSet<ToolAttemptGeneratedTestEntity> ToolAttemptGeneratedTests => Set<ToolAttemptGeneratedTestEntity>();
     public DbSet<WorkspaceIntegrityObservationEntity> WorkspaceIntegrityObservations => Set<WorkspaceIntegrityObservationEntity>();

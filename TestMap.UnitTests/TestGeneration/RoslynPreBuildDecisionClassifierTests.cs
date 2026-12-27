@@ -1,4 +1,3 @@
-using TestMap.Rules.Generation;
 using TestMap.Services.TestGeneration.Validation;
 
 namespace TestMap.UnitTests.TestGeneration;
@@ -13,10 +12,6 @@ public sealed class RoslynPreBuildDecisionClassifierTests
             RoslynGeneratedTestValidationResult.Skip("Roslyn disabled."));
 
         Assert.True(decision.ShouldBuild);
-        Assert.Equal(GenerationValidationConfidence.Low, decision.Confidence);
-        Assert.Contains(decision.RuleDecisions, x =>
-            x.RuleId == GenerationValidationRuleDefinitions.PreBuildAllowed.Id &&
-            x.Value == "BuildAllowed");
     }
 
     [Fact]
@@ -33,10 +28,6 @@ public sealed class RoslynPreBuildDecisionClassifierTests
             }));
 
         Assert.True(decision.ShouldBuild);
-        Assert.Equal(GenerationValidationConfidence.High, decision.Confidence);
-        Assert.Contains(decision.RuleDecisions, x =>
-            x.RuleId == GenerationValidationRuleDefinitions.PreBuildAllowed.Id &&
-            x.Evidence.Any(e => e.Key == "NewCount" && e.Value == "1"));
     }
 
     [Theory]
@@ -58,10 +49,6 @@ public sealed class RoslynPreBuildDecisionClassifierTests
             }));
 
         Assert.True(decision.ShouldBuild);
-        Assert.Equal(GenerationValidationConfidence.Low, decision.Confidence);
-        Assert.Contains(decision.RuleDecisions, x =>
-            x.RuleId == GenerationValidationRuleDefinitions.PreBuildAllowed.Id &&
-            x.Evidence.Any(e => e.Key == "SelectedDiagnosticIds" && e.Value == diagnosticId));
     }
 
     [Fact]
@@ -78,11 +65,7 @@ public sealed class RoslynPreBuildDecisionClassifierTests
             }));
 
         Assert.False(decision.ShouldBuild);
-        Assert.Equal(GenerationValidationConfidence.High, decision.Confidence);
         Assert.Equal(GenerationValidationFailureClass.MalformedGeneratedCode, decision.FailureClass);
-        Assert.Contains(decision.RuleDecisions, x =>
-            x.RuleId == GenerationValidationRuleDefinitions.PreBuildSkipped.Id &&
-            x.Value == "BuildSkipped");
     }
 
     [Fact]
@@ -99,10 +82,7 @@ public sealed class RoslynPreBuildDecisionClassifierTests
             }));
 
         Assert.False(decision.ShouldBuild);
-        Assert.Equal(GenerationValidationConfidence.High, decision.Confidence);
         Assert.Equal(GenerationValidationFailureClass.CompilerSemantic, decision.FailureClass);
-        Assert.Contains(decision.RuleDecisions.SelectMany(x => x.Evidence), x =>
-            x.Key == "SelectedDiagnosticIds" && x.Value == "CS0246");
     }
 
     private static RoslynGeneratedTestValidationResult ValidationWithNewDiagnostics(

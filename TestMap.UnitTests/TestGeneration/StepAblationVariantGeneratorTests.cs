@@ -25,7 +25,6 @@ public sealed class StepAblationVariantGeneratorTests
         Assert.True(variant.EnableScenario);
         Assert.True(variant.EnableContextGraph);
         Assert.True(variant.EnableContextResolution);
-        Assert.Contains(result.RuleDecisions, x => x.Value == "StepAblationDisabled");
     }
 
     [Fact]
@@ -56,7 +55,6 @@ public sealed class StepAblationVariantGeneratorTests
         Assert.Contains(result.Variants, x => x.VariantId == "ablated-Scenario" && !x.EnableScenario);
         Assert.Contains(result.Variants, x => x.VariantId == "ablated-MethodName" && !x.EnableMethodName);
         Assert.DoesNotContain(result.Variants, x => x.VariantId == "ablated-Scenario-MethodName");
-        Assert.Contains(result.RuleDecisions, x => x.Value == "StepAblationAllDisabledExcluded");
     }
 
     [Fact]
@@ -77,6 +75,5 @@ public sealed class StepAblationVariantGeneratorTests
             new GenerationStepConfig());
 
         Assert.Equal(2, result.Variants.Count);
-        Assert.Contains(result.RuleDecisions, x => x.Value == "StepAblationCapped");
     }
 }

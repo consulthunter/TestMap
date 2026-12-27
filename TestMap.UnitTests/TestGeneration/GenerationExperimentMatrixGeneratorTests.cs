@@ -51,8 +51,5 @@ public sealed class GenerationExperimentMatrixGeneratorTests
         Assert.All(matrix.Items, x => Assert.Equal(x.Temperature, x.EffectiveProfile!.Temperature));
         Assert.All(matrix.Items, x => Assert.True(x.Steps.EnableContextGraph));
         Assert.All(matrix.Items, x => Assert.True(x.Steps.EnableContextResolution));
-        Assert.Contains(matrix.RuleDecisions, x => x.Value == "HistoryComparisonExpanded");
-        Assert.Contains(matrix.RuleDecisions, x => x.Value == "MetricsPathSkippedForNaive");
-        Assert.Contains(matrix.RuleDecisions, x => x.Value == "MetricsPathExpanded");
     }
 }

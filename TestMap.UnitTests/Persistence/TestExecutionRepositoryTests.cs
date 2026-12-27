@@ -240,7 +240,6 @@ public sealed class TestExecutionRepositoryTests
             StepConfigJson = string.Empty,
             EffectiveProfileJson = string.Empty,
             EffectiveProfileHash = string.Empty,
-            RuleDecisionSnapshotJson = string.Empty,
             MetricsPath = string.Empty,
             AblationVariantId = string.Empty
         };
@@ -285,7 +284,6 @@ public sealed class TestExecutionRepositoryTests
             StepConfigJson = string.Empty,
             EffectiveProfileJson = string.Empty,
             EffectiveProfileHash = string.Empty,
-            RuleDecisionSnapshotJson = string.Empty,
             MetricsPath = string.Empty,
             AblationVariantId = string.Empty
         };
@@ -306,10 +304,7 @@ public sealed class TestExecutionRepositoryTests
         TestClassification = passed ? classification : "ValidationFailed",
         GeneratedTestCode = string.Empty,
         ValidationResultJson = string.Empty,
-        AcceptanceReason = string.Empty,
         StructuredErrors = string.Empty,
-        ValidationRuleDecisionSnapshotJson = string.Empty,
-        ClassificationRuleDecisionSnapshotJson = string.Empty
     };
 
     /// <summary>Creates a <see cref="TestExecutionDomain"/> domain object for insert via the repository.</summary>
@@ -322,8 +317,5 @@ public sealed class TestExecutionRepositoryTests
         Classification = passed ? TestClassification.ValidatedLowImpact : TestClassification.ValidationFailed,
         GeneratedTestCode = string.Empty,
         ValidationResultJson = string.Empty,
-        AcceptanceReason = null,
-        ValidationRuleDecisionSnapshotJson = string.Empty,
-        ClassificationRuleDecisionSnapshotJson = string.Empty
     };
 }

@@ -15,6 +15,7 @@ using TestMap.Models.Testing;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Mapping.Code;
 using TestMap.Persistence.Ef.Repositories.Experiment;
+using TestMap.Rules;
 using TestMap.Services.StaticAnalysis;
 
 namespace TestMap.Services.TestGeneration.TargetSelection;
@@ -110,37 +111,56 @@ public class MethodSelectionService : IMethodSelectionService
         var eligibleCandidates = enrichedCandidates
             .Where(x => !requirePassingExistingTest || x.InventoryItem.IsExperimentEligible)
             .ToList();
-        List<EnrichedCandidateSelection> orderedCandidates;
-        if (ShouldRandomizeSelection(config))
-        {
-            var seed = config.CandidateCohort.RandomSeed ??
-                       TestMap.Models.Configuration.Experiment.CandidateCohortConfig.DefaultRandomSeed;
-            var stableIdentities = await LoadStableIdentitiesAsync(
-                eligibleCandidates.Select(x => x.Candidate),
-                cancellationToken);
-            orderedCandidates = eligibleCandidates
-                .OrderBy(x => BuildRandomOrderKey(seed, stableIdentities[x.Candidate.MemberId]),
-                    StringComparer.Ordinal)
-                .ThenBy(x => x.Candidate.MemberId)
-                .ToList();
-            _context.Project.Logger?.Information(
-                "Randomly selecting {Selected} of {Pool} {PoolKind} candidate(s) with seed {Seed}.",
-                Math.Min(selectionLimit, orderedCandidates.Count),
-                orderedCandidates.Count,
-                requirePassingExistingTest ? "experiment-eligible" : "unfiltered",
-                seed);
-        }
-        else
-        {
-            orderedCandidates = eligibleCandidates
-                .OrderBy(x => GetContextSelectionPriority(x.ContextEvidenceKind, x.HasGroundedTestContext))
-                .ThenBy(x => x.StrategyRank)
-                .ToList();
-        }
+        var orderedCandidates = await OrderCandidatesAsync(config, eligibleCandidates, cancellationToken);
+        _context.Project.Logger?.Information(
+            "Selecting {Selected} of {Pool} {PoolKind} candidate(s).",
+            Math.Min(selectionLimit, orderedCandidates.Count),
+            orderedCandidates.Count,
+            requirePassingExistingTest ? "experiment-eligible" : "unfiltered");
 
         return orderedCandidates
             .Take(selectionLimit)
             .Select(x => x.Candidate)
+            .ToList();
+    }
+
+    [Rule(RuleGroup.Selection, 3, "method-order", "Which of the methods come first?",
+        Steps =
+        [
+            "**Random** (`CandidateCohort.Randomize`, on by default): an order made from the seed and the method's " +
+            "own name, so the same commit always gives the same methods, and a higher limit keeps the ones that " +
+            "were already chosen.",
+            "**Otherwise** methods whose test calls them directly come first, then those a test reaches through " +
+            "another method, then the rest. Within each, the order of `CandidateSelectionStrategy` holds."
+        ],
+        Notes =
+        [
+            "The first `CandidateLimit` methods are taken.",
+            "A run that reuses a saved list of methods (`CandidateCohort.Mode` is `Reuse`) keeps that list and " +
+            "never uses the random order."
+        ],
+        Recorded = "`candidate_methods`")]
+    private async Task<List<EnrichedCandidateSelection>> OrderCandidatesAsync(
+        ExperimentConfig config,
+        IReadOnlyList<EnrichedCandidateSelection> candidates,
+        CancellationToken cancellationToken)
+    {
+        if (!ShouldRandomizeSelection(config))
+            return candidates
+                .OrderBy(x => GetContextSelectionPriority(x.ContextEvidenceKind, x.HasGroundedTestContext))
+                .ThenBy(x => x.StrategyRank)
+                .ToList();
+
+        var seed = config.CandidateCohort.RandomSeed ??
+                   TestMap.Models.Configuration.Experiment.CandidateCohortConfig.DefaultRandomSeed;
+        var stableIdentities = await LoadStableIdentitiesAsync(
+            candidates.Select(x => x.Candidate),
+            cancellationToken);
+        _context.Project.Logger?.Information("The order of the candidates is random, with seed {Seed}.", seed);
+        return candidates
+            .OrderBy(x => BuildRandomOrderKey(seed, stableIdentities[x.Candidate.MemberId]),
+                StringComparer.Ordinal)
+            .ThenBy(x => x.Candidate.MemberId)
             .ToList();
     }
 
@@ -266,8 +286,8 @@ public class MethodSelectionService : IMethodSelectionService
                                       out var outcome)
             ? outcome
             : string.Empty;
-        var isEligible = hasExistingTest &&
-                         string.Equals(existingTestOutcome, "Passed", StringComparison.OrdinalIgnoreCase);
+        var ineligibility = SelectionRules.IneligibilityReason(
+            hasExistingTest, latestBaseline.RunId, existingTestOutcome);
 
         return new CandidateInventoryItem
         {
@@ -283,8 +303,8 @@ public class MethodSelectionService : IMethodSelectionService
             SelectionStrategy = config.CandidateSelectionStrategy ??
                                 _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection.Strategy,
             ExistingTestOutcome = existingTestOutcome,
-            IsExperimentEligible = isEligible,
-            IneligibilityReason = ResolveIneligibilityReason(hasExistingTest, latestBaseline.RunId, existingTestOutcome),
+            IsExperimentEligible = ineligibility.Length == 0,
+            IneligibilityReason = ineligibility,
             MetricDrivenScore = candidate.MetricDrivenScore,
             ExpectedMetricDelta = candidate.ExpectedMetricDelta,
             MetricGuardrailStatus = candidate.MetricGuardrailStatus,
@@ -307,20 +327,6 @@ public class MethodSelectionService : IMethodSelectionService
             TypeConstructionSummary = context.CandidateTypeConstructionSummary,
             CandidateMetadataJson = context.CandidateMetadataJson
         };
-    }
-
-    private static string ResolveIneligibilityReason(
-        bool hasExistingTest,
-        string baselineRunId,
-        string existingTestOutcome)
-    {
-        if (!hasExistingTest) return "No paired existing test was identified.";
-        if (string.IsNullOrWhiteSpace(baselineRunId)) return "No baseline test run was found.";
-        if (string.IsNullOrWhiteSpace(existingTestOutcome)) return "The paired test was not found in baseline results.";
-        if (!string.Equals(existingTestOutcome, "Passed", StringComparison.OrdinalIgnoreCase))
-            return $"The paired test outcome was '{existingTestOutcome}', not 'Passed'.";
-
-        return string.Empty;
     }
 
     private static string ResolveInventoryAccessPathStrategy(CandidateMethodContext context)

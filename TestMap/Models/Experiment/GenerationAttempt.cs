@@ -28,7 +28,10 @@ public class GenerationAttempt
     public bool IsRepairAttempt { get; set; }
     public int? ParentAttemptId { get; set; }
     public int? ParentAttemptNumber { get; set; }
-    public string RuleDecisionSnapshotJson { get; set; } = string.Empty;
+
+    /// <summary>How the prompt said the method can be reached, as an <see cref="AttemptAccessPath"/>.</summary>
+    public string AccessPathJson { get; set; } = string.Empty;
+
     public DateTime StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
     public int? InputTokens { get; set; }

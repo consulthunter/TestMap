@@ -1,3 +1,5 @@
+using TestMap.Rules;
+
 namespace TestMap.Models.Experiment;
 
 public static class EvaluationImpactPolicy
@@ -6,6 +8,19 @@ public static class EvaluationImpactPolicy
     public const double CoverageNoiseFloor = 0.01;
     public const double MutationNoiseFloor = 1.0;
 
+    [Rule(RuleGroup.Outcome, 5, "impact", "When did a test make something better?",
+        Steps =
+        [
+            "**Coverage** of the method went up by at least 0.01, which is one percentage point.",
+            "**The mutation score** went up by at least 1 percentage point.",
+            "Either one is enough. A value that wasn't measured before or after doesn't count, and isn't zero."
+        ],
+        Notes =
+        [
+            "The attempt is compared with the baseline of the same method.",
+            "These limits have a version of their own, which the result files call `measurement_policy_version`."
+        ],
+        Recorded = "`coverage_delta` and `mutation_score_delta` of the attempt")]
     public static EvaluationImpactDecision Evaluate(
         bool validatedSuccess,
         double? coverageDelta,

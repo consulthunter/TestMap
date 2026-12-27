@@ -52,6 +52,9 @@ terminal, not from an IDE.
   `core.eol=lf` are pinned so container rewrites do not leave phantom changes.
 - **Schema changes need an EF Core migration**, and the database is migrated at startup. Ask before
   adding one; prefer a change that fits the existing schema.
+- **A decision that can change a result is a rule:** one function with a `[Rule]` attribute that describes it.
+  `Docs/RULES.md` is written from these. After changing one, run the unit tests with `TESTMAP_UPDATE_DOCS=1`, and
+  raise its group's number in `RuleVersions` when it decides differently.
 - **The study design is frozen.** New agent or architecture ideas are future work, not changes to the
   running evaluation. Changes that could shift analysis results (Roslyn, MSBuild, Semantic Kernel,
   pandas) must be called out.

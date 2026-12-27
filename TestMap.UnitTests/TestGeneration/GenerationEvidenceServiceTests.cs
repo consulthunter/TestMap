@@ -6,7 +6,6 @@ using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
-using TestMap.Rules.Generation;
 using TestMap.Services.TestGeneration.Evidence;
 using TestMap.Services.TestGeneration.TargetSelection;
 
@@ -30,10 +29,6 @@ public sealed class GenerationEvidenceServiceTests
 
         Assert.Null(package.Coverage);
         Assert.Null(package.Mutation);
-        Assert.Contains(package.RuleDecisions, x =>
-            x.RuleId == GenerationEvidenceRuleDefinitions.ProjectContextIncluded.Id);
-        Assert.Contains(package.RuleDecisions, x =>
-            x.RuleId == GenerationEvidenceRuleDefinitions.NaiveSuppressesMetricEvidence.Id);
         Assert.Contains("Tests the branch", package.CandidateTestIntentionsSummary);
         Assert.Contains("SUT: Calculator", package.CandidateTypeConstructionSummary);
         Assert.Equal("{\"test\":\"metadata\"}", package.CandidateMetadataJson);
@@ -112,10 +107,6 @@ public sealed class GenerationEvidenceServiceTests
         var mutant = Assert.Single(package.Mutation.SurvivingMutants);
         Assert.Equal("1", mutant.MutantId);
         Assert.Equal(14, mutant.StartLine);
-        Assert.Contains(package.RuleDecisions, x =>
-            x.RuleId == GenerationEvidenceRuleDefinitions.CoverageEvidenceIncluded.Id);
-        Assert.Contains(package.RuleDecisions, x =>
-            x.RuleId == GenerationEvidenceRuleDefinitions.MutationEvidenceIncluded.Id);
     }
 
     [Fact]
@@ -135,8 +126,6 @@ public sealed class GenerationEvidenceServiceTests
         Assert.NotNull(package.Coverage);
         Assert.Empty(package.Coverage.Gaps);
         Assert.Null(package.Mutation);
-        Assert.Contains(package.RuleDecisions, x =>
-            x.RuleId == GenerationEvidenceRuleDefinitions.CoverageEvidenceUnavailable.Id);
     }
 
     private static CandidateMethodContext CreateCandidateContext()

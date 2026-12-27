@@ -18,6 +18,7 @@ public class TestRunEntity
     public FailureAnalysisModel? FailureAnalysis { get; set; }
     public DateTime? CreatedAt { get; set; }
     public string ReportRole { get; set; } = TestReportRole.AttemptMeasurement;
+    public string RulesVersion { get; set; } = string.Empty;
 
     public virtual ICollection<TestResultEntity> Results { get; set; } = new List<TestResultEntity>();
     public virtual ICollection<CoverageReportEntity> CoverageReports { get; set; } = new List<CoverageReportEntity>();

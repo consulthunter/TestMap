@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using TestMap.Persistence.Ef.Entities.Rules;
 
 namespace TestMap.Persistence.Ef.Entities.Experiment;
 
@@ -27,12 +26,10 @@ public class ExperimentRunEntity
     public DateTime? MaterializedAtUtc { get; set; }
     [MaxLength(50)] public string WorkspaceIntegrityStatus { get; set; } = string.Empty;
     [MaxLength(64)] public string ProvenancePolicyVersion { get; set; } = string.Empty;
+    [MaxLength(200)] public string RulesVersion { get; set; } = string.Empty;
 
     public virtual CandidateCohortEntity? CandidateCohort { get; set; }
 
     public virtual ICollection<CandidateMethodEntity> CandidateMethods { get; set; } =
         new List<CandidateMethodEntity>();
-
-    public virtual ICollection<RuleDecisionEntity> RuleDecisions { get; set; } =
-        new List<RuleDecisionEntity>();
 }

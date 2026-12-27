@@ -58,8 +58,9 @@ public sealed class MigrationSchemaTests
             Assert.Contains("test_assertion_strengths", tables);
 
             // Rules
-            Assert.Contains("rule_definitions", tables);
-            Assert.Contains("rule_decisions", tables);
+            Assert.Contains("environment_records", tables);
+            Assert.DoesNotContain("rule_definitions", tables);
+            Assert.DoesNotContain("rule_decisions", tables);
 
             // Removed in version 4
             Assert.DoesNotContain("candidate_method_risk_scores", tables);
@@ -100,7 +101,7 @@ public sealed class MigrationSchemaTests
 
             var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
 
-            Assert.Equal(22, applied.Count);
+            Assert.Equal(23, applied.Count);
             Assert.Contains(applied, x => x.Contains("InitialCreate"));
             Assert.Contains(applied, x => x.Contains("AddToolAttempts"));
             Assert.Contains(applied, x => x.Contains("AddToolAttemptPostMeasurement"));
@@ -123,6 +124,7 @@ public sealed class MigrationSchemaTests
             Assert.Contains(applied, x => x.Contains("AddCandidateBaselines"));
             Assert.Contains(applied, x => x.Contains("RemoveRiskAndFlakyScoring"));
             Assert.Contains(applied, x => x.Contains("ReplaceAssertionLineage"));
+            Assert.Contains(applied, x => x.Contains("ReplaceRuleAuditWithEnvironmentRecords"));
         });
     }
 

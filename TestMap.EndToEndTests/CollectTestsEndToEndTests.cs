@@ -102,11 +102,6 @@ public sealed class CollectTestsEndToEndTests : IDisposable
         Assert.NotEmpty(await db.Objects.ToListAsync());
         Assert.NotEmpty(await db.Members.Where(x => x.IsTestMember).ToListAsync());
         Assert.NotEmpty(await db.TestRuns.Where(x => x.ProjectId == project.DbId && x.Success).ToListAsync());
-        Assert.NotEmpty(await db.RuleDefinitions.ToListAsync());
-        Assert.NotEmpty(await db.RuleDecisions.Where(x => x.ProjectId == project.DbId).ToListAsync());
-        Assert.Contains(
-            await db.RuleDecisions.Where(x => x.ProjectId == project.DbId).ToListAsync(),
-            x => x.RuleId.StartsWith("project-discovery.build-targets.", StringComparison.Ordinal));
 
         var validationCsvPath = Path.Combine(outputPath, "project-validation.csv");
         Assert.True(File.Exists(validationCsvPath));

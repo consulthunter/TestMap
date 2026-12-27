@@ -1,7 +1,6 @@
 using TestMap.App;
 using TestMap.Models;
 using TestMap.Services.TestExecution;
-using TestMap.Rules.TestExecution;
 
 namespace TestMap.UnitTests.TestExecution;
 
@@ -52,23 +51,6 @@ public sealed class ProjectArtifactCleanupServiceTests : IDisposable
         // Assert
         Assert.True(Directory.Exists(coverageDirectory));
         Assert.True(Directory.Exists(mutationDirectory));
-    }
-
-    [Theory]
-    [Trait("Category", "Unit")]
-    [InlineData(true, "Preserve", "test-execution.cleanup.preserve-artifacts")]
-    [InlineData(false, "Delete", "test-execution.cleanup.delete-artifacts")]
-    public void DecideArtifactCleanup_WithPreserveFlag_ReturnsAuditableDecision(
-        bool preserveArtifacts,
-        string expectedValue,
-        string expectedRuleId)
-    {
-        var decision = TestExecutionDecisionEngine.DecideArtifactCleanup(preserveArtifacts);
-
-        Assert.Equal("ArtifactCleanup", decision.DecisionKind);
-        Assert.Equal(expectedValue, decision.Value);
-        Assert.Equal(expectedRuleId, decision.RuleId);
-        Assert.Equal("1.0", decision.RuleVersion);
     }
 
     public void Dispose()

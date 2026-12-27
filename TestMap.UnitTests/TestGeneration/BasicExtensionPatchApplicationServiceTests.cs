@@ -101,7 +101,6 @@ public sealed class BasicExtensionPatchApplicationServiceTests
 
         Assert.True(result.Success);
         Assert.Equal(0, result.AppliedUsingCount);
-        Assert.Contains(result.RuleDecisions, d => d.Value == "UsingSkipped");
 
         // Verify no duplicate using was written.
         var root = ParseFile(filePath);

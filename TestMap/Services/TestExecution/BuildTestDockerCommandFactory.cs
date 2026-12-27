@@ -1,38 +1,30 @@
 using TestMap.Models.Code;
-using TestMap.Rules.TestExecution;
 
 namespace TestMap.Services.TestExecution;
 
 internal static class BuildTestDockerCommandFactory
 {
+    /// <summary>
+    /// The Docker context for the system a repository needs. A configured context is kept unless it is for the
+    /// other system.
+    /// </summary>
     public static string ResolveDockerContext(
         string configuredContext,
         bool requiresWindows,
         DockerRuntimePathMapper pathMapper)
     {
-        return TestExecutionDecisionEngine.DecideDockerContext(configuredContext, requiresWindows, pathMapper).Value;
-    }
+        if (requiresWindows) return DockerRuntimePathMapper.WindowsContextName;
 
-    public static bool SolutionSetRequiresWindows(IEnumerable<CSharpProjectModel> solutionProjects)
-    {
-        return bool.Parse(TestExecutionDecisionEngine.DecideSolutionWindowsRequirement(solutionProjects).Value);
-    }
-
-    public static string? TryResolveCommonBaselineTestFramework(IEnumerable<CSharpProjectModel> solutionProjects)
-    {
-        var decision = TestExecutionDecisionEngine.DecideCommonBaselineTestFramework(solutionProjects);
-        return string.IsNullOrWhiteSpace(decision.Value) ? null : decision.Value;
-    }
-
-    public static string? ChoosePreferredTargetFramework(CSharpProjectModel project)
-    {
-        var decision = TestExecutionDecisionEngine.DecidePreferredTargetFramework(project);
-        return string.IsNullOrWhiteSpace(decision.Value) ? null : decision.Value;
+        return string.IsNullOrWhiteSpace(configuredContext) || pathMapper.IsWindowsContext(configuredContext)
+            ? DockerRuntimePathMapper.LinuxContextName
+            : configuredContext;
     }
 
     public static string ResolveCoverageCollectorArgument(CoverageCollectorType collectorType)
     {
-        return TestExecutionDecisionEngine.DecideCoverageCollectorArgument(collectorType).Value;
+        return collectorType == CoverageCollectorType.Coverlet
+            ? "XPlat Code Coverage"
+            : "Code Coverage;Format=Cobertura";
     }
 
     public static string CreateBaselineBuildArgs(

@@ -6,6 +6,7 @@ using TestMap.Models.Coverage;
 using TestMap.Models.Results;
 using TestMap.Persistence.Ef.Repositories;
 using TestMap.Persistence.Ef.Repositories.Testing;
+using TestMap.Rules;
 
 namespace TestMap.Services.TestExecution;
 
@@ -16,6 +17,7 @@ public class BuildTestService : IBuildTestService
     private readonly ProjectRepository _projectRepository;
     private readonly TestRunRepository _testRunRepository;
     private readonly TestResultRepository _testResultRepository;
+    private readonly EnvironmentRecordRepository _environmentRecordRepository;
     private readonly CallFailureService _callFailureService;
     private readonly ProjectArtifactCleanupService _artifactCleanupService;
     private readonly DockerRuntimePathMapper _pathMapper;
@@ -51,6 +53,7 @@ public class BuildTestService : IBuildTestService
         ProjectRepository projectRepository,
         TestRunRepository testRunRepository,
         TestResultRepository testResultRepository,
+        EnvironmentRecordRepository environmentRecordRepository,
         CallFailureService callFailureService,
         ProjectArtifactCleanupService artifactCleanupService,
         DockerRuntimePathMapper pathMapper,
@@ -61,6 +64,7 @@ public class BuildTestService : IBuildTestService
         _projectRepository = projectRepository;
         _testRunRepository = testRunRepository;
         _testResultRepository = testResultRepository;
+        _environmentRecordRepository = environmentRecordRepository;
         _callFailureService = callFailureService;
         _artifactCleanupService = artifactCleanupService;
         _pathMapper = pathMapper;
@@ -137,8 +141,7 @@ public class BuildTestService : IBuildTestService
                     RemediationSuggestion =
                         "Inspect the stored docker log for test host, collector, or target framework failures.",
                     Evidence = await ReadLatestLogAsync(CancellationToken.None) ?? string.Empty,
-                    Source = "runner",
-                    Confidence = 0.8
+                    Source = "runner"
                 };
         }
         catch (ProcessExecutionException ex)
@@ -324,10 +327,10 @@ public class BuildTestService : IBuildTestService
         if (solutionFilenames.Count == 0)
             throw new InvalidOperationException("Baseline test runs require at least one solution.");
 
-        var baselineFramework = TryResolveCommonBaselineTestFramework(solutionFilenames);
-        var requiresWindows = SolutionSetRequiresWindows(solutionFilenames);
+        var environment = await DecideEnvironmentAsync(solutionFilenames);
+        var baselineFramework = environment.TargetFramework;
         var previousDockerContextOverride = _dockerContextOverride;
-        _dockerContextOverride = ResolveDockerContext(requiresWindows);
+        _dockerContextOverride = ResolveDockerContext(environment.RequiresWindows);
 
         if (string.IsNullOrWhiteSpace(baselineFramework))
             _context.Project.Logger?.Information(
@@ -753,18 +756,6 @@ public class BuildTestService : IBuildTestService
         return int.TryParse(value, out var parsed) ? parsed : null;
     }
 
-    private IReadOnlyList<BaselineTestTarget> GetBaselineTestTargets()
-    {
-        return _context.Project.Projects
-            .Where(x => x.BuildMetadata.IsTestProject)
-            .Select(x => new BaselineTestTarget(
-                x.FilePath,
-                ChoosePreferredTargetFramework(x),
-                ResolveCoverageCollectorArgument(x.BuildMetadata.CoverageCollector)))
-            .Distinct()
-            .ToList();
-    }
-
     private string? ResolveCoverageCollectorArgument(string projectPath)
     {
         var project = _context.Project.Projects.FirstOrDefault(x =>
@@ -808,37 +799,33 @@ public class BuildTestService : IBuildTestService
             _pathMapper);
     }
 
-    private bool SolutionSetRequiresWindows(List<string> solutionFilenames)
+    /// <summary>
+    /// Decides which environment the tests of these solutions run in, and saves the answers before anything
+    /// runs, so that they are also there for a repository that doesn't build.
+    /// </summary>
+    private async Task<RepositoryEnvironment> DecideEnvironmentAsync(List<string> solutionFilenames)
     {
-        var solutionProjects = GetProjectsForSolutions(solutionFilenames).ToList();
-        return BuildTestDockerCommandFactory.SolutionSetRequiresWindows(solutionProjects);
-    }
+        var projects = GetProjectsForSolutions(solutionFilenames).ToList();
+        var environment = EnvironmentRules.Decide(new EnvironmentInput
+        {
+            RepositoryDirectory = _context.Project.DirectoryPath!,
+            Solutions = solutionFilenames,
+            Projects = projects
+        });
+        await _environmentRecordRepository.ReplaceAsync(_context.Project.DbId, environment);
+        foreach (var answer in environment.Answers)
+            _context.Project.Logger?.Information(
+                "Environment: {Question} is {Value}, from {Source}. {Reason}",
+                answer.Question,
+                answer.Value,
+                answer.File.Length > 0 ? $"{answer.File}, line {answer.Line}" : answer.Source,
+                answer.Reason);
 
-    private string? TryResolveCommonBaselineTestFramework(List<string> solutionFilenames)
-    {
-        var solutionProjects = GetProjectsForSolutions(solutionFilenames).ToList();
-        var testProjects = solutionProjects.Where(project => project.BuildMetadata.IsTestProject).ToList();
-
-        if (testProjects.Count == 0)
+        if (!projects.Any(project => project.BuildMetadata.IsTestProject))
             throw new InvalidOperationException(
                 $"No test projects were found for baseline solution(s): {string.Join(", ", solutionFilenames)}.");
 
-        var selectedFramework = BuildTestDockerCommandFactory.TryResolveCommonBaselineTestFramework(solutionProjects);
-
-        if (string.IsNullOrWhiteSpace(selectedFramework))
-        {
-            var projectTargets = string.Join(
-                "; ",
-                testProjects.Select(project =>
-                    $"{Path.GetFileName(project.FilePath)}=[{string.Join(",", GetProjectTargetFrameworks(project))}]"));
-            _context.Project.Logger?.Warning(
-                "No common target framework exists across baseline test projects for solution(s) {Solutions}. Falling back to solution-level dotnet test without --framework. {ProjectTargets}",
-                string.Join(", ", solutionFilenames),
-                projectTargets);
-            return null;
-        }
-
-        return selectedFramework;
+        return environment;
     }
 
     private IEnumerable<CSharpProjectModel> GetProjectsForSolutions(List<string> solutionFilenames)
@@ -856,21 +843,6 @@ public class BuildTestService : IBuildTestService
             .Where(project => projectPaths.Contains(project.FilePath));
     }
 
-    private static List<string> GetProjectTargetFrameworks(CSharpProjectModel project)
-    {
-        return (project.BuildMetadata.BuildTargets.Count > 0
-                ? project.BuildMetadata.BuildTargets
-                : project.BuildTargets)
-            .Where(framework => !string.IsNullOrWhiteSpace(framework))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
-
-    private static string? ChoosePreferredTargetFramework(CSharpProjectModel project)
-    {
-        return BuildTestDockerCommandFactory.ChoosePreferredTargetFramework(project);
-    }
-
     private sealed record BuildDiagnostic(
         string Severity,
         string Code,
@@ -879,9 +851,6 @@ public class BuildTestService : IBuildTestService
         int? Line,
         int? Column,
         string Project);
-
-    private sealed record BaselineTestTarget(string ProjectPath, string? TargetFramework, string Collector);
-
 }
 
 public sealed record DockerCompilationValidationResult(bool IsSuccess, string? LogText, string? StructuredErrors)

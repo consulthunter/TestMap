@@ -1,5 +1,3 @@
-using TestMap.Models.Rules;
-
 namespace TestMap.Models.Generation;
 
 /// <summary>
@@ -37,7 +35,4 @@ public sealed class BasicExtensionPatchApplicationResult
     /// Used by the repair loop to restore the pre-patch state before applying a corrected patch.
     /// </summary>
     public string? OriginalFileContents { get; init; }
-
-    /// <summary>Rule decisions recorded during patch application, in order.</summary>
-    public IReadOnlyList<RuleDecisionRecord> RuleDecisions { get; init; } = [];
 }

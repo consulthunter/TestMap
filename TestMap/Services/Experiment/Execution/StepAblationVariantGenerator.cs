@@ -1,8 +1,5 @@
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
-using TestMap.Models.Rules;
-using TestMap.Rules;
-using TestMap.Rules.Generation;
 
 namespace TestMap.Services.Experiment.Execution;
 
@@ -10,19 +7,11 @@ public sealed class StepAblationVariantGenerator : IStepAblationVariantGenerator
 {
     public StepAblationVariantGenerationResult Generate(StepAblationConfig config, GenerationStepConfig baselineSteps)
     {
-        var decisions = new List<RuleDecisionRecord>();
-
         if (!config.Enabled)
         {
-            decisions.Add(Decision(
-                GenerationExperimentRuleDefinitions.StepAblationDisabled,
-                "StepAblationDisabled",
-                "Step ablation is disabled; only the baseline variant is used."));
-
             return new StepAblationVariantGenerationResult
             {
-                Variants = [Clone(baselineSteps, "baseline")],
-                RuleDecisions = decisions
+                Variants = [Clone(baselineSteps, "baseline")]
             };
         }
 
@@ -32,10 +21,6 @@ public sealed class StepAblationVariantGenerator : IStepAblationVariantGenerator
         if (config.IncludeBaseline)
         {
             variants.Add(Clone(baselineSteps, "baseline"));
-            decisions.Add(Decision(
-                GenerationExperimentRuleDefinitions.StepAblationBaselineIncluded,
-                "StepAblationBaselineIncluded",
-                "The configured baseline step variant was included."));
         }
 
         var combinationCount = 1 << ablatedSteps.Count;
@@ -47,10 +32,6 @@ public sealed class StepAblationVariantGenerator : IStepAblationVariantGenerator
 
             if (!config.IncludeAllDisabled && disabledSteps.Count == ablatedSteps.Count)
             {
-                decisions.Add(Decision(
-                    GenerationExperimentRuleDefinitions.StepAblationAllDisabledExcluded,
-                    "StepAblationAllDisabledExcluded",
-                    "The all-disabled ablation variant was excluded by configuration."));
                 continue;
             }
 
@@ -61,23 +42,11 @@ public sealed class StepAblationVariantGenerator : IStepAblationVariantGenerator
         if (variants.Count > maxVariants)
         {
             variants = variants.Take(maxVariants).ToList();
-            decisions.Add(Decision(
-                GenerationExperimentRuleDefinitions.StepAblationCapped,
-                "StepAblationCapped",
-                $"Step ablation variants were capped at {maxVariants}.",
-                RuleDecisionFactory.CreateEvidence("StepAblation", "MaxVariants", maxVariants.ToString())));
         }
-
-        decisions.Add(Decision(
-            GenerationExperimentRuleDefinitions.StepAblationVariantCount,
-            "StepAblationVariantCount",
-            $"Generated {variants.Count} step ablation variant(s).",
-            RuleDecisionFactory.CreateEvidence("StepAblation", "VariantCount", variants.Count.ToString())));
 
         return new StepAblationVariantGenerationResult
         {
-            Variants = variants,
-            RuleDecisions = decisions
+            Variants = variants
         };
     }
 
@@ -149,20 +118,5 @@ public sealed class StepAblationVariantGenerator : IStepAblationVariantGenerator
             EnableAssertionPlan = steps.EnableAssertionPlan,
             EnableFinalTest = steps.EnableFinalTest
         };
-    }
-
-    private static RuleDecisionRecord Decision(
-        RuleDefinition rule,
-        string value,
-        string notes,
-        params RuleEvidenceRecord[] evidence)
-    {
-        return RuleDecisionFactory.CreateDecision(
-            "GenerationExperiment",
-            value,
-            rule,
-            RuleConfidence.High,
-            evidence,
-            notes);
     }
 }

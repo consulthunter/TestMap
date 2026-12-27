@@ -1,8 +1,6 @@
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
-using TestMap.Models.Rules;
 using TestMap.Rules;
-using TestMap.Rules.Generation;
 using TestMap.Services.TestGeneration.Acceptance;
 using TestMap.Services.TestGeneration.Classification;
 using TestMap.Services.TestGeneration.Evidence;
@@ -43,11 +41,7 @@ public sealed class GenerationDecisionServicesTests
         Assert.True(result.CoverageImproved);
         Assert.True(result.HasUsefulMetricSignal);
         Assert.Equal(GenerationValidationOutcome.Passed, result.Outcome);
-        Assert.Equal(GenerationValidationConfidence.High, result.Confidence);
         Assert.Null(result.FailureClass);
-        Assert.Contains(result.RuleDecisions, x => x.Value == "CoverageImproved");
-        Assert.Contains(result.RuleDecisions, x => x.Value == "Passed");
-        Assert.Contains(result.RuleDecisions, x => x.Value == "High");
     }
 
     [Fact]
@@ -86,17 +80,12 @@ public sealed class GenerationDecisionServicesTests
             });
 
         Assert.Equal(GenerationValidationOutcome.Failed, result.Outcome);
-        Assert.Equal(GenerationValidationConfidence.Low, result.Confidence);
         Assert.Equal(GenerationValidationFailureClass.Infrastructure, result.FailureClass);
-        Assert.Contains(result.RuleDecisions, x => x.Value == "Infrastructure");
-        Assert.Contains(result.RuleDecisions, x => x.Value == "InfrastructureDiagnosticsObserved");
-        Assert.Contains(result.RuleDecisions.SelectMany(x => x.Evidence), x =>
-            x.Key == "DecisionImpact" && x.Value == "Advisory");
     }
 
     [Fact]
     [Trait("Category", "Unit")]
-    public void Validation_ClassifiesApplicationFailureAsHighConfidenceBadInsertion()
+    public void Validation_ClassifiesApplicationFailureAsBadInsertion()
     {
         var service = new GenerationValidationService();
 
@@ -119,25 +108,14 @@ public sealed class GenerationDecisionServicesTests
             });
 
         Assert.Equal(GenerationValidationOutcome.Failed, result.Outcome);
-        Assert.Equal(GenerationValidationConfidence.High, result.Confidence);
         Assert.Equal(GenerationValidationFailureClass.BadInsertion, result.FailureClass);
-        Assert.Contains(result.RuleDecisions, x => x.Value == "BadInsertion");
-        Assert.Contains(result.RuleDecisions.SelectMany(x => x.Evidence), x =>
-            x.Key == "DecisionImpact" && x.Value == "HardReject");
     }
 
     [Fact]
     [Trait("Category", "Unit")]
-    public void Validation_CarriesRoslynPreBuildGateDecisionsIntoRuleDecisions()
+    public void Validation_KeepsTheFailureClassOfTheCheckBeforeTheBuild()
     {
         var service = new GenerationValidationService();
-        var preBuildDecision = RuleDecisionFactory.CreateDecision(
-            "RoslynPreBuild",
-            "BuildSkipped",
-            GenerationValidationRuleDefinitions.PreBuildSkipped,
-            RuleConfidence.High,
-            [RuleDecisionFactory.CreateEvidence("Roslyn", "SelectedDiagnosticIds", "CS1002")],
-            "Roslyn reported high-confidence syntax errors local to the generated/modified test file.");
 
         var result = service.Validate(
             new GeneratedTestExecutionResult
@@ -151,8 +129,7 @@ public sealed class GenerationDecisionServicesTests
                 RoslynValidationSucceeded = false,
                 FailureKind = TestFailureKind.Compilation,
                 FailureStage = "roslyn-pre-build",
-                FailureCategory = GenerationValidationFailureClass.MalformedGeneratedCode.ToString(),
-                RoslynPreBuildRuleDecisions = [preBuildDecision]
+                FailureCategory = GenerationValidationFailureClass.MalformedGeneratedCode.ToString()
             },
             null!,
             new GenerationEvidencePackage
@@ -161,11 +138,7 @@ public sealed class GenerationDecisionServicesTests
             });
 
         Assert.Equal(GenerationValidationOutcome.Failed, result.Outcome);
-        Assert.Equal(GenerationValidationConfidence.High, result.Confidence);
         Assert.Equal(GenerationValidationFailureClass.MalformedGeneratedCode, result.FailureClass);
-        Assert.Contains(result.RuleDecisions, x =>
-            x.RuleId == GenerationValidationRuleDefinitions.PreBuildSkipped.Id &&
-            x.Value == "BuildSkipped");
     }
 
     [Fact]
@@ -193,7 +166,6 @@ public sealed class GenerationDecisionServicesTests
             });
 
         Assert.Equal(GenerationValidationOutcome.Passed, result.Outcome);
-        Assert.Equal(GenerationValidationConfidence.High, result.Confidence);
         Assert.Null(result.FailureClass);
 
         var classification = new GenerationClassificationService().Classify(result);
@@ -226,7 +198,6 @@ public sealed class GenerationDecisionServicesTests
 
         Assert.False(result.Accepted);
         Assert.Equal("Coverage did not improve enough.", result.Reason);
-        Assert.Contains(result.RuleDecisions, x => x.Value == "RejectedMinCoverageDelta");
     }
 
     private static CandidateMethodContext CreateContextWithAccessPath(
@@ -318,7 +289,6 @@ public sealed class GenerationDecisionServicesTests
 
         Assert.True(result.Accepted);
         Assert.Equal("Accepted.", result.Reason);
-        Assert.DoesNotContain(result.RuleDecisions, x => x.Value.StartsWith("Rejected", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -347,7 +317,6 @@ public sealed class GenerationDecisionServicesTests
         });
 
         Assert.Equal(expected, result.Classification);
-        Assert.Single(result.RuleDecisions);
     }
 
     [Fact]

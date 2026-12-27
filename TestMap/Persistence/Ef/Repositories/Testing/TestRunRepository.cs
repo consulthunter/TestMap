@@ -91,7 +91,6 @@ public class TestRunRepository
                entity.FailureAnalysis?.RemediationSuggestion != model.FailureAnalysis?.RemediationSuggestion ||
                entity.FailureAnalysis?.Evidence != model.FailureAnalysis?.Evidence ||
                entity.FailureAnalysis?.Source != model.FailureAnalysis?.Source ||
-               entity.FailureAnalysis?.Confidence != model.FailureAnalysis?.Confidence ||
                entity.ReportRole != model.ReportRole;
     }
 }

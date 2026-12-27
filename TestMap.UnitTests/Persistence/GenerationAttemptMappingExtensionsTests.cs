@@ -179,7 +179,6 @@ public sealed class GenerationAttemptMappingExtensionsTests
         StepConfigJson = string.Empty,
         EffectiveProfileJson = string.Empty,
         EffectiveProfileHash = string.Empty,
-        RuleDecisionSnapshotJson = string.Empty,
         MetricsPath = string.Empty,
         AblationVariantId = string.Empty
     };

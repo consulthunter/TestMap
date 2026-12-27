@@ -7,6 +7,7 @@ using TestMap.Models.Testing;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using TestMap.Models.Code;
+using TestMap.Rules;
 using TestMap.Services.Experiment.Execution;
 using TestMap.Services.StaticAnalysis;
 using TestMap.Services.StaticAnalysis.Enrichment;
@@ -173,7 +174,6 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
                     BaselineMutationScore = baseline.MutationScore,
                     BaselineTestRunId = baseline.TestRunId,
                     ActionKind = actionResult.ActionKind,
-                    ApplicationRuleDecisions = actionResult.RuleDecisions,
                     PatchApplicationOutcome = actionResult.PatchApplicationOutcome,
                     AppliedUsingCount = actionResult.AppliedUsingCount,
                     AppliedHelperCount = actionResult.AppliedHelperCount,
@@ -200,7 +200,6 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
                     ApplicationSucceeded = false,
                     AppliedFilePath = actionResult.AppliedFilePath,
                     ActionKind = actionResult.ActionKind,
-                    ApplicationRuleDecisions = actionResult.RuleDecisions,
                     PatchApplicationOutcome = actionResult.PatchApplicationOutcome,
                     AppliedUsingCount = actionResult.AppliedUsingCount,
                     AppliedHelperCount = actionResult.AppliedHelperCount,
@@ -248,8 +247,6 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
                     ApplicationSucceeded = true,
                     AppliedFilePath = actionResult.AppliedFilePath,
                     ActionKind = actionResult.ActionKind,
-                    ApplicationRuleDecisions = actionResult.RuleDecisions,
-                    RoslynPreBuildRuleDecisions = preBuildDecision.RuleDecisions,
                     PatchApplicationOutcome = actionResult.PatchApplicationOutcome,
                     AppliedUsingCount = actionResult.AppliedUsingCount,
                     AppliedHelperCount = actionResult.AppliedHelperCount,
@@ -286,8 +283,6 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
                     ApplicationSucceeded = true,
                     AppliedFilePath = actionResult.AppliedFilePath,
                     ActionKind = actionResult.ActionKind,
-                    ApplicationRuleDecisions = actionResult.RuleDecisions,
-                    RoslynPreBuildRuleDecisions = preBuildDecision.RuleDecisions,
                     PatchApplicationOutcome = actionResult.PatchApplicationOutcome,
                     AppliedUsingCount = actionResult.AppliedUsingCount,
                     AppliedHelperCount = actionResult.AppliedHelperCount,
@@ -338,7 +333,6 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
                 actionResult,
                 buildResult,
                 roslynValidation,
-                preBuildDecision,
                 metrics,
                 baseline.TestRunId,
                 generatedTestMemberId,
@@ -370,7 +364,6 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
         GeneratedTestApplicationResult actionResult,
         TestRunModel buildResult,
         RoslynGeneratedTestValidationResult roslynValidation,
-        RoslynPreBuildDecision preBuildDecision,
         AttemptMetrics metrics,
         int? baselineTestRunId,
         int? generatedTestMemberId,
@@ -390,8 +383,6 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
             ApplicationSucceeded = true,
             AppliedFilePath = actionResult.AppliedFilePath,
             ActionKind = actionResult.ActionKind,
-            ApplicationRuleDecisions = actionResult.RuleDecisions,
-            RoslynPreBuildRuleDecisions = preBuildDecision.RuleDecisions,
             PatchApplicationOutcome = actionResult.PatchApplicationOutcome,
             AppliedUsingCount = actionResult.AppliedUsingCount,
             AppliedHelperCount = actionResult.AppliedHelperCount,
@@ -650,6 +641,23 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
         };
     }
 
+    [Rule(RuleGroup.Outcome, 2, "failure-kind", "What kind of failure did a model's attempt end in?",
+        Steps =
+        [
+            "`Generation`: the reply held no test, or the test couldn't be put into the test file.",
+            "`Compilation`: the [check before the build](#build-check) or the build itself found errors, or the " +
+            "stage of the [failed run](#failed-run) is `restore` or `build`.",
+            "`Runtime`: a test didn't pass, or the stage is `test` or `coverage`.",
+            "`Infrastructure`: the stage is `infrastructure`, the baseline run before the attempt failed, or " +
+            "TestMap itself had an error.",
+            "`Unknown`: the stage is `unknown`."
+        ],
+        Notes =
+        [
+            "A failed assertion is `Runtime` too. TestMap doesn't tell the two apart.",
+            "An agent's attempt has `tool_attempts.validation_outcome` in its place."
+        ],
+        Recorded = "`generation_attempts`: `failure_kind`, `failure_stage` and `failure_category`")]
     private static TestFailureKind MapFailureKind(FailureAnalysisModel failureAnalysis)
     {
         return failureAnalysis.Stage switch
@@ -717,8 +725,6 @@ internal static class GeneratedTestExecutionResultExtensions
             RoslynDiagnosticsBefore = result.RoslynDiagnosticsBefore,
             RoslynDiagnosticsAfter = result.RoslynDiagnosticsAfter,
             NewRoslynDiagnostics = result.NewRoslynDiagnostics,
-            ApplicationRuleDecisions = result.ApplicationRuleDecisions,
-            RoslynPreBuildRuleDecisions = result.RoslynPreBuildRuleDecisions,
             GeneratedTestExecutionTimeMs = result.GeneratedTestExecutionTimeMs,
             TestRun = result.TestRun,
             BaselineTestRunId = result.BaselineTestRunId,

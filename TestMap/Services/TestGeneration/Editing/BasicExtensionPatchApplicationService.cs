@@ -2,9 +2,6 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using TestMap.Models.Generation;
-using TestMap.Models.Rules;
-using TestMap.Rules;
-using TestMap.Rules.Generation;
 using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.Services.TestGeneration.Editing;
@@ -36,20 +33,13 @@ public sealed class BasicExtensionPatchApplicationService : IBasicExtensionPatch
         CandidateMethodContext context,
         BasicExtensionPatch patch)
     {
-        var decisions = new List<RuleDecisionRecord>();
-
         // Step 1 — verify file exists
         if (!File.Exists(context.TestFilePath))
         {
-            decisions.Add(MakeDecision(
-                BasicExtensionPatchRuleDefinitions.PatchFileNotFound,
-                "TestFileMissing",
-                Evidence("PatchApplier", "FilePath", context.TestFilePath)));
             return Failure(
                 "TestFileMissing",
                 $"Test file '{context.TestFilePath}' was not found.",
-                originalContents: null,
-                decisions);
+                originalContents: null);
         }
 
         // Step 2 — read original contents for rollback
@@ -65,16 +55,10 @@ public sealed class BasicExtensionPatchApplicationService : IBasicExtensionPatch
 
         if (classNode == null)
         {
-            decisions.Add(MakeDecision(
-                BasicExtensionPatchRuleDefinitions.PatchTargetClassMissing,
-                "TargetClassMissing",
-                Evidence("PatchApplier", "ExpectedClassName", context.TestClassName),
-                Evidence("PatchApplier", "FilePath", context.TestFilePath)));
             return Failure(
                 "TargetClassMissing",
                 $"Target test class '{context.TestClassName}' was not found in '{context.TestFilePath}'.",
-                originalContents,
-                decisions);
+                originalContents);
         }
 
         // Step 5 — collect existing using names for deduplication
@@ -89,10 +73,6 @@ public sealed class BasicExtensionPatchApplicationService : IBasicExtensionPatch
             var normalized = NormalizeUsing(entry);
             if (string.IsNullOrEmpty(normalized) || existingUsings.Contains(normalized))
             {
-                decisions.Add(MakeDecision(
-                    BasicExtensionPatchRuleDefinitions.PatchUsingSkipped,
-                    "UsingSkipped",
-                    Evidence("PatchApplier", "Using", entry)));
                 continue;
             }
 
@@ -113,31 +93,19 @@ public sealed class BasicExtensionPatchApplicationService : IBasicExtensionPatch
         {
             if (SyntaxFactory.ParseMemberDeclaration(helperCode) is not MethodDeclarationSyntax helper)
             {
-                decisions.Add(MakeDecision(
-                    BasicExtensionPatchRuleDefinitions.PatchMalformedHelper,
-                    "MalformedHelper",
-                    Evidence("PatchApplier", "HelperCode",
-                        helperCode[..Math.Min(120, helperCode.Length)])));
                 return Failure(
                     "MalformedHelper",
                     "A helper method in the patch did not parse as a valid C# method declaration.",
-                    originalContents,
-                    decisions);
+                    originalContents);
             }
 
             var helperName = helper.Identifier.Text;
             if (existingMemberNames.Contains(helperName))
             {
-                decisions.Add(MakeDecision(
-                    BasicExtensionPatchRuleDefinitions.PatchDuplicateHelper,
-                    "DuplicateHelper",
-                    Evidence("PatchApplier", "HelperName", helperName),
-                    Evidence("PatchApplier", "ClassName", context.TestClassName)));
                 return Failure(
                     "DuplicateHelper",
                     $"Helper method '{helperName}' already exists in class '{context.TestClassName}'.",
-                    originalContents,
-                    decisions);
+                    originalContents);
             }
 
             helperMethods.Add(helper);
@@ -148,32 +116,20 @@ public sealed class BasicExtensionPatchApplicationService : IBasicExtensionPatch
         // Step 8 — parse test method
         if (SyntaxFactory.ParseMemberDeclaration(patch.TestMethod) is not MethodDeclarationSyntax testMethod)
         {
-            decisions.Add(MakeDecision(
-                BasicExtensionPatchRuleDefinitions.PatchMalformedTestMethod,
-                "MalformedTestMethod",
-                Evidence("PatchApplier", "TestMethodCode",
-                    patch.TestMethod[..Math.Min(120, patch.TestMethod.Length)])));
             return Failure(
                 "MalformedTestMethod",
                 "The test method in the patch did not parse as a valid C# method declaration.",
-                originalContents,
-                decisions);
+                originalContents);
         }
 
         // Step 9 — check for duplicate test method name
         var testMethodName = testMethod.Identifier.Text;
         if (existingMemberNames.Contains(testMethodName))
         {
-            decisions.Add(MakeDecision(
-                BasicExtensionPatchRuleDefinitions.PatchDuplicateTestMethod,
-                "DuplicateTestMethod",
-                Evidence("PatchApplier", "TestMethodName", testMethodName),
-                Evidence("PatchApplier", "ClassName", context.TestClassName)));
             return Failure(
                 "DuplicateTestMethod",
                 $"Test method '{testMethodName}' already exists in class '{context.TestClassName}'.",
-                originalContents,
-                decisions);
+                originalContents);
         }
 
         // Step 10 — apply all edits and write
@@ -196,14 +152,6 @@ public sealed class BasicExtensionPatchApplicationService : IBasicExtensionPatch
 
         File.WriteAllText(context.TestFilePath, updatedRoot.NormalizeWhitespace().ToFullString());
 
-        decisions.Add(MakeDecision(
-            BasicExtensionPatchRuleDefinitions.PatchApplied,
-            "Success",
-            Evidence("PatchApplier", "TestMethodName", testMethodName),
-            Evidence("PatchApplier", "AppliedUsingCount", newUsingDirectives.Count.ToString()),
-            Evidence("PatchApplier", "AppliedHelperCount", helperMethods.Count.ToString()),
-            Evidence("PatchApplier", "ClassName", context.TestClassName)));
-
         return new BasicExtensionPatchApplicationResult
         {
             Success = true,
@@ -211,8 +159,7 @@ public sealed class BasicExtensionPatchApplicationService : IBasicExtensionPatch
             AppliedUsingCount = newUsingDirectives.Count,
             AppliedHelperCount = helperMethods.Count,
             AppliedTestMethodName = testMethodName,
-            OriginalFileContents = originalContents,
-            RuleDecisions = decisions
+            OriginalFileContents = originalContents
         };
     }
 
@@ -233,35 +180,14 @@ public sealed class BasicExtensionPatchApplicationService : IBasicExtensionPatch
     private static BasicExtensionPatchApplicationResult Failure(
         string outcome,
         string errorMessage,
-        string? originalContents,
-        IReadOnlyList<RuleDecisionRecord> decisions)
+        string? originalContents)
     {
         return new BasicExtensionPatchApplicationResult
         {
             Success = false,
             PatchApplicationOutcome = outcome,
             ErrorMessage = errorMessage,
-            OriginalFileContents = originalContents,
-            RuleDecisions = decisions
+            OriginalFileContents = originalContents
         };
-    }
-
-    private static RuleDecisionRecord MakeDecision(
-        RuleDefinition rule,
-        string value,
-        params RuleEvidenceRecord[] evidence)
-    {
-        return RuleDecisionFactory.CreateDecision(
-            "PatchApplication",
-            value,
-            rule,
-            RuleConfidence.High,
-            evidence,
-            rule.Description);
-    }
-
-    private static RuleEvidenceRecord Evidence(string source, string key, string value)
-    {
-        return RuleDecisionFactory.CreateEvidence(source, key, value);
     }
 }

@@ -7,6 +7,8 @@ using TestMap.Models.Results;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Repositories.Experiment;
+using TestMap.Persistence.Ef.Repositories.Testing;
+using TestMap.Rules;
 using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.Services.TestExecution.Collection;
@@ -14,7 +16,7 @@ namespace TestMap.Services.TestExecution.Collection;
 public class CollectTestsResultWriter
 {
     internal const string CsvHeader =
-        "URL,Owner,Repo,Restores,Builds,TestsRun,TestsPass,HasCoverage,HasMutationScore,HasCandidateMethods,CandidateCount,ExperimentEligibleCandidateCount,DockerContext,DockerOs,ExecutionSupport,UnsupportedProjectCount,UnsupportedProjects,BaselineRunId,FailureCategory,FailureSummary,CoverageStatus,CoverageReason,CoveragePolicyVersion,RawCoverageObjectCount,MappedCoverageObjectCount,RawCoverageMemberCount,MappedCoverageMemberCount,MutationStatus,MutationReason";
+        "URL,Owner,Repo,Restores,Builds,TestsRun,TestsPass,HasCoverage,HasMutationScore,HasCandidateMethods,CandidateCount,ExperimentEligibleCandidateCount,DockerContext,DockerOs,ExecutionSupport,UnsupportedProjectCount,UnsupportedProjects,BaselineRunId,FailureCategory,FailureSummary,CoverageStatus,CoverageReason,CoveragePolicyVersion,RawCoverageObjectCount,MappedCoverageObjectCount,RawCoverageMemberCount,MappedCoverageMemberCount,MutationStatus,MutationReason,Environment";
 
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> CsvLocks =
         new(StringComparer.OrdinalIgnoreCase);
@@ -25,6 +27,7 @@ public class CollectTestsResultWriter
     private readonly BuildTestService _buildTestService;
     private readonly IMethodSelectionService _methodSelectionService;
     private readonly CandidateInventoryRepository _candidateInventoryRepository;
+    private readonly EnvironmentRecordRepository _environmentRecordRepository;
 
     public CollectTestsResultWriter(
         ProjectContext context,
@@ -32,7 +35,8 @@ public class CollectTestsResultWriter
         TestMapConfig config,
         BuildTestService buildTestService,
         IMethodSelectionService methodSelectionService,
-        CandidateInventoryRepository candidateInventoryRepository)
+        CandidateInventoryRepository candidateInventoryRepository,
+        EnvironmentRecordRepository environmentRecordRepository)
     {
         _context = context;
         _dbContext = dbContext;
@@ -40,6 +44,7 @@ public class CollectTestsResultWriter
         _buildTestService = buildTestService;
         _methodSelectionService = methodSelectionService;
         _candidateInventoryRepository = candidateInventoryRepository;
+        _environmentRecordRepository = environmentRecordRepository;
     }
 
     public async Task WriteAsync(CancellationToken cancellationToken = default)
@@ -111,7 +116,8 @@ public class CollectTestsResultWriter
             coverageSummary.RawMemberCount,
             coverageSummary.MappedMemberCount,
             mutationStatus,
-            mutationReason);
+            mutationReason,
+            DescribeEnvironment(await _environmentRecordRepository.GetAsync(projectId, cancellationToken)));
 
         await WriteCsvRowAsync(result, cancellationToken);
     }
@@ -148,6 +154,21 @@ public class CollectTestsResultWriter
             CandidateSelectionStrategy = generationConfig.TargetSelection.Strategy,
             Approaches = [generationConfig.Strategy]
         };
+    }
+
+    /// <summary>One line with every answer and its source, such as "sdk=8.0.100 (global.json, line 3)".</summary>
+    internal static string DescribeEnvironment(IReadOnlyDictionary<string, EnvironmentAnswer> answers)
+    {
+        return string.Join("; ", RuleCatalog.All
+            .Select(entry => answers.GetValueOrDefault(entry.Rule.Id))
+            .OfType<EnvironmentAnswer>()
+            .Select(answer => $"{answer.Question}={answer.Value} ({DescribeSource(answer)})"));
+    }
+
+    private static string DescribeSource(EnvironmentAnswer answer)
+    {
+        if (answer.File.Length == 0) return answer.Source;
+        return answer.Line.HasValue ? $"{answer.File}, line {answer.Line}" : answer.File;
     }
 
     private ExecutionSupportSummary CreateExecutionSupportSummary()
@@ -207,7 +228,7 @@ public class CollectTestsResultWriter
                     cancellationToken);
 
             await writer.WriteLineAsync(
-                $"{Escape(result.Url)},{Escape(result.Owner)},{Escape(result.Repo)},{result.Restores},{result.Builds},{result.TestsRun},{result.TestsPass},{result.HasCoverage},{result.HasMutationScore},{result.HasCandidateMethods},{result.CandidateCount},{result.ExperimentEligibleCandidateCount},{Escape(result.DockerContext)},{Escape(result.DockerOs)},{Escape(result.ExecutionSupport)},{result.UnsupportedProjectCount},{Escape(result.UnsupportedProjects)},{Escape(result.BaselineRunId)},{Escape(result.FailureCategory)},{Escape(result.FailureSummary)},{Escape(result.CoverageStatus)},{Escape(result.CoverageReason)},{Escape(result.CoveragePolicyVersion)},{result.RawCoverageObjectCount},{result.MappedCoverageObjectCount},{result.RawCoverageMemberCount},{result.MappedCoverageMemberCount},{Escape(result.MutationStatus)},{Escape(result.MutationReason)}"
+                $"{Escape(result.Url)},{Escape(result.Owner)},{Escape(result.Repo)},{result.Restores},{result.Builds},{result.TestsRun},{result.TestsPass},{result.HasCoverage},{result.HasMutationScore},{result.HasCandidateMethods},{result.CandidateCount},{result.ExperimentEligibleCandidateCount},{Escape(result.DockerContext)},{Escape(result.DockerOs)},{Escape(result.ExecutionSupport)},{result.UnsupportedProjectCount},{Escape(result.UnsupportedProjects)},{Escape(result.BaselineRunId)},{Escape(result.FailureCategory)},{Escape(result.FailureSummary)},{Escape(result.CoverageStatus)},{Escape(result.CoverageReason)},{Escape(result.CoveragePolicyVersion)},{result.RawCoverageObjectCount},{result.MappedCoverageObjectCount},{result.RawCoverageMemberCount},{result.MappedCoverageMemberCount},{Escape(result.MutationStatus)},{Escape(result.MutationReason)},{Escape(result.Environment)}"
                     .AsMemory(),
                 cancellationToken);
         }

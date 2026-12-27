@@ -247,10 +247,7 @@ public sealed class GenerationAttemptRepositoryTests
         TestClassification = testPassed ? "ValidatedLowImpact" : "ValidationFailed",
         GeneratedTestCode = string.Empty,
         ValidationResultJson = string.Empty,
-        AcceptanceReason = string.Empty,
         StructuredErrors = string.Empty,
-        ValidationRuleDecisionSnapshotJson = string.Empty,
-        ClassificationRuleDecisionSnapshotJson = string.Empty
     };
 
     private static GenerationAttempt MakeAttempt(

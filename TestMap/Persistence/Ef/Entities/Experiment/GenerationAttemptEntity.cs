@@ -1,6 +1,5 @@
 using System.ComponentModel.DataAnnotations;
 using TestMap.Models.Experiment;
-using TestMap.Persistence.Ef.Entities.Rules;
 
 namespace TestMap.Persistence.Ef.Entities.Experiment;
 
@@ -41,7 +40,7 @@ public class GenerationAttemptEntity
     [MaxLength(50)] public string FailureStage { get; set; } = string.Empty;
     [MaxLength(100)] public string FailureCategory { get; set; } = string.Empty;
     public string ErrorMessage { get; set; } = string.Empty;
-    public string RuleDecisionSnapshotJson { get; set; } = string.Empty;
+    public string AccessPathJson { get; set; } = string.Empty;
     [MaxLength(40)] public string BaseCommit { get; set; } = string.Empty;
     [MaxLength(50)] public string WorkspaceIntegrityStatus { get; set; } = string.Empty;
 
@@ -60,5 +59,4 @@ public class GenerationAttemptEntity
     public virtual GenerationAttemptEntity? ParentAttempt { get; set; }
     public virtual ICollection<GenerationStepEntity> GenerationSteps { get; set; } = new List<GenerationStepEntity>();
     public virtual GeneratedTestExecutionEntity? TestExecution { get; set; }
-    public virtual ICollection<RuleDecisionEntity> RuleDecisions { get; set; } = new List<RuleDecisionEntity>();
 }

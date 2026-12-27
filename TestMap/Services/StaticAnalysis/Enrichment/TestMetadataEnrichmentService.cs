@@ -5,7 +5,6 @@ using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.Testing.MetadataEnrichment;
 using TestMap.Persistence.Ef;
-using TestMap.Rules.TestMetadata;
 using TestMap.Services.TestGeneration.Providers.Abstractions;
 
 namespace TestMap.Services.StaticAnalysis.Enrichment;

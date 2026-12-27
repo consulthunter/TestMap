@@ -1,6 +1,4 @@
 using TestMap.Models.Experiment;
-using TestMap.Rules;
-using TestMap.Rules.Generation;
 using TestMap.Services.TestGeneration.Evidence;
 using TestMap.Services.TestGeneration.Execution;
 using TestMap.Services.TestGeneration.TargetSelection;
@@ -23,22 +21,10 @@ public sealed class GenerationValidationService : IGenerationValidationService
         var mutantKilled = mutationImproved;
         var usefulMetricSignal = coverageImproved || mutationImproved || mutantKilled;
 
-        var decisions = GenerationValidationDecisionEngine.Evaluate(
-            execution,
-            evidence.MetricsPath,
-            coverageImproved,
-            mutationImproved,
-            mutantKilled,
-            usefulMetricSignal);
-        var outcome = GenerationValidationDecisionEngine.ResolveOutcome(execution);
-        var failureClass = GenerationValidationDecisionEngine.ResolveFailureClass(execution);
-        var confidence = GenerationValidationDecisionEngine.ResolveConfidence(execution, outcome, failureClass);
-
         return new GenerationValidationResult
         {
-            Outcome = outcome,
-            Confidence = confidence,
-            FailureClass = failureClass,
+            Outcome = ResolveOutcome(execution),
+            FailureClass = ResolveFailureClass(execution),
             CodeExtracted = execution.CodeExtracted,
             MethodNameExtracted = execution.MethodNameExtracted,
             SyntaxValid = execution.SyntaxValid,
@@ -60,9 +46,49 @@ public sealed class GenerationValidationService : IGenerationValidationService
             RoslynValidationSkipped = execution.RoslynValidationSkipped,
             RoslynDiagnosticsBefore = execution.RoslynDiagnosticsBefore,
             RoslynDiagnosticsAfter = execution.RoslynDiagnosticsAfter,
-            NewRoslynDiagnostics = execution.NewRoslynDiagnostics,
-            RuleDecisions = decisions
+            NewRoslynDiagnostics = execution.NewRoslynDiagnostics
         };
     }
 
+    private static GenerationValidationOutcome ResolveOutcome(GeneratedTestExecutionResult execution)
+    {
+        if (execution.CompilationSucceeded && execution.TestsExecuted && execution.AllTestsPassed)
+            return GenerationValidationOutcome.Passed;
+
+        if (execution.RoslynValidationSkipped && !execution.CompilationSucceeded && !execution.TestsExecuted)
+            return GenerationValidationOutcome.Inconclusive;
+
+        return GenerationValidationOutcome.Failed;
+    }
+
+    private static GenerationValidationFailureClass? ResolveFailureClass(GeneratedTestExecutionResult execution)
+    {
+        if (execution.CompilationSucceeded && execution.TestsExecuted && execution.AllTestsPassed)
+            return null;
+
+        if (execution.FailureStage == "application" ||
+            execution.FailureCategory is "generated_test_method_not_applied" or "generated_test_application_failed")
+            return GenerationValidationFailureClass.BadInsertion;
+
+        if (string.Equals(execution.FailureStage, "roslyn-pre-build", StringComparison.Ordinal) &&
+            Enum.TryParse<GenerationValidationFailureClass>(execution.FailureCategory, out var preBuildFailureClass))
+            return preBuildFailureClass;
+
+        if (!execution.SyntaxValid || execution.NewRoslynDiagnostics.Any(RoslynPreBuildDecisionClassifier.IsSyntaxDiagnostic))
+            return GenerationValidationFailureClass.MalformedGeneratedCode;
+
+        if (execution.RoslynValidationSkipped || execution.NewRoslynDiagnostics.Any(RoslynPreBuildDecisionClassifier.IsInfrastructureDiagnostic))
+            return GenerationValidationFailureClass.Infrastructure;
+
+        return execution.FailureKind switch
+        {
+            TestFailureKind.Runtime => GenerationValidationFailureClass.Runtime,
+            TestFailureKind.Assertion => GenerationValidationFailureClass.Assertion,
+            TestFailureKind.Infrastructure => GenerationValidationFailureClass.Infrastructure,
+            TestFailureKind.Compilation => GenerationValidationFailureClass.CompilerSemantic,
+            _ => execution.CompilationSucceeded
+                ? null
+                : GenerationValidationFailureClass.CompilerSemantic
+        };
+    }
 }

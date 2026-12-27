@@ -1,43 +1,48 @@
 using Microsoft.CodeAnalysis;
-using TestMap.Models.Rules;
 using TestMap.Rules;
-using TestMap.Rules.Generation;
 
 namespace TestMap.Services.TestGeneration.Validation;
 
 public static class RoslynPreBuildDecisionClassifier
 {
+    [Rule(RuleGroup.Outcome, 3, "build-check", "When is a model's test turned down before the build?",
+        Steps =
+        [
+            "The check was skipped, or found no new error in the test file: it is built.",
+            "A new syntax error: it isn't built, and the failure category is `MalformedGeneratedCode`.",
+            "Only errors about references, assemblies or the test framework: it is built, because the check " +
+            "often can't see those and the build can.",
+            "Any other new error: it isn't built, and the category is `CompilerSemantic`."
+        ],
+        Notes =
+        [
+            "Every error with a number from CS1000 to CS1999 counts as syntax. That includes `CS1061`, a member that " +
+            "doesn't exist, and `CS1503`, an argument of the wrong type.",
+            "Agents have no such check. Their tests are always built.",
+            "`EnableRoslynValidation` in the config switches it off."
+        ],
+        Recorded = "`generation_attempts`: `failure_stage` is `roslyn-pre-build`, with the category")]
     public static RoslynPreBuildDecision Classify(RoslynGeneratedTestValidationResult validation)
     {
         if (validation.Skipped)
-            return Allow(
-                "Roslyn validation was skipped; real build remains the authoritative check.",
-                GenerationValidationConfidence.Low,
-                RuleDecisionFactory.CreateEvidence("Roslyn", "SkipReason", validation.SkipReason ?? string.Empty));
+            return Allow("Roslyn validation was skipped; real build remains the authoritative check.");
 
         var newErrors = validation.NewDiagnostics
             .Where(x => string.Equals(x.Severity, DiagnosticSeverity.Error.ToString(), StringComparison.Ordinal))
             .ToList();
 
         if (newErrors.Count == 0)
-            return Allow(
-                "Roslyn reported no new error diagnostics in the modified test file.",
-                GenerationValidationConfidence.High,
-                DiagnosticEvidence(validation));
+            return Allow("Roslyn reported no new error diagnostics in the modified test file.");
 
         var syntaxErrors = newErrors.Where(IsSyntaxDiagnostic).ToList();
         if (syntaxErrors.Count > 0)
             return Skip(
                 "Roslyn reported high-confidence syntax errors local to the generated/modified test file.",
-                GenerationValidationFailureClass.MalformedGeneratedCode,
-                DiagnosticEvidence(validation, syntaxErrors));
+                GenerationValidationFailureClass.MalformedGeneratedCode);
 
         var infrastructureErrors = newErrors.Where(IsInfrastructureDiagnostic).ToList();
         if (infrastructureErrors.Count == newErrors.Count)
-            return Allow(
-                "Roslyn errors were classified as infrastructure/design-time diagnostics; real build remains authoritative.",
-                GenerationValidationConfidence.Low,
-                DiagnosticEvidence(validation, infrastructureErrors));
+            return Allow("Roslyn errors were classified as infrastructure/design-time diagnostics; real build remains authoritative.");
 
         var generatedSemanticErrors = newErrors
             .Where(x => !IsInfrastructureDiagnostic(x))
@@ -45,92 +50,28 @@ public static class RoslynPreBuildDecisionClassifier
         if (generatedSemanticErrors.Count > 0)
             return Skip(
                 "Roslyn reported high-confidence generated-code-local semantic errors before build.",
-                GenerationValidationFailureClass.CompilerSemantic,
-                DiagnosticEvidence(validation, generatedSemanticErrors));
+                GenerationValidationFailureClass.CompilerSemantic);
 
-        return Allow(
-            "Roslyn diagnostics were ambiguous; real build remains authoritative.",
-            GenerationValidationConfidence.Low,
-            DiagnosticEvidence(validation));
+        return Allow("Roslyn diagnostics were ambiguous; real build remains authoritative.");
     }
 
-    private static RoslynPreBuildDecision Allow(
-        string reason,
-        GenerationValidationConfidence confidence,
-        params RuleEvidenceRecord[] evidence)
+    private static RoslynPreBuildDecision Allow(string reason)
     {
-        return new RoslynPreBuildDecision
-        {
-            ShouldBuild = true,
-            Confidence = confidence,
-            Reason = reason,
-            RuleDecisions =
-            [
-                RuleDecisionFactory.CreateDecision(
-                    "RoslynPreBuild",
-                    "BuildAllowed",
-                    GenerationValidationRuleDefinitions.PreBuildAllowed,
-                    confidence == GenerationValidationConfidence.High ? RuleConfidence.High : RuleConfidence.Low,
-                    evidence,
-                    reason)
-            ]
-        };
+        return new RoslynPreBuildDecision { ShouldBuild = true, Reason = reason };
     }
 
-    private static RoslynPreBuildDecision Skip(
-        string reason,
-        GenerationValidationFailureClass failureClass,
-        params RuleEvidenceRecord[] evidence)
+    private static RoslynPreBuildDecision Skip(string reason, GenerationValidationFailureClass failureClass)
     {
-        return new RoslynPreBuildDecision
-        {
-            ShouldBuild = false,
-            Confidence = GenerationValidationConfidence.High,
-            FailureClass = failureClass,
-            Reason = reason,
-            RuleDecisions =
-            [
-                RuleDecisionFactory.CreateDecision(
-                    "RoslynPreBuild",
-                    "BuildSkipped",
-                    GenerationValidationRuleDefinitions.PreBuildSkipped,
-                    RuleConfidence.High,
-                    evidence,
-                    reason)
-            ]
-        };
+        return new RoslynPreBuildDecision { ShouldBuild = false, FailureClass = failureClass, Reason = reason };
     }
 
-    private static RuleEvidenceRecord[] DiagnosticEvidence(
-        RoslynGeneratedTestValidationResult validation,
-        IReadOnlyList<RoslynDiagnosticSnapshot>? selectedDiagnostics = null)
-    {
-        var diagnostics = selectedDiagnostics ?? validation.NewDiagnostics;
-        return
-        [
-            RuleDecisionFactory.CreateEvidence("Roslyn", "BeforeCount", validation.Before.Diagnostics.Count.ToString()),
-            RuleDecisionFactory.CreateEvidence("Roslyn", "AfterCount", validation.After.Diagnostics.Count.ToString()),
-            RuleDecisionFactory.CreateEvidence("Roslyn", "NewCount", validation.NewDiagnostics.Count.ToString()),
-            RuleDecisionFactory.CreateEvidence("Roslyn", "SelectedDiagnosticIds", string.Join(",", diagnostics.Select(x => x.Id).Distinct().Order())),
-            RuleDecisionFactory.CreateEvidence("Roslyn", "SelectedDiagnosticSeverities", string.Join(",", diagnostics.Select(x => x.Severity).Distinct().Order())),
-            RuleDecisionFactory.CreateEvidence("Roslyn", "SelectedDiagnosticLocations", string.Join(";", diagnostics.Select(FormatLocation).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().Take(5)))
-        ];
-    }
-
-    private static string FormatLocation(RoslynDiagnosticSnapshot diagnostic)
-    {
-        if (string.IsNullOrWhiteSpace(diagnostic.FilePath)) return string.Empty;
-
-        return $"{diagnostic.FilePath}({diagnostic.StartLine + 1},{diagnostic.StartColumn + 1})";
-    }
-
-    private static bool IsSyntaxDiagnostic(RoslynDiagnosticSnapshot diagnostic)
+    internal static bool IsSyntaxDiagnostic(RoslynDiagnosticSnapshot diagnostic)
     {
         return diagnostic.Id.StartsWith("CS1", StringComparison.Ordinal) ||
                diagnostic.Id is "CS1513" or "CS1514" or "CS1519" or "CS1525" or "CS1002";
     }
 
-    private static bool IsInfrastructureDiagnostic(RoslynDiagnosticSnapshot diagnostic)
+    internal static bool IsInfrastructureDiagnostic(RoslynDiagnosticSnapshot diagnostic)
     {
         if (diagnostic.Id is "CS0006" or "CS0518")
             return true;

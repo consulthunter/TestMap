@@ -1,12 +1,10 @@
 using TestMap.Models.Configuration.Testing.Generation;
-using TestMap.Models.Rules;
 
 namespace TestMap.Services.TestGeneration.Validation;
 
 public sealed class GenerationValidationResult
 {
     public GenerationValidationOutcome Outcome { get; init; } = GenerationValidationOutcome.Inconclusive;
-    public GenerationValidationConfidence Confidence { get; init; } = GenerationValidationConfidence.Low;
     public GenerationValidationFailureClass? FailureClass { get; init; }
     public bool CodeExtracted { get; init; }
     public bool MethodNameExtracted { get; init; }
@@ -30,5 +28,4 @@ public sealed class GenerationValidationResult
     public IReadOnlyList<RoslynDiagnosticSnapshot> RoslynDiagnosticsBefore { get; init; } = [];
     public IReadOnlyList<RoslynDiagnosticSnapshot> RoslynDiagnosticsAfter { get; init; } = [];
     public IReadOnlyList<RoslynDiagnosticSnapshot> NewRoslynDiagnostics { get; init; } = [];
-    public IReadOnlyList<RuleDecisionRecord> RuleDecisions { get; init; } = [];
 }

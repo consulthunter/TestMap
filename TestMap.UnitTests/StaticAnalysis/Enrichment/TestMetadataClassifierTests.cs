@@ -1,6 +1,5 @@
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Services.StaticAnalysis.Enrichment;
-using TestMap.Rules.TestMetadata;
 
 namespace TestMap.UnitTests.StaticAnalysis.Enrichment;
 
@@ -21,9 +20,6 @@ public sealed class TestMetadataClassifierTests
 
         // Assert
         Assert.Equal(["UnitTest"], categories);
-        var decision = Assert.Single(TestMetadataClassifier.InferDeterministicCategoryDecisions(context));
-        Assert.Equal("test-metadata.category.unit-default", decision.RuleId);
-        Assert.Equal("1.0", decision.RuleVersion);
     }
 
     /// <summary>
@@ -41,8 +37,6 @@ public sealed class TestMetadataClassifierTests
 
         // Assert
         Assert.Equal(["ParameterizedTest"], categories);
-        var decision = Assert.Single(TestMetadataClassifier.InferDeterministicCategoryDecisions(context));
-        Assert.Equal("test-metadata.category.parameterized", decision.RuleId);
     }
 
     /// <summary>
@@ -60,8 +54,6 @@ public sealed class TestMetadataClassifierTests
 
         // Assert
         Assert.Equal(["ApiTest", "IntegrationTest"], categories);
-        var decision = Assert.Single(TestMetadataClassifier.InferDeterministicCategoryDecisions(context));
-        Assert.Equal("test-metadata.category.api-host", decision.RuleId);
     }
 
     /// <summary>
@@ -79,22 +71,17 @@ public sealed class TestMetadataClassifierTests
 
         // Assert
         Assert.Equal(["EndToEndTest", "UiTest"], categories);
-        var decision = Assert.Single(TestMetadataClassifier.InferDeterministicCategoryDecisions(context));
-        Assert.Equal("test-metadata.category.browser-automation", decision.RuleId);
     }
 
     [Fact]
     [Trait("Category", "Unit")]
-    public void InferDeterministicMetadata_WithNoSpecificSignals_ReturnsSourceIntentAndConfidenceDecisions()
+    public void InferDeterministicMetadata_WithNoSpecificSignals_ReturnsSourceIntentAndConfidence()
     {
         var metadata = TestMetadataClassifier.InferDeterministicMetadata(CreateContext(memberName: "Adds_numbers"));
 
         Assert.Equal(["UnitTest"], metadata.Categories);
         Assert.Equal("Deterministic", metadata.Source);
         Assert.Equal(0.60, metadata.Confidence);
-        Assert.Contains(metadata.RuleDecisions, x => x.RuleId == "test-metadata.intent.fallback");
-        Assert.Contains(metadata.RuleDecisions, x => x.RuleId == "test-metadata.confidence.deterministic");
-        Assert.Contains(metadata.RuleDecisions, x => x.RuleId == "test-metadata.source.deterministic");
     }
 
     [Fact]
@@ -116,10 +103,6 @@ public sealed class TestMetadataClassifierTests
         Assert.Equal("Hybrid", enriched.Source);
         Assert.Equal("test-metadata-v2", enriched.PromptVersion);
         Assert.Equal("Tests smoke behavior.", enriched.Intent);
-        Assert.Contains(enriched.RuleDecisions, x => x.RuleId == "test-metadata.merge.allowed-llm-categories");
-        Assert.Contains(enriched.RuleDecisions, x => x.RuleId == "test-metadata.intent.llm-normalized");
-        Assert.Contains(enriched.RuleDecisions, x => x.RuleId == "test-metadata.source.hybrid");
-        Assert.Contains(enriched.RuleDecisions, x => x.RuleId == "test-metadata.confidence.hybrid");
     }
 
     /// <summary>
@@ -176,22 +159,6 @@ public sealed class TestMetadataClassifierTests
         Assert.Equal(0.68, twoCategoryScore);
         Assert.Equal(0.72, manyCategoryScore);
         Assert.Equal(0.95, cappedHybridScore);
-    }
-
-    [Fact]
-    [Trait("Category", "Unit")]
-    public void TestMetadataRuleDefinitions_AllRulesHaveUniqueVersionedIds()
-    {
-        var rules = TestMetadataRuleDefinitions.All;
-
-        Assert.All(rules, rule =>
-        {
-            Assert.StartsWith("test-metadata.", rule.Id, StringComparison.Ordinal);
-            Assert.Equal("1.0", rule.Version);
-            Assert.Equal("TestMetadataEnrichment", rule.Category);
-            Assert.False(string.IsNullOrWhiteSpace(rule.Description));
-        });
-        Assert.Equal(rules.Count, rules.Select(x => (x.Id, x.Version)).Distinct().Count());
     }
 
     private static TestMemberContext CreateContext(

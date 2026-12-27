@@ -85,7 +85,6 @@ public sealed class ExperimentResumeServiceTests
             DateTime.UtcNow);
 
         Assert.False(decision.ShouldExecute);
-        Assert.Contains(decision.RuleDecisions, x => x.Value == "ResumeCompletedItemSkipped");
     }
 
     [Fact]
@@ -148,7 +147,6 @@ public sealed class ExperimentResumeServiceTests
 
         Assert.True(decision.ShouldExecute);
         Assert.Equal(ExperimentMatrixWorkItemStatus.Pending, decision.WorkItem.Status);
-        Assert.Contains(decision.RuleDecisions, x => x.Value == "ResumeStaleRunningReset");
     }
 
     [Fact]
@@ -169,7 +167,6 @@ public sealed class ExperimentResumeServiceTests
 
         Assert.False(decision.ShouldExecute);
         Assert.Equal(ExperimentMatrixWorkItemStatus.Failed, decision.WorkItem.Status);
-        Assert.Contains(decision.RuleDecisions, x => x.Value == "ResumeFailedItemSkipped");
     }
 
     [Fact]
@@ -189,7 +186,6 @@ public sealed class ExperimentResumeServiceTests
             DateTime.UtcNow);
 
         Assert.True(decision.ShouldExecute);
-        Assert.DoesNotContain(decision.RuleDecisions, x => x.Value == "ResumeFailedItemSkipped");
     }
 
     [Fact]

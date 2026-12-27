@@ -1,30 +1,12 @@
 using Microsoft.CodeAnalysis;
 using TestMap.Models.Code;
-using TestMap.Models.Rules;
 using TestMap.Services.ProjectDiscovery;
-using TestMap.Rules.ProjectDiscovery;
 
 namespace TestMap.UnitTests.ProjectDiscovery;
 
 public sealed class ProjectBuildAnalysisServiceTests : IDisposable
 {
     private readonly List<string> _directoriesToDelete = [];
-
-    [Fact]
-    [Trait("Category", "Unit")]
-    public void ProjectDiscoveryRuleDefinitions_AllRulesHaveUniqueVersionedIds()
-    {
-        var rules = ProjectDiscoveryRuleDefinitions.All;
-
-        Assert.All(rules, rule =>
-        {
-            Assert.StartsWith("project-discovery.", rule.Id, StringComparison.Ordinal);
-            Assert.Equal("1.0", rule.Version);
-            Assert.Equal("ProjectDiscovery", rule.Category);
-            Assert.False(string.IsNullOrWhiteSpace(rule.Description));
-        });
-        Assert.Equal(rules.Count, rules.Select(x => (x.Id, x.Version)).Distinct().Count());
-    }
 
     /// <summary>
     /// Verifies that project analysis captures target frameworks, SDK version, test-project status, coverage collector, and non-Windows execution.
@@ -74,34 +56,8 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         Assert.Equal(WindowsRequirementType.NotRequired, metadata.WindowsRequirement);
         Assert.Equal(ExecutionSupportType.Supported, metadata.ExecutionSupport);
         Assert.Equal(CoverageCollectorType.Coverlet, metadata.CoverageCollector);
-        AssertDecision(
-            metadata,
-            "BuildTargets",
-            "net8.0;net10.0",
-            "project-discovery.build-targets.target-frameworks",
-            RuleConfidence.Medium,
-            ("ProjectXml", "TargetFrameworks", "net8.0;net10.0"));
-        AssertDecision(
-            metadata,
-            "SdkVersion",
-            "10.0.100",
-            "project-discovery.sdk-version.global-json",
-            RuleConfidence.Medium,
-            ("GlobalJson", "sdk.version", "10.0.100"));
-        AssertDecision(
-            metadata,
-            "IsTestProject",
-            bool.TrueString,
-            "project-discovery.test-project.name",
-            RuleConfidence.Medium,
-            ("RoslynProject", "Name", "Sample.Tests"));
-        AssertDecision(
-            metadata,
-            "CoverageCollector",
-            CoverageCollectorType.Coverlet.ToString(),
-            "project-discovery.coverage-collector.coverlet",
-            RuleConfidence.High,
-            ("ProjectXml", "PackageReference", "coverlet.collector"));
+        Assert.Equal(3, metadata.BuildTargetsLine);
+        Assert.Equal("The project's name ends with .Tests.", metadata.TestProjectReason);
         Assert.Contains("targets: net8.0, net10.0", metadata.Notes);
         Assert.Contains("coverage: Coverlet", metadata.Notes);
         Assert.Contains("windows: NotRequired", metadata.Notes);
@@ -141,13 +97,8 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         Assert.Equal(WindowsRequirementType.Required, metadata.WindowsRequirement);
         Assert.Equal(ExecutionSupportType.Supported, metadata.ExecutionSupport);
         Assert.Equal(CoverageCollectorType.Unknown, metadata.CoverageCollector);
-        AssertDecision(
-            metadata,
-            "WindowsRequirement",
-            WindowsRequirementType.Required.ToString(),
-            "project-discovery.windows-requirement.desktop",
-            RuleConfidence.High,
-            ("ProjectXml", "WindowsDesktop", "UseWPF/UseWindowsForms"));
+        Assert.Equal("sets UseWPF", metadata.WindowsRequirementReason);
+        Assert.Equal(4, metadata.WindowsRequirementLine);
     }
 
     /// <summary>
@@ -186,13 +137,6 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         Assert.Equal([targetFramework], metadata.BuildTargets);
         Assert.Equal(WindowsRequirementType.NotRequired, metadata.WindowsRequirement);
         Assert.Equal(expected, metadata.ExecutionSupport);
-        AssertDecision(
-            metadata,
-            "ExecutionSupport",
-            expected.ToString(),
-            "project-discovery.execution-support.unsupported-target-framework",
-            RuleConfidence.High,
-            ("ProjectXml", "TargetFramework", targetFramework));
         Assert.Contains($"support: {expected}", metadata.Notes);
     }
 
@@ -224,13 +168,6 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         // Assert
         Assert.Equal(WindowsRequirementType.NotRequired, metadata.WindowsRequirement);
         Assert.Equal(ExecutionSupportType.UnsupportedWorkload, metadata.ExecutionSupport);
-        AssertDecision(
-            metadata,
-            "ExecutionSupport",
-            ExecutionSupportType.UnsupportedWorkload.ToString(),
-            "project-discovery.execution-support.unsupported-target-platform",
-            RuleConfidence.High,
-            ("ProjectXml", "TargetPlatformIdentifier", "Android"));
     }
 
     /// <summary>
@@ -263,13 +200,7 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         Assert.Equal(WindowsRequirementType.LikelyRequired, metadata.WindowsRequirement);
         Assert.False(metadata.UsesWindowsDesktop);
         Assert.False(metadata.IsTestProject);
-        AssertDecision(
-            metadata,
-            "WindowsRequirement",
-            WindowsRequirementType.LikelyRequired.ToString(),
-            "project-discovery.windows-requirement.runtime-identifier",
-            RuleConfidence.Medium,
-            ("ProjectXml", "RuntimeIdentifier", "win-x64"));
+        Assert.Equal("has the runtime identifier win-x64", metadata.WindowsRequirementReason);
     }
 
     /// <summary>
@@ -299,13 +230,7 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         // Assert
         Assert.Equal(["net472", "netstandard2.0"], metadata.BuildTargets);
         Assert.Equal(WindowsRequirementType.Required, metadata.WindowsRequirement);
-        AssertDecision(
-            metadata,
-            "WindowsRequirement",
-            WindowsRequirementType.Required.ToString(),
-            "project-discovery.windows-requirement.legacy-net-framework",
-            RuleConfidence.High,
-            ("ProjectXml", "TargetFramework", "net472"));
+        Assert.Equal("targets net472, the old .NET Framework", metadata.WindowsRequirementReason);
     }
 
     /// <summary>
@@ -337,20 +262,7 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         Assert.Equal(["net48"], metadata.BuildTargets);
         Assert.Equal("net48", metadata.DefaultBuildTarget);
         Assert.Equal(WindowsRequirementType.Required, metadata.WindowsRequirement);
-        AssertDecision(
-            metadata,
-            "BuildTargets",
-            "net48",
-            "project-discovery.build-targets.target-framework-version",
-            RuleConfidence.Medium,
-            ("ProjectXml", "TargetFrameworkVersion", "v4.8"));
-        AssertDecision(
-            metadata,
-            "WindowsRequirement",
-            WindowsRequirementType.Required.ToString(),
-            "project-discovery.windows-requirement.legacy-net-framework",
-            RuleConfidence.High,
-            ("ProjectXml", "TargetFramework", "net48"));
+        Assert.Equal("targets net48, the old .NET Framework", metadata.WindowsRequirementReason);
     }
 
     /// <summary>
@@ -385,20 +297,7 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         Assert.True(metadata.IsTestProject);
         Assert.Equal(CoverageCollectorType.MicrosoftCodeCoverage, metadata.CoverageCollector);
         Assert.Equal(WindowsRequirementType.NotRequired, metadata.WindowsRequirement);
-        AssertDecision(
-            metadata,
-            "IsTestProject",
-            bool.TrueString,
-            "project-discovery.test-project.explicit",
-            RuleConfidence.High,
-            ("ProjectXml", "IsTestProject", "true"));
-        AssertDecision(
-            metadata,
-            "CoverageCollector",
-            CoverageCollectorType.MicrosoftCodeCoverage.ToString(),
-            "project-discovery.coverage-collector.microsoft",
-            RuleConfidence.High,
-            ("ProjectXml", "PackageReference", "Microsoft.CodeCoverage"));
+        Assert.Equal("The project file sets IsTestProject.", metadata.TestProjectReason);
     }
 
     /// <summary>
@@ -421,12 +320,6 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         Assert.False(metadata.IsTestProject);
         Assert.Equal(WindowsRequirementType.Unknown, metadata.WindowsRequirement);
         Assert.Equal("Project file path is missing.", metadata.Notes);
-        AssertDecision(
-            metadata,
-            "ProjectFile",
-            "Missing",
-            "project-discovery.project-file.missing",
-            RuleConfidence.High);
     }
 
     /// <summary>
@@ -456,13 +349,6 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         // Assert
         Assert.Equal(["net10.0"], metadata.BuildTargets);
         Assert.Equal("net10.0", metadata.DefaultBuildTarget);
-        AssertDecision(
-            metadata,
-            "BuildTargets",
-            "net10.0",
-            "project-discovery.build-targets.target-framework",
-            RuleConfidence.Medium,
-            ("ProjectXml", "TargetFramework", "net10.0"));
     }
 
     /// <summary>
@@ -493,13 +379,7 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         Assert.Equal(["net8.0", "net10.0"], metadata.BuildTargets);
         Assert.Equal(["linux-x64", "win-x64"], metadata.RuntimeIdentifiers);
         Assert.Equal(WindowsRequirementType.LikelyRequired, metadata.WindowsRequirement);
-        AssertDecision(
-            metadata,
-            "WindowsRequirement",
-            WindowsRequirementType.LikelyRequired.ToString(),
-            "project-discovery.windows-requirement.runtime-identifiers",
-            RuleConfidence.Medium,
-            ("ProjectXml", "RuntimeIdentifiers", "win-x64"));
+        Assert.Equal("lists the runtime identifier win-x64", metadata.WindowsRequirementReason);
     }
 
     /// <summary>
@@ -532,13 +412,7 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         // Assert
         Assert.True(metadata.IsTestProject);
         Assert.Equal(CoverageCollectorType.MicrosoftCodeCoverage, metadata.CoverageCollector);
-        AssertDecision(
-            metadata,
-            "IsTestProject",
-            bool.TrueString,
-            "project-discovery.test-project.package",
-            RuleConfidence.High,
-            ("ProjectXml", "PackageReference", "NUnit"));
+        Assert.Equal("The project references NUnit.", metadata.TestProjectReason);
     }
 
     /// <summary>
@@ -569,13 +443,6 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         // Assert
         Assert.Equal(globalJsonPath, metadata.GlobalJsonPath);
         Assert.Equal(string.Empty, metadata.SdkVersion);
-        AssertDecision(
-            metadata,
-            "SdkVersion",
-            string.Empty,
-            "project-discovery.sdk-version.unreadable-global-json",
-            RuleConfidence.Low,
-            ("GlobalJson", "Path", globalJsonPath));
     }
 
     /// <summary>
@@ -613,16 +480,8 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
 
         // Assert
         Assert.Equal(expected, metadata.WindowsRequirement);
-        AssertDecision(
-            metadata,
-            "WindowsRequirement",
-            expected.ToString(),
-            expected == WindowsRequirementType.Required
-                ? projectSignal.Contains("TargetPlatformIdentifier", StringComparison.Ordinal)
-                    ? "project-discovery.windows-requirement.target-platform"
-                    : "project-discovery.windows-requirement.desktop"
-                : "project-discovery.windows-requirement.package",
-            expected == WindowsRequirementType.Required ? RuleConfidence.High : RuleConfidence.Medium);
+        Assert.NotEmpty(metadata.WindowsRequirementReason);
+        Assert.NotNull(metadata.WindowsRequirementLine);
     }
 
     /// <summary>
@@ -647,18 +506,7 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         Assert.False(metadata.IsTestProject);
         Assert.Equal(WindowsRequirementType.Unknown, metadata.WindowsRequirement);
         Assert.Equal(CoverageCollectorType.Unknown, metadata.CoverageCollector);
-        AssertDecision(
-            metadata,
-            "ProjectFile",
-            "ParseFailed",
-            "project-discovery.project-file.parse-failed",
-            RuleConfidence.High);
-        AssertDecision(
-            metadata,
-            "WindowsRequirement",
-            WindowsRequirementType.Unknown.ToString(),
-            "project-discovery.windows-requirement.no-build-targets",
-            RuleConfidence.Unknown);
+        Assert.Empty(metadata.WindowsRequirementReason);
     }
 
     public void Dispose()
@@ -704,29 +552,5 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
             filePath: projectPath);
 
         return workspace.AddProject(projectInfo);
-    }
-
-    private static void AssertDecision(
-        ProjectBuildMetadataModel metadata,
-        string decisionKind,
-        string value,
-        string ruleId,
-        RuleConfidence confidence,
-        params (string Source, string Key, string Value)[] expectedEvidence)
-    {
-        var decision = Assert.Single(metadata.RuleDecisions, x => x.RuleId == ruleId);
-        Assert.Equal(decisionKind, decision.DecisionKind);
-        Assert.Equal(value, decision.Value);
-        Assert.Equal(ruleId, decision.RuleId);
-        Assert.Equal("1.0", decision.RuleVersion);
-        Assert.Equal(confidence, decision.Confidence);
-
-        foreach (var evidence in expectedEvidence)
-        {
-            Assert.Contains(decision.Evidence, item =>
-                item.Source == evidence.Source &&
-                item.Key == evidence.Key &&
-                item.Value == evidence.Value);
-        }
     }
 }

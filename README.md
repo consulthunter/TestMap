@@ -68,6 +68,7 @@ auditable bundle was published but the screening set is incomplete.
 - [Setup](Docs/SETUP.md): dependencies, first-time setup, `.env`, Docker images, and a first example run.
 - [Configuration](Docs/CONFIG.md): config model, override rules, tool model settings, secrets, and experimental switches.
 - [How It Works](Docs/HOW_IT_WORKS.md): high-level architecture and execution flow.
+- [Rules](Docs/RULES.md): how TestMap picks the environment, chooses methods and names results. Written from the code.
 - [How To Use](Docs/HOW_TO_USE.md): regular generation, experiments, tool evaluation, outputs, and practical workflows.
 - [Analysis](Analysis/README.md): building evaluation and MSR datasets from experiment outputs, with
   the [data reference](Analysis/docs/data_reference.md) for every derived column.

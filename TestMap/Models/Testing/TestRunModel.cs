@@ -13,4 +13,7 @@ public class TestRunModel
     public List<TestResultModel> Results { get; set; } = new();
     public FailureAnalysisModel? FailureAnalysis { get; set; }
     public string ReportRole { get; set; } = TestReportRole.AttemptMeasurement;
+
+    /// <summary>The rules that this run decided with, see Docs/RULES.md.</summary>
+    public string RulesVersion { get; set; } = TestMap.Rules.RuleVersions.All;
 }
