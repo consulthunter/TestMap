@@ -129,7 +129,7 @@ public sealed class CandidateInventoryMappingExtensionsTests
             IsExperimentEligible = true,
             InitialCoverage = 0.33,
             ComplexityScore = 5.5,
-            SelectionStrategy = TargetSelectionStrategy.RiskWeighted,
+            SelectionStrategy = TargetSelectionStrategy.MetricDrivenImprovement,
             TestState = CandidateTestState.NoKnownTest,
             RecommendedAction = CandidateActionKind.GenerateNewTest,
             CreatedAt = createdAt,

@@ -389,7 +389,6 @@ TRAINING_MAPPING_FIELDS: list[str] = [
     "mutation_score",
     "survived_mutant_count",
     "killed_mutant_count",
-    "candidate_risk_score",
     "metric_driven_score",
     "test_state",
     "recommended_action",

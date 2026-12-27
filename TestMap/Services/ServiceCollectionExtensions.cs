@@ -9,9 +9,7 @@ using TestMap.Persistence.Ef.Repositories.Coverage;
 using TestMap.Persistence.Ef.Repositories.AgentTools;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Persistence.Ef.Repositories.Experiment.Assertions;
-using TestMap.Persistence.Ef.Repositories.FlakyTestDetection;
 using TestMap.Persistence.Ef.Repositories.MutationTesting;
-using TestMap.Persistence.Ef.Repositories.RiskScoring;
 using TestMap.Persistence.Ef.Repositories.Rules;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Runs;
@@ -20,8 +18,6 @@ using TestMap.Services.Configuration;
 using TestMap.Services.TestExecution.Mapping;
 using TestMap.Services.RepoOperations;
 using TestMap.Services.Rules;
-using TestMap.Services.FlakyTestDetection;
-using TestMap.Services.RiskScoring;
 using TestMap.Services.StaticAnalysis;
 using TestMap.Services.StaticAnalysis.Assertions;
 using TestMap.Services.StaticAnalysis.Enrichment;
@@ -109,8 +105,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CollectTestsResultWriter>();
         services.AddScoped<MapCoverageService>();
         services.AddScoped<MapMutationService>();
-        services.AddRiskScoring();
-        services.AddFlakyTestDetection();
         services.AddAgentToolServices();
 
         return services;
@@ -128,34 +122,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ToolAttemptRepository>();
         services.AddScoped<ToolAttemptGeneratedTestRepository>();
         services.AddScoped<TaskCardWriter>();
-
-        return services;
-    }
-
-    public static IServiceCollection AddFlakyTestDetection(this IServiceCollection services)
-    {
-        services.AddScoped<IFlakyTestDetectionService, FlakyTestDetectionService>();
-        services.AddScoped<IFlakinessScoringService, FlakinessScoringService>();
-        services.AddScoped<ITestExecutionHistoryService, TestExecutionHistoryService>();
-        services.AddScoped<IFlakyTestRerunService, FlakyTestRerunService>();
-        services.AddScoped<IFlakinessFactorProvider, OutcomeVarianceFlakinessFactorProvider>();
-        services.AddScoped<IFlakinessFactorProvider, RerunInstabilityFlakinessFactorProvider>();
-        services.AddScoped<IFlakinessFactorProvider, DurationVarianceFlakinessFactorProvider>();
-        services.AddScoped<IFlakinessFactorProvider, FailureSignatureFlakinessFactorProvider>();
-        services.AddScoped<IFlakinessFactorProvider, EnvironmentSignalFlakinessFactorProvider>();
-
-        return services;
-    }
-
-    public static IServiceCollection AddRiskScoring(this IServiceCollection services)
-    {
-        services.AddScoped<IRiskScoringService, RiskScoringService>();
-        services.AddScoped<IRiskFactorProvider, CoverageGapRiskFactorProvider>();
-        services.AddScoped<IRiskFactorProvider, MutationSurvivalRiskFactorProvider>();
-        services.AddScoped<IRiskFactorProvider, ComplexityRiskFactorProvider>();
-        services.AddScoped<IRiskFactorProvider, CallGraphRiskFactorProvider>();
-        services.AddScoped<IRiskFactorProvider, ChurnRiskFactorProvider>();
-        services.AddScoped<IRiskFactorProvider, TestGapRiskFactorProvider>();
 
         return services;
     }
@@ -254,9 +220,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ObjectCoverageRepository>();
         services.AddScoped<MemberCoverageRepository>();
         services.AddScoped<MutationTestingReportRepository>();
-        services.AddScoped<CandidateMethodRiskScoreRepository>();
-        services.AddScoped<FlakyTestScoreRepository>();
-        services.AddScoped<FlakyTestRerunResultRepository>();
         services.AddScoped<TestRunRepository>();
         services.AddScoped<TestResultRepository>();
         services.AddScoped<TestSmellRepository>();
@@ -294,7 +257,6 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddExperimentServices(this IServiceCollection services)
     {
         services.AddScoped<ICandidateSelectionStrategy, ExistingCandidateSelectionStrategy>();
-        services.AddScoped<ICandidateSelectionStrategy, RiskWeightedCandidateSelectionStrategy>();
         services.AddScoped<ICandidateSelectionStrategy, MetricDrivenCandidateSelectionStrategy>();
         services.AddScoped<CandidateMethodSelector>();
         services.AddScoped<ICandidateMethodMetadataService, CandidateMethodMetadataService>();

@@ -414,7 +414,6 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             attemptRepo: null!,
             stepRepo: null!,
             executionRepo: null!,
-            riskScoreRepo: null!,
             generatedTestExecutionService: null!,
             generationValidationService: null!,
             generationClassificationService: null!,

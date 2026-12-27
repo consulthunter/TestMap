@@ -1,6 +1,5 @@
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
-using TestMap.Models.RiskScoring;
 
 namespace TestMap.Services.TestGeneration.TargetSelection;
 
@@ -9,7 +8,6 @@ internal static class CandidateMethodFactory
     public static CandidateMethod Create(
         CandidateSelectionRow row,
         DateTime selectionTime,
-        MethodRiskScore? riskScore = null,
         MetricDrivenCandidateScore? metricScore = null)
     {
         return new CandidateMethod
@@ -21,10 +19,6 @@ internal static class CandidateMethodFactory
             BaselineCoverage = row.LineRate,
             ComplexityScore = row.Complexity,
             SelectionTime = selectionTime,
-            RiskScore = riskScore?.RiskScore,
-            RiskFactorScores = riskScore?.FactorScores ?? new Dictionary<RiskFactorKind, double>(),
-            RiskWeights = riskScore?.Weights ?? new Dictionary<RiskFactorKind, double>(),
-            RiskSelectionReason = riskScore?.SelectionReason ?? string.Empty,
             MetricDrivenScore = metricScore?.Score,
             ExpectedMetricDelta = metricScore?.ExpectedMetricDelta,
             MetricConfidence = metricScore?.Confidence,

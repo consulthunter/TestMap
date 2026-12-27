@@ -302,7 +302,6 @@ def test_training_mapping_export_runs_against_current_minimal_schema(tmp_path):
                 project_id INTEGER,
                 source_member_id INTEGER,
                 source_test_mapping_id INTEGER,
-                risk_score REAL,
                 metric_driven_score REAL,
                 test_state TEXT,
                 recommended_action TEXT
@@ -343,7 +342,7 @@ def test_training_mapping_export_runs_against_current_minimal_schema(tmp_path):
                 (1, 1, 'DoWork', 'void DoWork()', 10, '["public"]'),
                 (2, 2, 'DoWork_CoversBranch', 'void DoWork_CoversBranch()', 20, '["public"]');
             INSERT INTO source_test_mappings VALUES (1, 1, 1, 2, 'StaticCall', 1, 0.9, 'Direct', 1);
-            INSERT INTO candidate_inventory VALUES (1, 1, 1, 1, 0.8, 0.7, 'HasTests', 'Expand');
+            INSERT INTO candidate_inventory VALUES (1, 1, 1, 1, 0.7, 'HasTests', 'Expand');
             INSERT INTO code_metrics VALUES (1, 1, 'Member', 4);
             INSERT INTO member_coverages VALUES (1, 1, 1, 0.5, 5, 10);
             INSERT INTO coverage_gaps VALUES (1, 1), (2, 1);

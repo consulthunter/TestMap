@@ -1,6 +1,5 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using TestMap.Models.FlakyTestDetection;
 using TestMap.Models.Testing;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Testing;
@@ -10,8 +9,7 @@ namespace TestMap.UnitTests.Persistence;
 
 /// <summary>
 /// Tests for <see cref="TestResultRepository"/> using an in-memory SQLite database.
-/// Covers insertion, the cross-join HasPassingTestsAsync query, and the GetHistoryAsync
-/// logic that orders, limits, and maps StackTrace directly (bypassing ToDomain).
+/// Covers insertion and the cross-join HasPassingTestsAsync query.
 /// </summary>
 public sealed class TestResultRepositoryTests
 {
@@ -95,99 +93,6 @@ public sealed class TestResultRepositoryTests
             testRunId: runId);
 
         Assert.True(await repo.HasPassingTestsAsync(projectId: 3));
-    }
-
-    /// <summary>
-    /// GetHistoryAsync returns results in chronological order (oldest first) and respects
-    /// the historyWindowRuns limit.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetHistoryAsync_ReturnsResultsChronologicallyAndRespectLimit()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new TestResultRepository(db);
-
-        // Three runs in reverse insertion order so ordering by CreatedAt is non-trivial
-        var runIds = new int[3];
-        for (var i = 0; i < 3; i++)
-            runIds[i] = await InsertTestRunAsync(db, projectId: 4,
-                createdAt: new DateTime(2026, 1, i + 1, 0, 0, 0, DateTimeKind.Utc));
-
-        foreach (var runId in runIds)
-            await repo.InsertAsync([new TestResultModel
-            {
-                TestName = "SomeTest",
-                Outcome = "Passed",
-                RunId = $"run_{runId}"
-            }], testRunId: runId);
-
-        var identity = new TestExecutionResultModel { TestName = "SomeTest" };
-        var history = await repo.GetHistoryAsync(identity, historyWindowRuns: 2);
-
-        // Only the 2 most-recent runs, returned oldest-first
-        Assert.Equal(2, history.Count);
-        Assert.True(history[0].CreatedAt <= history[1].CreatedAt);
-    }
-
-    /// <summary>
-    /// When TestMemberId is provided, GetHistoryAsync filters by MethodId rather than TestName.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetHistoryAsync_FiltersByMemberId_WhenSet()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new TestResultRepository(db);
-        var runId = await InsertTestRunAsync(db, projectId: 5);
-
-        await repo.InsertAsync([
-            new TestResultModel { TestName = "Test_Matching", Outcome = "Passed", MethodId = 10 },
-            new TestResultModel { TestName = "Test_Other",    Outcome = "Passed", MethodId = 99 }
-        ], testRunId: runId);
-
-        var identity = new TestExecutionResultModel { TestMemberId = 10 };
-        var history = await repo.GetHistoryAsync(identity, historyWindowRuns: 10);
-
-        Assert.Single(history);
-        Assert.Equal(10, history[0].TestMemberId);
-    }
-
-    /// <summary>
-    /// GetHistoryAsync maps the StackTrace column directly to ErrorStackTrace on the returned
-    /// model — this is a manual mapping that bypasses the standard ToDomain extension.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetHistoryAsync_MapsStackTraceToErrorStackTrace()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new TestResultRepository(db);
-        var runId = await InsertTestRunAsync(db, projectId: 6);
-
-        db.TestResults.Add(new TestResultEntity
-        {
-            TestRunId = runId,
-            RunId = "r",
-            TestName = "Failing",
-            Outcome = "Failed",
-            Duration = TimeSpan.Zero,
-            ErrorMessage = "Assert failed",
-            StackTrace = "at MyTest() in File.cs:42"
-        });
-        await db.SaveChangesAsync();
-
-        var identity = new TestExecutionResultModel { TestName = "Failing" };
-        var history = await repo.GetHistoryAsync(identity, historyWindowRuns: 10);
-
-        var record = Assert.Single(history);
-        Assert.Equal("at MyTest() in File.cs:42", record.ErrorStackTrace);
     }
 
     // ─── Infrastructure ───────────────────────────────────────────────────────

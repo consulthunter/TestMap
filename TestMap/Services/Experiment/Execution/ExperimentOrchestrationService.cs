@@ -12,12 +12,10 @@ using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Models.Experiment.Assertions;
 using TestMap.Models.Rules;
-using TestMap.Models.RiskScoring;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Persistence.Ef.Repositories.Experiment.Assertions;
 using TestMap.Persistence.Ef.Repositories.AgentTools;
-using TestMap.Persistence.Ef.Repositories.RiskScoring;
 using TestMap.Rules;
 using TestMap.Rules.Generation;
 using TestMap.Services.AgentTools;
@@ -56,7 +54,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     private readonly GenerationAttemptRepository _attemptRepo;
     private readonly GenerationStepRepository _stepRepo;
     private readonly TestExecutionRepository _executionRepo;
-    private readonly CandidateMethodRiskScoreRepository _riskScoreRepo;
     private readonly IGeneratedTestExecutionService _generatedTestExecutionService;
     private readonly IGenerationValidationService _generationValidationService;
     private readonly IGenerationClassificationService _generationClassificationService;
@@ -110,7 +107,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         GenerationAttemptRepository attemptRepo,
         GenerationStepRepository stepRepo,
         TestExecutionRepository executionRepo,
-        CandidateMethodRiskScoreRepository riskScoreRepo,
         IGeneratedTestExecutionService generatedTestExecutionService,
         IGenerationValidationService generationValidationService,
         IGenerationClassificationService generationClassificationService,
@@ -150,7 +146,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         _attemptRepo = attemptRepo;
         _stepRepo = stepRepo;
         _executionRepo = executionRepo;
-        _riskScoreRepo = riskScoreRepo;
         _generatedTestExecutionService = generatedTestExecutionService;
         _generationValidationService = generationValidationService;
         _generationClassificationService = generationClassificationService;
@@ -300,7 +295,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             {
                 method.ExperimentRunId = experimentRun.Id;
                 method.Id = await _candidateMethodRepo.InsertAsync(method, cancellationToken);
-                await SaveRiskScoreAsync(method, cancellationToken);
             }
 
             await CaptureBaselineSnapshotAsync(candidateMethods, cancellationToken);
@@ -3634,24 +3628,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         {
             return [];
         }
-    }
-
-    private async Task SaveRiskScoreAsync(CandidateMethod candidateMethod, CancellationToken cancellationToken)
-    {
-        if (!candidateMethod.RiskScore.HasValue) return;
-
-        await _riskScoreRepo.InsertAsync(
-            new MethodRiskScore
-            {
-                CandidateMethodId = candidateMethod.Id,
-                MemberId = candidateMethod.MemberId,
-                RiskScore = candidateMethod.RiskScore.Value,
-                FactorScores = candidateMethod.RiskFactorScores,
-                Weights = candidateMethod.RiskWeights,
-                SelectionReason = candidateMethod.RiskSelectionReason,
-                CreatedAt = candidateMethod.SelectionTime == default ? DateTime.UtcNow : candidateMethod.SelectionTime
-            },
-            cancellationToken);
     }
 
     private GenerationAttempt CreateAttempt(

@@ -285,7 +285,6 @@ public class MethodSelectionService : IMethodSelectionService
             ExistingTestOutcome = existingTestOutcome,
             IsExperimentEligible = isEligible,
             IneligibilityReason = ResolveIneligibilityReason(hasExistingTest, latestBaseline.RunId, existingTestOutcome),
-            RiskScore = candidate.RiskScore,
             MetricDrivenScore = candidate.MetricDrivenScore,
             ExpectedMetricDelta = candidate.ExpectedMetricDelta,
             MetricGuardrailStatus = candidate.MetricGuardrailStatus,

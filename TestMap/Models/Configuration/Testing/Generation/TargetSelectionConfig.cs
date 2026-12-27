@@ -6,9 +6,7 @@ public class TargetSelectionConfig
     public int CandidateLimit { get; set; } = 20;
     public TestContextMappingMode ContextMappingMode { get; set; } =
         TestContextMappingMode.HeuristicWithGroundedPreference;
-    public RiskWeightsConfig RiskWeights { get; set; } = new();
     public MetricDrivenImprovementConfig MetricDrivenImprovement { get; set; } = new();
-    public bool FailOnMissingRiskInputs { get; set; } = true;
     /// <summary>Max hops through test-support code before the BFS must reach a production member.</summary>
     public int MaxTestCodeDepth { get; set; } = 3;
     /// <summary>Max hops through production code after a test reaches a production entrypoint.</summary>

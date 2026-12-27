@@ -75,7 +75,7 @@ def database(tmp_path):
     CREATE TABLE objects(id INTEGER PRIMARY KEY,file_id INTEGER,full_string TEXT);
     CREATE TABLE members(id INTEGER PRIMARY KEY,object_id INTEGER,name TEXT,full_string TEXT,start_line_number INTEGER,modifiers TEXT);
     CREATE TABLE source_test_mappings(id INTEGER PRIMARY KEY,project_id INTEGER,source_member_id INTEGER,test_member_id INTEGER,evidence_kind TEXT,is_grounded INTEGER,confidence REAL,access_path_strategy TEXT,path_length INTEGER,resolver_version TEXT);
-    CREATE TABLE candidate_inventory(id INTEGER PRIMARY KEY,project_id INTEGER,source_member_id INTEGER,source_test_mapping_id INTEGER,risk_score REAL,metric_driven_score REAL,test_state TEXT,recommended_action TEXT);
+    CREATE TABLE candidate_inventory(id INTEGER PRIMARY KEY,project_id INTEGER,source_member_id INTEGER,source_test_mapping_id INTEGER,metric_driven_score REAL,test_state TEXT,recommended_action TEXT);
     CREATE TABLE code_metrics(id INTEGER PRIMARY KEY,entity_id INTEGER,entity_type TEXT,cyclomatic_complexity INTEGER);
     CREATE TABLE test_smells(id INTEGER PRIMARY KEY,member_id INTEGER,smell_id TEXT);
     CREATE TABLE test_runs(id INTEGER PRIMARY KEY,project_id INTEGER);
@@ -95,7 +95,7 @@ def database(tmp_path):
     INSERT INTO objects VALUES(1,1,'source'),(2,2,'tests');
     INSERT INTO members VALUES(10,1,'Source','void Source()',1,'public'),(20,2,'Test','void Test()',1,'public');
     INSERT INTO source_test_mappings VALUES(1,1,10,20,'Direct',1,1,'Direct',1,'v1');
-    INSERT INTO candidate_inventory VALUES(1,1,10,1,1,1,'HasTests','Expand');
+    INSERT INTO candidate_inventory VALUES(1,1,10,1,1,'HasTests','Expand');
     INSERT INTO code_metrics VALUES(1,10,'Member',2);
     INSERT INTO test_runs VALUES(1,1),(2,1);
     INSERT INTO coverage_reports VALUES(1,1,1,1,1),(2,1,2,1,1);

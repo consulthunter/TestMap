@@ -187,6 +187,64 @@ public sealed class ConfigJsonSerializerTests
     }
 
     /// <summary>
+    /// A version 3 config that asks for the removed risk score stops with what happened to it, whether the
+    /// strategy is written as a name or as its number.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("\"risk-weighted\"")]
+    [InlineData("\"RiskWeighted\"")]
+    [InlineData("1")]
+    public void Deserialize_RiskWeightedStrategy_SaysThatItWasRemoved(string value)
+    {
+        var experiment = $$"""{ "ExperimentConfig": { "CandidateSelectionStrategy": {{value}} } }""";
+        var generation =
+            $$"""{ "TestingConfig": { "GenerationConfig": { "TargetSelection": { "Strategy": {{value}} } } } }""";
+
+        foreach (var json in new[] { experiment, generation })
+        {
+            var exception = Assert.Throws<JsonException>(() =>
+                JsonSerializer.Deserialize<TestMapConfig>(json, _options));
+
+            Assert.Contains("'risk-weighted' was removed in TestMap 4", exception.Message);
+            Assert.Contains("metric-driven-improvement", exception.Message);
+        }
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("\"flaky-test-count\"")]
+    [InlineData("8")]
+    public void Deserialize_FlakyTestCountMetric_SaysThatItWasRemoved(string value)
+    {
+        var json = $$"""
+                     { "TestingConfig": { "GenerationConfig": { "TargetSelection": {
+                         "MetricDrivenImprovement": { "Metric": {{value}} } } } } }
+                     """;
+
+        var exception = Assert.Throws<JsonException>(() =>
+            JsonSerializer.Deserialize<TestMapConfig>(json, _options));
+
+        Assert.Contains("'flaky-test-count' was removed in TestMap 4", exception.Message);
+    }
+
+    /// <summary>
+    /// Removing a strategy must not move the numbers of the others.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(0, TargetSelectionStrategy.Existing)]
+    [InlineData(2, TargetSelectionStrategy.MetricDrivenImprovement)]
+    public void Deserialize_NumericStrategy_KeepsItsMeaning(int number, TargetSelectionStrategy expected)
+    {
+        var json = $$"""{ "ExperimentConfig": { "CandidateSelectionStrategy": {{number}} } }""";
+
+        var config = JsonSerializer.Deserialize<TestMapConfig>(json, _options);
+
+        Assert.Equal(expected, config!.ExperimentConfig.CandidateSelectionStrategy);
+    }
+
+    /// <summary>
     /// Verifies that the serializer writes interface-based framework configuration using the expected JSON shape.
     /// </summary>
     [Fact]

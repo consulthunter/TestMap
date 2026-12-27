@@ -15,7 +15,7 @@ namespace TestMap.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.9");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.AgentTools.ToolAttemptEntity", b =>
                 {
@@ -1959,10 +1959,6 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("recommended_action");
 
-                    b.Property<double?>("RiskScore")
-                        .HasColumnType("REAL")
-                        .HasColumnName("risk_score");
-
                     b.Property<string>("SelectionStrategy")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -3146,117 +3142,6 @@ namespace TestMap.Migrations
                     b.ToTable("workspace_integrity_observations", (string)null);
                 });
 
-            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.FlakyTestDetection.FlakyTestRerunResultEntity", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("id");
-
-                    b.Property<int>("AttemptNumber")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("attempt_number");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("created_at");
-
-                    b.Property<double>("DurationMs")
-                        .HasColumnType("REAL")
-                        .HasColumnName("duration_ms");
-
-                    b.Property<string>("ErrorMessage")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("error_message");
-
-                    b.Property<string>("Outcome")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("outcome");
-
-                    b.Property<string>("RunId")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("run_id");
-
-                    b.Property<int>("TestResultId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("test_result_id");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("RunId");
-
-                    b.HasIndex("TestResultId");
-
-                    b.ToTable("flaky_test_rerun_results", (string)null);
-                });
-
-            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.FlakyTestDetection.FlakyTestScoreEntity", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("id");
-
-                    b.Property<string>("Classification")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("classification");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("Evidence")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("evidence");
-
-                    b.Property<string>("FactorScores")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("factor_scores");
-
-                    b.Property<string>("FilePath")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("file_path");
-
-                    b.Property<double>("FlakinessScore")
-                        .HasColumnType("REAL")
-                        .HasColumnName("flakiness_score");
-
-                    b.Property<string>("RunId")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("run_id");
-
-                    b.Property<int?>("TestMemberId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("test_member_id");
-
-                    b.Property<string>("TestName")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("test_name");
-
-                    b.Property<string>("Weights")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("weights");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("RunId");
-
-                    b.HasIndex("TestMemberId");
-
-                    b.HasIndex("TestName", "FilePath");
-
-                    b.ToTable("flaky_test_scores", (string)null);
-                });
-
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.MutationTesting.MutantEntity", b =>
                 {
                     b.Property<int>("Id")
@@ -3588,53 +3473,6 @@ namespace TestMap.Migrations
                     b.HasIndex("RepositoryIdentity", "ResolvedCommit");
 
                     b.ToTable("projects", (string)null);
-                });
-
-            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.RiskScoring.CandidateMethodRiskScoreEntity", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("id");
-
-                    b.Property<int?>("CandidateMethodId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("candidate_method_id");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("FactorScores")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("factor_scores");
-
-                    b.Property<int>("MemberId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("member_id");
-
-                    b.Property<double>("RiskScore")
-                        .HasColumnType("REAL")
-                        .HasColumnName("risk_score");
-
-                    b.Property<string>("SelectionReason")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("selection_reason");
-
-                    b.Property<string>("Weights")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("weights");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CandidateMethodId");
-
-                    b.HasIndex("MemberId");
-
-                    b.ToTable("candidate_method_risk_scores", (string)null);
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Rules.RuleDecisionEntity", b =>

@@ -237,7 +237,6 @@ public sealed class MetricDrivenCandidateSelectionStrategy : ICandidateSelection
                 : 0.0,
             MetricDrivenMetric.SourceMethodsWithNoTests => directTestSignals == 0 ? 1.0 / noTestSignalCount : 0.0,
             MetricDrivenMetric.TestSmellCount => 0.0,
-            MetricDrivenMetric.FlakyTestCount => 0.0,
             MetricDrivenMetric.AssertionQuality => directTestSignals > 0 && undetectedMutants > 0
                 ? Math.Min(1.0, undetectedMutants / 5.0)
                 : 0.0,

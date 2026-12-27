@@ -60,7 +60,12 @@ public static class ConfigJsonSerializer
         public override TEnum Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
             if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var numericValue))
+            {
+                if (RetiredConfigValues.FindMessage(typeof(TEnum), numericValue) is { } retiredNumber)
+                    throw new JsonException(retiredNumber);
+
                 return (TEnum)Enum.ToObject(typeof(TEnum), numericValue);
+            }
 
             if (reader.TokenType != JsonTokenType.String)
                 throw new JsonException($"Expected string or number for enum {typeof(TEnum).Name}.");
@@ -71,6 +76,9 @@ public static class ConfigJsonSerializer
 
             var normalizedValue = Normalize(rawValue);
             if (NameLookup.TryGetValue(normalizedValue, out var resolved)) return resolved;
+
+            if (RetiredConfigValues.FindMessage(typeof(TEnum), normalizedValue) is { } retiredName)
+                throw new JsonException(retiredName);
 
             throw new JsonException(
                 $"Value '{rawValue}' is not valid for enum {typeof(TEnum).Name}. Allowed values: {string.Join(", ", AliasLookup.Values.OrderBy(x => x, StringComparer.Ordinal))}");

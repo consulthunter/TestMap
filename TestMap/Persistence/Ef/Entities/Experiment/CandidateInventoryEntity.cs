@@ -18,7 +18,6 @@ public class CandidateInventoryEntity
     [MaxLength(100)] public string ExistingTestOutcome { get; set; } = string.Empty;
     public bool IsExperimentEligible { get; set; }
     public string IneligibilityReason { get; set; } = string.Empty;
-    public double? RiskScore { get; set; }
     public double? MetricDrivenScore { get; set; }
     public double? ExpectedMetricDelta { get; set; }
     [MaxLength(50)] public string MetricGuardrailStatus { get; set; } = string.Empty;
