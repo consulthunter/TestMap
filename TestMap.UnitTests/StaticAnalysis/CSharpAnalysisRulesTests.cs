@@ -30,67 +30,6 @@ public sealed class CSharpAnalysisRulesTests
     }
 
     /// <summary>
-    /// Verifies that common assertion method names are recognized without requiring Roslyn symbol resolution.
-    /// </summary>
-    [Theory]
-    [Trait("Category", "Unit")]
-    [InlineData("Equal")]
-    [InlineData("ThrowsAsync")]
-    [InlineData("ShouldBe")]
-    [InlineData("BeEquivalentTo")]
-    [InlineData("ContainSingle")]
-    public void IsAssertionInvocation_WithKnownAssertionMethodName_ReturnsTrue(string methodName)
-    {
-        // Act
-        var isAssertion = CSharpAnalysisRules.IsAssertionInvocation(methodName);
-
-        // Assert
-        Assert.True(isAssertion);
-    }
-
-    /// <summary>
-    /// Verifies that assertion-like containing types and namespaces are recognized even for unfamiliar method names.
-    /// </summary>
-    [Theory]
-    [Trait("Category", "Unit")]
-    [InlineData("Verify", "CustomAssertions", "", true)]
-    [InlineData("Verify", "DomainAssert", "", true)]
-    [InlineData("AnyMethod", "", "FluentAssertions.Execution", true)]
-    [InlineData("AnyMethod", "", "Shouldly", true)]
-    [InlineData("Calculate", "Calculator", "Sample.Domain", false)]
-    public void IsAssertionInvocation_WithContainingMetadata_ReturnsExpectedDecision(
-        string methodName,
-        string containingTypeName,
-        string containingNamespace,
-        bool expected)
-    {
-        // Act
-        var isAssertion = CSharpAnalysisRules.IsAssertionInvocation(
-            methodName,
-            containingTypeName,
-            containingNamespace);
-
-        // Assert
-        Assert.Equal(expected, isAssertion);
-    }
-
-    /// <summary>
-    /// Verifies that unresolved invocation text still detects explicit Assert calls.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public void IsAssertionInvocation_WithAssertInvocationText_ReturnsTrue()
-    {
-        // Act
-        var isAssertion = CSharpAnalysisRules.IsAssertionInvocation(
-            methodName: "Custom",
-            invocationText: "Assert.Custom(actual);");
-
-        // Assert
-        Assert.True(isAssertion);
-    }
-
-    /// <summary>
     /// Verifies that invocation method names are extracted from direct and member-access calls.
     /// </summary>
     [Theory]

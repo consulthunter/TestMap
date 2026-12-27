@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using TestMap.App;
 using TestMap.Models;
 using TestMap.Models.Code;
+using TestMap.Models.Testing;
 using TestMap.Models.Configuration;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities;
@@ -86,6 +87,45 @@ public sealed class AnalyzeProjectServiceInvocationTests
         Assert.NotNull(target);
         Assert.False(target.IsTestMember);
         Assert.Equal("Compute", target.Name);
+    }
+
+    /// <summary>
+    /// A project's own assertion isn't recognized by its type's name, only by the list in the config.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public async Task AnalyzeProjectAsync_OwnAssertionFromTheConfig_IsRecordedAsAssertion(
+        bool listed,
+        int expectedAssertions)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDbAsync(connection);
+        await SeedProjectEntityAsync(db);
+        var (solution, sourceProjPath, testProjPath) = CreateTwoProjectSolution(
+            productionCode: "namespace Source; public class Invoice { }",
+            testCode: """
+                namespace Source.Tests;
+                public static class Checks { public static void IsPaid(this Invoice invoice) { } }
+                public class InvoiceTests
+                {
+                    [Fact]
+                    public void Pays() { new Invoice().IsPaid(); }
+                }
+                """);
+        var context = CreateProjectContext(sourceProjPath, testProjPath);
+        if (listed)
+            context.Project.Config.TestingConfig.ProjectAssertions =
+                new() { [$"{context.Project.Owner}/{context.Project.RepoName}"] = new() { ["IsPaid()"] = AssertionKind.Boolean } };
+        var service = CreateService(db, new InMemoryStaticAnalysisWorkspace(solution), context);
+
+        await service.AnalyzeProjectAsync(
+            MakeProjectModel(testProjPath, projectReferences: [sourceProjPath]),
+            new Dictionary<string, int>(StringComparer.Ordinal));
+
+        Assert.Equal(expectedAssertions, await db.Invocations.CountAsync(x => x.IsAssertion));
     }
 
     // ─── Test 2: BCL call is not recorded ────────────────────────────────────

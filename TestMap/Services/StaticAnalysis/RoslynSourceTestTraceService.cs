@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using TestMap.App;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Experiment;
+using TestMap.Services.StaticAnalysis.Assertions;
 using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.Services.StaticAnalysis;
@@ -214,7 +215,7 @@ public sealed class RoslynSourceTestTraceService : IRoslynSourceTestTraceService
     private static bool IsAssertionInvocation(SyntaxNode node, ISymbol symbol)
     {
         return node is InvocationExpressionSyntax invocation &&
-               CSharpAnalysisRules.IsAssertionInvocation(invocation, symbol);
+               AssertionPatternCatalog.Shared.Match(invocation, symbol) != null;
     }
 
     private static List<SourceTestMappingTraceStepEntity> BuildTraceSteps(IReadOnlyList<int> path)
