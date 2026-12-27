@@ -9,7 +9,7 @@ which writes it again.
 
 ## Contents
 
-- **Environment:** [test-projects](#test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command)
+- **Environment:** [test-projects](#test-projects), [ci-job](#ci-job), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command)
 - **Choosing methods:** [candidate-method](#candidate-method), [eligible-method](#eligible-method), [method-order](#method-order)
 - **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance)
 - [Known failure messages](#known-failure-messages)
@@ -23,8 +23,8 @@ Every question is asked in the same order, and the first source with an answer w
 2. the **files of the repository**, such as `global.json` and the project files,
 3. a **default**.
 
-**TestMap doesn't read CI files yet**, so today every answer comes from the second or the third. Reading them
-is [issue #45](https://github.com/consulthunter/testmap/issues/45).
+[ci-job](#ci-job) chooses one job from the workflow files, and the other questions ask that job. What the job
+doesn't say, or can't be read for certain, comes from the second or the third source, with the reason.
 
 The answers are saved before the first run, one row for each question, in the table `environment_records`:
 the value, the source (`ci`, `global.json`, `project file` or `default`), the file and the line, and the
@@ -44,15 +44,33 @@ reason in words. The log has them too, and `project-validation.csv` of `collect-
 
 Saved in: `csharp_projects.build_metadata`: `IsTestProject` and `TestProjectReason`. Decided by: `ProjectRules.TestProjectReason`.
 
+### ci-job
+
+**Which job of the project's CI is followed?**
+
+1. Only a job of a GitHub Actions workflow that runs `dotnet test` can be followed. It has to run **every** test project that TestMap found, with one command or with several.
+2. A command doesn't count when its filter picks tests, such as `Category=Fast`. A filter that only leaves tests out, such as `Category!=Slow`, is fine.
+3. Of several such jobs: one on Linux, then one that runs for a push or a pull request, then one without an open condition, then one without a filter, then the one whose SDK can be read.
+4. Of the combinations of a matrix, the one with the newest framework and then the newest SDK. What is still equal goes by the order of the files.
+5. **Default:** `none`. The reason then says where the search ended.
+
+- TestMap follows the repository's own reusable workflows and composite actions. It doesn't read scripts, other CI systems or workflows of other repositories, and names those it meets in the reason.
+- Values from the matrix, `env`, inputs, `defaults` and `working-directory` are filled in. A value that comes from anywhere else, such as a secret, an earlier step or a loop, is never guessed.
+- The workflow files are only read. Nothing in them is run.
+- Whether a filter leaves out only a few tests isn't counted. A filter that only takes away is trusted to do so.
+
+Saved in: `environment_records`, with the line of the `dotnet test`. Decided by: `CiRules.Job`.
+
 ### operating-system
 
 **Linux or Windows?**
 
-1. **CI**, once it is read.
+1. **CI:** Linux, when the job runs on Linux. Windows, when it runs on Windows and a project needs it, as in the next step.
 2. **Project files:** Windows, when a project in the solutions sets `UseWPF` or `UseWindowsForms`, targets the Windows platform, a `-windows` framework or the old .NET Framework (`net48` and similar), has a `win…` runtime identifier, or references a package with `windowsdesktop` or `microsoft.windows` in its name.
 3. **Default:** Linux.
 
 - One such project is enough, also when it isn't a test project.
+- When the CI tests only on Windows or macOS and no project needs Windows, TestMap takes Linux and the reason names the job. It doesn't try Windows afterwards.
 - This decides for the baseline run of the whole repository. The later runs for one method use the Docker context of the config (`DefaultContext`), whatever this rule says.
 
 Saved in: `environment_records`. Decided by: `EnvironmentRules.OperatingSystem`.
@@ -61,11 +79,12 @@ Saved in: `environment_records`. Decided by: `EnvironmentRules.OperatingSystem`.
 
 **Which .NET SDK builds the repository?**
 
-1. **CI**, once it is read.
+1. **CI:** the version that `actions/setup-dotnet` installs before the tests. Of several, the newest, unless the `global.json` at the top names a version: that then picks among them.
 2. **`global.json`** at the top of the repository, when it names an SDK version. `dotnet` then picks an installed SDK by the `rollForward` in the same file, and fails when none fits.
 3. **Default:** the newest SDK in the image.
 
-- TestMap passes no version on. This is how `dotnet` chooses, and the record says what it was given. [SETUP.md](../SETUP.md) lists the SDKs in the images.
+- **TestMap passes no version on yet.** In the image, `dotnet` still picks by the `global.json` or takes the newest, whatever the CI installs. An image for each repository will use this answer ([#46](https://github.com/consulthunter/testmap/issues/46)). [SETUP.md](../SETUP.md) lists the SDKs in the images.
+- A GitHub runner also has SDKs of its own, and `dotnet` takes the newest of all when no `global.json` picks. So a job can have built with a newer SDK than the one it installs.
 - A `global.json` in a deeper folder isn't used, because the build and the tests start at the top. Two later steps start in a project's folder, where the nearest one counts: the build that checks a generated test, and the mutation run for one method.
 
 Saved in: `environment_records`. Decided by: `EnvironmentRules.Sdk`.
@@ -74,11 +93,11 @@ Saved in: `environment_records`. Decided by: `EnvironmentRules.Sdk`.
 
 **Which .NET runtime do the tests run on?**
 
-1. **CI**, once it is read.
-2. **Default:** the newest runtime in the image, because the images set `DOTNET_ROLL_FORWARD=latestMajor`.
+1. **Default:** the newest runtime in the image, because the images set `DOTNET_ROLL_FORWARD=latestMajor`.
 
 - So a test built for .NET 8 runs on the newest .NET, although .NET 8 is installed too. .NET applies this setting also when the version a program asks for is there ([Microsoft](https://learn.microsoft.com/en-us/dotnet/core/versions/selection)).
 - Tests for the old .NET Framework run on Windows and aren't affected.
+- A CI runs them on the runtime of their framework. TestMap doesn't take that over yet.
 
 Saved in: `environment_records`. Decided by: `EnvironmentRules.Runtime`.
 
@@ -86,7 +105,7 @@ Saved in: `environment_records`. Decided by: `EnvironmentRules.Runtime`.
 
 **Which target framework do the tests run as?**
 
-1. **CI**, once it is read.
+1. **CI:** the framework that the job gives to `dotnet test`, when every test project lists it. Of several, the newest that they all list.
 2. **Project files:** the newest framework that every test project lists. .NET 5 and later come before .NET Core and .NET Standard, and the old .NET Framework comes last.
 3. **Default:** when the test projects share no framework, `dotnet test` gets none and runs every framework that a project lists.
 
@@ -99,9 +118,11 @@ Saved in: `environment_records`. Decided by: `EnvironmentRules.TargetFramework`.
 
 **Which command runs the tests?**
 
-1. **CI**, once it is read.
-2. **Default:** `dotnet test <solution> --framework <framework>`, once for each solution and without a filter.
+1. **CI:** `dotnet test <solution> --framework <framework>` with the `--configuration` and the `--filter` of the job, once for each solution. The build before it gets the configuration too.
+2. **Default:** the same without a configuration or a filter.
 
+- Only those values are taken from the CI. Each is checked and passed on by itself, never as the text of the command. The solutions stay the ones that TestMap found.
+- Mutation testing and the runs for one method use neither the configuration nor the filter. So their coverage is that of a Debug build, also when the CI tests Release.
 - TestMap adds a coverage collector, and the options that write result files. It tries `XPlat Code Coverage` first and then `Code Coverage;Format=Cobertura`, and stops at the first that gives a coverage file. So the tests can run twice.
 - A run for one method uses `dotnet test <test project>`. Its first collector follows the project's packages: `XPlat Code Coverage` with `coverlet.collector`, else `Code Coverage;Format=Cobertura`.
 
@@ -261,7 +282,7 @@ Each group has a version, which goes up when one of its rules decides differentl
 
 | Rules | Version |
 |---|---|
-| Environment | `environment-1` |
+| Environment | `environment-2` |
 | Choosing methods | `selection-1` |
 | Results | `outcome-1` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |

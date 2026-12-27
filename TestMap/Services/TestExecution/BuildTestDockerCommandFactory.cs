@@ -34,14 +34,15 @@ internal static class BuildTestDockerCommandFactory
         string imageName,
         string runId,
         IReadOnlyCollection<string> solutionFilenames,
-        string windowsNetwork = "")
+        string windowsNetwork = "",
+        string? configuration = null)
     {
         return CreateRunnerArgs(
             dockerContext,
             container,
             mount,
             imageName,
-            $"dotnet-build --run-id {Quote(runId)} --solutions {Quote(string.Join(",", solutionFilenames))}",
+            $"dotnet-build --run-id {Quote(runId)} --solutions {Quote(string.Join(",", solutionFilenames))}{Optional("--configuration", configuration)}",
             windowsNetwork);
     }
 
@@ -53,18 +54,19 @@ internal static class BuildTestDockerCommandFactory
         string runId,
         IReadOnlyCollection<string> solutionFilenames,
         string? targetFramework,
-        string windowsNetwork = "")
+        string windowsNetwork = "",
+        string? configuration = null,
+        string? filter = null)
     {
-        var frameworkArgs = string.IsNullOrWhiteSpace(targetFramework)
-            ? string.Empty
-            : $" --framework {Quote(targetFramework)}";
+        var frameworkArgs = Optional("--framework", targetFramework);
+        var ciArgs = Optional("--configuration", configuration) + Optional("--filter", filter);
 
         return CreateRunnerArgs(
             dockerContext,
             container,
             mount,
             imageName,
-            $"dotnet-tests --run-id {Quote(runId)} --solutions {Quote(string.Join(",", solutionFilenames))}{frameworkArgs}",
+            $"dotnet-tests --run-id {Quote(runId)} --solutions {Quote(string.Join(",", solutionFilenames))}{frameworkArgs}{ciArgs}",
             windowsNetwork);
     }
 
@@ -194,6 +196,11 @@ internal static class BuildTestDockerCommandFactory
     private static bool IsWindowsContext(string dockerContext)
     {
         return dockerContext.Contains(DockerRuntimePathMapper.WindowsContextName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string Optional(string name, string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? string.Empty : $" {name} {Quote(value)}";
     }
 
     private static string Quote(string value)

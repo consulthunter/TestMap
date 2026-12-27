@@ -5,6 +5,20 @@ namespace TestMap.UnitTests.Rules;
 
 public sealed class EnvironmentRulesTests : IDisposable
 {
+    private const string Workflow = "build.yml";
+
+    private static readonly CiTestCommand Command = new() { Place = new CiPlace(Workflow, 9) };
+
+    private static readonly CiTestJob Job = new()
+    {
+        Name = "test",
+        System = "linux",
+        SystemPlace = new CiPlace(Workflow, 3),
+        SdkPlace = new CiPlace(Workflow, 6),
+        RunsOnChanges = true,
+        Commands = [Command]
+    };
+
     private readonly string _repository = Directory.CreateTempSubdirectory("testmap-environment-").FullName;
 
     [Fact]
@@ -39,36 +53,91 @@ public sealed class EnvironmentRulesTests : IDisposable
 
     [Fact]
     [Trait("Category", "Unit")]
-    public void Decide_WithACi_TakesItBeforeTheFilesAndTheDefaults()
+    public void Decide_WithACiJob_TakesItBeforeTheFilesAndTheDefaults()
     {
-        File.WriteAllText(Path.Combine(_repository, "global.json"), """{ "sdk": { "version": "8.0.100" } }""");
-        var answers = new Dictionary<string, string>
-        {
-            [EnvironmentRules.OperatingSystemId] = EnvironmentRules.Windows,
-            [EnvironmentRules.SdkId] = "9.0.x",
-            [EnvironmentRules.RuntimeId] = "9.0",
-            [EnvironmentRules.TargetFrameworkId] = "net9.0",
-            [EnvironmentRules.TestCommandId] = "dotnet test --configuration Release"
-        };
+        var project = Project("tests/A.Tests/A.Tests.csproj", ["net8.0", "net9.0"]);
 
-        var environment = EnvironmentRules.Decide(new EnvironmentInput
-        {
-            RepositoryDirectory = _repository,
-            Solutions = ["Sample.sln"],
-            Projects = [Project("tests/A.Tests/A.Tests.csproj", ["net8.0"])],
-            Ci = answers.ToDictionary(
-                x => x.Key,
-                x => new EnvironmentAnswer(x.Key, x.Value, EnvironmentSources.Ci, ".github/workflows/build.yml", 12, "ci"))
-        });
+        var environment = EnvironmentRules.Decide(Input(
+            Job with
+            {
+                Sdks = ["9.0.x"],
+                Commands = [Command with { Framework = "net8.0", Configuration = "Release", Filter = "Category!=Slow" }]
+            },
+            project));
 
-        Assert.All(environment.Answers, answer =>
+        Assert.All(environment.Answers.Where(x => x.Question != EnvironmentRules.RuntimeId), answer =>
         {
             Assert.Equal(EnvironmentSources.Ci, answer.Source);
-            Assert.Equal(answers[answer.Question], answer.Value);
-            Assert.Equal(12, answer.Line);
+            Assert.Equal(Workflow, answer.File);
         });
-        Assert.True(environment.RequiresWindows);
-        Assert.Equal("net9.0", environment.TargetFramework);
+        Assert.Equal(3, Answer(environment, EnvironmentRules.OperatingSystemId).Line);
+        Assert.Equal("9.0.x", Answer(environment, EnvironmentRules.SdkId).Value);
+        Assert.Equal(6, Answer(environment, EnvironmentRules.SdkId).Line);
+        Assert.Equal("net8.0", environment.TargetFramework);
+        Assert.Equal("Release", environment.Configuration);
+        Assert.Equal("Category!=Slow", environment.Filter);
+        var command = Answer(environment, EnvironmentRules.TestCommandId);
+        Assert.Equal(9, command.Line);
+        Assert.Equal(
+            "dotnet test Sample.sln --framework net8.0 --configuration Release --filter \"Category!=Slow\"",
+            command.Value);
+    }
+
+    /// <summary>A CI on Windows or macOS alone is no reason to need it. The reason says that Linux is a try.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("windows", false, "linux", "The CI tests only on Windows (build.yml, line 3), so this is a try.")]
+    [InlineData("windows", true, "windows", "The job runs on Windows, and A.Tests.csproj sets UseWPF.")]
+    [InlineData("macos", false, "linux", "The CI tests only on macOS (build.yml, line 3), so this is a try.")]
+    [InlineData("", false, "linux", "The system of the CI job can't be told (build.yml, line 3).")]
+    [InlineData("linux", true, "linux", "The job runs on Linux.")]
+    public void OperatingSystem_WithACiJob_TriesLinuxFirst(string ci, bool needsWindows, string expected, string reason)
+    {
+        var project = Project("A.Tests.csproj", ["net10.0"]);
+        if (needsWindows)
+        {
+            project.BuildMetadata.WindowsRequirement = WindowsRequirementType.Required;
+            project.BuildMetadata.WindowsRequirementReason = "sets UseWPF";
+        }
+
+        var environment = EnvironmentRules.Decide(Input(Job with { System = ci }, project));
+
+        var answer = Answer(environment, EnvironmentRules.OperatingSystemId);
+        Assert.Equal(expected, answer.Value);
+        Assert.EndsWith(reason, answer.Reason);
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(false, EnvironmentSources.Ci, "10.0.x")]
+    [InlineData(true, EnvironmentSources.GlobalJson, "8.0.100")]
+    public void Sdk_WithSeveralInTheCi_LetsTheGlobalJsonPick(bool hasGlobalJson, string source, string value)
+    {
+        if (hasGlobalJson)
+            File.WriteAllText(Path.Combine(_repository, "global.json"), """{ "sdk": { "version": "8.0.100" } }""");
+
+        var environment = EnvironmentRules.Decide(Input(
+            Job with { Sdks = ["8.0.x", "10.0.x"] },
+            Project("A.Tests.csproj", ["net10.0"])));
+
+        var answer = Answer(environment, EnvironmentRules.SdkId);
+        Assert.Equal(source, answer.Source);
+        Assert.Equal(value, answer.Value);
+        Assert.Contains("8.0.x, 10.0.x", answer.Reason);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void TargetFramework_OfTheCiThatAProjectDoesNotList_FallsBackAndSaysSo()
+    {
+        var environment = EnvironmentRules.Decide(Input(
+            Job with { Commands = [Command with { Framework = "net6.0" }] },
+            Project("A.Tests.csproj", ["net10.0"])));
+
+        var answer = Answer(environment, EnvironmentRules.TargetFrameworkId);
+        Assert.Equal("net10.0", answer.Value);
+        Assert.Equal(EnvironmentSources.ProjectFile, answer.Source);
+        Assert.Contains("The CI job tests net6.0, which not every test project lists (build.yml, line 9).", answer.Reason);
     }
 
     [Theory]
@@ -114,7 +183,7 @@ public sealed class EnvironmentRulesTests : IDisposable
             }
             """);
 
-        var answer = EnvironmentRules.Sdk(Input());
+        var answer = Answer(EnvironmentRules.Decide(Input()), EnvironmentRules.SdkId);
 
         Assert.Equal("8.0.100", answer.Value);
         Assert.Equal(EnvironmentSources.GlobalJson, answer.Source);
@@ -131,7 +200,7 @@ public sealed class EnvironmentRulesTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_repository, "global.json"), content);
 
-        var answer = EnvironmentRules.Sdk(Input());
+        var answer = Answer(EnvironmentRules.Decide(Input()), EnvironmentRules.SdkId);
 
         Assert.Equal(EnvironmentRules.NewestInImage, answer.Value);
         Assert.Equal(EnvironmentSources.Default, answer.Source);
@@ -194,12 +263,25 @@ public sealed class EnvironmentRulesTests : IDisposable
             new ProjectBuildMetadataModel { IsTestProject = true, BuildTargets = ["net8.0", "net10.0"] },
             filePath: Path.Combine(_repository, "A.Tests.csproj"));
 
-        Assert.Equal("net10.0", EnvironmentRules.TargetFramework(Input(project)).Value);
+        Assert.Equal("net10.0", EnvironmentRules.Decide(Input(project)).TargetFramework);
     }
 
     public void Dispose()
     {
         Directory.Delete(_repository, true);
+    }
+
+    /// <summary>A job that covers every project.</summary>
+    private EnvironmentInput Input(CiTestJob job, params CSharpProjectModel[] projects)
+    {
+        var paths = projects.Select(x => Path.GetRelativePath(_repository, x.FilePath).Replace('\\', '/')).ToList();
+        return new EnvironmentInput
+        {
+            RepositoryDirectory = _repository,
+            Solutions = ["Sample.sln"],
+            Projects = projects,
+            Ci = new CiReading([job with { Commands = job.Commands.Select(x => x with { Projects = paths }).ToList() }], [])
+        };
     }
 
     private EnvironmentInput Input(params CSharpProjectModel[] projects)

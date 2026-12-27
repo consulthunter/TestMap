@@ -7,6 +7,7 @@ using TestMap.Models.Results;
 using TestMap.Persistence.Ef.Repositories;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Rules;
+using TestMap.Services.ProjectDiscovery.Ci;
 
 namespace TestMap.Services.TestExecution;
 
@@ -347,12 +348,12 @@ public class BuildTestService : IBuildTestService
             LatestDockerContext = CurrentDockerContext;
             LatestDockerOs = ResolveDockerOs(LatestDockerContext);
 
-            await RunDockerDotnetBuildForSolutionsAsync(solutionFilenames);
+            await RunDockerDotnetBuildForSolutionsAsync(solutionFilenames, environment);
             await WaitForActiveContainerAsync();
             LatestRestoreSucceeded = true;
             LatestBuildSucceeded = true;
 
-            await RunDockerBaselineTestsAsync(solutionFilenames, baselineFramework);
+            await RunDockerBaselineTestsAsync(solutionFilenames, environment);
             await WaitForActiveContainerAsync(true);
             LatestTestsExecuted = true;
 
@@ -366,7 +367,7 @@ public class BuildTestService : IBuildTestService
         }
     }
 
-    private async Task RunDockerBaselineTestsAsync(List<string> solutionFilenames, string? targetFramework)
+    private async Task RunDockerBaselineTestsAsync(List<string> solutionFilenames, RepositoryEnvironment environment)
     {
         var localDir = _context.Project.DirectoryPath!;
         var context = CurrentDockerContext;
@@ -383,8 +384,10 @@ public class BuildTestService : IBuildTestService
             imageName,
             _runId,
             solutionFilenames,
-            targetFramework,
-            WindowsNetwork);
+            environment.TargetFramework,
+            WindowsNetwork,
+            environment.Configuration,
+            environment.Filter);
         await _dockerCommandRunner.RunProcessAsync("docker", args);
     }
 
@@ -410,7 +413,9 @@ public class BuildTestService : IBuildTestService
         await _dockerCommandRunner.RunProcessAsync("docker", args);
     }
 
-    private async Task RunDockerDotnetBuildForSolutionsAsync(List<string> solutionFilenames)
+    private async Task RunDockerDotnetBuildForSolutionsAsync(
+        List<string> solutionFilenames,
+        RepositoryEnvironment environment)
     {
         var localDir = _context.Project.DirectoryPath!;
         var context = CurrentDockerContext;
@@ -427,7 +432,8 @@ public class BuildTestService : IBuildTestService
             imageName,
             _runId,
             solutionFilenames,
-            WindowsNetwork);
+            WindowsNetwork,
+            environment.Configuration);
         await _dockerCommandRunner.RunProcessAsync("docker", args);
     }
 
@@ -810,7 +816,8 @@ public class BuildTestService : IBuildTestService
         {
             RepositoryDirectory = _context.Project.DirectoryPath!,
             Solutions = solutionFilenames,
-            Projects = projects
+            Projects = projects,
+            Ci = CiWorkflowReader.Read(_context.Project.DirectoryPath!)
         });
         await _environmentRecordRepository.ReplaceAsync(_context.Project.DbId, environment);
         foreach (var answer in environment.Answers)

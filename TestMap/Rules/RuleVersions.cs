@@ -8,7 +8,7 @@ namespace TestMap.Rules;
 /// </summary>
 public static class RuleVersions
 {
-    public const string Environment = "environment-1";
+    public const string Environment = "environment-2";
     public const string Selection = "selection-1";
     public const string Outcome = "outcome-1";
 

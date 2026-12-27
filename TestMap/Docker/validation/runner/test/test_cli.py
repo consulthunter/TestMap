@@ -115,6 +115,39 @@ class DotnetCommandTests(unittest.TestCase):
                 check=False,
             )
 
+    def test_configuration_and_filter_reach_dotnet_only_when_given(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            project_dir = Path(temp_dir)
+            (project_dir / "Example.sln").write_text("", encoding="utf-8")
+            paths = cli.RunnerPaths(
+                project_dir=project_dir,
+                coverage_dir=project_dir / "coverage",
+                mutation_dir=project_dir / "mutation",
+                reportgenerator_executable=None,
+            )
+            common = ["--run-id", "run", "--solutions", "Example.sln"]
+            given = ["--configuration", "Release", "--filter", "Category!=Slow&Name!~Live"]
+            commands: dict[str, list[str]] = {}
+
+            for name, arguments in {
+                "build": ["dotnet-build", *common, *given[:2]],
+                "plain build": ["dotnet-build", *common],
+                "tests": ["dotnet-tests", *common, *given],
+                "plain tests": ["dotnet-tests", *common],
+            }.items():
+                args = cli.build_parser().parse_args(arguments)
+                with patch.object(cli, "get_paths", return_value=paths), patch.object(
+                    cli, "run_process", return_value=cli.CommandResult(return_code=0)
+                ) as run_process, patch.object(cli, "wait_for_artifacts", return_value=None):
+                    args.func(args)
+                commands[name] = run_process.call_args_list[0].args[0]
+
+            self.assertEqual(given[:2], commands["build"][-2:])
+            self.assertEqual(given, commands["tests"][-4:])
+            for name in ("plain build", "plain tests"):
+                self.assertNotIn("--configuration", commands[name])
+                self.assertNotIn("--filter", commands[name])
+
     def test_run_dotnet_test_command_falls_back_to_second_collector_when_first_has_no_coverage(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             coverage_dir = Path(temp_dir) / "coverage"

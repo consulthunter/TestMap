@@ -29,7 +29,8 @@ loads the projects, puts the file back, and writes a warning to the project's lo
 The tests run in a container and follow the file as it is.
 
 Before the first run, TestMap decides which system, SDK, target framework and command the tests get, and saves
-each answer with its source and reason. [The rules](reference/rules.md) are on one page, together with those that
+each answer with its source and reason. It asks the project's GitHub Actions workflows first, then the project
+files. The workflows are only read, never run. [The rules](reference/rules.md) are on one page, together with those that
 choose methods and name results.
 
 If a solution can't be loaded, the repository stops with a message that names it. A file that isn't a

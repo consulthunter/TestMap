@@ -22,6 +22,14 @@ internal static class TargetFrameworks
             .FirstOrDefault();
     }
 
+    /// <summary>A place in the same order, higher for newer. The lowest for an empty name.</summary>
+    public static (bool, bool, int, int) Rank(string framework)
+    {
+        if (framework.Length == 0) return (false, false, -2, 0);
+        var parsed = Parse(framework);
+        return (parsed.IsModernNet, !parsed.IsNetFramework, parsed.Major, parsed.Minor);
+    }
+
     private static Framework Parse(string name)
     {
         var netFramework = Regex.Match(name, @"^net(?<major>[1-4])(?<minor>\d)(?<patch>\d)?$", RegexOptions.IgnoreCase);
