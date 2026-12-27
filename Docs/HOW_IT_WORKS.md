@@ -23,6 +23,14 @@ The discovery steps locate solutions, C# projects, test projects, source files, 
 Framework configuration tells TestMap which attributes count as tests, such as `Fact`, `Theory`,
 `Test`, or `TestMethod`.
 
+Projects are loaded with the .NET SDK on the machine, also when they target an older .NET. If
+`global.json` asks for an SDK that isn't installed, TestMap takes the `sdk` part out of the file while it
+loads the projects, puts the file back, and writes a warning to the project's log with both versions.
+The tests run in a container and follow the file as it is.
+
+If a solution can't be loaded, the repository stops with a message that names it. A file that isn't a
+valid solution, such as test data, is skipped with a warning, unless the repository has no valid one.
+
 ## 3. Static Analysis
 
 Roslyn analysis extracts source structure into a database model:
