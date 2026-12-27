@@ -149,6 +149,26 @@ One thing is shared: Docker Desktop reaches either Linux or Windows containers. 
 while Linux containers are running, and skips the Windows image instead. A run does switch it for a
 repository that needs Windows, so don't start one while version 3 is running.
 
+### Fixed versions
+
+The Dockerfiles name an exact version of everything that can change a result: the .NET image by its
+digest, the .NET SDKs, Stryker, `dotnet-coverage`, ReportGenerator, Node, uv and each agent tool. Building
+an image again gives the same tools.
+
+To see what an image has:
+
+```powershell
+docker run --rm testmap4/validation-sdk-all:latest dotnet tool list --global
+docker run --rm testmap4/validation-sdk-all:latest dotnet --list-sdks
+```
+
+To move to a newer version, change it in `TestMap/Docker/validation/linux`, in `validation/windows` and,
+for .NET, in `agentic-tools/testmap-dotnet-agent-base`, and run `setup`. The unit tests check that the
+three agree. Do it between studies, never during one: another Stryker makes other mutants.
+
+Not fixed: the packages of the Linux distribution (Python, git), the Visual Studio Build Tools in the
+Windows image, and the npm packages that Claude, Codex, Copilot and Gemini bring along.
+
 ## First Example Run
 
 Start with a small candidate limit and one target repository.

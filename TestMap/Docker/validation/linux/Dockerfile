@@ -1,4 +1,6 @@
-﻿FROM mcr.microsoft.com/dotnet/sdk:10.0
+﻿# Every version below is fixed, so that the same Dockerfile gives the same tools on any day. Another Stryker
+# makes other mutants, and other mutants give other scores. Docs/SETUP.md says how to change one.
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405-noble@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60
 
 WORKDIR /app
 
@@ -14,19 +16,19 @@ ENV NuGetAudit=false
 # Install multiple SDKs and ensure DOTNET_ROOT is set
 RUN wget https://dot.net/v1/dotnet-install.sh -O dotnet-install.sh \
     && chmod +x dotnet-install.sh \
-    && ./dotnet-install.sh --channel 9.0 --install-dir /usr/share/dotnet \
-    && ./dotnet-install.sh --channel 8.0 --install-dir /usr/share/dotnet \
-    && ./dotnet-install.sh --channel 7.0 --install-dir /usr/share/dotnet \
-    && ./dotnet-install.sh --channel 6.0 --install-dir /usr/share/dotnet
+    && ./dotnet-install.sh --version 9.0.321 --install-dir /usr/share/dotnet \
+    && ./dotnet-install.sh --version 8.0.428 --install-dir /usr/share/dotnet \
+    && ./dotnet-install.sh --version 7.0.410 --install-dir /usr/share/dotnet \
+    && ./dotnet-install.sh --version 6.0.428 --install-dir /usr/share/dotnet
 
 # Make sure dotnet CLI can see all SDKs
 ENV DOTNET_ROOT=/usr/share/dotnet
 ENV PATH="${DOTNET_ROOT}:${PATH}"
 
-# Install Stryker globally
-RUN dotnet tool install -g dotnet-stryker
-RUN dotnet tool install -g dotnet-coverage
-RUN dotnet tool install --global dotnet-reportgenerator-globaltool
+# Install Stryker and the coverage tools globally
+RUN dotnet tool install -g dotnet-stryker --version 5.2.0
+RUN dotnet tool install -g dotnet-coverage --version 18.12.0
+RUN dotnet tool install -g dotnet-reportgenerator-globaltool --version 5.6.4
 ENV PATH="${PATH}:/root/.dotnet/tools"
 ENV PYTHONPATH="/app/runner/src"
 

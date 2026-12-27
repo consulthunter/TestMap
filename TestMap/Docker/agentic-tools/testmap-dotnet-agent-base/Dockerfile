@@ -1,4 +1,6 @@
-﻿FROM mcr.microsoft.com/dotnet/sdk:10.0
+﻿# Every version below is fixed, for the reason given in Docker/validation/linux/Dockerfile. The .NET SDKs are
+# the ones of the validation image, so an agent builds with what its tests are then measured on.
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405-noble@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60
 
 WORKDIR /workspace
 
@@ -26,27 +28,33 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-pip \
     && rm -rf /var/lib/apt/lists/*
 
-# Install a current Node runtime for Node-based agent CLIs. Debian's default
-# package is Node 18 in this base image, which is too old for Gemini CLI.
-RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
-    && apt-get install -y --no-install-recommends nodejs \
+# Install a current Node runtime for Node-based agent CLIs. The distribution's own
+# package is Node 18 in this base image, which is too old for Gemini CLI. The checksums are the
+# ones in https://nodejs.org/dist/v22.24.0/SHASUMS256.txt.
+RUN case "$(dpkg --print-architecture)" in \
+      amd64) node_arch=x64; node_sha256=041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b63c1860ae428a463 ;; \
+      arm64) node_arch=arm64; node_sha256=c43161714546e5d65752727747aa2cec49248b03429bc26d406a8c1b097cee85 ;; \
+      *) echo "No Node build is set for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL "https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-${node_arch}.tar.gz" -o /tmp/node.tar.gz \
+    && echo "${node_sha256}  /tmp/node.tar.gz" | sha256sum --check - \
+    && tar -xzf /tmp/node.tar.gz -C /usr/local --strip-components=1 --no-same-owner \
+    && rm /tmp/node.tar.gz \
     && node --version \
-    && npm --version \
-    && rm -rf /var/lib/apt/lists/*
+    && npm --version
 
 # Install multiple .NET SDK channels so repositories with older global.json files can build.
 RUN wget https://dot.net/v1/dotnet-install.sh -O /tmp/dotnet-install.sh \
     && chmod +x /tmp/dotnet-install.sh \
-    && /tmp/dotnet-install.sh --channel 9.0 --install-dir /usr/share/dotnet \
-    && /tmp/dotnet-install.sh --channel 8.0 --install-dir /usr/share/dotnet \
-    && /tmp/dotnet-install.sh --channel 7.0 --install-dir /usr/share/dotnet \
-    && /tmp/dotnet-install.sh --channel 6.0 --install-dir /usr/share/dotnet \
+    && /tmp/dotnet-install.sh --version 9.0.321 --install-dir /usr/share/dotnet \
+    && /tmp/dotnet-install.sh --version 8.0.428 --install-dir /usr/share/dotnet \
+    && /tmp/dotnet-install.sh --version 7.0.410 --install-dir /usr/share/dotnet \
+    && /tmp/dotnet-install.sh --version 6.0.428 --install-dir /usr/share/dotnet \
     && rm /tmp/dotnet-install.sh
 
 # Install uv for Python-based agent tools such as OpenHands and mini-SWE-agent.
 # Install into a shared location so tool images can run as a non-root user.
-ENV UV_INSTALL_DIR=/usr/local/bin
-RUN curl -LsSf https://astral.sh/uv/install.sh | sh
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /uvx /usr/local/bin/
 
 # Python agent CLIs installed by uv tool go here.
 ENV UV_TOOL_DIR=/opt/uv-tools
