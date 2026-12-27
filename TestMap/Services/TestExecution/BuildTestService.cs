@@ -827,6 +827,7 @@ public class BuildTestService : IBuildTestService
                 answer.Value,
                 answer.File.Length > 0 ? $"{answer.File}, line {answer.Line}" : answer.Source,
                 answer.Reason);
+        if (environment.Warning is { } warning) _context.Project.Logger?.Warning("{Warning}", warning);
 
         if (!projects.Any(project => project.BuildMetadata.IsTestProject))
             throw new InvalidOperationException(

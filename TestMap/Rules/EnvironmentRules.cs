@@ -33,6 +33,7 @@ public static class EnvironmentRules
             Answers =
             [
                 ci.Answer,
+                CiRules.TestProjects(input, ci),
                 OperatingSystem(input, ci),
                 Sdk(input, ci),
                 Runtime(input),
@@ -40,11 +41,12 @@ public static class EnvironmentRules
                 TestCommand(input, ci, framework)
             ],
             Configuration = ci.Configuration.Length > 0 ? ci.Configuration : null,
-            Filter = ci.Filter.Length > 0 ? ci.Filter : null
+            Filter = ci.Filter.Length > 0 ? ci.Filter : null,
+            NotRunByCi = ci.LeftOut
         };
     }
 
-    [Rule(RuleGroup.Environment, 3, OperatingSystemId, "Linux or Windows?",
+    [Rule(RuleGroup.Environment, 4, OperatingSystemId, "Linux or Windows?",
         Steps =
         [
             "**CI:** Linux, when the job runs on Linux. Windows, when it runs on Windows and a project needs it, as " +
@@ -102,7 +104,7 @@ public static class EnvironmentRules
                 : $"The project {reason}. {needing.Count} projects need Windows in all.");
     }
 
-    [Rule(RuleGroup.Environment, 4, SdkId, "Which .NET SDK builds the repository?",
+    [Rule(RuleGroup.Environment, 5, SdkId, "Which .NET SDK builds the repository?",
         Steps =
         [
             "**CI:** the version that `actions/setup-dotnet` installs before the tests. Of several, the newest, " +
@@ -166,7 +168,7 @@ public static class EnvironmentRules
                 : "The repository has no global.json at its top.") + note);
     }
 
-    [Rule(RuleGroup.Environment, 5, RuntimeId, "Which .NET runtime do the tests run on?",
+    [Rule(RuleGroup.Environment, 6, RuntimeId, "Which .NET runtime do the tests run on?",
         Steps =
         [
             "**Default:** the newest runtime in the image, because the images set " +
@@ -186,7 +188,7 @@ public static class EnvironmentRules
         return Default(RuntimeId, NewestInImage, "The images set DOTNET_ROLL_FORWARD=latestMajor.");
     }
 
-    [Rule(RuleGroup.Environment, 6, TargetFrameworkId, "Which target framework do the tests run as?",
+    [Rule(RuleGroup.Environment, 7, TargetFrameworkId, "Which target framework do the tests run as?",
         Steps =
         [
             "**CI:** the framework that the job gives to `dotnet test`, when every test project lists it. Of several, " +
@@ -237,7 +239,7 @@ public static class EnvironmentRules
                 : $"The newest framework that all {testProjects.Count} test projects list.") + note);
     }
 
-    [Rule(RuleGroup.Environment, 7, TestCommandId, "Which command runs the tests?",
+    [Rule(RuleGroup.Environment, 8, TestCommandId, "Which command runs the tests?",
         Steps =
         [
             "**CI:** `dotnet test <solution> --framework <framework>` with the `--configuration` and the `--filter` " +
@@ -247,7 +249,8 @@ public static class EnvironmentRules
         Notes =
         [
             "Only those values are taken from the CI. Each is checked and passed on by itself, never as the text " +
-            "of the command. The solutions stay the ones that TestMap found.",
+            "of the command. The solutions stay the ones that TestMap found, so test projects that the job leaves out " +
+            "run with its settings too.",
             "Mutation testing and the runs for one method use neither the configuration nor the filter. So their " +
             "coverage is that of a Debug build, also when the CI tests Release.",
             "TestMap adds a coverage collector, and the options that write result files. It tries " +

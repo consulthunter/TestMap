@@ -12,16 +12,58 @@ public sealed class CiRulesTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public void Job_ThatLeavesOutATestProject_IsNotFollowed()
+    public void Job_ThatLeavesOutTestProjects_IsFollowedCountedAndWarnedAbout()
     {
-        var choice = CiRules.Job(Input([Job("unit", Command(First))], First, Second));
+        const string third = "tests/C.Tests/C.Tests.csproj";
+        var unread = Command(third) with { Projects = [], Problem = "it stands in a loop" };
 
-        Assert.Null(choice.Job);
-        Assert.Equal(CiRules.NoJob, choice.Answer.Value);
-        Assert.Equal(EnvironmentSources.Default, choice.Answer.Source);
+        var environment = EnvironmentRules.Decide(Input(
+            [Job("unit", Command(Second) with { Configuration = "Release" }, unread)], First, Second, third));
+
+        Assert.Equal("Release", environment.Configuration);
+        Assert.Equal([First, third], environment.NotRunByCi);
+        Assert.StartsWith("The job unit runs 1 of 3 test projects.", environment.Answers[0].Reason);
+        var count = environment.Answers[1];
+        Assert.Equal(CiRules.TestProjectsId, count.Question);
+        Assert.Equal("1 of 3", count.Value);
+        Assert.Equal(EnvironmentSources.Ci, count.Source);
+        Assert.Equal("build.yml", count.File);
+        Assert.Equal(9, count.Line);
         Assert.Equal(
-            $"build.yml, line 9: the job leaves out 1 of 2 test projects, such as {Second}.",
-            choice.Answer.Reason);
+            $"The job leaves out {First}, {third}. The baseline runs every test project, with the job's settings. " +
+            "Not read: build.yml, line 9: it stands in a loop.",
+            count.Reason);
+        Assert.Contains("The CI job unit runs only 1 of 3 test projects.", environment.Warning);
+        Assert.Contains(third, environment.Warning);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Job_ThatRunsNoFoundTestProject_IsNotFollowed()
+    {
+        var environment = EnvironmentRules.Decide(Input([Job("samples", Command("samples/S.csproj"))], First, Second));
+
+        Assert.Equal(CiRules.NoJob, environment.Answers[0].Value);
+        Assert.Equal(
+            "build.yml, line 9: the job runs none of the test projects that TestMap found.",
+            environment.Answers[0].Reason);
+        Assert.Equal("0 of 2", environment.Answers[1].Value);
+        Assert.Equal(EnvironmentSources.Default, environment.Answers[1].Source);
+        Assert.Null(environment.Warning);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Job_ThatRunsMoreTestProjects_WinsOverOneOnLinux()
+    {
+        var some = Job("some", Command(First));
+        var all = Job("all", Command(First), Command(Second)) with { System = "windows", RunsOnChanges = false };
+
+        var environment = EnvironmentRules.Decide(Input([some, all], First, Second));
+
+        Assert.Equal("all", environment.Answers[0].Value);
+        Assert.Equal("2 of 2", environment.Answers[1].Value);
+        Assert.Null(environment.Warning);
     }
 
     [Fact]

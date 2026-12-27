@@ -9,7 +9,7 @@ which writes it again.
 
 ## Contents
 
-- **Environment:** [test-projects](#test-projects), [ci-job](#ci-job), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command)
+- **Environment:** [test-projects](#test-projects), [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command)
 - **Choosing methods:** [candidate-method](#candidate-method), [eligible-method](#eligible-method), [method-order](#method-order)
 - **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance)
 - [Known failure messages](#known-failure-messages)
@@ -48,18 +48,32 @@ Saved in: `csharp_projects.build_metadata`: `IsTestProject` and `TestProjectReas
 
 **Which job of the project's CI is followed?**
 
-1. Only a job of a GitHub Actions workflow that runs `dotnet test` can be followed. It has to run **every** test project that TestMap found, with one command or with several.
+1. Only a job of a GitHub Actions workflow that runs `dotnet test` can be followed. It has to run at least **one** test project that TestMap found, with a command that TestMap can read.
 2. A command doesn't count when its filter picks tests, such as `Category=Fast`. A filter that only leaves tests out, such as `Category!=Slow`, is fine.
-3. Of several such jobs: one on Linux, then one that runs for a push or a pull request, then one without an open condition, then one without a filter, then the one whose SDK can be read.
-4. Of the combinations of a matrix, the one with the newest framework and then the newest SDK. What is still equal goes by the order of the files.
-5. **Default:** `none`. The reason then says where the search ended.
+3. Of several such jobs, the one that runs the **most** of those test projects. This comes before the system: a job on Windows that runs more of them wins over one on Linux.
+4. Among those that run equally many: one on Linux, then one that runs for a push or a pull request, then one without an open condition, then one without a filter, then the one whose SDK can be read.
+5. Of the combinations of a matrix, the one with the newest framework and then the newest SDK. What is still equal goes by the order of the files.
+6. **Default:** `none`. The reason then says where the search ended.
 
+- A job that leaves test projects out is followed too. [ci-test-projects](#ci-test-projects) counts them.
 - TestMap follows the repository's own reusable workflows and composite actions. It doesn't read scripts, other CI systems or workflows of other repositories, and names those it meets in the reason.
 - Values from the matrix, `env`, inputs, `defaults` and `working-directory` are filled in. A value that comes from anywhere else, such as a secret, an earlier step or a loop, is never guessed.
 - The workflow files are only read. Nothing in them is run.
 - Whether a filter leaves out only a few tests isn't counted. A filter that only takes away is trusted to do so.
 
 Saved in: `environment_records`, with the line of the `dotnet test`. Decided by: `CiRules.Job`.
+
+### ci-test-projects
+
+**How many of the test projects does that job run?**
+
+1. **CI:** a count such as `1 of 3`: the test projects that the job runs with a command that TestMap can read, of all that TestMap found. The reason names the others.
+2. **Default:** `0 of 3`, when no job is followed.
+
+- The baseline still runs **every** test project in the solutions. So those that the job leaves out get that job's settings too.
+- When some are left out, the log has a warning.
+
+Saved in: `environment_records`. Decided by: `CiRules.TestProjects`.
 
 ### operating-system
 
@@ -121,7 +135,7 @@ Saved in: `environment_records`. Decided by: `EnvironmentRules.TargetFramework`.
 1. **CI:** `dotnet test <solution> --framework <framework>` with the `--configuration` and the `--filter` of the job, once for each solution. The build before it gets the configuration too.
 2. **Default:** the same without a configuration or a filter.
 
-- Only those values are taken from the CI. Each is checked and passed on by itself, never as the text of the command. The solutions stay the ones that TestMap found.
+- Only those values are taken from the CI. Each is checked and passed on by itself, never as the text of the command. The solutions stay the ones that TestMap found, so test projects that the job leaves out run with its settings too.
 - Mutation testing and the runs for one method use neither the configuration nor the filter. So their coverage is that of a Debug build, also when the CI tests Release.
 - TestMap adds a coverage collector, and the options that write result files. It tries `XPlat Code Coverage` first and then `Code Coverage;Format=Cobertura`, and stops at the first that gives a coverage file. So the tests can run twice.
 - A run for one method uses `dotnet test <test project>`. Its first collector follows the project's packages: `XPlat Code Coverage` with `coverlet.collector`, else `Code Coverage;Format=Cobertura`.

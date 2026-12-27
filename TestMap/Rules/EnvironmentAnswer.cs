@@ -60,6 +60,15 @@ public sealed class RepositoryEnvironment
     /// <summary>The filter that the project's CI tests with, or null.</summary>
     public string? Filter { get; init; }
 
+    /// <summary>The test projects that the followed CI job doesn't run. Empty when it runs all, or without a job.</summary>
+    public IReadOnlyList<string> NotRunByCi { get; init; } = [];
+
+    /// <summary>What to warn about, or null.</summary>
+    public string? Warning => NotRunByCi.Count == 0
+        ? null
+        : $"The CI job {ValueOf(CiRules.JobId)} runs only {ValueOf(CiRules.TestProjectsId)} test projects. " +
+          $"It leaves out {string.Join(", ", NotRunByCi)}, which run with its settings all the same.";
+
     private string ValueOf(string question)
     {
         return Answers.Single(x => x.Question == question).Value;

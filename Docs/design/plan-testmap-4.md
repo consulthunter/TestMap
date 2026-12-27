@@ -92,21 +92,23 @@ So CI is a good guide for the SDK and the command, and a poor one for the system
 
 - Linux when CI tests on Linux. When CI has only Windows and the project files don't need it, try Linux first and
   write that down.
-- **Picking the wrong job is the main risk.** A job counts only if it covers the test projects that TestMap has found
-  itself, and has no filter that leaves most of them out.
+- **Picking the wrong job is the main risk.** A job counts only if it runs test projects that TestMap has found
+  itself, and has no filter that picks a few tests.
 - Follow the repository's own second files and actions. Leave out scripts, other CI systems and other people's
   shared workflows: the project's files are the fallback for those.
 
-[The rule](../reference/rules.md#ci-job) finds such a job in 22 of the 34. For the other 12, the record says why:
+[The rule](../reference/rules.md#ci-job) finds such a job in 25 of the 34. For the other 9, the record says why:
 
 - four have no GitHub Actions workflow (in one of them, TestMap finds no test project either),
 - four run no `dotnet test` that can be read: one only builds, and the others use a script, another coverage tool or
   a shared workflow,
-- three have a job that leaves out a test project that TestMap found,
 - one runs its tests in a loop of the script.
 
-It asks for **every** test project, which is stricter than "most". The configuration and the filter of the job go into
-the baseline run of the whole repository. The SDK is only recorded until there is an image for each repository.
+**A job that runs only some of the test projects is followed too,** and the one that runs the most comes first.
+TestMap [counts them](../reference/rules.md#ci-test-projects) and warns: in 3 of the 25, the job runs 2 of 3, 1 of 2
+and 1 of 4. The baseline still runs every test project, the others with that job's settings too.
+
+The configuration and the filter of the job go into the baseline run of the whole repository. The SDK is only recorded until there is an image for each repository.
 
 ### One image for each repository and commit ([#46](https://github.com/consulthunter/testmap/issues/46))
 
@@ -179,6 +181,9 @@ agents:
   - {tools: [codex], models: [large]}
 agent_minutes: 45
 ```
+
+A setting for how many of the test projects a CI job has to run may come here later. Today
+[one is enough](../reference/rules.md#ci-job).
 
 **Commands** ([#62](https://github.com/consulthunter/testmap/issues/62), the first half of
 [#27](https://github.com/consulthunter/testmap/issues/27)): one for each job, `mine`, `analyze`, `run`,

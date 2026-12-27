@@ -7,6 +7,7 @@ namespace TestMap.Rules;
 public static class CiRules
 {
     public const string JobId = "ci-job";
+    public const string TestProjectsId = "ci-test-projects";
     public const string NoJob = "none";
 
     private const int MostReasons = 6;
@@ -14,11 +15,13 @@ public static class CiRules
     [Rule(RuleGroup.Environment, 2, JobId, "Which job of the project's CI is followed?",
         Steps =
         [
-            "Only a job of a GitHub Actions workflow that runs `dotnet test` can be followed. It has to run **every** " +
-            "test project that TestMap found, with one command or with several.",
+            "Only a job of a GitHub Actions workflow that runs `dotnet test` can be followed. It has to run at least " +
+            "**one** test project that TestMap found, with a command that TestMap can read.",
             "A command doesn't count when its filter picks tests, such as `Category=Fast`. A filter that only leaves " +
             "tests out, such as `Category!=Slow`, is fine.",
-            "Of several such jobs: one on Linux, then one that runs for a push or a pull request, then one without an " +
+            "Of several such jobs, the one that runs the **most** of those test projects. This comes before the " +
+            "system: a job on Windows that runs more of them wins over one on Linux.",
+            "Among those that run equally many: one on Linux, then one that runs for a push or a pull request, then one without an " +
             "open condition, then one without a filter, then the one whose SDK can be read.",
             "Of the combinations of a matrix, the one with the newest framework and then the newest SDK. What is " +
             "still equal goes by the order of the files.",
@@ -26,6 +29,7 @@ public static class CiRules
         ],
         Notes =
         [
+            "A job that leaves test projects out is followed too. [ci-test-projects](#ci-test-projects) counts them.",
             "TestMap follows the repository's own reusable workflows and composite actions. It doesn't read scripts, " +
             "other CI systems or workflows of other repositories, and names those it meets in the reason.",
             "Values from the matrix, `env`, inputs, `defaults` and `working-directory` are filled in. A value that " +
@@ -48,19 +52,18 @@ public static class CiRules
         foreach (var job in input.Ci.Jobs)
         {
             var commands = job.Commands.Where(x => x.Problem.Length == 0).ToList();
-            var missing = testProjects
+            var leftOut = testProjects
                 .Except(commands.SelectMany(x => x.Projects), StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            if (missing.Count == 0)
+            if (leftOut.Count < testProjects.Count)
             {
-                usable.Add(Choose(job, commands, tested));
+                usable.Add(Choose(job, commands, tested, leftOut));
                 continue;
             }
 
             problems.AddRange(job.Commands.Where(x => x.Problem.Length > 0).Select(x => $"{x.Place}: {x.Problem}."));
             if (commands.Count > 0)
-                problems.Add($"{commands[0].Place}: the job leaves out {missing.Count} of {testProjects.Count} test " +
-                             $"projects, such as {missing[0]}.");
+                problems.Add($"{commands[0].Place}: the job runs none of the test projects that TestMap found.");
         }
 
         if (usable.Count == 0)
@@ -72,7 +75,8 @@ public static class CiRules
         }
 
         return usable
-            .OrderBy(x => x.Job!.System != EnvironmentRules.Linux)
+            .OrderBy(x => x.LeftOut.Count)
+            .ThenBy(x => x.Job!.System != EnvironmentRules.Linux)
             .ThenBy(x => !x.Job!.RunsOnChanges)
             .ThenBy(x => x.Job!.HasOpenCondition)
             .ThenBy(x => x.Filter.Length > 0)
@@ -82,13 +86,56 @@ public static class CiRules
             .First();
     }
 
+    [Rule(RuleGroup.Environment, 3, TestProjectsId, "How many of the test projects does that job run?",
+        Steps =
+        [
+            "**CI:** a count such as `1 of 3`: the test projects that the job runs with a command that TestMap can " +
+            "read, of all that TestMap found. The reason names the others.",
+            "**Default:** `0 of 3`, when no job is followed."
+        ],
+        Notes =
+        [
+            "The baseline still runs **every** test project in the solutions. So those that the job leaves out get " +
+            "that job's settings too.",
+            "When some are left out, the log has a warning."
+        ],
+        Recorded = "`environment_records`")]
+    public static EnvironmentAnswer TestProjects(EnvironmentInput input, CiChoice ci)
+    {
+        var all = input.Projects.Count(x => x.BuildMetadata.IsTestProject);
+        if (ci.Job == null)
+            return new EnvironmentAnswer(
+                TestProjectsId, $"0 of {all}", EnvironmentSources.Default, string.Empty, null, "No CI job is followed.");
+
+        var reason = new StringBuilder("The job runs every test project.");
+        if (ci.LeftOut.Count > 0)
+        {
+            reason.Clear();
+            reason.Append($"The job leaves out {string.Join(", ", ci.LeftOut)}. The baseline runs every test project, with the job's settings.");
+            foreach (var command in ci.Job.Commands.Where(x => x.Problem.Length > 0))
+                reason.Append($" Not read: {command.Place}: {command.Problem}.");
+        }
+
+        return new EnvironmentAnswer(
+            TestProjectsId,
+            $"{all - ci.LeftOut.Count} of {all}",
+            EnvironmentSources.Ci,
+            ci.Answer.File,
+            ci.Answer.Line,
+            reason.ToString());
+    }
+
     /// <summary>The newest of the versions as they are written. <c>8.x</c> is newer than <c>8.0.x</c>.</summary>
     public static string NewestSdk(IReadOnlyList<string> versions)
     {
         return versions.Order(SdkOrder.Instance).LastOrDefault() ?? string.Empty;
     }
 
-    private static CiChoice Choose(CiTestJob job, List<CiTestCommand> commands, List<CSharpProjectModel> tested)
+    private static CiChoice Choose(
+        CiTestJob job,
+        List<CiTestCommand> commands,
+        List<CSharpProjectModel> tested,
+        List<string> leftOutProjects)
     {
         // The commands of a job can differ. What they don't share isn't one setting for the whole run.
         var configurations = commands.Select(x => x.Configuration).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -102,7 +149,9 @@ public static class CiRules
         var framework = TargetFrameworks.Newest(shared.Count > 0 ? shared : frameworks);
 
         var reason = new StringBuilder($"The job {job.Name} runs ");
-        reason.Append(tested.Count == 1 ? "the test project" : $"all {tested.Count} test projects");
+        reason.Append(leftOutProjects.Count > 0
+            ? $"{tested.Count - leftOutProjects.Count} of {tested.Count} test projects"
+            : tested.Count == 1 ? "the test project" : $"all {tested.Count} test projects");
         reason.Append(commands.Count == 1 ? "." : $" with {commands.Count} commands.");
         if (job.CalledFrom.Length > 0) reason.Append($" {job.CalledFrom} calls it.");
         if (job.HasOpenCondition) reason.Append(" It has a condition that depends on the event or an earlier job.");
@@ -119,14 +168,15 @@ public static class CiRules
             commands.FirstOrDefault(x => x.Framework.Length > 0 && x.Framework == framework) ?? commands[0],
             framework ?? string.Empty,
             configurations.Count == 1 ? configurations[0] : string.Empty,
-            filters.Count == 1 ? filters[0] : string.Empty);
+            filters.Count == 1 ? filters[0] : string.Empty,
+            leftOutProjects);
     }
 
     private static CiChoice None(string reason)
     {
         return new CiChoice(
             new EnvironmentAnswer(JobId, NoJob, EnvironmentSources.Default, string.Empty, null, reason),
-            null, null, string.Empty, string.Empty, string.Empty);
+            null, null, string.Empty, string.Empty, string.Empty, []);
     }
 
     private sealed class SdkOrder : IComparer<string>
@@ -157,10 +207,12 @@ public static class CiRules
 
 /// <summary>The job that is followed, and what its commands agree on. Everything but the answer is empty without one.</summary>
 /// <param name="Command">The command that the framework comes from, or the first.</param>
+/// <param name="LeftOut">The test projects that the job doesn't run, from the top of the repository.</param>
 public sealed record CiChoice(
     EnvironmentAnswer Answer,
     CiTestJob? Job,
     CiTestCommand? Command,
     string Framework,
     string Configuration,
-    string Filter);
+    string Filter,
+    IReadOnlyList<string> LeftOut);
