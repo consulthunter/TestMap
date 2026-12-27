@@ -1,0 +1,100 @@
+# The documentation site (Zensical), built from README.md, CONTRIBUTING.md and Docs/ as they are.
+#
+#   uv run scripts/docs.py serve    # preview, reloads when a page changes
+#   uv run scripts/docs.py build    # strict build into site/, then a link check
+#
+# The pages are Docs/ without the design docs (Docs/design/), plus README.md and CONTRIBUTING.md, which the
+# stubs Docs/index.md and Docs/contributing.md include. The Markdown keeps the links that work on GitHub;
+# testmap_docsite (scripts/docsite) points them at the site's pages, and links to files that are no pages (the
+# design docs, Analysis/, the code) at GitHub. A new page needs a line under nav.
+#
+# The site is not published yet. When version 4 is released from main, change v4 to main in edit_uri and in
+# testmap_docsite.branch.
+
+[project]
+site_name = "TestMap"
+site_description = "Mines C# repositories and measures generated tests with coverage and mutation evidence."
+site_url = "https://consulthunter.github.io/testmap/"
+repo_url = "https://github.com/consulthunter/testmap"
+repo_name = "consulthunter/testmap"
+edit_uri = "blob/v4/Docs/"
+docs_dir = "Docs"
+site_dir = "site"
+copyright = "MIT"
+
+exclude_docs = """
+/design/
+"""
+
+# Files outside Docs/ that pages include: serve rebuilds when they change.
+watch = ["README.md", "CONTRIBUTING.md"]
+
+nav = [
+  { "Home" = "index.md" },
+  { "Start" = [
+    { "Setup" = "SETUP.md" },
+    { "Checklist" = "GETTING_STARTED_CHECKLIST.md" },
+    { "How to use" = "HOW_TO_USE.md" },
+    { "How it works" = "HOW_IT_WORKS.md" },
+  ] },
+  { "Parts" = [
+    { "Targets" = "components/targets.md" },
+    { "Measurements" = "components/measurements.md" },
+  ] },
+  { "Reference" = [
+    { "Settings" = "CONFIG.md" },
+    { "Assertions" = "ASSERTIONS.md" },
+    { "Target files" = "reference/target-files.md" },
+  ] },
+  { "Contributing" = "contributing.md" },
+]
+
+# Zensical's own link check reads the Markdown, so it would reject the links to files that are no pages, which
+# testmap_docsite rewrites. scripts/docs.py checks the links of the built HTML instead.
+[project.validation]
+invalid_links = false
+invalid_link_anchors = true
+
+[project.theme]
+language = "en"
+features = [
+  "content.code.copy",
+  "content.action.view",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.inlinehilite = {}
+pymdownx.superfences = {}
+pymdownx.snippets.base_path = ["."]
+pymdownx.snippets.check_paths = true
+testmap_docsite.branch = "v4"
+testmap_docsite.pages = { "README.md" = "index.md", "CONTRIBUTING.md" = "contributing.md" }
