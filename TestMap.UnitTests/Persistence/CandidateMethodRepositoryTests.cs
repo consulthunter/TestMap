@@ -1,9 +1,13 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
+using TestMap.Models.Testing;
 using TestMap.Persistence.Ef;
+using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.Experiment;
+using TestMap.Services.Experiment.Execution;
 
 namespace TestMap.UnitTests.Persistence;
 
@@ -131,7 +135,116 @@ public sealed class CandidateMethodRepositoryTests
         Assert.Equal(0, await db.CandidateMethods.CountAsync());
     }
 
+    /// <summary>
+    /// A resumed run continues with every candidate its group chose, in the order the first run
+    /// worked through them, including candidates that run never reached. A later run in the group
+    /// that picked a different candidate does not replace them.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task GetForResumeGroupAsync_ReturnsFirstRunsCandidatesInOrder()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var repo = new CandidateMethodRepository(db);
+        var firstRun = await InsertExperimentRunAsync(db);
+        var laterRun = await InsertExperimentRunAsync(db);
+        var zebra = await repo.InsertAsync(MakeMethod(firstRun, "Zebra"));
+        await repo.InsertAsync(MakeMethod(firstRun, "NeverStarted"));
+        var other = await repo.InsertAsync(MakeMethod(laterRun, "Reselected"));
+        await InsertWorkItemAsync(db, laterRun, other, "1|owner/repo|abc|TestSuiteExpansion|source-member:9|x");
+        await InsertWorkItemAsync(db, firstRun, zebra, "tool|1|owner/repo|abc|TestSuiteExpansion|source-member:100|x");
+
+        var candidates = await repo.GetForResumeGroupAsync(1, Prefixes("1"));
+
+        Assert.Equal(["Zebra", "NeverStarted"], candidates.Select(x => x.MethodName));
+    }
+
+    /// <summary>
+    /// Nothing is reused from another group, commit, or project, so those runs select afresh.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(1, "1", "abc", 1)]
+    [InlineData(1, "10", "abc", 0)]
+    [InlineData(1, "2", "abc", 0)]
+    [InlineData(1, "1", "def", 0)]
+    [InlineData(2, "1", "abc", 0)]
+    public async Task GetForResumeGroupAsync_MatchesOnlyTheSameGroupCommitAndProject(
+        int projectId, string group, string commit, int expected)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var repo = new CandidateMethodRepository(db);
+        var run = await InsertExperimentRunAsync(db);
+        var candidate = await repo.InsertAsync(MakeMethod(run));
+        await InsertWorkItemAsync(db, run, candidate, "1|owner/repo|abc|TestSuiteExpansion|source-member:100|x");
+
+        var candidates = await repo.GetForResumeGroupAsync(projectId, Prefixes(group, commit));
+
+        Assert.Equal(expected, candidates.Count);
+    }
+
+    /// <summary>
+    /// Complexity is reported with every result row but not stored on the candidate, so it comes
+    /// back from the repository baseline and not from an attempt's own measurement.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task GetForResumeGroupAsync_RestoresComplexityFromRepositoryBaseline()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var repo = new CandidateMethodRepository(db);
+        var run = await InsertExperimentRunAsync(db);
+        var candidate = await repo.InsertAsync(MakeMethod(run));
+        await InsertWorkItemAsync(db, run, candidate, "1|owner/repo|abc|TestSuiteExpansion|source-member:100|x");
+        await InsertCoverageAsync(db, TestReportRole.AttemptMeasurement, complexity: 99);
+        await InsertCoverageAsync(db, TestReportRole.RepositoryBaseline, complexity: 7);
+
+        var single = Assert.Single(await repo.GetForResumeGroupAsync(1, Prefixes("1")));
+
+        Assert.Equal(7, single.ComplexityScore);
+    }
+
     // ─── Infrastructure ───────────────────────────────────────────────────────
+
+    private static IReadOnlyList<string> Prefixes(string group, string commit = "abc") =>
+        ExperimentResumeService.BuildResumeGroupKeyPrefixes(
+            group, "owner/repo", commit, TestGenerationObjective.TestSuiteExpansion);
+
+    private static async Task InsertWorkItemAsync(TestMapDbContext db, int runId, int candidateId, string stableKey)
+    {
+        db.ExperimentMatrixWorkItems.Add(new ExperimentMatrixWorkItemEntity
+        {
+            ExperimentRunId = runId,
+            CandidateMethodId = candidateId,
+            MemberId = 100,
+            StableKey = stableKey,
+            Status = ExperimentMatrixWorkItemStatus.Completed,
+            CreatedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task InsertCoverageAsync(TestMapDbContext db, string role, int complexity)
+    {
+        var report = new CoverageReportEntity { ProjectId = 1, ReportRole = role, HasUsableCoverage = true };
+        db.CoverageReports.Add(report);
+        await db.SaveChangesAsync();
+        db.MemberCoverages.Add(new MemberCoverageEntity
+        {
+            CoverageReportId = report.Id,
+            MemberId = 100,
+            Name = "Calculate",
+            AttributionStatus = "Mapped",
+            Complexity = complexity
+        });
+        await db.SaveChangesAsync();
+    }
 
     private static async Task<TestMapDbContext> CreateDbAsync(SqliteConnection connection)
     {

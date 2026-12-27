@@ -1,4 +1,6 @@
 ﻿using LibGit2Sharp;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 using System.Text;
 using TestMap.App;
@@ -7,6 +9,9 @@ using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
+using TestMap.Persistence.Ef;
+using TestMap.Persistence.Ef.Entities.Experiment;
+using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Services.AgentTools;
 using TestMap.Services.Experiment.Execution;
 using TestMap.Services.TestGeneration.TargetSelection;
@@ -312,6 +317,59 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
         Assert.Equal("Restore failed.", stored.FailureReason);
     }
 
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(true, CandidateCohortMode.Disabled, 12, 2)]
+    [InlineData(true, CandidateCohortMode.Disabled, 1, 1)]
+    [InlineData(false, CandidateCohortMode.Disabled, 12, 0)]
+    [InlineData(true, CandidateCohortMode.Create, 12, 0)]
+    public async Task LoadResumedCandidatesAsync_ReusesRecordedCandidatesOnlyWhenResuming(
+        bool resumeEnabled, CandidateCohortMode cohortMode, int candidateLimit, int expected)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = new TestMapDbContext(
+            new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).Options);
+        await db.Database.EnsureCreatedAsync();
+        var run = new ExperimentRunEntity { StartTime = DateTime.UtcNow, Status = "Running" };
+        db.ExperimentRuns.Add(run);
+        await db.SaveChangesAsync();
+        var repository = new CandidateMethodRepository(db);
+        var firstId = await repository.InsertAsync(
+            new CandidateMethod { ExperimentRunId = run.Id, MemberId = 11, MethodName = "Start" });
+        await repository.InsertAsync(
+            new CandidateMethod { ExperimentRunId = run.Id, MemberId = 12, MethodName = "Add" });
+        db.ExperimentMatrixWorkItems.Add(new ExperimentMatrixWorkItemEntity
+        {
+            ExperimentRunId = run.Id,
+            CandidateMethodId = firstId,
+            MemberId = 11,
+            StableKey = $"{ResumeGroupId}|{RepositoryIdentity}|{CommitHash}|TestSuiteExpansion|source-member:11|x",
+            CreatedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+        var service = MakeService(
+            Path.GetTempPath(),
+            new WritingTargetedBaselineService(Path.GetTempPath(), testRunId: 1),
+            candidateMethodRepository: repository);
+
+        var candidates = await service.LoadResumedCandidatesAsync(
+            new ExperimentConfig
+            {
+                Objective = TestGenerationObjective.TestSuiteExpansion,
+                CandidateLimit = candidateLimit,
+                Resume = new ExperimentResumeConfig { Enabled = resumeEnabled },
+                CandidateCohort = new CandidateCohortConfig { Mode = cohortMode }
+            },
+            ResumeGroupId,
+            RepositoryIdentity,
+            CommitHash,
+            CancellationToken.None);
+
+        Assert.Equal(new[] { 11, 12 }.Take(expected), candidates.Select(x => x.MemberId));
+        Assert.All(candidates, x => Assert.Equal(0, x.Id));
+    }
+
     private const string ResumeGroupId = "series-a";
     private const string RepositoryIdentity = "owner/repo";
     private const string CommitHash = "0123456789abcdef0123456789abcdef01234567";
@@ -338,7 +396,8 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
     private static ExperimentOrchestrationService MakeService(
         string repoPath,
         ITargetedBaselineService targetedBaselineService,
-        ICandidateBaselineStore? candidateBaselineStore = null)
+        ICandidateBaselineStore? candidateBaselineStore = null,
+        CandidateMethodRepository? candidateMethodRepository = null)
     {
         var project = new ProjectModel(directoryPath: repoPath);
         var context = new ProjectContext(project);
@@ -350,7 +409,7 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             pipeline: null!,
             experimentRunRepo: null!,
             workItemRepo: null!,
-            candidateMethodRepo: null!,
+            candidateMethodRepo: candidateMethodRepository!,
             candidateCohortService: null!,
             attemptRepo: null!,
             stepRepo: null!,

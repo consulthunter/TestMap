@@ -171,3 +171,8 @@ An existing workspace is reused only when it is a valid repository with the expe
 uncommitted changes, and the requested commit available. TestMap does not discard researcher changes
 during initial materialization. Concurrent use of the same revision is blocked by an exclusive
 workspace lock.
+
+The one exception is an interrupted experiment. While an experiment runs it holds a
+`<commit>.experiment` file beside the workspace. If the process dies mid-attempt that file stays
+behind, and the next start discards the attempt's leftovers, logs what it discarded, and repeats the
+attempt. If another process still holds the file, the target is reported as `WorkspaceBusy`.

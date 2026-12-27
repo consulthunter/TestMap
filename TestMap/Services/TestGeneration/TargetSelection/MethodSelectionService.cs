@@ -11,6 +11,7 @@ using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Coverage;
 using TestMap.Models.Experiment;
+using TestMap.Models.Testing;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Mapping.Code;
 using TestMap.Persistence.Ef.Repositories.Experiment;
@@ -63,7 +64,10 @@ public class MethodSelectionService : IMethodSelectionService
             var contextMappingMode = config.ContextMappingMode ??
                                      _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection
                                          .ContextMappingMode;
-            var context = await GetMethodContextAsync(candidate.MemberId, contextMappingMode, cancellationToken);
+            var context = await GetMethodContextAsync(
+                candidate.MemberId,
+                contextMappingMode,
+                cancellationToken: cancellationToken);
             if (context == null) continue;
 
             candidate.ExistingTestMemberId = context.Method.ExistingTestMemberId;
@@ -411,12 +415,16 @@ public class MethodSelectionService : IMethodSelectionService
     {
         var contextMappingMode = _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection
             .ContextMappingMode;
-        return await GetMethodContextAsync(memberId, contextMappingMode, cancellationToken);
+        return await GetMethodContextAsync(
+            memberId,
+            contextMappingMode,
+            cancellationToken: cancellationToken);
     }
 
     public async Task<CandidateMethodContext?> GetMethodContextAsync(
         int memberId,
         TestContextMappingMode contextMappingMode,
+        DateTime? baselineRecordedBefore = null,
         CancellationToken cancellationToken = default)
     {
         var memberEntity = await _dbContext.Members
@@ -470,6 +478,8 @@ public class MethodSelectionService : IMethodSelectionService
                         _dbContext.CoverageReports.Any(report =>
                             report.Id == x.CoverageReportId &&
                             report.MeasurementPolicyVersion == "coverage-integrity-v1" &&
+                            report.ReportRole == TestReportRole.RepositoryBaseline &&
+                            (baselineRecordedBefore == null || report.CreatedAt <= baselineRecordedBefore) &&
                             report.HasUsableCoverage))
             .OrderByDescending(x => x.CoverageReportId)
             .FirstOrDefaultAsync(cancellationToken);
@@ -503,7 +513,10 @@ public class MethodSelectionService : IMethodSelectionService
             solution.FilePath,
             cancellationToken);
         var testSignals = await GetReachableTestSignalCountAsync(memberId, cancellationToken);
-        var undetectedMutants = await GetUndetectedMutantsAsync(memberId, cancellationToken);
+        var undetectedMutants = await GetUndetectedMutantsAsync(
+            memberId,
+            baselineRecordedBefore,
+            cancellationToken);
         var exampleTestSmellCount = testContext?.ExampleTestMemberId is int exampleTestMemberId
                                     && testContext.IsGrounded
             ? await GetTestSmellCountAsync(exampleTestMemberId, cancellationToken)
@@ -836,20 +849,20 @@ public class MethodSelectionService : IMethodSelectionService
             .AsNoTracking()
             .Where(x => x.TargetId == memberId)
             .Where(x => x.RelationshipType == "tests" || x.RelationshipType == "covers")
+            .Where(x => _dbContext.Members.Any(member =>
+                member.Id == x.SourceId && member.OriginKind == MemberOrigin.Baseline))
             .CountAsync(cancellationToken);
 
         var invocationSignals = await (
                 from invocation in _dbContext.Invocations
                 join member in _dbContext.Members on invocation.MemberId equals member.Id
-                where invocation.InvokedMemberId == memberId && member.IsTestMember
+                where invocation.InvokedMemberId == memberId
+                      && member.IsTestMember
+                      && member.OriginKind == MemberOrigin.Baseline
                 select invocation)
             .CountAsync(cancellationToken);
 
-        var invocationEdges = await _dbContext.Invocations
-            .AsNoTracking()
-            .Where(x => x.InvokedMemberId.HasValue)
-            .Select(x => new InvocationEdge(x.MemberId, x.InvokedMemberId!.Value))
-            .ToListAsync(cancellationToken);
+        var invocationEdges = await LoadBaselineInvocationEdgesAsync(cancellationToken);
         var maxDepth = _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection
             .MaxIndirectInvocationDepth;
         var reachableEntrypointIds = FindCallerPaths(memberId, invocationEdges, maxDepth)
@@ -862,20 +875,45 @@ public class MethodSelectionService : IMethodSelectionService
                     join member in _dbContext.Members on invocation.MemberId equals member.Id
                     where invocation.InvokedMemberId.HasValue &&
                           reachableEntrypointIds.Contains(invocation.InvokedMemberId.Value) &&
-                          member.IsTestMember
+                          member.IsTestMember &&
+                          member.OriginKind == MemberOrigin.Baseline
                     select invocation)
                 .CountAsync(cancellationToken);
 
         return relationshipSignals + invocationSignals + indirectInvocationSignals;
     }
 
+    /// <summary>
+    /// Returns the undetected mutants of the latest repository baseline that covers the member.
+    /// Attempts and targeted baselines record mutants for the same member, so mixing them in would
+    /// show one arm the outcome of another.
+    /// </summary>
     private async Task<List<Persistence.Ef.Entities.MutationTesting.MutantEntity>> GetUndetectedMutantsAsync(
         int memberId,
+        DateTime? baselineRecordedBefore,
         CancellationToken cancellationToken)
     {
+        var baseline = await _dbContext.MutationTestingReports
+            .AsNoTracking()
+            .Where(x => x.ReportRole == TestReportRole.RepositoryBaseline)
+            .Where(x => baselineRecordedBefore == null || x.CreatedAt <= baselineRecordedBefore)
+            .Where(x => _dbContext.Mutants.Any(mutant =>
+                mutant.MutationTestingReportId == x.Id && mutant.MemberId == memberId))
+            .OrderByDescending(x => x.Id)
+            .Select(x => new { x.Id, x.TestRunId })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (baseline == null) return [];
+
+        // One baseline run can write several reports, for example one per solution.
+        var reportIds = _dbContext.MutationTestingReports
+            .Where(x => x.Id == baseline.Id ||
+                        (baseline.TestRunId != null &&
+                         x.TestRunId == baseline.TestRunId &&
+                         x.ReportRole == TestReportRole.RepositoryBaseline))
+            .Select(x => x.Id);
         var mutants = await _dbContext.Mutants
             .AsNoTracking()
-            .Where(x => x.MemberId == memberId)
+            .Where(x => x.MemberId == memberId && reportIds.Contains(x.MutationTestingReportId))
             .Where(x => x.Status == "Survived" || x.Status == "NoCoverage")
             .ToListAsync(cancellationToken);
 
@@ -1186,6 +1224,7 @@ public class MethodSelectionService : IMethodSelectionService
                 join testProject in _dbContext.CSharpProjects.AsNoTracking() on testFile.CSharpProjectId equals testProject.Id
                 where invocation.InvokedMemberId == sourceMemberId
                       && testMember.IsTestMember
+                      && testMember.OriginKind == MemberOrigin.Baseline
                       && testMember.Kind == "method"
                       && testObject.IsTestObject
                       && testProject.SolutionId == sourceProject.SolutionId
@@ -1235,11 +1274,7 @@ public class MethodSelectionService : IMethodSelectionService
         CSharpProjectModel sourceProject,
         CancellationToken cancellationToken)
     {
-        var invocationEdges = await _dbContext.Invocations
-            .AsNoTracking()
-            .Where(x => x.InvokedMemberId.HasValue)
-            .Select(x => new InvocationEdge(x.MemberId, x.InvokedMemberId!.Value))
-            .ToListAsync(cancellationToken);
+        var invocationEdges = await LoadBaselineInvocationEdgesAsync(cancellationToken);
         var maxDepth = _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection
             .MaxIndirectInvocationDepth;
         var pathsByEntrypoint = FindCallerPaths(sourceMemberId, invocationEdges, maxDepth);
@@ -1259,6 +1294,7 @@ public class MethodSelectionService : IMethodSelectionService
                 where invocation.InvokedMemberId.HasValue
                       && entrypointIds.Contains(invocation.InvokedMemberId.GetValueOrDefault())
                       && testMember.IsTestMember
+                      && testMember.OriginKind == MemberOrigin.Baseline
                       && testMember.Kind == "method"
                       && testObject.IsTestObject
                       && testProject.SolutionId == sourceProject.SolutionId
@@ -1329,11 +1365,7 @@ public class MethodSelectionService : IMethodSelectionService
         CSharpProjectModel sourceProject,
         CancellationToken cancellationToken)
     {
-        var invocationEdges = await _dbContext.Invocations
-            .AsNoTracking()
-            .Where(x => x.InvokedMemberId.HasValue)
-            .Select(x => new InvocationEdge(x.MemberId, x.InvokedMemberId!.Value))
-            .ToListAsync(cancellationToken);
+        var invocationEdges = await LoadBaselineInvocationEdgesAsync(cancellationToken);
         var maxDepth = _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection
             .MaxIndirectInvocationDepth;
         var pathsByEntrypoint = FindCallerPaths(sourceMemberId, invocationEdges, maxDepth);
@@ -1485,6 +1517,7 @@ public class MethodSelectionService : IMethodSelectionService
                     join testProject in _dbContext.CSharpProjects.AsNoTracking() on testFile.CSharpProjectId equals testProject.Id
                     where memberNames.Contains(testMember.Name)
                           && testMember.IsTestMember
+                          && testMember.OriginKind == MemberOrigin.Baseline
                           && testMember.Kind == "method"
                           && testObject.IsTestObject
                           && testProject.SolutionId == sourceProject.SolutionId
@@ -1662,6 +1695,7 @@ public class MethodSelectionService : IMethodSelectionService
                 where relationship.TargetId == sourceMemberId
                       && (relationship.RelationshipType == "tests" || relationship.RelationshipType == "covers")
                       && testMember.IsTestMember
+                      && testMember.OriginKind == MemberOrigin.Baseline
                       && testMember.Kind == "method"
                       && testObject.IsTestObject
                       && testProject.SolutionId == sourceProject.SolutionId
@@ -1696,7 +1730,7 @@ public class MethodSelectionService : IMethodSelectionService
         var testFile = evidence.TestFile.ToDomain();
         var testProject = evidence.TestProject.ToDomain();
         var testMembers = await _dbContext.Members
-            .Where(x => x.ObjectEntityId == evidence.TestObject.Id)
+            .Where(x => x.ObjectEntityId == evidence.TestObject.Id && x.OriginKind == MemberOrigin.Baseline)
             .ToListAsync(cancellationToken);
         var exampleCandidates = testMembers
             .Where(x => x.IsTestMember && x.Kind == "method")
@@ -2089,6 +2123,16 @@ using System;"
         public IReadOnlyList<int> MappingPathMemberIds { get; init; } = [];
         public IReadOnlyList<ContextBinding> SupportBindings { get; init; } = [];
         public int? SourceTestMappingId { get; init; }
+    }
+
+    private Task<List<InvocationEdge>> LoadBaselineInvocationEdgesAsync(CancellationToken cancellationToken)
+    {
+        return (
+                from invocation in _dbContext.Invocations.AsNoTracking()
+                join caller in _dbContext.Members.AsNoTracking() on invocation.MemberId equals caller.Id
+                where invocation.InvokedMemberId.HasValue && caller.OriginKind == MemberOrigin.Baseline
+                select new InvocationEdge(invocation.MemberId, invocation.InvokedMemberId!.Value))
+            .ToListAsync(cancellationToken);
     }
 
     private static IReadOnlyDictionary<int, IReadOnlyList<int>> FindCallerPaths(

@@ -7,6 +7,9 @@ SHELL ["C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "-Comma
 WORKDIR /app
 
 ENV DOTNET_ROLL_FORWARD=latestMajor
+# Keep restores of pinned targets independent of advisories published after the pin; see the
+# Linux validation image.
+ENV NuGetAudit=false
 ENV PATH="C:\\Git\\cmd;C:\\Program Files\\dotnet;C:\\Python312;C:\\Python312\\Scripts;C:\\Users\\ContainerAdministrator\\.dotnet\\tools;C:\\Windows\\system32;C:\\Windows;C:\\Windows\\System32\\WindowsPowerShell\\v1.0"
 ENV PYTHONPATH="C:\\app\\runner\\src"
 

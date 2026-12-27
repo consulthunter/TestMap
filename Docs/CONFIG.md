@@ -147,6 +147,16 @@ Core fields:
 - `CandidateLimit`: number of candidate methods.
 - `ExperimentSeriesId`: groups separately invoked runs into one logical experiment and becomes the
   default resume group when `Resume.ResumeRunId` is not set.
+- `Resume`: re-running a configuration skips matrix items already `Completed` in the same resume
+  group. `ResumeRunId` names the group explicitly; a run with no `ExperimentSeriesId` used its
+  `experiment_runs.id` (usually `"1"`), so set `ResumeRunId` to that value to resume it.
+  `RunningAttemptTimeoutMinutes` (default 60) resets items left `Running` by an interrupted run.
+  `RetryFailed` (default `true`) re-executes items that ended `Failed`; set it to `false` to keep
+  recorded failures (timeouts, crashes) as outcomes and run only the remaining work.
+  A resumed run keeps the candidates its group's first run chose, in the same order, instead of
+  selecting again. A lower `CandidateLimit` keeps the first ones; a higher one adds none and logs
+  a warning. Runs with a `CandidateCohort` mode use the cohort instead. Prompts are rebuilt from
+  the repository baseline the first run started from, never from evidence recorded by attempts.
 - `CandidateCohort`: freezes a randomly sampled candidate set for reuse by later runs.
 - `OutputPath`: CSV path or output directory.
 - `Evaluation.TestMap.Enabled`: built-in LLM lane.

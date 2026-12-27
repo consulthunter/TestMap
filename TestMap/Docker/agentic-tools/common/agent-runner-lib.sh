@@ -135,6 +135,31 @@ capture_git_after() {
   done < <(list_untracked_files)
 }
 
+# Linux caps a single execve argument at MAX_ARG_STRLEN (32 pages, 128 KiB), so a CLI that
+# takes the prompt as one argument ("$(cat prompt.md)") fails with exit 126 "Argument list
+# too long" on a large prompt before the tool even starts. Runners keep passing the prompt
+# as an argument when it fits, so ordinary attempts are unchanged, and switch to the tool's
+# file or stdin input, or to a pointer at the file, only above this limit. The method used is
+# written to /attempt/prompt-delivery.txt so analysis can tell the attempts apart.
+PROMPT_ARGV_LIMIT_BYTES="${PROMPT_ARGV_LIMIT_BYTES:-120000}"
+
+prompt_fits_in_argv() {
+  [ "$(wc -c < /attempt/prompt.md)" -le "$PROMPT_ARGV_LIMIT_BYTES" ]
+}
+
+record_prompt_delivery() {
+  echo "$1" > /attempt/prompt-delivery.txt
+}
+
+# Used only by CLIs that accept the prompt solely as an argument, when the prompt is too large
+# to pass that way. The task text itself stays in /attempt/prompt.md, unchanged.
+prompt_file_pointer() {
+  printf '%s\n' \
+    "The complete task for this attempt is in the file /attempt/prompt.md." \
+    "It is too large to pass on the command line." \
+    "Read that file in full first, then carry out its instructions exactly as if they had been given here."
+}
+
 write_metadata_start() {
   date -u +"%Y-%m-%dT%H:%M:%SZ" > /attempt/start-time.txt
 }

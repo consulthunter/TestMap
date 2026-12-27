@@ -1,0 +1,44 @@
+schema_version: 2
+generated_at_utc: 2026-07-16T18:26:57.6723535+00:00
+source:
+  file: licenseFiltered.yaml
+  sha256: cbe4ff6d47fb16ee24a83ad6d6a4b72e7a2c8ae51b5e5f606bc56632f687c542
+derivation:
+  kind: project_test_presence
+  category: tests_detected
+  policy_name: project-test-presence
+  policy_version: 1
+  report:
+    file: licenseFiltered-project-check-report-d14258c49078.yaml
+    sha256: d14258c490786e957b30fae663db653d78d1d0ed981c332b5b5f2dbb11287e81
+targets:
+  - target_id: bd91b5df5eed41c352d6d6af3cb1a9864776307a1b7baa525e58081faff98391
+    repository: aalhour/c-sharp-algorithms
+    url: https://github.com/aalhour/c-sharp-algorithms.git
+    commit: b82432474a916ac784cd1446eabcba615c333463
+    source_rows:
+      - 47
+  - target_id: 928040cd6c6e79de57607343ca25bb1b04029f92ba3f48c7af3f90f8c367a0f6
+    repository: indice-co/edi.net
+    url: https://github.com/indice-co/edi.net.git
+    commit: 4c3bd14fd385a1ad8e8f650f09c0f39da7e3c5ab
+    source_rows:
+      - 84
+  - target_id: 3ab604aa3efa956e23aaf6cc2aed6aa6d8d9d5987be2acc08976a9fc9ed10045
+    repository: vonage/vonage-dotnet-sdk
+    url: https://github.com/vonage/vonage-dotnet-sdk.git
+    commit: 8cad0859af710634ac70c2a5cd2f03c7b11903b9
+    source_rows:
+      - 231
+  - target_id: 59e86017cfdf7835da0a7930c6151ba54e41b1d50d52bdda2ad4c42ee689269c
+    repository: serilog/serilog-expressions
+    url: https://github.com/serilog/serilog-expressions.git
+    commit: 697c8fa89ec167b1f3f9457c8cee500ad02e8bc2
+    source_rows:
+      - 291
+  - target_id: 5cffc27f47603519420c58fdf8b92c9e14ca10f8d0c1507f55b2a922d34b129b
+    repository: dotnetcore/webapiclient
+    url: https://github.com/dotnetcore/webapiclient.git
+    commit: 5065c116c52f150800aef686c7d013fcf052801e
+    source_rows:
+      - 390

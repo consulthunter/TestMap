@@ -193,6 +193,53 @@ public sealed class ExperimentResultsWriterTests
 
     [Fact]
     [Trait("Category", "Unit")]
+    public async Task AppendAsync_ConcurrentRunsSharingResultsFile_DoNotCollideOnManifest()
+    {
+        // Concurrent target pipelines share one results file and its manifest; the manifest
+        // rewrite after every row once failed a target with an IOException.
+        var path = Path.Combine(Path.GetTempPath(), $"testmap-results-{Guid.NewGuid():N}.csv");
+        var writer = new ExperimentResultsWriter();
+
+        try
+        {
+            var appends = Enumerable.Range(1, 64).Select(i => Task.Run(() =>
+            {
+                var run = new ExperimentRun { Id = i, RunUid = $"run-{i}", ResultsFilePath = path };
+                var row = new ExperimentResultFileRow
+                {
+                    AttemptId = $"attempt-{i}",
+                    ExperimentRunId = i,
+                    ExperimentRunUid = $"run-{i}",
+                    TargetId = TargetId, RepositoryIdentity = "owner/repo", RequestedCommit = Commit, ResolvedCommit = Commit, CommitHash = Commit,
+                    TargetManifestSha256 = ManifestHash, TargetSourceSha256 = SourceHash,
+                    ProvenancePolicyVersion = "pinned-target-v1", WorkspaceIntegrityStatus = "VerifiedClean",
+                    AssertionMeasurementStatus = "NotApplicable",
+                    AssertionPolicyVersion = "assertion-lineage-v1",
+                    AssertionCatalogVersion = "assertion-catalog-v1",
+                    AssertionMaxDepth = 4,
+                    Provider = AiProvider.OpenAi,
+                    GenerationApproach = TestGenerationApproach.Naive,
+                    ContextMode = GenerationContextMode.ChainedHistory,
+                    BudgetMode = GenerationBudgetMode.PassAt1,
+                    RunDate = DateTime.UtcNow
+                };
+                return writer.AppendAsync(run, row);
+            }));
+
+            await Task.WhenAll(appends);
+
+            var lines = await File.ReadAllLinesAsync(path);
+            Assert.Equal(65, lines.Length);
+            Assert.True(File.Exists(Path.ChangeExtension(path, ".manifest.json")));
+        }
+        finally
+        {
+            DeleteResultFiles(path);
+        }
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
     public async Task AppendAsync_DoesNotDuplicateCanonicalGeneratedTest()
     {
         var path = Path.Combine(Path.GetTempPath(), $"testmap-results-{Guid.NewGuid():N}.csv");

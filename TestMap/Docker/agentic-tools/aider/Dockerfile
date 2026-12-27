@@ -2,12 +2,17 @@
 
 ARG AIDER_VERSION=0.86.2
 
+# Resolve dependencies as they stood when the full evaluation's images were first built.
+# Pinning the tool alone is not enough: a rebuild otherwise pulls the newest litellm,
+# authlib and friends, which broke openhands and mini-swe-agent in December 2026.
+ARG UV_EXCLUDE_NEWER=2026-11-16T00:00:00Z
+
 # Install Aider using uv. The version is pinned so an evaluation sweep cannot
 # silently change tool behaviour partway through; bump it deliberately.
 RUN if [ "$AIDER_VERSION" = "latest" ]; then \
-      uv tool install aider-chat; \
+      uv tool install --exclude-newer "${UV_EXCLUDE_NEWER}" aider-chat; \
     else \
-      uv tool install "aider-chat==${AIDER_VERSION}"; \
+      uv tool install --exclude-newer "${UV_EXCLUDE_NEWER}" "aider-chat==${AIDER_VERSION}"; \
     fi
 
 # Shared runner helper and Aider-specific execution script.
