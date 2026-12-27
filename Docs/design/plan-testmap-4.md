@@ -1,6 +1,6 @@
 # Plan: TestMap 4
 
-Status: live plan · last checked 2026-12-27 at 5fe7828 · left: steps 4 to 8
+Status: live plan · last checked 2026-12-27 at 5fe7828 · left: step 4 after the CI reading, and steps 5 to 8
 
 Approved on December 27, 2026. The steps are the sub-issues of
 [#35](https://github.com/consulthunter/testmap/issues/35), which says how far each one is. This page has the
@@ -55,10 +55,10 @@ that no longer builds everything twice.
 
 **Rules** ([#43](https://github.com/consulthunter/testmap/issues/43), built). TestMap had 166 rule definitions and
 saved a record for every decision. No guide mentioned them, "a mount was created" counted as much as "this test was
-accepted", and no analysis read them. Fifteen are left, on [one page](../reference/rules.md), in this shape:
+accepted", and no analysis read them. Fifteen were left, on [one page](../reference/rules.md), in this shape:
 
 1. **The same order for every question about the environment:** the project's CI, then its files, then a default.
-   The order is there, and CI has no answers until step 4 reads it.
+   Step 4 added the reading of the CI.
 2. **Every answer says where it came from,** for example: SDK 8.0.100, from `global.json`, line 3. One small record
    for each repository, in `environment_records`.
 3. **Each rule is one function with its description beside it,** and the page is written from those. So it can't be
@@ -79,7 +79,7 @@ This is the largest step. **Today** one image serves all repositories, and every
 packages, so each one downloads and compiles everything again. An experiment also repeats the whole collection,
 mutation testing included, each time it starts.
 
-### Read the project's CI first ([#45](https://github.com/consulthunter/testmap/issues/45))
+### Read the project's CI first ([#45](https://github.com/consulthunter/testmap/issues/45), built)
 
 "Do what the project does" replaces a guess, and anyone can check it. Reading the workflow files of the 34
 repositories in `TestMap/Data/evaluation.yaml`, at their commits and without running anything, shows:
@@ -92,10 +92,23 @@ So CI is a good guide for the SDK and the command, and a poor one for the system
 
 - Linux when CI tests on Linux. When CI has only Windows and the project files don't need it, try Linux first and
   write that down.
-- **Picking the wrong job is the main risk.** A job counts only if it covers the test projects that TestMap has found
-  itself, and has no filter that leaves most of them out.
+- **Picking the wrong job is the main risk.** A job counts only if it runs test projects that TestMap has found
+  itself, and has no filter that picks a few tests.
 - Follow the repository's own second files and actions. Leave out scripts, other CI systems and other people's
   shared workflows: the project's files are the fallback for those.
+
+[The rule](../reference/rules.md#ci-job) finds such a job in 25 of the 34. For the other 9, the record says why:
+
+- four have no GitHub Actions workflow (in one of them, TestMap finds no test project either),
+- four run no `dotnet test` that can be read: one only builds, and the others use a script, another coverage tool or
+  a shared workflow,
+- one runs its tests in a loop of the script.
+
+**A job that runs only some of the test projects is followed too,** and the one that runs the most comes first.
+TestMap [counts them](../reference/rules.md#ci-test-projects) and warns: in 3 of the 25, the job runs 2 of 3, 1 of 2
+and 1 of 4. The baseline still runs every test project, the others with that job's settings too.
+
+The configuration and the filter of the job go into the baseline run of the whole repository. The SDK is only recorded until there is an image for each repository.
 
 ### One image for each repository and commit ([#46](https://github.com/consulthunter/testmap/issues/46))
 
@@ -168,6 +181,9 @@ agents:
   - {tools: [codex], models: [large]}
 agent_minutes: 45
 ```
+
+A setting for how many of the test projects a CI job has to run may come here later. Today
+[one is enough](../reference/rules.md#ci-job).
 
 **Commands** ([#62](https://github.com/consulthunter/testmap/issues/62), the first half of
 [#27](https://github.com/consulthunter/testmap/issues/27)): one for each job, `mine`, `analyze`, `run`,

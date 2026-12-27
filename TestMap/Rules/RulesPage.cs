@@ -28,8 +28,8 @@ public static class RulesPage
                                        2. the **files of the repository**, such as `global.json` and the project files,
                                        3. a **default**.
 
-                                       **TestMap doesn't read CI files yet**, so today every answer comes from the second or the third. Reading them
-                                       is [issue #45](https://github.com/consulthunter/testmap/issues/45).
+                                       [ci-job](#ci-job) chooses one job from the workflow files, and the other questions ask that job. What the job
+                                       doesn't say, or can't be read for certain, comes from the second or the third source, with the reason.
 
                                        The answers are saved before the first run, one row for each question, in the table `environment_records`:
                                        the value, the source (`ci`, `global.json`, `project file` or `default`), the file and the line, and the

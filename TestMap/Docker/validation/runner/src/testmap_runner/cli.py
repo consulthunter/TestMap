@@ -75,11 +75,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     build_parser = subparsers.add_parser("dotnet-build", help="Run dotnet build for the provided solutions.")
     add_common_run_arguments(build_parser, include_solutions=True)
+    build_parser.add_argument("--configuration", default=None, help="Optional build configuration.")
     build_parser.set_defaults(func=run_dotnet_build)
 
     tests_parser = subparsers.add_parser("dotnet-tests", help="Run test execution and coverage merge.")
     add_common_run_arguments(tests_parser, include_solutions=True)
     tests_parser.add_argument("--framework", default=None, help="Optional target framework.")
+    tests_parser.add_argument("--configuration", default=None, help="Optional build configuration.")
+    tests_parser.add_argument("--filter", default=None, help="Optional test filter.")
     tests_parser.set_defaults(func=run_dotnet_tests)
 
     targeted_tests_parser = subparsers.add_parser(
@@ -149,6 +152,10 @@ def stryker_concurrency_args(args: argparse.Namespace) -> list[str]:
     if concurrency is None or concurrency <= 0:
         return []
     return ["--concurrency", str(concurrency)]
+
+
+def optional_argument(name: str, value: str | None) -> list[str]:
+    return [name, value] if value else []
 
 
 def get_paths() -> RunnerPaths:
@@ -241,6 +248,9 @@ def run_dotnet_tests(args: argparse.Namespace) -> int:
             paths=paths,
             framework=args.framework,
             collector=None,
+            # The "main" command shares this function and has neither option.
+            configuration=getattr(args, "configuration", None),
+            test_filter=getattr(args, "filter", None),
         )
         all_attempts.extend(result.collector_attempts)
         all_artifacts.extend(result.coverage_artifacts)
@@ -378,6 +388,7 @@ def run_dotnet_build(args: argparse.Namespace) -> int:
                 "build",
                 str(solution_path),
                 "--nologo",
+                *optional_argument("--configuration", getattr(args, "configuration", None)),
             ],
             cwd=paths.project_dir,
             check=False,
@@ -568,6 +579,8 @@ def run_dotnet_test_command(
         paths: RunnerPaths,
         framework: str | None,
         collector: str | None,
+        configuration: str | None = None,
+        test_filter: str | None = None,
 ) -> CommandResult:
     collectors = build_collector_order(collector)
 
@@ -595,6 +608,8 @@ def run_dotnet_test_command(
 
         if framework:
             command.extend(["--framework", framework])
+        command.extend(optional_argument("--configuration", configuration))
+        command.extend(optional_argument("--filter", test_filter))
 
         print(f"Running dotnet test with collector: {collector}")
         result = run_process(command, cwd=paths.project_dir, check=False, capture_output=True)

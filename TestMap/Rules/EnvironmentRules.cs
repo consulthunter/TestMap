@@ -26,24 +26,31 @@ public static class EnvironmentRules
 
     public static RepositoryEnvironment Decide(EnvironmentInput input)
     {
-        var framework = TargetFramework(input);
+        var ci = CiRules.Job(input);
+        var framework = TargetFramework(input, ci);
         return new RepositoryEnvironment
         {
             Answers =
             [
-                OperatingSystem(input),
-                Sdk(input),
+                ci.Answer,
+                CiRules.TestProjects(input, ci),
+                OperatingSystem(input, ci),
+                Sdk(input, ci),
                 Runtime(input),
                 framework,
-                TestCommand(input, framework)
-            ]
+                TestCommand(input, ci, framework)
+            ],
+            Configuration = ci.Configuration.Length > 0 ? ci.Configuration : null,
+            Filter = ci.Filter.Length > 0 ? ci.Filter : null,
+            NotRunByCi = ci.LeftOut
         };
     }
 
-    [Rule(RuleGroup.Environment, 2, OperatingSystemId, "Linux or Windows?",
+    [Rule(RuleGroup.Environment, 4, OperatingSystemId, "Linux or Windows?",
         Steps =
         [
-            "**CI**, once it is read.",
+            "**CI:** Linux, when the job runs on Linux. Windows, when it runs on Windows and a project needs it, as " +
+            "in the next step.",
             "**Project files:** Windows, when a project in the solutions sets `UseWPF` or `UseWindowsForms`, " +
             "targets the Windows platform, a `-windows` framework or the old .NET Framework (`net48` and " +
             "similar), has a `win…` runtime identifier, or references a package with `windowsdesktop` or " +
@@ -53,13 +60,16 @@ public static class EnvironmentRules
         Notes =
         [
             "One such project is enough, also when it isn't a test project.",
+            "When the CI tests only on Windows or macOS and no project needs Windows, TestMap takes Linux and the " +
+            "reason names the job. It doesn't try Windows afterwards.",
             "This decides for the baseline run of the whole repository. The later runs for one method use the " +
             "Docker context of the config (`DefaultContext`), whatever this rule says."
         ],
         Recorded = "`environment_records`")]
-    public static EnvironmentAnswer OperatingSystem(EnvironmentInput input)
+    public static EnvironmentAnswer OperatingSystem(EnvironmentInput input, CiChoice ci)
     {
-        if (input.Ci.TryGetValue(OperatingSystemId, out var ci)) return ci;
+        if (ci.Job is { System: Linux } job)
+            return FromCi(OperatingSystemId, Linux, job.SystemPlace, "The job runs on Linux.");
 
         var needing = input.Projects
             .Where(x => x.BuildMetadata.WindowsRequirement is WindowsRequirementType.Required
@@ -67,12 +77,22 @@ public static class EnvironmentRules
             .OrderBy(x => x.BuildMetadata.WindowsRequirement != WindowsRequirementType.Required)
             .ToList();
         if (needing.Count == 0)
-            return Default(OperatingSystemId, Linux, "No project in the solutions needs Windows.");
+            return Default(OperatingSystemId, Linux, "No project in the solutions needs Windows." + ci.Job switch
+            {
+                null => string.Empty,
+                { System: "" } => $" The system of the CI job can't be told ({ci.Job.SystemPlace}).",
+                _ => $" The CI tests only on {(ci.Job.System == Windows ? "Windows" : "macOS")} " +
+                     $"({ci.Job.SystemPlace}), so this is a try."
+            });
 
         var first = needing[0];
         var reason = string.IsNullOrEmpty(first.BuildMetadata.WindowsRequirementReason)
             ? "needs Windows"
             : first.BuildMetadata.WindowsRequirementReason;
+        if (ci.Job is { System: Windows })
+            return FromCi(OperatingSystemId, Windows, ci.Job.SystemPlace,
+                $"The job runs on Windows, and {Path.GetFileName(first.FilePath)} {reason}.");
+
         return FromProject(
             OperatingSystemId,
             Windows,
@@ -84,29 +104,51 @@ public static class EnvironmentRules
                 : $"The project {reason}. {needing.Count} projects need Windows in all.");
     }
 
-    [Rule(RuleGroup.Environment, 3, SdkId, "Which .NET SDK builds the repository?",
+    [Rule(RuleGroup.Environment, 5, SdkId, "Which .NET SDK builds the repository?",
         Steps =
         [
-            "**CI**, once it is read.",
+            "**CI:** the version that `actions/setup-dotnet` installs before the tests. Of several, the newest, " +
+            "unless the `global.json` at the top names a version: that then picks among them.",
             "**`global.json`** at the top of the repository, when it names an SDK version. `dotnet` then picks " +
             "an installed SDK by the `rollForward` in the same file, and fails when none fits.",
             "**Default:** the newest SDK in the image."
         ],
         Notes =
         [
-            "TestMap passes no version on. This is how `dotnet` chooses, and the record says what it was given. " +
-            "[SETUP.md](../SETUP.md) lists the SDKs in the images.",
+            "**TestMap passes no version on yet.** In the image, `dotnet` still picks by the `global.json` or takes " +
+            "the newest, whatever the CI installs. An image for each repository will use this answer " +
+            "([#46](https://github.com/consulthunter/testmap/issues/46)). [SETUP.md](../SETUP.md) lists the SDKs in the images.",
+            "A GitHub runner also has SDKs of its own, and `dotnet` takes the newest of all when no `global.json` " +
+            "picks. So a job can have built with a newer SDK than the one it installs.",
             "A `global.json` in a deeper folder isn't used, because the build and the tests start at the top. " +
             "Two later steps start in a project's folder, where the nearest one counts: the build that checks a " +
             "generated test, and the mutation run for one method."
         ],
         Recorded = "`environment_records`")]
-    public static EnvironmentAnswer Sdk(EnvironmentInput input)
+    public static EnvironmentAnswer Sdk(EnvironmentInput input, CiChoice ci)
     {
-        if (input.Ci.TryGetValue(SdkId, out var ci)) return ci;
-
         var path = Path.Combine(input.RepositoryDirectory, GlobalJsonSdk.FileName);
         var sdk = GlobalJsonSdk.Read(path);
+        var installed = ci.Job?.Sdks ?? [];
+        if (installed.Count == 1 || (installed.Count > 1 && sdk.Version.Length == 0))
+            return FromCi(
+                SdkId,
+                CiRules.NewestSdk(installed),
+                ci.Job!.SdkPlace!,
+                (installed.Count == 1
+                    ? "The job installs this version."
+                    : $"The newest that the job installs, of {string.Join(", ", installed)}.") +
+                (sdk.Version.Length > 0
+                    ? $" The global.json asks for {sdk.Version}, and picks in the image."
+                    : " The image still uses its newest."));
+
+        var note = ci.Job switch
+        {
+            null => string.Empty,
+            { SdkProblem.Length: > 0 } => $" The CI job doesn't help: {ci.Job.SdkProblem}.",
+            { Sdks.Count: > 1 } => $" The CI job installs {string.Join(", ", installed)} ({ci.Job.SdkPlace}).",
+            _ => " The CI job names no version."
+        };
         if (sdk.Version.Length > 0)
             return new EnvironmentAnswer(
                 SdkId,
@@ -115,21 +157,20 @@ public static class EnvironmentRules
                 GlobalJsonSdk.FileName,
                 sdk.Line,
                 sdk.RollForward.Length > 0
-                    ? $"global.json asks for this version, with rollForward {sdk.RollForward}."
-                    : "global.json asks for this version and sets no rollForward.");
+                    ? $"global.json asks for this version, with rollForward {sdk.RollForward}.{note}"
+                    : $"global.json asks for this version and sets no rollForward.{note}");
 
         return Default(
             SdkId,
             NewestInImage,
-            File.Exists(path)
+            (File.Exists(path)
                 ? "The global.json at the top of the repository names no SDK version."
-                : "The repository has no global.json at its top.");
+                : "The repository has no global.json at its top.") + note);
     }
 
-    [Rule(RuleGroup.Environment, 4, RuntimeId, "Which .NET runtime do the tests run on?",
+    [Rule(RuleGroup.Environment, 6, RuntimeId, "Which .NET runtime do the tests run on?",
         Steps =
         [
-            "**CI**, once it is read.",
             "**Default:** the newest runtime in the image, because the images set " +
             "`DOTNET_ROLL_FORWARD=latestMajor`."
         ],
@@ -138,20 +179,20 @@ public static class EnvironmentRules
             "So a test built for .NET 8 runs on the newest .NET, although .NET 8 is installed too. .NET applies " +
             "this setting also when the version a program asks for is there " +
             "([Microsoft](https://learn.microsoft.com/en-us/dotnet/core/versions/selection)).",
-            "Tests for the old .NET Framework run on Windows and aren't affected."
+            "Tests for the old .NET Framework run on Windows and aren't affected.",
+            "A CI runs them on the runtime of their framework. TestMap doesn't take that over yet."
         ],
         Recorded = "`environment_records`")]
     public static EnvironmentAnswer Runtime(EnvironmentInput input)
     {
-        return input.Ci.TryGetValue(RuntimeId, out var ci)
-            ? ci
-            : Default(RuntimeId, NewestInImage, "The images set DOTNET_ROLL_FORWARD=latestMajor.");
+        return Default(RuntimeId, NewestInImage, "The images set DOTNET_ROLL_FORWARD=latestMajor.");
     }
 
-    [Rule(RuleGroup.Environment, 5, TargetFrameworkId, "Which target framework do the tests run as?",
+    [Rule(RuleGroup.Environment, 7, TargetFrameworkId, "Which target framework do the tests run as?",
         Steps =
         [
-            "**CI**, once it is read.",
+            "**CI:** the framework that the job gives to `dotnet test`, when every test project lists it. Of several, " +
+            "the newest that they all list.",
             "**Project files:** the newest framework that every test project lists. .NET 5 and later come " +
             "before .NET Core and .NET Standard, and the old .NET Framework comes last.",
             "**Default:** when the test projects share no framework, `dotnet test` gets none and runs every " +
@@ -166,11 +207,17 @@ public static class EnvironmentRules
             "sharing none."
         ],
         Recorded = "`environment_records`")]
-    public static EnvironmentAnswer TargetFramework(EnvironmentInput input)
+    public static EnvironmentAnswer TargetFramework(EnvironmentInput input, CiChoice ci)
     {
-        if (input.Ci.TryGetValue(TargetFrameworkId, out var ci)) return ci;
-
         var testProjects = input.Projects.Where(x => x.BuildMetadata.IsTestProject).ToList();
+        var note = string.Empty;
+        if (ci.Framework.Length > 0)
+        {
+            if (testProjects.All(x => FrameworksOf(x).Contains(ci.Framework, StringComparer.OrdinalIgnoreCase)))
+                return FromCi(TargetFrameworkId, ci.Framework, ci.Command!.Place, "The job tests this framework.");
+            note = $" The CI job tests {ci.Framework}, which not every test project lists ({ci.Command!.Place}).";
+        }
+
         if (testProjects.Count == 0)
             return Default(TargetFrameworkId, EveryFramework, "No test project was found.");
 
@@ -179,7 +226,7 @@ public static class EnvironmentRules
             .Aggregate((all, next) => all.Intersect(next, StringComparer.OrdinalIgnoreCase).ToList());
         var newest = TargetFrameworks.Newest(shared);
         if (string.IsNullOrWhiteSpace(newest))
-            return Default(TargetFrameworkId, EveryFramework, "The test projects share no target framework.");
+            return Default(TargetFrameworkId, EveryFramework, "The test projects share no target framework." + note);
 
         return FromProject(
             TargetFrameworkId,
@@ -187,20 +234,25 @@ public static class EnvironmentRules
             input,
             testProjects[0],
             testProjects[0].BuildMetadata.BuildTargetsLine,
-            testProjects.Count == 1
+            (testProjects.Count == 1
                 ? "The newest framework that the test project lists."
-                : $"The newest framework that all {testProjects.Count} test projects list.");
+                : $"The newest framework that all {testProjects.Count} test projects list.") + note);
     }
 
-    [Rule(RuleGroup.Environment, 6, TestCommandId, "Which command runs the tests?",
+    [Rule(RuleGroup.Environment, 8, TestCommandId, "Which command runs the tests?",
         Steps =
         [
-            "**CI**, once it is read.",
-            "**Default:** `dotnet test <solution> --framework <framework>`, once for each solution and without a " +
-            "filter."
+            "**CI:** `dotnet test <solution> --framework <framework>` with the `--configuration` and the `--filter` " +
+            "of the job, once for each solution. The build before it gets the configuration too.",
+            "**Default:** the same without a configuration or a filter."
         ],
         Notes =
         [
+            "Only those values are taken from the CI. Each is checked and passed on by itself, never as the text " +
+            "of the command. The solutions stay the ones that TestMap found, so test projects that the job leaves out " +
+            "run with its settings too.",
+            "Mutation testing and the runs for one method use neither the configuration nor the filter. So their " +
+            "coverage is that of a Debug build, also when the CI tests Release.",
             "TestMap adds a coverage collector, and the options that write result files. It tries " +
             "`XPlat Code Coverage` first and then `Code Coverage;Format=Cobertura`, and stops at the first that " +
             "gives a coverage file. So the tests can run twice.",
@@ -208,15 +260,24 @@ public static class EnvironmentRules
             "packages: `XPlat Code Coverage` with `coverlet.collector`, else `Code Coverage;Format=Cobertura`."
         ],
         Recorded = "`environment_records`")]
-    public static EnvironmentAnswer TestCommand(EnvironmentInput input, EnvironmentAnswer targetFramework)
+    public static EnvironmentAnswer TestCommand(
+        EnvironmentInput input,
+        CiChoice ci,
+        EnvironmentAnswer targetFramework)
     {
-        if (input.Ci.TryGetValue(TestCommandId, out var ci)) return ci;
+        var arguments = targetFramework.Value == EveryFramework ? string.Empty : $" --framework {targetFramework.Value}";
+        if (ci.Configuration.Length > 0) arguments += $" --configuration {ci.Configuration}";
+        if (ci.Filter.Length > 0) arguments += $" --filter \"{ci.Filter}\"";
 
-        var framework = targetFramework.Value == EveryFramework ? string.Empty : $" --framework {targetFramework.Value}";
-        return Default(
-            TestCommandId,
-            string.Join("; ", input.Solutions.Select(solution => $"dotnet test {solution}{framework}")),
-            "TestMap's own command for every repository.");
+        var command = string.Join("; ", input.Solutions.Select(solution => $"dotnet test {solution}{arguments}"));
+        return ci.Job == null
+            ? Default(TestCommandId, command, "TestMap's own command for every repository.")
+            : FromCi(TestCommandId, command, ci.Command!.Place, "The job's command, for the solutions that TestMap found.");
+    }
+
+    private static EnvironmentAnswer FromCi(string question, string value, CiPlace place, string reason)
+    {
+        return new EnvironmentAnswer(question, value, EnvironmentSources.Ci, place.File, place.Line, reason);
     }
 
     private static EnvironmentAnswer Default(string question, string value, string reason)
@@ -241,7 +302,7 @@ public static class EnvironmentRules
             reason);
     }
 
-    private static List<string> FrameworksOf(CSharpProjectModel project)
+    internal static List<string> FrameworksOf(CSharpProjectModel project)
     {
         return (project.BuildMetadata.BuildTargets.Count > 0
                 ? project.BuildMetadata.BuildTargets

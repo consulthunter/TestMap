@@ -119,6 +119,28 @@ public sealed class BuildTestDockerCommandFactoryTests
     }
 
     /// <summary>
+    /// Verifies that the configuration and the filter of a project's CI reach the build and the baseline tests.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void CreateBuildAndBaselineTestsArgs_WithCiValues_PassesEachQuoted()
+    {
+        // Act
+        var build = BuildTestDockerCommandFactory.CreateBaselineBuildArgs(
+            DockerRuntimePathMapper.LinuxContextName, Container, "-v x", "testmap-runner", "baseline_123",
+            ["Sample.sln"], configuration: "Release");
+        var tests = BuildTestDockerCommandFactory.CreateBaselineTestsArgs(
+            DockerRuntimePathMapper.LinuxContextName, Container, "-v x", "testmap-runner", "baseline_123",
+            ["Sample.sln"], null, configuration: "Release", filter: "Category!=Slow&Name!~Live");
+
+        // Assert
+        Assert.EndsWith("--solutions \"Sample.sln\" --configuration \"Release\"", build);
+        Assert.EndsWith(
+            "--solutions \"Sample.sln\" --configuration \"Release\" --filter \"Category!=Slow&Name!~Live\"",
+            tests);
+    }
+
+    /// <summary>
     /// Verifies that baseline test commands omit framework arguments when no common framework exists.
     /// </summary>
     [Fact]
