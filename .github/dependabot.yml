@@ -1,0 +1,70 @@
+# Dependabot (https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference)
+#
+# GitHub reads this file only from the default branch (main). Version updates check `v4` and open their pull
+# requests there. When v4 is released, change `target-branch` to the working branch that follows it.
+# Security updates ignore `target-branch` and always go to the default branch.
+#
+# Packages that can change what TestMap measures have their own group, so they are reviewed on their own
+# (AGENTS.md, "Invariants").
+
+version: 2
+updates:
+  - package-ecosystem: "nuget"
+    directories:
+      - "/TestMap"
+      - "/TestMap.UnitTests"
+      - "/TestMap.IntegrationTests"
+      - "/TestMap.EndToEndTests"
+    target-branch: "v4"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    groups:
+      measurement:
+        patterns:
+          - "Microsoft.CodeAnalysis*"
+          - "Microsoft.Build*"
+          - "Microsoft.NET.StringTools"
+          - "Microsoft.SemanticKernel*"
+          - "DotNetCodeMetrics.Core"
+          - "XNoseNext.Core"
+      nuget-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      nuget-major:
+        patterns: ["*"]
+        update-types: ["major"]
+
+  - package-ecosystem: "uv"
+    directory: "/Analysis"
+    target-branch: "v4"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    groups:
+      measurement-python:
+        patterns: ["pandas", "numpy", "scipy"]
+      python:
+        patterns: ["*"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "v4"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    groups:
+      actions:
+        patterns: ["*"]

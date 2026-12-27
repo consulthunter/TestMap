@@ -58,12 +58,46 @@ terminal, not from an IDE.
 
 ## Working Conventions
 
-- Work on `dev`; `main` is the PR base. Commit only when asked.
+- Version 4 is built on `v4`: branch from it (`feature/<topic>`, `fix/<topic>`, `docs/<topic>`) and open the
+  pull request into it. `dev` is version 3 and takes only fixes that a running study needs; `dev` is then
+  merged into `v4`, never the other way round. `main` holds releases.
+- The build check runs the unit tests on every pull request and must pass. Merging waits for the
+  maintainer's yes to that pull request. Commit only when asked.
 - Commit messages: `fix(scope): <present participle> ...`, for example
   `fix(mapping): tracing once per analysis pass and upserting mappings`.
 - Experiments usually run on a separate machine. Before reviewing pilot data, confirm which build
   produced it (`__EFMigrationsHistory`, stack-trace paths, log formats).
 - Code and comments follow the surrounding style; tests use xUnit with `[Trait("Category", ...)]`.
+
+## Records
+
+This repository is public, and so are its issues, pull requests and build logs. Leave out unpublished
+results, folder paths from someone's machine, keys, and private endpoint details.
+
+- **Open bugs are GitHub issues** with the `bug` label (the Bug report form). File one when you find a bug
+  you are not fixing now. It stays open until the fix is on `main`: put `Fixes #<n>` in the fixing commit's
+  message, and GitHub closes it when that commit reaches `main`.
+- **Every feature belongs to a plan.** A plan with work left is an issue with the label `plan`, and each
+  feature is a sub-issue of it (label `enhancement`, or `run` when it is a real run). Before you build one,
+  find its issue, or add it under its plan. Name it in the pull request (`Feature: #<n>`).
+- **A finished feature updates its docs in the same pull request:** the page in `Docs/` that describes what
+  changed, and `Analysis/docs/data_reference.md` when a column changes.
+- **A feature's issue closes when it is built on `v4`.** Closing keywords only work on `main`, so close it by
+  hand after the merge, with the pull request in the comment ([how](CONTRIBUTING.md#plans-and-features)).
+
+## Skills
+
+The steps we repeat are skills in `.claude/skills/`; `/<name>` starts one. The rules stay on this page and in
+[CONTRIBUTING.md](CONTRIBUTING.md): when a skill disagrees with them, they win, and the skill gets fixed.
+
+| Skill | Use it |
+|---|---|
+| [create-plan](.claude/skills/create-plan/SKILL.md) | to plan a feature, study or refactor, and to open its issue and sub-issues once the plan is approved |
+| [file-bug](.claude/skills/file-bug/SKILL.md) | for a bug you are not fixing now |
+| [finish-feature](.claude/skills/finish-feature/SKILL.md) | when a feature's code works: docs, results it changes, the pull request, and its issue after the merge |
+| [review-project](.claude/skills/review-project/SKILL.md) | to compare plans, docs, issues and pull requests with the code. Reports first, changes only what is picked |
+
+None of them merges, or posts anything, without a yes.
 
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,

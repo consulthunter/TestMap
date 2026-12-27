@@ -72,6 +72,7 @@ auditable bundle was published but the screening set is incomplete.
 - [Analysis](Analysis/README.md): building evaluation and MSR datasets from experiment outputs, with
   the [data reference](Analysis/docs/data_reference.md) for every derived column.
 - [Replication](Replication/README.md): data and steps for reproducing the published studies.
+- [Contributing](CONTRIBUTING.md): branches, pull requests, plans and bugs.
 
 ## Stable And Experimental Surfaces
 
