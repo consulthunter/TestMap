@@ -26,7 +26,10 @@ Replication/
 Replication.zip
 coverage/
 .ai/
-.claude/
+# Keep local agent settings out, but version the project's skills.
+.claude/*
+!.claude/skills/
+!.claude/references/
 # Keep generated Spec Kit state local, but version the research constitution and
 # the templates whose behavior it governs.
 .specify/*

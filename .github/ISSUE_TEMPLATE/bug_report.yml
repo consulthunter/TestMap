@@ -1,0 +1,99 @@
+name: Bug report
+description: A step, a run or a command did something wrong.
+title: "[bug] <step>: <what went wrong>"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is public. Leave out keys, tokens, `.env`, private endpoint addresses, folder paths with
+        your user name, and results of a study that isn't published. Shorten paths to start at the repository.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened
+      description: One or two sentences. What did TestMap do, and why is it wrong?
+    validations:
+      required: true
+  - type: dropdown
+    id: step
+    attributes:
+      label: Step
+      options:
+        - targets (create, verify, check-projects)
+        - clone and checkout
+        - static analysis
+        - build and test
+        - coverage
+        - mutation
+        - candidate selection
+        - LLM attempt
+        - agent attempt
+        - experiment (cohort, budget, resume)
+        - results and Analysis
+        - setup and Docker images
+        - something else
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: TestMap commit and branch, OS, .NET SDK, Docker version and context, and the image when a container was involved.
+      placeholder: |
+        TestMap: v4 @ 1a2b3c4
+        OS: Windows 11, Docker Desktop 4.x (desktop-linux)
+        .NET SDK: 10.0.x
+        Image: testmap-validation-sdk-all, sha256:...
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and target
+      description: The command you ran, the settings that matter from the config, and the target (owner/repository and full commit).
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: The log lines around the failure, exit codes, or the columns of the row that is wrong.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Ideally one target and one candidate, with its own output, log and temp folders.
+      placeholder: |
+        1. ...
+        2. dotnet run --project TestMap -- experiment --config <config>.json
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual
+      description: What should have happened, and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: results
+    attributes:
+      label: Does it change recorded results?
+      description: Rows that are wrong, missing or counted under the wrong outcome.
+      options:
+        - "Yes"
+        - "No"
+        - Not known yet
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Suspected cause and notes
+      description: Optional. Mark guesses as guesses. If results change, say how to tell the affected rows apart.
