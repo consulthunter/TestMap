@@ -1,9 +1,11 @@
 using System.Diagnostics;
+using System.Text;
 using TestMap.App;
+using TestMap.Services.TestExecution.Images;
 
 namespace TestMap.Services.TestExecution;
 
-public sealed class DockerCommandRunner
+public sealed class DockerCommandRunner : IDockerCli
 {
     private readonly ProjectContext _context;
     private readonly DockerRuntimePathMapper _pathMapper;
@@ -49,6 +51,32 @@ public sealed class DockerCommandRunner
         var error = await stderrTask;
 
         return new ProcessExecutionResult(process.ExitCode, output, error);
+    }
+
+    public async Task<ProcessExecutionResult> RunDockerAsync(IReadOnlyList<string> arguments, Stream? output = null)
+    {
+        var startInfo = new ProcessStartInfo("docker")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        foreach (var argument in arguments) startInfo.ArgumentList.Add(argument);
+
+        using var process = new Process();
+        process.StartInfo = startInfo;
+        process.Start();
+
+        var errorTask = process.StandardError.ReadToEndAsync();
+        var text = string.Empty;
+        if (output == null) text = await process.StandardOutput.ReadToEndAsync();
+        else await process.StandardOutput.BaseStream.CopyToAsync(output);
+
+        await process.WaitForExitAsync();
+        return new ProcessExecutionResult(process.ExitCode, text, await errorTask);
     }
 
     public async Task EnsureDockerContextReadyAsync(string context)
