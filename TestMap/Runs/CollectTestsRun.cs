@@ -13,7 +13,7 @@ public class CollectTestsRun : IPipelineRun
     private readonly CollectCodeMetricsStep _collectCodeMetricsStep;
     private readonly EnrichTestMetadataStep _enrichTestMetadataStep;
     private readonly CollectTestSmellsStep _collectTestSmellsStep;
-    private readonly BuildTestStep _buildTestStep;
+    private readonly BuildTestInOwnImageStep _buildTestStep;
     private readonly WriteCollectTestsResultStep _writeCollectTestsResultStep;
 
     public CollectTestsRun(
@@ -25,7 +25,7 @@ public class CollectTestsRun : IPipelineRun
         CollectCodeMetricsStep collectCodeMetricsStep,
         EnrichTestMetadataStep enrichTestMetadataStep,
         CollectTestSmellsStep collectTestSmellsStep,
-        BuildTestStep buildTestStep,
+        BuildTestInOwnImageStep buildTestStep,
         WriteCollectTestsResultStep writeCollectTestsResultStep
     )
     {

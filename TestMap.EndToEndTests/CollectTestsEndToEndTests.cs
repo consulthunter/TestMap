@@ -10,6 +10,7 @@ using TestMap.Models.Configuration;
 using TestMap.Models.Testing;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Testing;
+using TestMap.Runs;
 using TestMap.Services;
 using TestMap.Services.Configuration;
 
@@ -75,6 +76,9 @@ public sealed class CollectTestsEndToEndTests : IDisposable
 
         await using var provider = BuildServiceProvider(configurationService, config, context);
         await InitializeDatabaseAsync(provider);
+
+        // The real run can be put together, with the step that builds an image. This test doesn't start that step.
+        Assert.NotNull(provider.GetRequiredService<CollectTestsRun>());
 
         var pipeline = new RunPipeline(
         [

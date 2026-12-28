@@ -8,6 +8,7 @@ using TestMap.Persistence.Ef.Repositories;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Rules;
 using TestMap.Services.ProjectDiscovery.Ci;
+using TestMap.Services.TestExecution.Images;
 
 namespace TestMap.Services.TestExecution;
 
@@ -23,6 +24,7 @@ public class BuildTestService : IBuildTestService
     private readonly ProjectArtifactCleanupService _artifactCleanupService;
     private readonly DockerRuntimePathMapper _pathMapper;
     private readonly DockerCommandRunner _dockerCommandRunner;
+    private readonly RepositoryImageService _repositoryImages;
     private DockerContainerIdentity _container = null!;
     private string _runId = string.Empty;
     private string _runDate = string.Empty;
@@ -58,7 +60,8 @@ public class BuildTestService : IBuildTestService
         CallFailureService callFailureService,
         ProjectArtifactCleanupService artifactCleanupService,
         DockerRuntimePathMapper pathMapper,
-        DockerCommandRunner dockerCommandRunner)
+        DockerCommandRunner dockerCommandRunner,
+        RepositoryImageService repositoryImages)
     {
         _context = context;
         _resultCollector = resultCollector;
@@ -70,6 +73,7 @@ public class BuildTestService : IBuildTestService
         _artifactCleanupService = artifactCleanupService;
         _pathMapper = pathMapper;
         _dockerCommandRunner = dockerCommandRunner;
+        _repositoryImages = repositoryImages;
     }
 
     public async Task<TestRunModel> BuildTestAsync(BuildTestRunRequest request)
@@ -100,7 +104,7 @@ public class BuildTestService : IBuildTestService
 
             if (request.IsBaseline)
             {
-                await RunBaselineAsync(solutionFilenames);
+                await RunBaselineAsync(solutionFilenames, request);
             }
             else
             {
@@ -144,6 +148,16 @@ public class BuildTestService : IBuildTestService
                     Evidence = await ReadLatestLogAsync(CancellationToken.None) ?? string.Empty,
                     Source = "runner"
                 };
+        }
+        catch (RepositoryImageException ex)
+        {
+            await EnsureDiagnosticLogAsync(ex.Message);
+            LatestFailureAnalysis = ex.ToFailureAnalysis();
+            LatestRestoreSucceeded = ex.Phase is ImagePhase.Build or ImagePhase.Check;
+            LatestBuildSucceeded = ex.Phase is ImagePhase.Check;
+            LatestTestsExecuted = ex.Phase is ImagePhase.Check;
+            _context.Project.Logger?.Error(
+                "The repository gets no image. Phase {Phase}: {Reason}", ex.Phase, ex.Message);
         }
         catch (ProcessExecutionException ex)
         {
@@ -323,12 +337,12 @@ public class BuildTestService : IBuildTestService
         await _dockerCommandRunner.RunProcessAsync("docker", args);
     }
 
-    private async Task RunBaselineAsync(List<string> solutionFilenames)
+    private async Task RunBaselineAsync(List<string> solutionFilenames, BuildTestRunRequest request)
     {
         if (solutionFilenames.Count == 0)
             throw new InvalidOperationException("Baseline test runs require at least one solution.");
 
-        var environment = await DecideEnvironmentAsync(solutionFilenames);
+        var environment = await DecideEnvironmentAsync(solutionFilenames, request.UseRepositoryImage);
         var baselineFramework = environment.TargetFramework;
         var previousDockerContextOverride = _dockerContextOverride;
         _dockerContextOverride = ResolveDockerContext(environment.RequiresWindows);
@@ -348,6 +362,13 @@ public class BuildTestService : IBuildTestService
             LatestDockerContext = CurrentDockerContext;
             LatestDockerOs = ResolveDockerOs(LatestDockerContext);
 
+            if (environment.ImageDotNet != null)
+            {
+                await RunBaselineInOwnImageAsync(request, environment);
+                _completedMutationTargets.AddRange(solutionFilenames);
+                return;
+            }
+
             await RunDockerDotnetBuildForSolutionsAsync(solutionFilenames, environment);
             await WaitForActiveContainerAsync();
             LatestRestoreSucceeded = true;
@@ -366,6 +387,48 @@ public class BuildTestService : IBuildTestService
             _dockerContextOverride = previousDockerContextOverride;
         }
     }
+
+    /// <summary>
+    /// The first of the three check runs is the baseline, so the tests don't run a fourth time. No container
+    /// gets the checkout: the results come out as files.
+    /// </summary>
+    private async Task RunBaselineInOwnImageAsync(BuildTestRunRequest request, RepositoryEnvironment environment)
+    {
+        await _dockerCommandRunner.EnsureDockerContextReadyAsync(CurrentDockerContext);
+        await RemoveLeftoverContainersAsync();
+
+        LatestLogPath = ContainerLogPath;
+        var image = new RepositoryImageRequest
+        {
+            DockerContext = CurrentDockerContext,
+            Name = CreateRepositoryImageName(),
+            Commit = ImageCommit,
+            ToolsImage = ValidationDockerImage,
+            Solutions = request.Solutions
+                .Select(x => Path.GetRelativePath(_context.Project.DirectoryPath, x).Replace('\\', '/'))
+                .ToList(),
+            Environment = environment,
+            RunId = _runId,
+            Container = _container,
+            LogPath = ContainerLogPath
+        };
+
+        await _repositoryImages.BuildAndCheckAsync(image);
+        LatestRestoreSucceeded = true;
+        LatestBuildSucceeded = true;
+        LatestTestsExecuted = true;
+
+        await _repositoryImages.RunMutationAsync(image, StrykerConcurrency);
+    }
+
+    private string CreateRepositoryImageName()
+    {
+        return RepositoryImageName.Create(
+            _context.Project.Owner, _context.Project.RepoName, ImageCommit);
+    }
+
+    /// <summary>The pinned commit, or for a target without one the commit that the clone is at.</summary>
+    private string ImageCommit => _context.VerifiedBaseCommit ?? _context.Project.Commit ?? string.Empty;
 
     private async Task RunDockerBaselineTestsAsync(List<string> solutionFilenames, RepositoryEnvironment environment)
     {
@@ -679,11 +742,7 @@ public class BuildTestService : IBuildTestService
 
     private async Task CaptureContainerLogsAsync()
     {
-        var logsFilePath =
-            (_context.Project.LogsFilePath ?? throw new InvalidOperationException("LogsFilePath is null.")).Replace(
-                ".log",
-                "") + $"-docker-{_runId}.log";
-
+        var logsFilePath = ContainerLogPath;
         var context = CurrentDockerContext;
         var logs = await _dockerCommandRunner.RunProcessAllowFailureAsync(
             "docker",
@@ -705,9 +764,14 @@ public class BuildTestService : IBuildTestService
             $"--context {context} rm {_container.Name}");
     }
 
+    private string ContainerLogPath =>
+        (_context.Project.LogsFilePath ?? throw new InvalidOperationException("LogsFilePath is null.")).Replace(
+            ".log",
+            "") + $"-docker-{_runId}.log";
+
     private async Task EnsureDiagnosticLogAsync(string diagnostics)
     {
-        if (!string.IsNullOrWhiteSpace(LatestLogPath)) return;
+        if (!string.IsNullOrWhiteSpace(LatestLogPath) && File.Exists(LatestLogPath)) return;
 
         var diagnosticPath =
             (_context.Project.LogsFilePath ?? throw new InvalidOperationException("LogsFilePath is null.")).Replace(
@@ -809,7 +873,9 @@ public class BuildTestService : IBuildTestService
     /// Decides which environment the tests of these solutions run in, and saves the answers before anything
     /// runs, so that they are also there for a repository that doesn't build.
     /// </summary>
-    private async Task<RepositoryEnvironment> DecideEnvironmentAsync(List<string> solutionFilenames)
+    private async Task<RepositoryEnvironment> DecideEnvironmentAsync(
+        List<string> solutionFilenames,
+        bool useRepositoryImage)
     {
         var projects = GetProjectsForSolutions(solutionFilenames).ToList();
         var environment = EnvironmentRules.Decide(new EnvironmentInput
@@ -817,7 +883,8 @@ public class BuildTestService : IBuildTestService
             RepositoryDirectory = _context.Project.DirectoryPath!,
             Solutions = solutionFilenames,
             Projects = projects,
-            Ci = CiWorkflowReader.Read(_context.Project.DirectoryPath!)
+            Ci = CiWorkflowReader.Read(_context.Project.DirectoryPath!),
+            RepositoryImage = useRepositoryImage ? CreateRepositoryImageName() : null
         });
         await _environmentRecordRepository.ReplaceAsync(_context.Project.DbId, environment);
         foreach (var answer in environment.Answers)
