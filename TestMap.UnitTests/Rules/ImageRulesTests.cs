@@ -84,20 +84,37 @@ public sealed class ImageRulesTests : IDisposable
 
     [Theory]
     [Trait("Category", "Unit")]
-    [InlineData("a,b|a,b|b,a", true, "All 3 runs without a network found the same 2 tests.")]
-    [InlineData("a,b|a|a,b", false, "Run 2 found other tests than run 1: 1 missing, 0 new. Among them: b.")]
-    [InlineData("a|a|a,c", false, "Run 3 found other tests than run 1: 0 missing, 1 new. Among them: c.")]
-    [InlineData("a,b|a,c|a,b", false, "Run 2 found other tests than run 1: 1 missing, 1 new. Among them: b; c.")]
-    [InlineData("a||a", false, "Run 2 without a network found no tests.")]
-    [InlineData("||", false, "Run 1 without a network found no tests.")]
-    [InlineData("a|a", false, "The tests ran only 2 of 3 times.")]
-    public void Check_KeepsOnlyThreeRunsWithTheSameTests(string runs, bool kept, string reason)
+    // Each test is a method and its arguments. A question mark is one whose method isn't known.
+    [InlineData("A,B|A,B|B,A", true, "names", "All 3 runs without a network found the same 2 tests.")]
+    [InlineData("A(1),B|A(2),B|A(3),B", true, "methods",
+        "All 3 runs without a network found the same 2 test methods, but not the same cases. Methods with other cases: 1, " +
+        "and with another number of cases: 0. Among them, with the cases of each run: A (1, 1, 1).")]
+    [InlineData("A(1),A(2),A(3),B(1)|A(1),B(2)|A(1),A(2),A(3),B(1)", true, "methods",
+        "All 3 runs without a network found the same 2 test methods, but not the same cases. Methods with other cases: 2, " +
+        "and with another number of cases: 1. Among them, with the cases of each run: A (3, 1, 3); B (1, 1, 1).")]
+    [InlineData("A,B|A|A,B", false, "methods",
+        "Run 2 found other test methods than run 1: 1 missing, 0 new. Among them: B.")]
+    [InlineData("A(1),B|A(2)|A(3),B", false, "methods",
+        "Run 2 found other test methods than run 1: 1 missing, 0 new. Among them: B.")]
+    [InlineData("A|A|A,C", false, "methods",
+        "Run 3 found other test methods than run 1: 0 missing, 1 new. Among them: C.")]
+    [InlineData("A,?x 1|A,?x 2|A,?x 1", false, "methods",
+        "Run 2 found other test methods than run 1: 1 missing, 1 new. Among them: ?x 1; ?x 2. " +
+        "The result files don't say the method of 2 of them, so the whole name counted.")]
+    [InlineData("A||A", false, "", "Run 2 without a network found no tests.")]
+    [InlineData("||", false, "", "Run 1 without a network found no tests.")]
+    [InlineData("A|A", false, "", "The tests ran only 2 of 3 times.")]
+    public void Check_ComparesNamesFirstAndThenMethods(string runs, bool kept, string comparedBy, string reason)
     {
         var verdict = ImageRules.Check(runs.Split('|')
-            .Select(IReadOnlySet<string> (x) => x.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet())
+            .Select(IReadOnlyCollection<FoundTest> (run) => run
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(x => new FoundTest(x, x[0] == '?' ? x : x.Split('(')[0], x[0] != '?', "Passed"))
+                .ToList())
             .ToList());
 
-        Assert.Equal(new ImageVerdict(kept, reason), verdict);
+        Assert.Equal((kept, comparedBy, reason), (verdict.Kept, verdict.ComparedBy, verdict.Reason));
+        Assert.Equal(comparedBy != "methods", verdict.Changed.Count == 0);
     }
 
     private RepositoryEnvironment Decide(

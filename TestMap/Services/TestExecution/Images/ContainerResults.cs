@@ -1,11 +1,9 @@
 using System.Formats.Tar;
 using System.Xml;
 using System.Xml.Linq;
+using TestMap.Rules;
 
 namespace TestMap.Services.TestExecution.Images;
-
-/// <summary>One test of a TRX file.</summary>
-internal sealed record FoundTest(string Name, string Outcome);
 
 /// <summary>Reads what a container wrote. Other people's code ran in there, so nothing in it is trusted.</summary>
 internal static class ContainerResults
@@ -52,19 +50,24 @@ internal static class ContainerResults
         using var reader = XmlReader.Create(trxPath, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
         var document = XDocument.Load(reader);
         var ns = document.Root?.Name.Namespace ?? XNamespace.None;
-        var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var owners = new Dictionary<string, (string Class, string? Method)>(StringComparer.OrdinalIgnoreCase);
         foreach (var test in document.Descendants(ns + "UnitTest"))
         {
             var assembly = ((string?)test.Attribute("storage") ?? string.Empty).Replace('\\', '/');
             var type = (string?)test.Element(ns + "TestMethod")?.Attribute("className");
-            owners[(string?)test.Attribute("id") ?? string.Empty] = $"{assembly} {type}";
+            var method = TestMethodName.Read(type, (string?)test.Element(ns + "TestMethod")?.Attribute("name"));
+            owners[(string?)test.Attribute("id") ?? string.Empty] =
+                ($"{assembly} {type}", method == null ? null : $"{assembly} {method}");
         }
 
         return document.Descendants(ns + "UnitTestResult")
-            .Select(result => new FoundTest(
-                $"{owners.GetValueOrDefault((string?)result.Attribute("testId") ?? string.Empty)} " +
-                $"{(string?)result.Attribute("testName")}".Trim(),
-                (string?)result.Attribute("outcome") ?? string.Empty))
+            .Select(result =>
+            {
+                var owner = owners.GetValueOrDefault((string?)result.Attribute("testId") ?? string.Empty);
+                var name = $"{owner.Class} {(string?)result.Attribute("testName")}".Trim();
+                return new FoundTest(
+                    name, owner.Method ?? name, owner.Method != null, (string?)result.Attribute("outcome") ?? string.Empty);
+            })
             .ToList();
     }
 

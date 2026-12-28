@@ -117,7 +117,7 @@ decides what goes into a repository's own image.
   and the compiled output.
 - Stryker and TestMap's own tools are a thin layer on top, so a new version of them replaces only that layer.
 - **It is checked by running the tests three times without a network.** It is kept only if every run finds the same
-  tests.
+  tests. Where only the names of cases change, the same test methods are enough.
 - A test that passes in one of these runs and fails in another is **flaky**
   ([#50](https://github.com/consulthunter/testmap/issues/50)). There is no score. A generated test also runs
   three times. Tests that fail rarely slip through, so a paper should say "flaky in three runs".

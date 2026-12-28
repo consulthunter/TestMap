@@ -1,4 +1,7 @@
 using System.Text.Json;
+using Serilog;
+using Serilog.Core;
+using Serilog.Events;
 using TestMap.App;
 using TestMap.Execution.Steps;
 using TestMap.Models;
@@ -20,13 +23,14 @@ public sealed class RepositoryImageServiceTests : IDisposable
     private readonly FakeDocker _docker = new();
     private readonly RepositoryImageRequest _request;
     private readonly RepositoryImageService _service;
+    private readonly ProjectModel _project;
 
     public RepositoryImageServiceTests()
     {
         _repository.Write("src/A.sln", "x");
         var commit = _repository.Commit("src/A.sln");
-        var project = new ProjectModel(directoryPath: _repository.Directory) { OutputPath = _output };
-        _service = new RepositoryImageService(new ProjectContext(project), _docker);
+        _project = new ProjectModel(directoryPath: _repository.Directory) { OutputPath = _output };
+        _service = new RepositoryImageService(new ProjectContext(_project), _docker);
         _request = new RepositoryImageRequest
         {
             DockerContext = "desktop-linux",
@@ -103,12 +107,63 @@ public sealed class RepositoryImageServiceTests : IDisposable
         var error = await Assert.ThrowsAsync<RepositoryImageException>(() => _service.BuildAndCheckAsync(_request));
 
         Assert.Equal(ImagePhase.Check, error.Phase);
-        Assert.StartsWith("Run 3 found other tests than run 1: 1 missing", error.Message);
+        Assert.StartsWith("Run 3 found other test methods than run 1: 1 missing", error.Message);
         Assert.DoesNotContain(_docker.Commands, x => x.StartsWith("tag ", StringComparison.Ordinal));
         Assert.Equal($"image rm {_request.Name}-unchecked", _docker.Commands[^1]);
         Assert.False(Report().GetProperty("kept").GetBoolean());
         Assert.Equal("check", Report().GetProperty("phase").GetString());
         Assert.Equal(3, Report().GetProperty("runs").GetArrayLength());
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task BuildAndCheck_WithRandomArguments_KeepsTheImageAndShowsTheCases()
+    {
+        _docker.Runs = [["A(1)", "A(2)", "A(3)", "B(7)", "C"], ["A(4)", "B(8)", "C"], ["A(1)", "A(2)", "A(3)", "B(9)", "C"]];
+        var log = new List<LogEvent>();
+        SetLogger(log);
+
+        await _service.BuildAndCheckAsync(_request);
+
+        var report = Report();
+        Assert.True(report.GetProperty("kept").GetBoolean());
+        Assert.Equal("methods", report.GetProperty("comparedBy").GetString());
+        Assert.Equal(
+            ["a.dll N.C.A 3,1,3", "a.dll N.C.B 1,1,1"],
+            report.GetProperty("changedMethods").EnumerateArray().Select(x =>
+                $"{x.GetProperty("method").GetString()} {string.Join(",", x.GetProperty("cases").EnumerateArray())}"));
+        Assert.Equal([5, 3, 5], report.GetProperty("runs").EnumerateArray().Select(x => x.GetProperty("tests").GetInt32()));
+        Assert.All(report.GetProperty("runs").EnumerateArray(), x => Assert.Equal(3, x.GetProperty("methods").GetInt32()));
+        var warning = Assert.Single(log, x => x.Level == LogEventLevel.Warning);
+        Assert.Contains("a.dll N.C.A (3, 1, 3)", warning.RenderMessage());
+        Assert.Equal(3, Directory.GetFiles(_output, "*.trx", SearchOption.AllDirectories).Length);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task BuildAndCheck_WithTheSameNames_WarnsOfNothing()
+    {
+        _docker.Runs = [["A(1)", "C"], ["A(1)", "C"], ["C", "A(1)"]];
+        var log = new List<LogEvent>();
+        SetLogger(log);
+
+        await _service.BuildAndCheckAsync(_request);
+
+        Assert.DoesNotContain(log, x => x.Level >= LogEventLevel.Warning);
+        Assert.Equal("names", Report().GetProperty("comparedBy").GetString());
+        Assert.Empty(Report().GetProperty("changedMethods").EnumerateArray());
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task BuildAndCheck_RemovesOnlyContainersWithItsOwnLabels()
+    {
+        _docker.Leftovers = "abc\ndef\n";
+
+        await _service.BuildAndCheckAsync(_request);
+
+        Assert.Equal(
+            ["ps --all --quiet --filter label=testmap.version=4", "rm -f abc", "rm -f def"], _docker.Commands.Take(3));
     }
 
     [Fact]
@@ -192,6 +247,21 @@ public sealed class RepositoryImageServiceTests : IDisposable
         return run.GetConstructors().Single().GetParameters().Select(x => x.ParameterType);
     }
 
+    private void SetLogger(List<LogEvent> events)
+    {
+        // The project makes its logger itself, together with its log file.
+        typeof(ProjectModel).GetProperty(nameof(ProjectModel.Logger))!.SetValue(
+            _project, new LoggerConfiguration().WriteTo.Sink(new ListSink(events)).CreateLogger());
+    }
+
+    private sealed class ListSink(List<LogEvent> events) : ILogEventSink
+    {
+        public void Emit(LogEvent logEvent)
+        {
+            events.Add(logEvent);
+        }
+    }
+
     private JsonElement Report()
     {
         var path = Path.Combine(_output, "image", "baseline_1", "image-check.json");
@@ -206,66 +276,6 @@ public sealed class RepositoryImageServiceTests : IDisposable
         {
             Requests.Add(request);
             return Task.FromResult(new TestRunModel());
-        }
-    }
-
-    private sealed class FakeDocker : IDockerCli
-    {
-        public List<IReadOnlyList<string>> Calls { get; } = [];
-        public List<string> Stages { get; } = [];
-        public string? FailingStage { get; set; }
-        public bool HasTools { get; set; } = true;
-        public bool StartsContainers { get; set; } = true;
-
-        /// <summary>The tests that each run finds. One with an exclamation mark fails. Null leaves no results.</summary>
-        public string[]?[] Runs { get; set; } = [["a"], ["a"], ["a"]];
-
-        /// <summary>Every command without the context.</summary>
-        public List<string> Commands => Calls.Select(x => string.Join(" ", x.Skip(2))).ToList();
-
-        public async Task<ProcessExecutionResult> RunDockerAsync(IReadOnlyList<string> arguments, Stream? output = null)
-        {
-            Calls.Add(arguments);
-            switch (arguments[2])
-            {
-                case "build":
-                    Assert.True(File.Exists(Path.Combine(arguments[^1], "source.tar")));
-                    Stages.Add(arguments[arguments.ToList().IndexOf("--target") + 1]);
-                    return Stages[^1] == FailingStage ? Result(1, "", "#9 building\n  error NU1: x\n") : Result(0);
-                case "image" when arguments[3] == "inspect":
-                    return HasTools ? Result(0, "sha256:id\n") : Result(1);
-                case "run":
-                    return StartsContainers ? Result(0) : Result(125, "", "no space");
-                case "wait":
-                    return Result(0, "1\n");
-                case "cp":
-                    return await CopyAsync(arguments[3], output!);
-                default:
-                    return Result(0);
-            }
-        }
-
-        private async Task<ProcessExecutionResult> CopyAsync(string source, Stream output)
-        {
-            if (source.EndsWith("/mutation", StringComparison.Ordinal))
-            {
-                await ContainerResultsTests.Archive(ContainerResultsTests.File("mutation/r.json", "{}")).CopyToAsync(output);
-                return Result(0);
-            }
-
-            var number = source[source.IndexOf(':') - 1] - '0';
-            if (Runs[number - 1] is not { } tests) return Result(1, "", "Could not find the file");
-            var trx = ContainerResultsTests.Trx(tests
-                .Select(x => (x[..1], "a.dll", x[..1], x.EndsWith('!') ? "Failed" : "Passed"))
-                .ToArray());
-            await ContainerResultsTests.Archive(ContainerResultsTests.File($"coverage/run{number}.trx", trx))
-                .CopyToAsync(output);
-            return Result(0);
-        }
-
-        private static ProcessExecutionResult Result(int exitCode, string output = "", string error = "")
-        {
-            return new ProcessExecutionResult(exitCode, output, error);
         }
     }
 }

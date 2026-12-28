@@ -80,6 +80,11 @@ shell.
 **No fallback to the shared image.** Two repositories would then have been measured in two ways, and only the log
 would say so.
 
+**Test methods are compared when the names differ.** Some names change by themselves, such as with a random argument,
+and one of them would cost the whole repository. A method that is missing or new in one run still does. A method that
+finds fewer cases doesn't, so the numbers are listed and TestMap warns.
+*Turned down:* comparing only full names, and comparing only methods from the start, which would hide the difference.
+
 **The first check run is the baseline.** A fourth run would measure the same thing again.
 
 **Results are unpacked file by file, without links.** The code in the container isn't trusted, and a link could point

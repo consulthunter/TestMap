@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Xml;
+using Serilog.Events;
 using TestMap.App;
 using TestMap.Rules;
 
@@ -56,6 +57,8 @@ public sealed class RepositoryImageService(ProjectContext context, IDockerCli do
         var report = new ImageReport { Image = request.Name, Commit = request.Commit };
         try
         {
+            await docker.EnsureDockerContextReadyAsync(request.DockerContext);
+            await RemoveLeftoverContainersAsync(request);
             await BuildAsync(request, report, reportDirectory);
             await CheckAsync(request, report, reportDirectory);
         }
@@ -185,17 +188,21 @@ public sealed class RepositoryImageService(ProjectContext context, IDockerCli do
         var image = RepositoryImageName.Unchecked(request.Name);
         try
         {
-            var runs = new List<IReadOnlySet<string>>();
+            var runs = new List<IReadOnlyCollection<FoundTest>>();
             for (var number = 1; number <= ImageRules.CheckRuns; number++)
                 runs.Add(await RunTestsAsync(request, image, number, report, reportDirectory));
 
             var verdict = ImageRules.Check(runs);
+            report.ComparedBy = verdict.ComparedBy;
+            report.ChangedMethods = verdict.Changed;
             if (!verdict.Kept) throw new RepositoryImageException(ImagePhase.Check, verdict.Reason);
 
             await RequireAsync(request, ["tag", image, request.Name]);
             report.Kept = true;
             report.Reason = verdict.Reason;
-            context.Project.Logger?.Information("Keeping the image {Image}. {Reason}", request.Name, verdict.Reason);
+            context.Project.Logger?.Write(
+                verdict.ComparedBy == ImageVerdict.Methods ? LogEventLevel.Warning : LogEventLevel.Information,
+                "Keeping the image {Image}. {Reason}", request.Name, verdict.Reason);
         }
         finally
         {
@@ -204,7 +211,7 @@ public sealed class RepositoryImageService(ProjectContext context, IDockerCli do
         }
     }
 
-    private async Task<IReadOnlySet<string>> RunTestsAsync(
+    private async Task<IReadOnlyCollection<FoundTest>> RunTestsAsync(
         RepositoryImageRequest request,
         string image,
         int number,
@@ -244,16 +251,17 @@ public sealed class RepositoryImageService(ProjectContext context, IDockerCli do
                 tests.AddRange(ReadTests(file, number));
             }
 
-            var names = tests.Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
             report.Runs.Add(new ImageReportRun
             {
                 Number = number,
                 ExitCode = exitCode,
-                Tests = names.Count,
+                Tests = tests.DistinctBy(x => x.Name).Count(),
+                Methods = tests.DistinctBy(x => x.Method).Count(),
+                TestsWithoutMethod = tests.Where(x => !x.IsMethodKnown).DistinctBy(x => x.Name).Count(),
                 Outcomes = tests.GroupBy(x => x.Outcome).ToDictionary(x => x.Key, x => x.Count()),
                 Results = files.Select(x => $"run-{number}/{Path.GetFileName(x)}").ToList()
             });
-            return names;
+            return tests;
         }
         finally
         {
@@ -325,6 +333,26 @@ public sealed class RepositoryImageService(ProjectContext context, IDockerCli do
         finally
         {
             await docker.RunDockerAsync(["--context", request.DockerContext, "rm", "-f", name]);
+        }
+    }
+
+    /// <summary>
+    /// An interrupted run leaves its containers behind. Only the ones with all the labels of this run's containers
+    /// are removed: this version's, for this workspace.
+    /// </summary>
+    private async Task RemoveLeftoverContainersAsync(RepositoryImageRequest request)
+    {
+        var filters = request.Container.Labels.SelectMany(label => new[] { "--filter", $"label={label}" });
+        var listed = await docker.RunDockerAsync(
+            ["--context", request.DockerContext, "ps", "--all", "--quiet", .. filters]);
+        if (listed.ExitCode != 0) return;
+
+        foreach (var id in listed.StdOut.Split(
+                     ['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            context.Project.Logger?.Warning(
+                "Removing container '{ContainerId}', left behind on this workspace by an earlier run.", id);
+            await docker.RunDockerAsync(["--context", request.DockerContext, "rm", "-f", id]);
         }
     }
 
@@ -412,6 +440,13 @@ public sealed class RepositoryImageService(ProjectContext context, IDockerCli do
         public IReadOnlyList<string> Sdks { get; set; } = [];
         public IReadOnlyList<string> RuntimesOf { get; set; } = [];
         public bool IncludesGit { get; set; }
+
+        /// <summary>Whether the full names matched, or only the methods.</summary>
+        public string? ComparedBy { get; set; }
+
+        /// <summary>Each with the number of cases in every run.</summary>
+        public IReadOnlyList<ChangedMethod> ChangedMethods { get; set; } = [];
+
         public List<ImageReportRun> Runs { get; } = [];
         public string Rules { get; } = RuleVersions.All;
     }
@@ -421,6 +456,11 @@ public sealed class RepositoryImageService(ProjectContext context, IDockerCli do
         public int Number { get; init; }
         public int ExitCode { get; init; }
         public int Tests { get; init; }
+        public int Methods { get; init; }
+
+        /// <summary>Tests whose method the result file doesn't say, so that their whole name counts.</summary>
+        public int TestsWithoutMethod { get; init; }
+
         public IReadOnlyDictionary<string, int> Outcomes { get; init; } = new Dictionary<string, int>();
         public IReadOnlyList<string> Results { get; init; } = [];
     }

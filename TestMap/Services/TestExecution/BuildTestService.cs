@@ -394,9 +394,6 @@ public class BuildTestService : IBuildTestService
     /// </summary>
     private async Task RunBaselineInOwnImageAsync(BuildTestRunRequest request, RepositoryEnvironment environment)
     {
-        await _dockerCommandRunner.EnsureDockerContextReadyAsync(CurrentDockerContext);
-        await RemoveLeftoverContainersAsync();
-
         LatestLogPath = ContainerLogPath;
         var image = new RepositoryImageRequest
         {

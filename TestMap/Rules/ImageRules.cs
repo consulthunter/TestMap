@@ -12,8 +12,27 @@ public sealed record ImageDotNet(
     IReadOnlyList<string> RuntimesOf,
     string Reason);
 
-/// <summary>Whether an image is kept after its check runs, and why not.</summary>
-public sealed record ImageVerdict(bool Kept, string Reason);
+/// <summary>One test of a check run.</summary>
+/// <param name="Name">Its assembly, class and shown name, with the arguments.</param>
+/// <param name="Method">Its assembly, class and method. The whole name again when the method isn't known.</param>
+public sealed record FoundTest(string Name, string Method, bool IsMethodKnown, string Outcome);
+
+/// <summary>A test method that didn't have the same cases in every run.</summary>
+/// <param name="Cases">How many each run found.</param>
+public sealed record ChangedMethod(string Method, IReadOnlyList<int> Cases);
+
+/// <summary>Whether an image is kept after its check runs, and why.</summary>
+/// <param name="ComparedBy">What decided: <see cref="Names"/> or <see cref="Methods"/>. Empty when nothing was compared.</param>
+/// <param name="Changed">The ones that differ most come first.</param>
+public sealed record ImageVerdict(
+    bool Kept,
+    string Reason,
+    string ComparedBy,
+    IReadOnlyList<ChangedMethod> Changed)
+{
+    public const string Names = "names";
+    public const string Methods = "methods";
+}
 
 /// <summary>Which image the tests of a repository run in, what is in it, and when it can be trusted.</summary>
 public static partial class ImageRules
@@ -155,38 +174,100 @@ public static partial class ImageRules
         Steps =
         [
             "The tests run three times, each time in a new container without a network.",
-            "**Kept**, when every run finds tests and all three find the same ones.",
+            "**Not kept**, when a run finds no tests.",
+            "**Kept**, when all three find the same tests: the same assembly, class and name with the arguments.",
+            "**Kept with a warning**, when the names differ but all three find the same test methods: the same assembly, " +
+            "class and method, without the arguments.",
             "**Not kept** otherwise. The repository then fails with the category `image_check`."
         ],
         Notes =
         [
-            "A test is its assembly, class and name with the arguments. A test whose name changes from run to run, such " +
-            "as one with a random argument, keeps an image from passing.",
-            "A failing test doesn't matter here, because only the names are compared. The results of each run are kept, " +
+            "The names of some tests change from run to run, for example with a random argument. That alone doesn't cost " +
+            "a repository. The warning and `image-check.json` name the methods and how many cases each run found, so one " +
+            "that finds far fewer in one run can be seen.",
+            "The method comes from the result file. xUnit and MSTest write it there as it is. NUnit adds the arguments, which " +
+            "TestMap takes off again, or writes a custom name in its place. When no method can be read, the whole " +
+            "name is compared, and `image-check.json` counts those tests.",
+            "A failing test doesn't matter here, because only names are compared. The results of each run are kept, " +
             "to find flaky tests later ([#50](https://github.com/consulthunter/testmap/issues/50)).",
             "The first of the three runs is also the baseline, so its coverage and results are the ones stored."
         ],
         Recorded = "`image/<run>/image-check.json` in the output folder; a failure in `test_runs.failure_analysis`")]
-    public static ImageVerdict Check(IReadOnlyList<IReadOnlySet<string>> runs)
+    public static ImageVerdict Check(IReadOnlyList<IReadOnlyCollection<FoundTest>> runs)
     {
         if (runs.Count < CheckRuns)
-            return new ImageVerdict(false, $"The tests ran only {runs.Count} of {CheckRuns} times.");
-
+            return NothingCompared($"The tests ran only {runs.Count} of {CheckRuns} times.");
         for (var i = 0; i < runs.Count; i++)
             if (runs[i].Count == 0)
-                return new ImageVerdict(false, $"Run {i + 1} without a network found no tests.");
+                return NothingCompared($"Run {i + 1} without a network found no tests.");
 
-        for (var i = 1; i < runs.Count; i++)
+        var names = runs.Select(run => run.Select(x => x.Name).ToHashSet(StringComparer.Ordinal)).ToList();
+        if (names.All(names[0].SetEquals))
+            return new ImageVerdict(
+                true,
+                $"All {runs.Count} runs without a network found the same {names[0].Count} tests.",
+                ImageVerdict.Names,
+                []);
+
+        var methods = runs
+            .Select(run => run
+                .GroupBy(x => x.Method, StringComparer.Ordinal)
+                .ToDictionary(x => x.Key, x => x.Select(y => y.Name).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal))
+            .ToList();
+        var changed = FindChanged(methods);
+        for (var i = 1; i < methods.Count; i++)
         {
-            var missing = runs[0].Except(runs[i]).Order(StringComparer.Ordinal).ToList();
-            var added = runs[i].Except(runs[0]).Order(StringComparer.Ordinal).ToList();
+            var missing = methods[0].Keys.Except(methods[i].Keys).Order(StringComparer.Ordinal).ToList();
+            var added = methods[i].Keys.Except(methods[0].Keys).Order(StringComparer.Ordinal).ToList();
             if (missing.Count == 0 && added.Count == 0) continue;
-            return new ImageVerdict(false,
-                $"Run {i + 1} found other tests than run 1: {missing.Count} missing, {added.Count} new. " +
-                $"Among them: {string.Join("; ", missing.Concat(added).Take(NamedTests).Select(Shorten))}.");
+
+            var different = missing.Concat(added).ToHashSet(StringComparer.Ordinal);
+            var unknown = runs[0].Concat(runs[i])
+                .Where(x => !x.IsMethodKnown && different.Contains(x.Method))
+                .Select(x => x.Method).Distinct(StringComparer.Ordinal).Count();
+            return new ImageVerdict(
+                false,
+                $"Run {i + 1} found other test methods than run 1: {missing.Count} missing, {added.Count} new. " +
+                $"Among them: {string.Join("; ", missing.Concat(added).Take(NamedTests).Select(Shorten))}." +
+                (unknown == 0
+                    ? string.Empty
+                    : $" The result files don't say the method of {unknown} of them, so the whole name counted."),
+                ImageVerdict.Methods,
+                changed);
         }
 
-        return new ImageVerdict(true, $"All {runs.Count} runs without a network found the same {runs[0].Count} tests.");
+        var otherNumber = changed.Count(x => x.Cases.Distinct().Count() > 1);
+        return new ImageVerdict(
+            true,
+            $"All {runs.Count} runs without a network found the same {methods[0].Count} test methods, but not the same " +
+            $"cases. Methods with other cases: {changed.Count}, and with another number of cases: {otherNumber}. Among " +
+            $"them, with the cases of each run: {string.Join("; ", changed.Take(NamedTests).Select(Describe))}.",
+            ImageVerdict.Methods,
+            changed);
+    }
+
+    private static List<ChangedMethod> FindChanged(IReadOnlyList<Dictionary<string, HashSet<string>>> runs)
+    {
+        return runs.SelectMany(x => x.Keys).Distinct(StringComparer.Ordinal)
+            .Where(method => runs.Any(run =>
+                !run.TryGetValue(method, out var cases) ||
+                !runs[0].TryGetValue(method, out var first) ||
+                !cases.SetEquals(first)))
+            .Select(method => new ChangedMethod(
+                method, runs.Select(run => run.TryGetValue(method, out var cases) ? cases.Count : 0).ToList()))
+            .OrderBy(x => (double)x.Cases.Min() / x.Cases.Max())
+            .ThenBy(x => x.Method, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static string Describe(ChangedMethod method)
+    {
+        return $"{Shorten(method.Method)} ({string.Join(", ", method.Cases)})";
+    }
+
+    private static ImageVerdict NothingCompared(string reason)
+    {
+        return new ImageVerdict(false, reason, string.Empty, []);
     }
 
     /// <summary>A version that the .NET install script can fetch as it is. Nothing else in it but numbers.</summary>

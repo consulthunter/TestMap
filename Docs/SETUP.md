@@ -159,7 +159,8 @@ repository that needs Windows, so don't start one while version 3 is running.
 
 `collect-tests` builds an image for each repository and commit, except on Windows. The image has the .NET versions the
 repository asks for, its packages, its source and the compiled output. TestMap then runs the tests three times
-without a network, and keeps the image only if every run finds the same tests. The rules are under
+without a network, and keeps the image only if every run finds the same tests. When only the names of some cases
+change, such as with a random argument, the same test methods are enough, and TestMap warns. The rules are under
 [image](reference/rules.md#image), [image-dotnet](reference/rules.md#image-dotnet) and
 [image-check](reference/rules.md#image-check).
 
@@ -173,7 +174,8 @@ without a network, and keeps the image only if every run finds the same tests. T
   config, which can hold a password, never does.
 - **Never push such an image.** It holds other people's code and packages.
 - **What happened** is in the output folder of the repository, under `image/<run>/`: the Dockerfile,
-  `image-check.json` with the result and the reason, and the test results of each run.
+  `image-check.json` with the result and the reason, and the test results of each run. `comparedBy` says whether the
+  full names matched (`names`) or only the `methods`. `changedMethods` then lists how many cases each run found.
 
 When an image can't be made, the repository fails with a category that names the phase:
 
@@ -185,7 +187,7 @@ When an image can't be made, the repository fails with a category that names the
 | `image_restore` | the packages can't be restored |
 | `image_build` | the repository doesn't build |
 | `image_tools` | the shared validation image is missing, or its tools can't be copied |
-| `image_check` | the tests ran, but found nothing or not the same tests each time |
+| `image_check` | the tests ran, but found nothing or not the same test methods each time |
 
 ### Fixed versions
 

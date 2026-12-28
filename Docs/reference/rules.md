@@ -310,11 +310,14 @@ Saved in: the log. A test that is kept is committed in the working copy. Decided
 **Is a repository's own image kept?**
 
 1. The tests run three times, each time in a new container without a network.
-2. **Kept**, when every run finds tests and all three find the same ones.
-3. **Not kept** otherwise. The repository then fails with the category `image_check`.
+2. **Not kept**, when a run finds no tests.
+3. **Kept**, when all three find the same tests: the same assembly, class and name with the arguments.
+4. **Kept with a warning**, when the names differ but all three find the same test methods: the same assembly, class and method, without the arguments.
+5. **Not kept** otherwise. The repository then fails with the category `image_check`.
 
-- A test is its assembly, class and name with the arguments. A test whose name changes from run to run, such as one with a random argument, keeps an image from passing.
-- A failing test doesn't matter here, because only the names are compared. The results of each run are kept, to find flaky tests later ([#50](https://github.com/consulthunter/testmap/issues/50)).
+- The names of some tests change from run to run, for example with a random argument. That alone doesn't cost a repository. The warning and `image-check.json` name the methods and how many cases each run found, so one that finds far fewer in one run can be seen.
+- The method comes from the result file. xUnit and MSTest write it there as it is. NUnit adds the arguments, which TestMap takes off again, or writes a custom name in its place. When no method can be read, the whole name is compared, and `image-check.json` counts those tests.
+- A failing test doesn't matter here, because only names are compared. The results of each run are kept, to find flaky tests later ([#50](https://github.com/consulthunter/testmap/issues/50)).
 - The first of the three runs is also the baseline, so its coverage and results are the ones stored.
 
 Saved in: `image/<run>/image-check.json` in the output folder; a failure in `test_runs.failure_analysis`. Decided by: `ImageRules.Check`.
