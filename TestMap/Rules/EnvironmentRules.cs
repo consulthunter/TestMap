@@ -21,6 +21,9 @@ public static class EnvironmentRules
     /// <summary>The newest version in the image, which TestMap doesn't look up.</summary>
     public const string NewestInImage = "newest in the image";
 
+    /// <summary>The runtime that a test was built for, or the next newer in the image.</summary>
+    public const string OwnRuntime = "the one of the framework";
+
     /// <summary>No framework is passed on, so <c>dotnet test</c> runs every one a project lists.</summary>
     public const string EveryFramework = "every framework";
 
@@ -28,18 +31,26 @@ public static class EnvironmentRules
     {
         var ci = CiRules.Job(input);
         var framework = TargetFramework(input, ci);
+        var system = OperatingSystem(input, ci);
+        var image = ImageRules.Image(input, system.Value == Windows);
+        var isOwnImage = image.Value != ImageRules.SharedImage;
+        var sdk = Sdk(input, ci);
+        var dotnet = isOwnImage ? ImageRules.DotNet(input, sdk) : null;
         return new RepositoryEnvironment
         {
             Answers =
             [
                 ci.Answer,
                 CiRules.TestProjects(input, ci),
-                OperatingSystem(input, ci),
-                Sdk(input, ci),
-                Runtime(input),
+                system,
+                sdk,
+                Runtime(isOwnImage),
                 framework,
-                TestCommand(input, ci, framework)
+                TestCommand(input, ci, framework),
+                image,
+                ImageRules.DotNetAnswer(dotnet)
             ],
+            ImageDotNet = dotnet,
             Configuration = ci.Configuration.Length > 0 ? ci.Configuration : null,
             Filter = ci.Filter.Length > 0 ? ci.Filter : null,
             NotRunByCi = ci.LeftOut
@@ -115,9 +126,9 @@ public static class EnvironmentRules
         ],
         Notes =
         [
-            "**TestMap passes no version on yet.** In the image, `dotnet` still picks by the `global.json` or takes " +
-            "the newest, whatever the CI installs. An image for each repository will use this answer " +
-            "([#46](https://github.com/consulthunter/testmap/issues/46)). [SETUP.md](../SETUP.md) lists the SDKs in the images.",
+            "A repository's own image is built from this answer. The rule `image-dotnet` says how.",
+            "**The shared image doesn't use it.** There, `dotnet` picks by the `global.json` or takes the newest, " +
+            "whatever the CI installs. [SETUP.md](../SETUP.md) lists its SDKs.",
             "A GitHub runner also has SDKs of its own, and `dotnet` takes the newest of all when no `global.json` " +
             "picks. So a job can have built with a newer SDK than the one it installs.",
             "A `global.json` in a deeper folder isn't used, because the build and the tests start at the top. " +
@@ -140,7 +151,9 @@ public static class EnvironmentRules
                     : $"The newest that the job installs, of {string.Join(", ", installed)}.") +
                 (sdk.Version.Length > 0
                     ? $" The global.json asks for {sdk.Version}, and picks in the image."
-                    : " The image still uses its newest."));
+                    : input.RepositoryImage == null
+                        ? " The shared image still uses its newest."
+                        : string.Empty));
 
         var note = ci.Job switch
         {
@@ -171,21 +184,24 @@ public static class EnvironmentRules
     [Rule(RuleGroup.Environment, 6, RuntimeId, "Which .NET runtime do the tests run on?",
         Steps =
         [
-            "**Default:** the newest runtime in the image, because the images set " +
-            "`DOTNET_ROLL_FORWARD=latestMajor`."
+            "**A repository's own image:** the one of their framework. When that isn't in the image, the next newer " +
+            "that is. The image sets `DOTNET_ROLL_FORWARD=Major`.",
+            "**The shared image:** the newest in the image, because it sets `DOTNET_ROLL_FORWARD=latestMajor`."
         ],
         Notes =
         [
-            "So a test built for .NET 8 runs on the newest .NET, although .NET 8 is installed too. .NET applies " +
-            "this setting also when the version a program asks for is there " +
+            "So in the shared image a test built for .NET 8 runs on the newest .NET, although .NET 8 is installed " +
+            "too. .NET applies this setting also when the version a program asks for is there " +
             "([Microsoft](https://learn.microsoft.com/en-us/dotnet/core/versions/selection)).",
             "Tests for the old .NET Framework run on Windows and aren't affected.",
-            "A CI runs them on the runtime of their framework. TestMap doesn't take that over yet."
+            "A CI runs them on the runtime of their framework, as a repository's own image does."
         ],
         Recorded = "`environment_records`")]
-    public static EnvironmentAnswer Runtime(EnvironmentInput input)
+    public static EnvironmentAnswer Runtime(bool isOwnImage)
     {
-        return Default(RuntimeId, NewestInImage, "The images set DOTNET_ROLL_FORWARD=latestMajor.");
+        return isOwnImage
+            ? Default(RuntimeId, OwnRuntime, "The image sets DOTNET_ROLL_FORWARD=Major.")
+            : Default(RuntimeId, NewestInImage, "The images set DOTNET_ROLL_FORWARD=latestMajor.");
     }
 
     [Rule(RuleGroup.Environment, 7, TargetFrameworkId, "Which target framework do the tests run as?",

@@ -19,6 +19,10 @@ public sealed class EnvironmentRulesTests : IDisposable
         Commands = [Command]
     };
 
+    /// <summary>What TestMap decides by itself, also when it follows a CI job.</summary>
+    private static readonly string[] NotFromCi =
+        [EnvironmentRules.RuntimeId, ImageRules.ImageId, ImageRules.DotNetId];
+
     private readonly string _repository = Directory.CreateTempSubdirectory("testmap-environment-").FullName;
 
     [Fact]
@@ -65,7 +69,7 @@ public sealed class EnvironmentRulesTests : IDisposable
             },
             project));
 
-        Assert.All(environment.Answers.Where(x => x.Question != EnvironmentRules.RuntimeId), answer =>
+        Assert.All(environment.Answers.Where(x => !NotFromCi.Contains(x.Question)), answer =>
         {
             Assert.Equal(EnvironmentSources.Ci, answer.Source);
             Assert.Equal(Workflow, answer.File);

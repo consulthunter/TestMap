@@ -9,9 +9,9 @@ which writes it again.
 
 ## Contents
 
-- **Environment:** [test-projects](#test-projects), [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command)
+- **Environment:** [test-projects](#test-projects), [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [image](#image), [image-dotnet](#image-dotnet)
 - **Choosing methods:** [candidate-method](#candidate-method), [eligible-method](#eligible-method), [method-order](#method-order)
-- **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance)
+- **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check)
 - [Known failure messages](#known-failure-messages)
 - [Versions](#versions)
 
@@ -97,7 +97,8 @@ Saved in: `environment_records`. Decided by: `EnvironmentRules.OperatingSystem`.
 2. **`global.json`** at the top of the repository, when it names an SDK version. `dotnet` then picks an installed SDK by the `rollForward` in the same file, and fails when none fits.
 3. **Default:** the newest SDK in the image.
 
-- **TestMap passes no version on yet.** In the image, `dotnet` still picks by the `global.json` or takes the newest, whatever the CI installs. An image for each repository will use this answer ([#46](https://github.com/consulthunter/testmap/issues/46)). [SETUP.md](../SETUP.md) lists the SDKs in the images.
+- A repository's own image is built from this answer. The rule `image-dotnet` says how.
+- **The shared image doesn't use it.** There, `dotnet` picks by the `global.json` or takes the newest, whatever the CI installs. [SETUP.md](../SETUP.md) lists its SDKs.
 - A GitHub runner also has SDKs of its own, and `dotnet` takes the newest of all when no `global.json` picks. So a job can have built with a newer SDK than the one it installs.
 - A `global.json` in a deeper folder isn't used, because the build and the tests start at the top. Two later steps start in a project's folder, where the nearest one counts: the build that checks a generated test, and the mutation run for one method.
 
@@ -107,11 +108,12 @@ Saved in: `environment_records`. Decided by: `EnvironmentRules.Sdk`.
 
 **Which .NET runtime do the tests run on?**
 
-1. **Default:** the newest runtime in the image, because the images set `DOTNET_ROLL_FORWARD=latestMajor`.
+1. **A repository's own image:** the one of their framework. When that isn't in the image, the next newer that is. The image sets `DOTNET_ROLL_FORWARD=Major`.
+2. **The shared image:** the newest in the image, because it sets `DOTNET_ROLL_FORWARD=latestMajor`.
 
-- So a test built for .NET 8 runs on the newest .NET, although .NET 8 is installed too. .NET applies this setting also when the version a program asks for is there ([Microsoft](https://learn.microsoft.com/en-us/dotnet/core/versions/selection)).
+- So in the shared image a test built for .NET 8 runs on the newest .NET, although .NET 8 is installed too. .NET applies this setting also when the version a program asks for is there ([Microsoft](https://learn.microsoft.com/en-us/dotnet/core/versions/selection)).
 - Tests for the old .NET Framework run on Windows and aren't affected.
-- A CI runs them on the runtime of their framework. TestMap doesn't take that over yet.
+- A CI runs them on the runtime of their framework, as a repository's own image does.
 
 Saved in: `environment_records`. Decided by: `EnvironmentRules.Runtime`.
 
@@ -141,6 +143,34 @@ Saved in: `environment_records`. Decided by: `EnvironmentRules.TargetFramework`.
 - A run for one method uses `dotnet test <test project>`. Its first collector follows the project's packages: `XPlat Code Coverage` with `coverlet.collector`, else `Code Coverage;Format=Cobertura`.
 
 Saved in: `environment_records`. Decided by: `EnvironmentRules.TestCommand`.
+
+### image
+
+**Which image do the tests run in?**
+
+1. **`collect-tests` on Linux:** an image of the repository's own, for this commit. It holds the .NET versions below, the packages, the source and the compiled output. Its containers have no network and no folder of the host.
+2. **Everything else:** the shared image with every SDK, and the checkout as a folder that the container can write to. That is every run on Windows, and every run of `experiment` and `generate-tests`.
+
+- When its own image can't be built or doesn't pass its check, the repository fails with the phase and the reason. TestMap never takes the shared image instead.
+- So a repository's results in `collect-tests` and in `experiment` come from different images until experiments start from the same one ([#49](https://github.com/consulthunter/testmap/issues/49)).
+
+Saved in: `environment_records`, and `image/<run>/image-check.json` in the output folder. Decided by: `ImageRules.Image`.
+
+### image-dotnet
+
+**Which .NET versions are in a repository's own image?**
+
+1. **`global.json`** at the top of the repository, when it names an exact SDK.
+2. **CI:** the SDK that the `sdk` rule took from the job. An exact version is taken as it is. For one like `8.0.x` it is the SDK of that .NET version in the shared image.
+3. **`global.json`** again, when it names less than an exact SDK, such as `9.0.0`: the SDK of that .NET version in the shared image.
+4. **Default:** the newest SDK in the shared image, also when the version asked for isn't in it.
+5. **Also:** the SDK of the newest .NET that a project in the solutions targets, when that is newer. And for each older .NET that a test project targets, its runtime without the SDK.
+
+- A GitHub runner has newer SDKs of its own beside the one a job installs. That is why a job can build a newer framework than its SDK knows, and why the image then gets a second SDK.
+- The shared image has .NET 6 to 10. Tests for an older one run on the next newer that is in the image.
+- The runtime of the newest .NET is always there, because the image starts from Microsoft's.
+
+Saved in: `environment_records`. Decided by: `ImageRules.DotNet`.
 
 ## Choosing methods
 
@@ -275,6 +305,20 @@ Saved in: `coverage_delta` and `mutation_score_delta` of the attempt. Decided by
 
 Saved in: the log. A test that is kept is committed in the working copy. Decided by: `OutcomeRules.RejectionReason`.
 
+### image-check
+
+**Is a repository's own image kept?**
+
+1. The tests run three times, each time in a new container without a network.
+2. **Kept**, when every run finds tests and all three find the same ones.
+3. **Not kept** otherwise. The repository then fails with the category `image_check`.
+
+- A test is its assembly, class and name with the arguments. A test whose name changes from run to run, such as one with a random argument, keeps an image from passing.
+- A failing test doesn't matter here, because only the names are compared. The results of each run are kept, to find flaky tests later ([#50](https://github.com/consulthunter/testmap/issues/50)).
+- The first of the three runs is also the baseline, so its coverage and results are the ones stored.
+
+Saved in: `image/<run>/image-check.json` in the output folder; a failure in `test_runs.failure_analysis`. Decided by: `ImageRules.Check`.
+
 ## Known failure messages
 
 Read from top to bottom. The first row with a message in the log wins, in any letter case.
@@ -296,7 +340,7 @@ Each group has a version, which goes up when one of its rules decides differentl
 
 | Rules | Version |
 |---|---|
-| Environment | `environment-2` |
+| Environment | `environment-3` |
 | Choosing methods | `selection-1` |
-| Results | `outcome-1` |
+| Results | `outcome-2` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |
