@@ -108,7 +108,8 @@ So CI is a good guide for the SDK and the command, and a poor one for the system
 TestMap [counts them](../reference/rules.md#ci-test-projects) and warns: in 3 of the 25, the job runs 2 of 3, 1 of 2
 and 1 of 4. The baseline still runs every test project, the others with that job's settings too.
 
-The configuration and the filter of the job go into the baseline run of the whole repository. The SDK is only recorded until there is an image for each repository.
+The configuration and the filter of the job go into the baseline run of the whole repository. The SDK
+decides what goes into a repository's own image.
 
 ### One image for each repository and commit ([#46](https://github.com/consulthunter/testmap/issues/46))
 
@@ -120,8 +121,29 @@ The configuration and the filter of the job go into the baseline run of the whol
 - A test that passes in one of these runs and fails in another is **flaky**
   ([#50](https://github.com/consulthunter/testmap/issues/50)). There is no score. A generated test also runs
   three times. Tests that fail rarely slip through, so a paper should say "flaky in three runs".
-- Parts of the recipe come from GitBug-Actions (MIT), with its notice.
+- GitBug-Actions (MIT) gave the idea of a saved container that runs offline. No code comes from it: at commit
+  `7a528d1d2b1adb825b9f6dfa328eb02ba9fe54da`, its step for running .NET offline is empty.
 - Windows-only repositories keep the present way at first.
+
+**The code is written, but no real image has been built with it yet.** The unit tests use a stand-in for Docker. For the
+first real run, start with a config of its own, whose target file is `TestMap/Data/example.yaml` and whose log, temp and
+output folders are new and empty. No other experiment may be running. Then:
+
+```powershell
+docker build --label testmap.version=4 -t testmap4/validation-sdk-all:latest -f .\TestMap\Docker\validation\linux\Dockerfile .\TestMap\Docker\validation
+dotnet run --project .\TestMap\TestMap.csproj -- collect-tests --config .\TestMap\Config\first-image.json
+docker images --filter label=testmap.role=repository-image
+docker run --rm --network none testmap4/repo/consulthunter/testmap-example:867ab17d3141bc0e6d696486bd8edb67546c00d1 dotnet --list-sdks
+docker run --rm --network none testmap4/repo/consulthunter/testmap-example:867ab17d3141bc0e6d696486bd8edb67546c00d1 dotnet --list-runtimes
+```
+
+It worked when `image-check.json` in the output folder says `"kept": true` with three runs, and the database has test
+results, coverage and a mutation score. Only a real run can show:
+
+- that each .NET version installs next to the others, and that the newer SDK is really gone where it should be,
+- that a build finds everything it needs in the image: no restore, build or test asks for the network again,
+- that Stryker and the coverage tools work when copied, with an older SDK, and without a network,
+- that Docker's cache keeps the finished stages, and how large an image is and how long it takes.
 
 **It changes what is measured:** tests run on another .NET version, and other repositories may qualify. That is why
 [a trial with five different repositories](https://github.com/consulthunter/testmap/issues/47) comes before
