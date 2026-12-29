@@ -23,7 +23,7 @@ public static class OutcomeRules
         [
             "The log is read only when a run gave no test result, or when a step before the tests failed. A test " +
             "that ran and failed isn't a failed run.",
-            "The runner writes the name of the collector into every test log. So a test run without a result and " +
+            "The command of every test run is in the log, with the name of the collector. So a test run without a result and " +
             "without another known message is sorted as `coverage_collection_failure`, not as unknown."
         ],
         Recorded = "`test_runs.failure_analysis`, with the line that matched")]

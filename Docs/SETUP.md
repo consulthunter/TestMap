@@ -164,10 +164,18 @@ change, such as with a random argument, the same test methods are enough, and Te
 [image](reference/rules.md#image), [image-dotnet](reference/rules.md#image-dotnet) and
 [image-check](reference/rules.md#image-check).
 
-- **It needs the shared validation image.** Stryker, the coverage tools and the runner are copied from it, so run
+- **It needs the shared validation image.** Stryker and the tools that merge coverage are copied from it, so run
   `setup` first.
+- **The tools are layers on top.** The image itself has none of them. A layer with the coverage tools and one with Stryker
+  are built on it when they are needed, which takes a few seconds. Their names end in `-coverage` and `-mutation`. A new
+  version of a tool replaces only its layer.
+- **What runs in it** is a plan that TestMap writes for each run: which solutions and projects are tested, with which
+  coverage tool, what is mutated, and a time limit for each command. The rules are [what-to-test](reference/rules.md#what-to-test),
+  [coverage-tool](reference/rules.md#coverage-tool), [what-to-mutate](reference/rules.md#what-to-mutate) and
+  [time-limit](reference/rules.md#time-limit). The plan goes into the container together with a short script that runs one
+  step of it, so another plan builds no image.
 - **Name:** `testmap4/repo/<owner>/<repository>:<commit>-<fingerprint>`. The fingerprint stands for the recipe: the
-  exact .NET image, the .NET versions, the solutions and the build configuration. While an image is being checked, its
+  exact .NET image, the .NET versions, what is built and the build configuration. While an image is being checked, its
   name ends in `-unchecked`.
 - **Building uses the network** to install .NET and restore packages. The containers that run the tests have none, and
   see no folder of your machine.
@@ -178,6 +186,9 @@ change, such as with a random argument, the same test methods are enough, and Te
 - **What happened** is in the output folder of the repository, under `image/<run>/`: the Dockerfile,
   `image-check.json` with the result and the reason, and the test results of each run. `comparedBy` says whether the
   full names matched (`names`) or only the `methods`. `changedMethods` then lists how many cases each run found.
+- **Every step that ran** is under `steps/<run>/`, also for a run in the shared image: the plan as `plan.json`, and for
+  each step the commands with their exit code, their time, and the result files they left. A step that ran again has a
+  number at its end.
 
 When an image can't be made, the repository fails with a category that names the phase:
 
@@ -188,9 +199,9 @@ When an image can't be made, the repository fails with a category that names the
 | `image_sdk` | .NET can't be installed |
 | `image_restore` | the packages can't be restored |
 | `image_build` | the repository doesn't build |
-| `image_tools` | the shared validation image is missing, doesn't say which tools are in it (run `setup` again), or its tools can't be copied |
+| `image_tools` | the shared validation image is missing, doesn't say which tools are in it (run `setup` again), or a layer with its tools can't be built |
 | `image_check` | the tests ran, but found nothing or not the same test methods each time |
-| `image_changed` | an image of this commit is saved, but the recipe or the tools are others now |
+| `image_changed` | an image of this commit is saved, but the recipe is another one now |
 
 ### Saved images
 
@@ -216,8 +227,8 @@ dotnet run --project .\TestMap\TestMap.csproj -- images prune --yes --config <co
   `--repository` or `--all`. Also any image whose name isn't one of TestMap's: Docker gives whatever is built on a
   repository's image the same labels, so only the name tells. That includes an image that lost its name to a rebuilt
   one. Remove it yourself with `docker image rm <id>`.
-- **When the recipe or the tools change,** or nothing says which tools a saved image has, its repository fails with
-  `image_changed`, because results from two images don't belong in one study. Set
+- **The layers with the tools** aren't listed by themselves. They go with the image that they are on.
+- **When the recipe changes,** its repository fails with `image_changed`, because results from two images don't belong in one study. Set
   [`Docker.RepositoryImages.RebuildChanged`](CONFIG.md#runtimeconfig) to build a new one.
 - **Size limit:** when the saved images reach `Docker.RepositoryImages.SizeLimitGb`, a new image is still built, checked
   and used, and then removed. It keeps its `-unchecked` name meanwhile. The log says so, and `image-check.json` has
@@ -226,7 +237,8 @@ dotnet run --project .\TestMap\TestMap.csproj -- images prune --yes --config <co
   `docker builder prune` empties it for every project on the machine, and Docker Desktop's disk file on
   Windows doesn't shrink by itself.
 - **For another machine or an archive:** `images export --repository <owner>/<name> --output <file>.tar` writes the image,
-  and its entry as `<file>.tar.yaml`. When one commit has several images, `--fingerprint` chooses one.
+  and its entry as `<file>.tar.yaml`. The layers with the tools stay out, so the other machine needs the shared image for
+  them. When one commit has several images, `--fingerprint` chooses one.
   `images import --input <file>.tar` loads it there. It checks every part of the file and refuses one that holds
   anything but that image, then gives Docker a clean copy, so it needs the size of the file once more in the temporary
   folder. It never replaces an image. The file holds other people's code and packages, so don't publish it. And import
@@ -268,7 +280,8 @@ docker run --rm testmap4/validation-sdk-all:latest dotnet --list-sdks
 To move to a newer version, change it in `TestMap/Docker/validation/linux`, in `validation/windows` and,
 for .NET, in `agentic-tools/testmap-dotnet-agent-base`, and run `setup`. For .NET, also change `KnownSdks` in
 `TestMap/Rules/ImageRules.cs` and `BaseImage` in `RepositoryImageRecipe.cs`. The unit tests check that all of
-them agree. Do it between studies, never during one: another Stryker makes other mutants.
+them agree. Saved images stay, and only the layer with that tool is built again. Do it between studies, never during one:
+another Stryker makes other mutants, so `experiment` then measures the repository again, and one that is going on stops.
 
 Not fixed: the packages of the Linux distribution (Python, git), the Visual Studio Build Tools in the
 Windows image, and the npm packages that Claude, Codex, Copilot and Gemini bring along.

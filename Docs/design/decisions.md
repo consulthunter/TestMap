@@ -145,14 +145,17 @@ What the rules are: [measurements](../components/measurements.md#coverage).
 **Rows are saved before they are matched.** They used to be saved only when a match was found, so everything else
 disappeared, and a repository without coverage looked like one where matching had failed.
 
-**The runner writes down what it did, in a file.** Only the runner knows which collectors it tried. Reading that out
-of log messages breaks when a message is reworded.
+**Every try is written down, in a file.** Reading that out of log messages breaks when a message is reworded. Since the
+plan came, TestMap writes the file itself, because it decides which tool is tried.
 
-**The runner's file is kept as it is, on the report.** Two more tables would have held the same for a few questions
+**That file is kept as it is, on the report.** Two more tables would have held the same for a few questions
 a year.
 
 **When a collector gives no file, the next one is tried.** Repositories differ in which one works. It costs
-another run of the tests, so the second one runs only when it is needed.
+another run of the tests, so the second one runs only when it is needed, and only for the test projects that need it.
+
+**TestMap chooses the first tool from the CI and the packages.** Before, every repository started with the same one, and
+the first file that came out ended the search. A test project whose tool differs from its neighbor's then had no coverage.
 
 **Only files of this run, by hash and not by name.** Test projects like to give their files the same name, and an old
 file looks like a new one.

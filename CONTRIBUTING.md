@@ -34,6 +34,7 @@ only in `TestMap/.env`, which git ignores.
 dotnet build TestMap.slnx
 dotnet test TestMap.UnitTests/TestMap.UnitTests.csproj
 dotnet test TestMap.IntegrationTests/TestMap.IntegrationTests.csproj   # when you touch the database, git or MSBuild
+python3 -m unittest discover -s TestMap/Docker/runner                  # when you touch run.py
 
 cd Analysis
 uv run pytest -q                                                       # when you touch Analysis or a result column

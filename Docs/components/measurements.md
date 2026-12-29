@@ -31,12 +31,12 @@ Version name: `coverage-integrity-v1`, in the report's `measurement_policy_versi
 
 ### How it is collected
 
-1. The runner in the container tries the collector that was asked for. When that gives no coverage file, it tries
-   the others in turn and stops at the first that does. **Each try runs the tests again.**
-2. Only files written since that try started count, so a file from an earlier run can't slip in.
+1. Each test project runs once, with the coverage tool that [coverage-tool](../reference/rules.md#coverage-tool) chose for
+   it. Only where that leaves no coverage file, the tests run again with the other tool. **Then both results are stored.**
+2. Only files written while that command ran count, so a file from an earlier run can't slip in.
 3. Tests that fail don't stop it. What ran is covered.
-4. The files of all test projects are merged. The same file twice counts once.
-5. The runner writes `coverage/collection_<run id>.json`, which lists every try and how it ended. TestMap keeps
+4. The files of all test projects and tries are merged. The same file twice counts once.
+5. TestMap writes `coverage/collection_<run id>.json`, which lists every try and how it ended. TestMap keeps
    the whole text on the coverage report.
 
 Then TestMap reads the merged file, saves every class and method in it as it stands, and only after that looks
@@ -52,7 +52,7 @@ for the class and method in its own analysis. So nothing is lost when a match fa
 | `ParsedNoData` | the file has no classes | no |
 | `ParseFailed` | the file can't be read, or says that more was covered than there is | no |
 | `ProviderUnavailable` | no collector could start | no |
-| `CollectionFailed` | a try failed, no test results came out, or the runner's list is missing | no |
+| `CollectionFailed` | a try failed, no test results came out, or the list of tries is missing | no |
 | `NoArtifact` | every try ended well and none left a coverage file | no |
 | `MergeFailed` | the files couldn't be merged | no |
 | `PendingAttribution` | saved, not matched yet. If it stays, the run stopped in between | no |
@@ -98,6 +98,19 @@ A before and after pair must also have the same scope, source project, test proj
 
 An attempt's `impact_measurement_status` is `Complete` when coverage and mutation both have a pair, `Partial` when
 one of them has, and `Missing` when neither has. In `project-validation.csv`, `HasCoverage` is true only for a usable report with this version name.
+
+## Mutation testing
+
+What is mutated is decided by [what-to-mutate](../reference/rules.md#what-to-mutate) for a baseline, and by
+[what-to-mutate-for-a-method](../reference/rules.md#what-to-mutate-for-a-method) for an attempt and the baseline that it is
+compared with.
+
+- **The score** is killed and timed out mutants by all that count: those, the survived and the uncovered ones. A mutant that
+  doesn't compile or is ignored isn't counted.
+- **The score of a repository,** `test_runs.mutation_score`, counts the mutants of all its reports together. With one
+  report it is the score of that report.
+- **Missing** means that Stryker left no report. The log says when it was the time limit. A repository with several reports
+  has a score as soon as one of them is there, and an experiment measures such a baseline again.
 
 ## Flaky tests
 
@@ -201,3 +214,4 @@ The labels haven't been compared with labels by hand yet. Do that for about 100 
 | one version of a group in `rules_version` | another | no, for what that group decides |
 | `collect-tests` from `environment-3` on | `collect-tests` before it | no, for tests, coverage and mutation. They run on another .NET version, without a network and in another image. The `image` answer in `environment_records` says which |
 | `experiment` from `environment-4` on | `experiment` before it | no, for the same reason. A resumed experiment stops instead of mixing them |
+| any run from `environment-5` on | runs before it | no, for a repository with several solutions, with test projects whose coverage tools differ, or whose tests ran twice. The answers `what-to-test`, `coverage-tool` and `what-to-mutate` in `environment_records` say what was chosen |
