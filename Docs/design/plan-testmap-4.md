@@ -125,9 +125,9 @@ decides what goes into a repository's own image.
   `7a528d1d2b1adb825b9f6dfa328eb02ba9fe54da`, its step for running .NET offline is empty.
 - Windows-only repositories keep the present way at first.
 
-**The code is written, but no real image has been built with it yet.** The unit tests use a stand-in for Docker. For the
-first real run, start with a config of its own, whose target file is `TestMap/Data/example.yaml` and whose log, temp and
-output folders are new and empty. No other experiment may be running. Then:
+**A first real image has been built and kept,** for `consulthunter/testmap-example`, on December 29, 2026. To do it
+again, use a config of its own, whose target file is `TestMap/Data/example.yaml` and whose log, temp and output folders
+are new and empty. No other experiment may be running. Then:
 
 ```powershell
 docker build --label testmap.version=4 -t testmap4/validation-sdk-all:latest -f .\TestMap\Docker\validation\linux\Dockerfile .\TestMap\Docker\validation
@@ -137,13 +137,19 @@ docker run --rm --network none testmap4/repo/consulthunter/testmap-example:867ab
 docker run --rm --network none testmap4/repo/consulthunter/testmap-example:867ab17d3141bc0e6d696486bd8edb67546c00d1 dotnet --list-runtimes
 ```
 
-It worked when `image-check.json` in the output folder says `"kept": true` with three runs, and the database has test
-results, coverage and a mutation score. Only a real run can show:
+What it showed:
 
-- that each .NET version installs next to the others, and that the newer SDK is really gone where it should be,
-- that a build finds everything it needs in the image: no restore, build or test asks for the network again,
-- that Stryker and the coverage tools work when copied, with an older SDK, and without a network,
-- that Docker's cache keeps the finished stages, and how large an image is and how long it takes.
+- All three runs without a network found the same 6 tests. Coverage and the mutation score are the same as with the
+  shared image, and Stryker and the coverage tools work without a network.
+- The image has SDK 8.0.428 and no newer one. The .NET 10 runtime stays, because the tools need it. The tests now run on
+  .NET 8, their own version, where the shared image runs them on .NET 10.
+- Docker reports 2.98 GB for it, most of which is .NET. Building it took 85 seconds, and 4 seconds when nothing had
+  changed.
+- One mutant that never ends counts as killed in one run and as timed out in another. That depends on how many
+  processors the container has, and the score counts both the same.
+
+The example is small and has no CI workflow. So these are still open: an image with several .NET versions, one that needs
+`.git`, one that follows a CI job, and a repository whose tests need the network.
 
 **It changes what is measured:** tests run on another .NET version, and other repositories may qualify. That is why
 [a trial with five different repositories](https://github.com/consulthunter/testmap/issues/47) comes before

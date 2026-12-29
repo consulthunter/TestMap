@@ -62,6 +62,28 @@ public sealed class RepositorySourceArchiveTests : IDisposable
         Assert.DoesNotContain(entries.Keys, x => x.Contains("hooks", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// Docker reuses the restore and the build only when the archive is the same, also in a later run of TestMap.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Write_GivesTheSameBytesEachTime_AndNothingOfItsProcess()
+    {
+        var longPath = $"src/{new string('f', 60)}/{new string('g', 60)}/Größe.cs";
+        _repository.Write("A.sln", "x");
+        _repository.Write(longPath, "class A;");
+        var commit = _repository.Commit("A.sln", longPath);
+        RepositorySourceArchive.Write(_repository.Directory, commit, ["A.sln"], _archive);
+        var first = await File.ReadAllBytesAsync(_archive);
+
+        await Task.Delay(1100); // the format counts in seconds
+        RepositorySourceArchive.Write(_repository.Directory, commit, ["A.sln"], _archive);
+
+        Assert.Equal(first, await File.ReadAllBytesAsync(_archive));
+        Assert.DoesNotContain("PaxHeaders", System.Text.Encoding.Latin1.GetString(first));
+        Assert.Equal("class A;", Read()[longPath]);
+    }
+
     /// <summary>What goes in has to be a repository that git itself can open.</summary>
     [Fact]
     [Trait("Category", "Unit")]
