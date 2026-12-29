@@ -39,6 +39,26 @@ internal static partial class RepositoryImageName
         return name.EndsWith(UncheckedEnd, StringComparison.Ordinal) && IsKept(name[..^UncheckedEnd.Length]);
     }
 
+    /// <summary>Whether it is a kept image from before names had a fingerprint. Nothing uses such an image any more.</summary>
+    public static bool IsEarlier(string name)
+    {
+        return EarlierName().IsMatch(name);
+    }
+
+    /// <summary>
+    /// Whether TestMap gives such names. The labels alone don't say that an image is its own: whatever is built on top
+    /// of a repository's image inherits them, and a copy under another name has them too.
+    /// </summary>
+    public static bool IsOwn(string name)
+    {
+        return IsKept(name) || IsUnchecked(name) || IsEarlier(name);
+    }
+
+    public static string FingerprintOf(string name)
+    {
+        return name[(name.LastIndexOf('-') + 1)..];
+    }
+
     /// <summary>The start of the names that images of the same commit have, whatever their recipe.</summary>
     public static string WithoutFingerprint(string name)
     {
@@ -67,6 +87,9 @@ internal static partial class RepositoryImageName
 
     [GeneratedRegex(@"\Atestmap4/repo/[a-z0-9._-]+/[a-z0-9._-]+:[0-9a-f]{40}-[0-9a-f]{12}\z")]
     private static partial Regex KeptName();
+
+    [GeneratedRegex(@"\Atestmap4/repo/[a-z0-9._-]+/[a-z0-9._-]+:[0-9a-f]{40}\z")]
+    private static partial Regex EarlierName();
 
     [GeneratedRegex(@"\A[0-9a-f]{40}\z")]
     private static partial Regex FullCommit();

@@ -1,6 +1,4 @@
-using System.Formats.Tar;
 using System.Globalization;
-using System.Text.Json;
 
 namespace TestMap.Services.TestExecution.Images;
 
@@ -9,8 +7,6 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
 {
     /// <summary>An unchecked image younger than this may belong to a run that is still going.</summary>
     private static readonly TimeSpan UncheckedAge = TimeSpan.FromDays(1);
-
-    private const long LargestManifest = 16 * 1024 * 1024;
 
     private readonly RepositoryImagesInDocker _images = new(docker, context);
 
@@ -21,14 +17,14 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
         var present = await _images.ListAsync();
         var ids = NamesToIds(present);
 
-        output.WriteLine($"{"Repository",-40} {"Commit",-12} {"Tests",6} {"Size",9}  {"Saved",-20} State");
+        output.WriteLine($"{"Repository",-40} {"Commit",-12} {"Fingerprint",-12} {"Tests",6} {"Size",9}  {"Saved",-20} State");
         foreach (var image in saved)
         {
             var state = !ids.TryGetValue(image.Image, out var id) ? "gone from Docker"
                 : id != image.ImageId ? "changed since, is checked again when it is used"
                 : "ready";
             output.WriteLine(
-                $"{image.Repository,-40} {Start(image.Commit),-12} {image.Tests,6} {Gigabytes(image.SizeBytes),9}  {image.SavedAtUtc,-20} {state}");
+                $"{image.Repository,-40} {Start(image.Commit),-12} {RepositoryImageName.FingerprintOf(image.Image),-12} {image.Tests,6} {Gigabytes(image.SizeBytes),9}  {image.SavedAtUtc,-20} {state}");
         }
 
         var listed = saved.Select(x => x.Image).ToHashSet();
@@ -42,21 +38,24 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
     }
 
     /// <summary>
-    /// Without a choice, removes what nothing uses any more: images without a name, unchecked ones that a run left
-    /// behind, and older ones of a commit that has a newer image. Shows it first, and removes only when told to.
+    /// Without a choice, removes what nothing uses any more: unchecked images that a run left behind, and older ones of a
+    /// commit that has a newer image. Shows it first, and removes only when told to. An image whose name isn't one of
+    /// TestMap's stays, whatever its labels say.
     /// </summary>
     /// <param name="repository">Every image of this repository, as owner/name.</param>
-    /// <param name="all">Every saved image.</param>
+    /// <param name="all">Every image of a repository.</param>
     /// <returns>Whether everything that was chosen is gone.</returns>
     public async Task<bool> PruneAsync(string? repository, bool all, bool remove)
     {
         await docker.EnsureDockerContextReadyAsync(context);
         var saved = await list.ReadAsync();
         var present = await _images.ListAsync();
-        var chosen = Choose(present, repository, all).ToList();
+        var choices = await ChooseAsync(present, saved, repository, all);
+        var chosen = choices.Where(x => x.Goes).ToList();
         var gone = saved.Where(x => present.All(y => y.Name != x.Image)).Select(x => x.Image).ToList();
 
-        foreach (var (image, reason) in chosen) output.WriteLine($"{image.Name ?? image.Id}: {reason}");
+        foreach (var (image, reason, goes) in choices)
+            output.WriteLine($"{image.Name ?? image.Id}: {(goes ? string.Empty : "stays, ")}{reason}");
         foreach (var name in gone) output.WriteLine($"{name}: only in the list, gone from Docker");
         if (chosen.Count + gone.Count == 0)
         {
@@ -72,38 +71,43 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
 
         var removed = new List<string>(gone);
         var kept = 0;
-        foreach (var (image, _) in chosen)
+        foreach (var (image, _, _) in chosen)
         {
-            if (await _images.RemoveAsync(image.Name ?? image.Id) is { } problem)
+            if (await _images.RemoveAsync(image.Name!, image.Id) is { } problem)
             {
                 kept++;
-                output.WriteLine($"Not removed: {image.Name ?? image.Id}. {problem}");
+                output.WriteLine($"Not removed: {image.Name}. {problem}");
             }
-            else if (image.Name != null)
+            else
             {
-                removed.Add(image.Name);
+                removed.Add(image.Name!);
             }
         }
 
         await list.RemoveAsync(removed);
         output.WriteLine(
-            $"Removed {chosen.Count - kept} images. The layers of a build stay in Docker's build cache until " +
-            "`docker builder prune`.");
+            $"Removed {chosen.Count - kept} images. The layers of a build stay in Docker's build cache, which all builds " +
+            "on this machine share.");
         return kept == 0;
     }
 
     /// <summary>Writes the image to a file, and its entry beside it. Both are needed to import it.</summary>
-    public async Task ExportAsync(string repository, string? commit, string file)
+    /// <param name="commit">The start of the commit, or null for any.</param>
+    /// <param name="fingerprint">The start of the fingerprint, or null for any.</param>
+    public async Task ExportAsync(string repository, string? commit, string? fingerprint, string file)
     {
         await docker.EnsureDockerContextReadyAsync(context);
         var found = (await list.ReadAsync())
             .Where(x => x.Repository.Equals(repository, StringComparison.OrdinalIgnoreCase) &&
-                        x.Commit.StartsWith(commit ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+                        x.Commit.StartsWith(commit ?? string.Empty, StringComparison.OrdinalIgnoreCase) &&
+                        RepositoryImageName.FingerprintOf(x.Image)
+                            .StartsWith(fingerprint ?? string.Empty, StringComparison.OrdinalIgnoreCase))
             .ToList();
         if (found.Count != 1)
             throw new InvalidOperationException(found.Count == 0
-                ? $"No saved image of {repository} is in the list {list.Path}."
-                : $"{found.Count} saved images of {repository} fit. Name the commit, or prune the older ones.");
+                ? $"No such image of {repository} is in the list {list.Path}."
+                : $"{found.Count} saved images of {repository} fit. Choose one with --commit or --fingerprint: " +
+                  string.Join(", ", found.Select(x => $"{Start(x.Commit)} {RepositoryImageName.FingerprintOf(x.Image)}")) + ".");
 
         var image = found[0];
         if (await _images.FindIdAsync(image.Image) != image.ImageId)
@@ -120,8 +124,8 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
     }
 
     /// <summary>
-    /// Loads an exported image. The file could hold any image under any name, so it is looked through first: it has to
-    /// hold exactly the one that its entry names.
+    /// Loads an exported image. The file could hold any image under any name, so Docker never gets it: it gets a copy of
+    /// its checked parts, which holds exactly the one image that the entry names. See <see cref="ImageArchive"/>.
     /// </summary>
     public async Task ImportAsync(string file)
     {
@@ -130,112 +134,129 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
             throw new InvalidOperationException($"{path} or its .yaml file is missing.");
         var entries = SavedImageList.Read(await File.ReadAllTextAsync(EntryPath(path)));
         if (entries is not [{ } entry] || !RepositoryImageName.IsKept(entry.Image) ||
-            !entry.Image.Contains($":{entry.Commit}-", StringComparison.Ordinal))
+            !entry.Image.StartsWith(PrefixOf(entry.Repository) + entry.Commit + "-", StringComparison.Ordinal))
             throw new InvalidDataException("The entry beside the file doesn't describe one saved image.");
-        var names = ReadNames(path);
-        if (!names.SetEquals([entry.Image]))
-            throw new InvalidDataException($"The file should hold only {entry.Image}. It names {names.Count} images.");
 
-        await docker.EnsureDockerContextReadyAsync(context);
-        if (await _images.FindIdAsync(entry.Image) != null)
-            throw new InvalidOperationException($"{entry.Image} is on this machine already.");
-        await _images.RunAsync(["image", "load", "--input", path]);
-        var loaded = (await _images.ListAsync()).FirstOrDefault(x => x.Name == entry.Image) ??
-                     throw new InvalidDataException(
-                         $"Docker loaded the file, but it has no image {entry.Image} with TestMap's labels.");
+        var folder = Directory.CreateTempSubdirectory("testmap4-import-");
+        try
+        {
+            var copy = Path.Combine(folder.FullName, "image.tar");
+            IReadOnlySet<string> ids;
+            await using (var source = File.OpenRead(path))
+            await using (var destination = File.Create(copy))
+                ids = ImageArchive.CopyChecked(
+                    source, destination, entry.Image, [DockerNames.VersionLabel, DockerNames.RepositoryImageLabel]);
+            if (!ids.Contains(entry.ImageId))
+                throw new InvalidDataException(
+                    $"The image in the file isn't the one that its entry describes, which has the id {entry.ImageId}.");
 
-        // Docker can give the same image another id on another machine.
-        await list.AddAsync(entry with { ImageId = loaded.Id });
-        output.WriteLine($"Loaded {entry.Image}, with {entry.Tests} tests, saved on {entry.SavedAtUtc}.");
+            await docker.EnsureDockerContextReadyAsync(context);
+            if (await _images.FindIdAsync(entry.Image) != null)
+                throw new InvalidOperationException($"{entry.Image} is on this machine already.");
+            await _images.RunAsync(["image", "load", "--input", copy]);
+
+            var loaded = await _images.FindIdAsync(entry.Image);
+            if (loaded == null || !ids.Contains(loaded))
+                throw new InvalidDataException(
+                    $"Docker loaded the file, but {entry.Image} isn't the image in it. It has the id {loaded ?? "of none"}.");
+            await list.AddAsync(entry with { ImageId = loaded });
+            output.WriteLine($"Loaded {entry.Image}, with {entry.Tests} tests, saved on {entry.SavedAtUtc}.");
+            if (loaded != entry.ImageId)
+                output.WriteLine(
+                    $"This Docker gives it another id, {loaded}, because it stores images in another way. The content is the same.");
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
     }
 
-    private IEnumerable<(DockerImage Image, string Reason)> Choose(
-        IReadOnlyList<DockerImage> present, string? repository, bool all)
+    private static string PrefixOf(string repository)
     {
-        var prefix = repository?.Split('/') is [var owner, var name]
+        return repository.Split('/') is [var owner, var name]
             ? RepositoryImageName.ForRepository(owner, name) + ":"
-            : null;
-        if (repository != null && prefix == null)
-            throw new ArgumentException("A repository is written as owner/name.", nameof(repository));
+            : throw new ArgumentException("A repository is written as owner/name.", nameof(repository));
+    }
 
-        var newest = present
-            .Where(x => x.Name != null && RepositoryImageName.IsKept(x.Name))
-            .GroupBy(x => RepositoryImageName.WithoutFingerprint(x.Name!))
-            .Select(x => x.MaxBy(y => y.CreatedAt)!.Name)
-            .ToHashSet();
+    private async Task<IReadOnlyList<Choice>> ChooseAsync(
+        IReadOnlyList<DockerImage> present, IReadOnlyList<SavedImage> saved, string? repository, bool all)
+    {
+        var prefix = repository == null ? null : PrefixOf(repository);
+
+        var choices = new List<Choice>();
         foreach (var image in present)
         {
-            if (image.Name != null && RepositoryImageName.IsUnchecked(image.Name))
+            if (image.Name is not { } name || !RepositoryImageName.IsOwn(name))
+            {
+                if (prefix == null) choices.Add(new Choice(image, DescribeForeign(image), false));
+            }
+            else if (prefix != null && !name.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                // Not asked for.
+            }
+            else if (RepositoryImageName.IsUnchecked(name))
             {
                 // Never one that could belong to a run, whatever was asked for.
-                if (image.CreatedAt < DateTimeOffset.UtcNow - UncheckedAge)
-                    yield return (image, "left behind by a run that ended early");
+                var goes = await _images.ReadNamedAtAsync(name) < DateTimeOffset.UtcNow - UncheckedAge;
+                choices.Add(new Choice(
+                    image, goes ? "left behind by a run that ended early" : "a run may be making it", goes));
             }
-            else if (image.Name == null)
+            else if (all || prefix != null)
             {
-                yield return (image, "replaced by a newer build");
+                choices.Add(new Choice(image, "chosen", true));
             }
-            else if (all || (prefix != null && image.Name.StartsWith(prefix, StringComparison.Ordinal)))
+            else if (RepositoryImageName.IsEarlier(name))
             {
-                yield return (image, "chosen");
+                choices.Add(new Choice(image, "from an earlier TestMap 4. Nothing uses it, and --repository removes it", false));
             }
-            else if (prefix == null && !newest.Contains(image.Name))
+            else if (await HasNewerAsync(image, present, saved))
             {
-                yield return (image, RepositoryImageName.IsKept(image.Name)
-                    ? "a newer image of the same commit is there"
-                    : "from an earlier TestMap 4, which used other names");
+                choices.Add(new Choice(image, "a newer image of the same commit is there", true));
             }
         }
+
+        return choices;
+    }
+
+    /// <summary>Only when both times are known: of two that could be equally old, both stay.</summary>
+    private async Task<bool> HasNewerAsync(
+        DockerImage image, IReadOnlyList<DockerImage> present, IReadOnlyList<SavedImage> saved)
+    {
+        var others = present.Where(x =>
+            x.Name != null && x.Name != image.Name && RepositoryImageName.IsKept(x.Name) &&
+            RepositoryImageName.WithoutFingerprint(x.Name) == RepositoryImageName.WithoutFingerprint(image.Name!)).ToList();
+        if (others.Count == 0) return false;
+
+        var own = await SavedAtAsync(image, saved);
+        foreach (var other in others)
+            if (await SavedAtAsync(other, saved) > own)
+                return true;
+        return false;
+    }
+
+    private async Task<DateTimeOffset?> SavedAtAsync(DockerImage image, IReadOnlyList<SavedImage> saved)
+    {
+        var entry = saved.FirstOrDefault(x => x.Image == image.Name && x.ImageId == image.Id);
+        return entry != null && DateTimeOffset.TryParse(
+            entry.SavedAtUtc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time)
+            ? time
+            : await _images.ReadNamedAtAsync(image.Name!);
+    }
+
+    private static string DescribeForeign(DockerImage image)
+    {
+        return image.Name == null
+            ? "it has no name, so it could be anyone's"
+            : "its name isn't one of TestMap's: something built on a repository's image, or a copy";
     }
 
     private static string DescribeUnlisted(DockerImage image)
     {
-        if (image.Name == null) return "replaced by a newer build";
+        if (image.Name == null || !RepositoryImageName.IsOwn(image.Name)) return DescribeForeign(image);
+        if (RepositoryImageName.IsEarlier(image.Name)) return "from an earlier TestMap 4, nothing uses it";
         return RepositoryImageName.IsUnchecked(image.Name)
-            ? "not checked: a run is making it, or ended early"
+            ? "not checked: a run is making or using it, or ended early"
             : "not in the list, is checked again when it is used";
-    }
-
-    /// <summary>Every image name in an archive of <c>docker save</c>, from both places where Docker reads them.</summary>
-    private static HashSet<string> ReadNames(string path)
-    {
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        using var file = File.OpenRead(path);
-        using var reader = new TarReader(file);
-        while (reader.GetNextEntry() is { } entry)
-        {
-            var name = entry.Name.StartsWith("./", StringComparison.Ordinal) ? entry.Name[2..] : entry.Name;
-            if (name is not ("manifest.json" or "index.json" or "repositories") || entry.DataStream == null) continue;
-            if (entry.Length > LargestManifest) throw new InvalidDataException($"{name} in the file is too large.");
-            using var document = JsonDocument.Parse(entry.DataStream);
-            var root = document.RootElement;
-            switch (name)
-            {
-                case "manifest.json":
-                    foreach (var image in root.EnumerateArray())
-                        if (image.TryGetProperty("RepoTags", out var tags) && tags.ValueKind == JsonValueKind.Array)
-                            names.UnionWith(tags.EnumerateArray().Select(x => x.GetString() ?? string.Empty));
-                    break;
-                case "index.json":
-                    foreach (var image in root.GetProperty("manifests").EnumerateArray())
-                        if (image.TryGetProperty("annotations", out var annotations) &&
-                            annotations.TryGetProperty("io.containerd.image.name", out var full))
-                            names.Add(ShortName(full.GetString() ?? string.Empty));
-                    break;
-                default:
-                    foreach (var image in root.EnumerateObject())
-                        names.UnionWith(image.Value.EnumerateObject().Select(tag => $"{image.Name}:{tag.Name}"));
-                    break;
-            }
-        }
-
-        return names;
-    }
-
-    private static string ShortName(string name)
-    {
-        const string hub = "docker.io/";
-        return name.StartsWith(hub, StringComparison.Ordinal) ? name[hub.Length..] : name;
     }
 
     private static Dictionary<string, string> NamesToIds(IEnumerable<DockerImage> images)
@@ -257,4 +278,6 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
     {
         return string.Create(CultureInfo.InvariantCulture, $"{bytes / 1e9:0.00} GB");
     }
+
+    private sealed record Choice(DockerImage Image, string Reason, bool Goes);
 }

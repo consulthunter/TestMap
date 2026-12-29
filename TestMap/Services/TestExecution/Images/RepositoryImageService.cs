@@ -112,7 +112,9 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
     /// <summary>Takes away an image that wasn't saved, once nothing needs it any more.</summary>
     public async Task RemoveAsync(RepositoryImageRequest request)
     {
-        if (await new RepositoryImagesInDocker(docker, request.DockerContext).RemoveAsync(request.Name) is { } problem)
+        var images = new RepositoryImagesInDocker(docker, request.DockerContext);
+        if (await images.FindIdAsync(request.Name) is not { } id) return;
+        if (await images.RemoveAsync(request.Name, id) is { } problem)
             context.Project.Logger?.Warning("The image {Image} is left behind: {Problem}", request.Name, problem);
     }
 
@@ -369,7 +371,7 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
         finally
         {
             // Takes away the name. A kept image still has its other one.
-            if (isNew) await images.RemoveAsync(image);
+            if (isNew && report.ImageId is { } id) await images.RemoveAsync(image, id);
         }
     }
 

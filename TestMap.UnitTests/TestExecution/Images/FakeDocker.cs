@@ -15,25 +15,30 @@ internal sealed class FakeDocker : IDockerCli
     /// <summary>The images of repositories on this machine: the id of each name.</summary>
     public Dictionary<string, string> Images { get; } = [];
 
-    /// <summary>When every one of them was made.</summary>
-    public string CreatedAt { get; set; } = "2026-12-29 14:12:01 +0000 UTC";
+    /// <summary>When an image got its name. Any other one got it long ago.</summary>
+    public Dictionary<string, DateTimeOffset> NamedAt { get; } = [];
 
-    public Dictionary<string, string> CreatedAtOf { get; } = [];
+    /// <summary>The tools label of the images of repositories, by their id.</summary>
+    public Dictionary<string, string> ToolsOf { get; } = [];
 
-    /// <summary>The label of the shared image.</summary>
+    /// <summary>The tools label of the shared image. Empty when it has none.</summary>
     public string Tools { get; set; } = "stryker 1";
 
     /// <summary>What <c>docker history</c> says, with the newest layer first.</summary>
     public string History { get; set; } = "5\tCOPY tools\n20\tRUN build\n0\tENV DOTNET_ROOT=/usr/share/dotnet\n900\tCOPY /dotnet\n";
 
-    /// <summary>What an archive for <c>docker load</c> holds, by name.</summary>
-    public Dictionary<string, string> Loads { get; } = [];
+    /// <summary>What the id of a loaded image is, when this Docker doesn't use the one in the archive.</summary>
+    public string? LoadedId { get; set; }
 
     public List<IReadOnlyList<string>> Calls { get; } = [];
     public List<string> Stages { get; } = [];
     public string? FailingStage { get; set; }
     public bool HasTools { get; set; } = true;
     public bool StartsContainers { get; set; } = true;
+
+    /// <summary>What Docker says when it won't remove an image.</summary>
+    public string? Refuses { get; set; }
+
     public string Leftovers { get; set; } = string.Empty;
 
     /// <summary>
@@ -64,19 +69,33 @@ internal sealed class FakeDocker : IDockerCli
                 Assert.True(File.Exists(Path.Combine(arguments[^1], "source.tar")));
                 Stages.Add(After(arguments, "--target"));
                 if (Stages[^1] == FailingStage) return Result(1, "", "#9 building\n#9 0.800   error NU1: x\n");
-                if (arguments.Contains("--tag")) Images[After(arguments, "--tag")] = $"sha256:id{++_built}";
+                if (arguments.Contains("--tag"))
+                {
+                    var built = Images[After(arguments, "--tag")] = $"sha256:id{++_built}";
+                    if (arguments.FirstOrDefault(x => x.StartsWith("testmap.tools=", StringComparison.Ordinal)) is { } label)
+                        ToolsOf[built] = label.Split('=')[1];
+                }
+
                 return Result(0);
             case "image" when arguments[3] == "inspect" && arguments[^1] == SharedImage:
                 if (!HasTools) return Result(1);
                 return Result(0, arguments[5].Contains("Labels", StringComparison.Ordinal) ? $"{Tools}\n" : "sha256:tools\n");
             case "image" when arguments[3] == "inspect":
-                return Images.TryGetValue(arguments[^1], out var id) ? Result(0, $"{id}\n") : Result(1);
+                if (!Images.TryGetValue(arguments[^1], out var id)) return Result(1);
+                if (arguments[5].Contains("Labels", StringComparison.Ordinal))
+                    return Result(0, ToolsOf.GetValueOrDefault(id, "<no value>") + "\n");
+                return Result(0, arguments[5].Contains("LastTagTime", StringComparison.Ordinal)
+                    ? $"\"{NamedAt.GetValueOrDefault(arguments[^1], DateTimeOffset.UnixEpoch):O}\"\n"
+                    : $"{id}\n");
             case "image" when arguments[3] == "ls":
-                return Result(0, string.Concat(Images.Select(x => $"{x.Key}\t{x.Value}\t{CreatedAtOf.GetValueOrDefault(x.Key, CreatedAt)}\n")));
+                return Result(0, string.Concat(Images.Select(x => $"{x.Key}\t{x.Value}\n")));
             case "image" when arguments[3] == "rm":
+                if (Refuses != null) return Result(1, "", Refuses);
                 return Images.Remove(arguments[^1]) ? Result(0) : Result(1, "", "No such image");
             case "image" when arguments[3] == "load":
-                foreach (var (name, loaded) in Loads) Images[name] = loaded;
+                // Like Docker, it takes every name that it finds.
+                foreach (var (name, loaded) in SavedArchive.NamesIn(After(arguments, "--input")))
+                    Images[name] = LoadedId ?? loaded;
                 return Result(0);
             case "image" when arguments[3] == "save":
                 File.WriteAllText(After(arguments, "--output"), "archive");

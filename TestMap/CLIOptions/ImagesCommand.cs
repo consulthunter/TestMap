@@ -19,7 +19,7 @@ public static class ImagesCommand
         images.Subcommands.Add(CreatePart("list", "Show the saved images.", [], (commands, _) => Done(commands.ListAsync())));
 
         var pruneRepository = new Option<string>("--repository", "-r") { Description = "Every image of this repository, as owner/name." };
-        var all = new Option<bool>("--all") { Description = "Every saved image." };
+        var all = new Option<bool>("--all") { Description = "Every image of a repository that has a name of TestMap's." };
         var yes = new Option<bool>("--yes") { Description = "Remove them. Without it, the command only shows them." };
         images.Subcommands.Add(CreatePart(
             "prune",
@@ -30,13 +30,17 @@ public static class ImagesCommand
 
         var repository = new Option<string>("--repository", "-r") { Description = "The repository, as owner/name.", Required = true };
         var commit = new Option<string>("--commit") { Description = "The start of the commit, when several images fit." };
+        var fingerprint = new Option<string>("--fingerprint")
+        {
+            Description = "The start of the fingerprint, when one commit has several images. `images list` shows it."
+        };
         var target = new Option<string>("--output", "-o") { Description = "The file to write.", Required = true };
         images.Subcommands.Add(CreatePart(
             "export",
-            "Write a saved image to a file, for another machine or an archive.",
-            [repository, commit, target],
+            "Write a saved image to a file, for another machine or an archive. It holds other people's code: don't publish it.",
+            [repository, commit, fingerprint, target],
             (commands, result) => Done(commands.ExportAsync(
-                result.GetValue(repository)!, result.GetValue(commit), result.GetValue(target)!))));
+                result.GetValue(repository)!, result.GetValue(commit), result.GetValue(fingerprint), result.GetValue(target)!))));
 
         var source = new Option<string>("--input", "-i") { Description = "A file that `images export` wrote.", Required = true };
         images.Subcommands.Add(CreatePart(
