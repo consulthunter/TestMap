@@ -34,14 +34,18 @@ Important fields:
 - `Docker.Images.AgentTools`: image map for agent tool lanes.
 - `Docker.StrykerConcurrency`: parallel Stryker test sessions per validation container (default
   `3`). It multiplies with `MaxConcurrency`, since each project runs its own container. `0` passes
-  no flag, so Stryker uses its own default of half the CPUs the container sees. The runner reads
-  it as `--stryker-concurrency`, so an older `ValidationSdkAll` image must be rebuilt first.
+  no flag, so Stryker uses its own default of half the CPUs the container sees.
+- `Docker.Limits`: after how many minutes a command in a validation container is ended, together with everything it
+  started. `BuildMinutes` (default `60`) is for a build and for merging coverage, `TestMinutes` (default `60`) for one
+  `dotnet test`, and `MutationMinutes` (default `720`) for one run of Stryker, which writes its report last and so has no
+  score when it is ended. Each command has the whole time for itself. The rule is
+  [time-limit](reference/rules.md#time-limit).
 - `Docker.RepositoryImages.SizeLimitGb`: how much [saved images](SETUP.md#saved-images) may take in all (default `100`).
   It counts every image of a repository in this Docker, whichever target file it was made for. Beyond it, a new image is
   used and then removed; one that was there before stays. `0` means no limit. Layers that images share count for each of
   them.
 - `Docker.RepositoryImages.RebuildChanged`: whether a new image may be built when one of the same commit was saved with
-  another recipe or other tools (default `false`).
+  another recipe (default `false`). A new Stryker or coverage tool needs no new image.
 - `MaxConcurrency`: project-level concurrency.
 
 Measured runs should set `FilePaths.TargetFilePath` to a pinned YAML target manifest. A schema-3

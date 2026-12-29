@@ -80,14 +80,15 @@ internal static partial class CiPaths
 
     /// <summary>The projects that <c>dotnet test</c> runs when it starts in a folder with this target.</summary>
     /// <param name="target">A solution, a project, a folder, or empty for the folder it starts in.</param>
-    public static (IReadOnlyList<string> Projects, string Problem) ProjectsOf(
+    /// <returns>The projects, and the solution or the project that names them.</returns>
+    public static (IReadOnlyList<string> Projects, string Target, string Problem) ProjectsOf(
         string repository,
         string folder,
         string target)
     {
         if (Resolve(folder, target) is not { } path)
-            return ([], "it names a path that TestMap can't read or that leaves the repository");
-        if (GoesThroughLink(repository, path)) return ([], $"`{path}` is a link");
+            return ([], string.Empty, "it names a path that TestMap can't read or that leaves the repository");
+        if (GoesThroughLink(repository, path)) return ([], string.Empty, $"`{path}` is a link");
 
         var full = Path.Combine(repository, path);
         if (Directory.Exists(full))
@@ -105,21 +106,21 @@ internal static partial class CiPaths
                 _ => null
             };
             if (chosen == null)
-                return ([], solutions.Count + projects.Count == 0
+                return ([], string.Empty, solutions.Count + projects.Count == 0
                     ? $"{place} has no solution or project"
                     : $"{place} has more than one solution or project");
             path = path.Length == 0 ? chosen : $"{path}/{chosen}";
         }
         else if (!File.Exists(full))
         {
-            return ([], $"`{path}` isn't in the repository");
+            return ([], string.Empty, $"`{path}` isn't in the repository");
         }
 
-        if (IsProject(path)) return ([path], string.Empty);
-        if (!IsSolution(path)) return ([], $"`{path}` is no solution or project");
+        if (IsProject(path)) return ([path], path, string.Empty);
+        if (!IsSolution(path)) return ([], string.Empty, $"`{path}` is no solution or project");
         return SolutionProjects(repository, path) is { } listed
-            ? (listed, string.Empty)
-            : ([], $"`{path}` can't be read");
+            ? (listed, path, string.Empty)
+            : ([], string.Empty, $"`{path}` can't be read");
     }
 
     private static List<string>? SolutionProjects(string repository, string solution)

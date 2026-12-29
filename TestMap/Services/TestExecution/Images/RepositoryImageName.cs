@@ -39,6 +39,21 @@ internal static partial class RepositoryImageName
         return name.EndsWith(UncheckedEnd, StringComparison.Ordinal) && IsKept(name[..^UncheckedEnd.Length]);
     }
 
+    /// <summary>The name of a layer with tools on top of an image.</summary>
+    internal static string With(string name, ToolLayer layer)
+    {
+        return $"{name}-{layer.Name}";
+    }
+
+    /// <summary>The name of the image that a layer with tools is on, or null for any other name.</summary>
+    public static string? UnderLayer(string name)
+    {
+        return ToolLayer.All
+            .Where(x => name.EndsWith("-" + x.Name, StringComparison.Ordinal))
+            .Select(x => name[..^(x.Name.Length + 1)])
+            .FirstOrDefault(x => IsKept(x) || IsUnchecked(x));
+    }
+
     /// <summary>Whether it is a kept image from before names had a fingerprint. Nothing uses such an image any more.</summary>
     public static bool IsEarlier(string name)
     {
@@ -51,7 +66,7 @@ internal static partial class RepositoryImageName
     /// </summary>
     public static bool IsOwn(string name)
     {
-        return IsKept(name) || IsUnchecked(name) || IsEarlier(name);
+        return IsKept(name) || IsUnchecked(name) || IsEarlier(name) || UnderLayer(name) != null;
     }
 
     public static string FingerprintOf(string name)

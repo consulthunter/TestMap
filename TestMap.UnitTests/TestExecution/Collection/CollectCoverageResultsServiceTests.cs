@@ -46,19 +46,19 @@ public sealed class CollectCoverageResultsServiceTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies that merged normalized Cobertura output is used when ReportGenerator output is absent.
+    /// Verifies that the merged file itself is used when ReportGenerator output is absent.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task CollectAsync_WithMergedNormalizedCoverage_ReturnsParsedCoverage()
+    public async Task CollectAsync_WithoutReportGenerator_ReadsTheMergedFile()
     {
         // Arrange
         var projectDirectory = CreateTemporaryDirectory();
         var coverageDirectory = Directory.CreateDirectory(Path.Combine(projectDirectory, "coverage")).FullName;
-        var mergedNormalizedPath = Path.Combine(coverageDirectory, "merged_run-1.cobertura.xml");
+        var mergedPath = Path.Combine(coverageDirectory, "merged_run-1_raw.cobertura.xml");
         await WriteSidecarAsync(coverageDirectory, "run-1");
         await File.WriteAllTextAsync(
-            mergedNormalizedPath,
+            mergedPath,
             "<coverage line-rate=\"0.42\" branch-rate=\"0\" complexity=\"0\"><packages /></coverage>");
         var service = new CollectCoverageResultsService(CreateContext(projectDirectory));
 
@@ -68,7 +68,7 @@ public sealed class CollectCoverageResultsServiceTests : IDisposable
         // Assert
         Assert.NotNull(report);
         Assert.Equal(0.42, report.LineRate);
-        Assert.Equal(string.Empty, raw);
+        Assert.Equal(raw, normalized);
         Assert.Contains("line-rate=\"0.42\"", normalized);
     }
 
@@ -127,7 +127,7 @@ public sealed class CollectCoverageResultsServiceTests : IDisposable
         var coverageDirectory = Directory.CreateDirectory(Path.Combine(projectDirectory, "coverage")).FullName;
         await WriteSidecarAsync(coverageDirectory, "run-3");
         await File.WriteAllTextAsync(
-            Path.Combine(coverageDirectory, "merged_run-3.cobertura.xml"),
+            Path.Combine(coverageDirectory, "merged_run-3_raw.cobertura.xml"),
             "<coverage><packages>");
         var service = new CollectCoverageResultsService(CreateContext(projectDirectory));
 
@@ -148,7 +148,7 @@ public sealed class CollectCoverageResultsServiceTests : IDisposable
         var coverageDirectory = Directory.CreateDirectory(Path.Combine(projectDirectory, "coverage")).FullName;
         await WriteSidecarAsync(coverageDirectory, "run-4");
         await File.WriteAllTextAsync(
-            Path.Combine(coverageDirectory, "merged_run-4.cobertura.xml"),
+            Path.Combine(coverageDirectory, "merged_run-4_raw.cobertura.xml"),
             "<coverage lines-covered=\"0\" lines-valid=\"0\" branches-covered=\"0\" branches-valid=\"0\"><packages /></coverage>");
         var service = new CollectCoverageResultsService(CreateContext(projectDirectory));
 

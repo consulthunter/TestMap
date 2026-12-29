@@ -17,6 +17,8 @@
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
         <Folder Remove="Logs\2026-07-20\**" />
+        <!-- Goes into every container, so it has to be the one that this build of TestMap knows. -->
+        <EmbeddedResource Include="Docker\runner\run.py" LogicalName="run.py" />
     </ItemGroup>
 
     <ItemGroup>

@@ -31,8 +31,12 @@ public sealed class EnvironmentInput
 {
     public required string RepositoryDirectory { get; init; }
 
-    /// <summary>The file names of the solutions whose tests run.</summary>
+    /// <summary>The solutions to choose from, from the top of the repository.</summary>
     public required IReadOnlyList<string> Solutions { get; init; }
+
+    /// <summary>The projects in each solution, all from the top of the repository. One that isn't here holds every project.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> ProjectsIn { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>();
 
     /// <summary>The projects in those solutions.</summary>
     public required IReadOnlyList<CSharpProjectModel> Projects { get; init; }
@@ -41,10 +45,10 @@ public sealed class EnvironmentInput
     public CiReading Ci { get; init; } = CiReading.None;
 
     /// <summary>
-    /// Gives the name for an image of the repository's own, from the .NET versions and the build configuration in it.
-    /// Null when this run uses the shared one.
+    /// Gives the name for an image of the repository's own, from the .NET versions, the build configuration and the
+    /// solutions or projects in it. Null when this run uses the shared one.
     /// </summary>
-    public Func<ImageDotNet, string?, string>? RepositoryImage { get; init; }
+    public Func<ImageDotNet, string?, IReadOnlyList<string>, string>? RepositoryImage { get; init; }
 }
 
 /// <summary>The environment of one repository: every answer, and what steers the run.</summary>
@@ -65,6 +69,9 @@ public sealed class RepositoryEnvironment
 
     /// <summary>The filter that the project's CI tests with, or null.</summary>
     public string? Filter { get; init; }
+
+    /// <summary>What is tested, with which coverage tool, and what is mutated.</summary>
+    public required PlanChoices Choices { get; init; }
 
     /// <summary>What goes into the repository's own image, or null when it runs in the shared one.</summary>
     public ImageDotNet? ImageDotNet { get; init; }

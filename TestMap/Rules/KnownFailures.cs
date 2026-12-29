@@ -21,6 +21,20 @@ public static class KnownFailures
                 "no such host"
             ]),
         new(
+            "build",
+            "build_time_limit",
+            "The build took longer than its time limit.",
+            "Raise Docker.Limits.BuildMinutes in the config if the repository really needs that long.",
+            "build",
+            ["Time limit reached: build-"]),
+        new(
+            "test",
+            "test_time_limit",
+            "The tests took longer than their time limit, and left no results.",
+            "Look for a test that waits for a network, a console or a device. Raise Docker.Limits.TestMinutes in the config if the tests really need that long.",
+            "test",
+            ["Time limit reached: tests"]),
+        new(
             "restore",
             "package_restore_failure",
             "NuGet package restore failed.",

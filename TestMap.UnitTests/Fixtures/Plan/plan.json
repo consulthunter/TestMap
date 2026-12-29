@@ -1,0 +1,192 @@
+{
+  "version": 1,
+  "project": "/app/project",
+  "steps": {
+    "build": [
+      {
+        "name": "build-1",
+        "command": [
+          "dotnet",
+          "build",
+          "/app/project/All.sln",
+          "--nologo",
+          "--configuration",
+          "Release"
+        ],
+        "folder": ".",
+        "limit_minutes": 60,
+        "results": []
+      }
+    ],
+    "tests": [
+      {
+        "name": "tests-1",
+        "command": [
+          "dotnet",
+          "test",
+          "/app/project/tests/A.Tests/A.Tests.csproj",
+          "--collect:XPlat Code Coverage",
+          "--logger",
+          "trx;LogFilePrefix=A.Tests_net8.0_XPlat_Code_Coverage",
+          "--results-directory",
+          "/app/project/coverage",
+          "--framework",
+          "net8.0",
+          "--configuration",
+          "Release",
+          "--filter",
+          "Category!=Slow"
+        ],
+        "folder": ".",
+        "limit_minutes": 60,
+        "results": [
+          "coverage/*.trx",
+          "coverage/**/*.cobertura.xml"
+        ]
+      },
+      {
+        "name": "tests-2",
+        "command": [
+          "dotnet",
+          "test",
+          "/app/project/tests/B.Tests/B.Tests.csproj",
+          "--collect:Code Coverage;Format=Cobertura",
+          "--logger",
+          "trx;LogFilePrefix=B.Tests_net8.0_Code_Coverage_Format_Cobertura",
+          "--results-directory",
+          "/app/project/coverage",
+          "--framework",
+          "net8.0",
+          "--configuration",
+          "Release",
+          "--filter",
+          "Category!=Slow"
+        ],
+        "folder": ".",
+        "limit_minutes": 60,
+        "results": [
+          "coverage/*.trx",
+          "coverage/**/*.cobertura.xml"
+        ]
+      }
+    ],
+    "tests-other": [
+      {
+        "name": "tests-other-1",
+        "command": [
+          "dotnet",
+          "test",
+          "/app/project/tests/A.Tests/A.Tests.csproj",
+          "--collect:Code Coverage;Format=Cobertura",
+          "--logger",
+          "trx;LogFilePrefix=A.Tests_net8.0_Code_Coverage_Format_Cobertura",
+          "--results-directory",
+          "/app/project/coverage",
+          "--framework",
+          "net8.0",
+          "--configuration",
+          "Release",
+          "--filter",
+          "Category!=Slow"
+        ],
+        "folder": ".",
+        "limit_minutes": 60,
+        "results": [
+          "coverage/*.trx",
+          "coverage/**/*.cobertura.xml"
+        ]
+      },
+      {
+        "name": "tests-other-2",
+        "command": [
+          "dotnet",
+          "test",
+          "/app/project/tests/B.Tests/B.Tests.csproj",
+          "--collect:XPlat Code Coverage",
+          "--logger",
+          "trx;LogFilePrefix=B.Tests_net8.0_XPlat_Code_Coverage",
+          "--results-directory",
+          "/app/project/coverage",
+          "--framework",
+          "net8.0",
+          "--configuration",
+          "Release",
+          "--filter",
+          "Category!=Slow"
+        ],
+        "folder": ".",
+        "limit_minutes": 60,
+        "results": [
+          "coverage/*.trx",
+          "coverage/**/*.cobertura.xml"
+        ]
+      }
+    ],
+    "merge": [
+      {
+        "name": "merge-1",
+        "command": [
+          "dotnet-coverage",
+          "merge",
+          {
+            "files": [
+              "coverage/**/*.cobertura.xml"
+            ]
+          },
+          "--output",
+          "/app/project/coverage/merged_baseline_1_raw.cobertura.xml",
+          "--output-format",
+          "cobertura"
+        ],
+        "folder": ".",
+        "limit_minutes": 60,
+        "results": [
+          "coverage/merged_baseline_1_raw.cobertura.xml"
+        ]
+      },
+      {
+        "name": "merge-2",
+        "command": [
+          "reportgenerator",
+          "-reports:/app/project/coverage/merged_baseline_1_raw.cobertura.xml",
+          "-targetdir:/app/project/coverage/report_baseline_1",
+          "-reporttypes:Cobertura",
+          "-verbosity:Verbose"
+        ],
+        "folder": ".",
+        "limit_minutes": 60,
+        "results": [
+          "coverage/report_baseline_1/Cobertura.xml"
+        ]
+      }
+    ],
+    "mutation": [
+      {
+        "name": "mutation-1",
+        "command": [
+          "dotnet",
+          "stryker",
+          "--test-project",
+          "/app/project/tests/A.Tests/A.Tests.csproj",
+          "--test-project",
+          "/app/project/tests/B.Tests/B.Tests.csproj",
+          "--concurrency",
+          "4",
+          "-r",
+          "html",
+          "-r",
+          "markdown",
+          "-r",
+          "json",
+          "--output",
+          "/app/project/mutation/Library_baseline_1"
+        ],
+        "folder": "src/Library",
+        "limit_minutes": 720,
+        "results": [
+          "mutation/Library_baseline_1/reports/mutation-report.json"
+        ]
+      }
+    ]
+  }
+}

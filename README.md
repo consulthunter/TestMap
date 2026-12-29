@@ -30,7 +30,7 @@ ran, and how coverage and mutation scores changed.
 ```text
 TestMap/                      .NET application, config, Docker images, migrations, outputs
 TestMap/Config/               example and experiment configuration JSON files
-TestMap/Docker/               validation and agent-tool Docker runners
+TestMap/Docker/               validation and agent-tool images, and the script that runs a plan
 TestMap/Migrations/           EF Core migrations for project/output databases
 TestMap/Data/                 pinned YAML target manifests
 TestMap.UnitTests/            unit test project

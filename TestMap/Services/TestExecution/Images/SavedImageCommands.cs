@@ -28,8 +28,13 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
         }
 
         var listed = saved.Select(x => x.Image).ToHashSet();
-        foreach (var image in present.Where(x => x.Name == null || !listed.Contains(x.Name)))
+        foreach (var image in present.Where(x => x.Name == null || !listed.Contains(x.Name)).Where(x => !IsLayerOfListed(x)))
             output.WriteLine($"{image.Name ?? image.Id}: {DescribeUnlisted(image)}");
+
+        bool IsLayerOfListed(DockerImage image)
+        {
+            return image.Name != null && RepositoryImageName.UnderLayer(image.Name) is { } under && listed.Contains(under);
+        }
 
         output.WriteLine();
         output.WriteLine(
@@ -51,7 +56,8 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
         var saved = await list.ReadAsync();
         var present = await _images.ListAsync();
         var choices = await ChooseAsync(present, saved, repository, all);
-        var chosen = choices.Where(x => x.Goes).ToList();
+        // A layer goes before the image that it is on.
+        var chosen = choices.Where(x => x.Goes).OrderBy(x => !IsLayer(x.Image)).ToList();
         var gone = saved.Where(x => present.All(y => y.Name != x.Image)).Select(x => x.Image).ToList();
 
         foreach (var (image, reason, goes) in choices)
@@ -184,7 +190,7 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
         var prefix = repository == null ? null : PrefixOf(repository);
 
         var choices = new List<Choice>();
-        foreach (var image in present)
+        foreach (var image in present.OrderBy(IsLayer))
         {
             if (image.Name is not { } name || !RepositoryImageName.IsOwn(name))
             {
@@ -193,6 +199,13 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
             else if (prefix != null && !name.StartsWith(prefix, StringComparison.Ordinal))
             {
                 // Not asked for.
+            }
+            else if (RepositoryImageName.UnderLayer(name) is { } under)
+            {
+                // These come last, so the choice about the image itself is made.
+                if (present.All(x => x.Name != under)) choices.Add(new Choice(image, "the image that it was on is gone", true));
+                else if (choices.Any(x => x.Image.Name == under && x.Goes))
+                    choices.Add(new Choice(image, "goes with the image that it is on", true));
             }
             else if (RepositoryImageName.IsUnchecked(name))
             {
@@ -259,10 +272,16 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
     private static string DescribeUnlisted(DockerImage image)
     {
         if (image.Name == null || !RepositoryImageName.IsOwn(image.Name)) return DescribeForeign(image);
+        if (IsLayer(image)) return "tools on top of a repository's image";
         if (RepositoryImageName.IsEarlier(image.Name)) return "from an earlier TestMap 4, nothing uses it";
         return RepositoryImageName.IsUnchecked(image.Name)
             ? "not checked: a run is making or using it, or ended early"
             : "not in the list, is checked again when it is used";
+    }
+
+    private static bool IsLayer(DockerImage image)
+    {
+        return image.Name != null && RepositoryImageName.UnderLayer(image.Name) != null;
     }
 
     private static Dictionary<string, string> NamesToIds(IEnumerable<DockerImage> images)

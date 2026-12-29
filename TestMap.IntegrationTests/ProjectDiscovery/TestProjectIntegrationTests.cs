@@ -37,6 +37,7 @@ public sealed class TestProjectIntegrationTests : IDisposable
             <Project>
               <ItemGroup Condition="$(MSBuildProjectName.EndsWith('Checks'))">
                 <PackageReference Include="NUnit" Version="4.2.2" />
+                <PackageReference Include="coverlet.collector" Version="6.0.4" />
               </ItemGroup>
             </Project>
             """);
@@ -49,6 +50,7 @@ public sealed class TestProjectIntegrationTests : IDisposable
 
         Assert.Equal(("msbuild", ""), (metadata.ProjectSource, metadata.ProjectSourceReason));
         Assert.Equal(["NUnit"], metadata.TestFrameworks);
+        Assert.Equal(CoverageCollectorType.Coverlet, metadata.CoverageCollector);
         Assert.True(metadata.IsTestProject);
         Assert.StartsWith("It holds tests, such as ParserTests.Reads.", metadata.TestProjectReason);
     }

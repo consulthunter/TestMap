@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using TestMap.Models.Code;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Rules;
@@ -52,7 +53,10 @@ public sealed class EnvironmentRecordRepositoryTests
 
     private static RepositoryEnvironment Environment(params EnvironmentAnswer[] answers)
     {
-        return new RepositoryEnvironment { Answers = answers };
+        return new RepositoryEnvironment
+        {
+            Answers = answers, Choices = new PlanChoices([], new Dictionary<string, CoverageCollectorType>(), [], [])
+        };
     }
 
     private static async Task<TestMapDbContext> CreateDbAsync(SqliteConnection connection)

@@ -8,7 +8,6 @@ namespace TestMap.UnitTests.TestExecution.Images;
 /// <summary>These read the generated Dockerfile. Nothing is built.</summary>
 public sealed class RepositoryImageRecipeTests
 {
-    private const string Tools = "testmap4/validation-sdk-all:latest";
     private const string Commit = "867ab17d3141bc0e6d696486bd8edb67546c00d1";
 
     private static readonly ImageDotNet Newest = new(["10.0.405"], [], string.Empty);
@@ -18,7 +17,7 @@ public sealed class RepositoryImageRecipeTests
     public void Create_WithAnOlderSdkAndTheConfigurationOfTheCi_WritesThisDockerfile()
     {
         var text = RepositoryImageRecipe.Create(
-            new ImageDotNet(["8.0.428"], ["6.0.428"], string.Empty), ["src/My App.sln"], "Release", Tools, false);
+            new ImageDotNet(["8.0.428"], ["6.0.428"], string.Empty), ["src/My App.sln"], "Release", false);
 
         Assert.Equal(
             $$"""
@@ -32,7 +31,8 @@ public sealed class RepositoryImageRecipeTests
             ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 MSBUILDDISABLENODEREUSE=1
             # There is no .git here, so nothing should look for one.
             ENV EnableSourceControlManagerQueries=false
-            RUN apt-get update && apt-get install -y python3 && rm -rf /var/lib/apt/lists/*
+            # Older versions of Microsoft's coverage tool leave an empty file without libxml2.
+            RUN apt-get update && apt-get install -y python3 libxml2 && rm -rf /var/lib/apt/lists/*
             RUN wget -q https://dot.net/v1/dotnet-install.sh -O /tmp/dotnet-install.sh \
                 && chmod +x /tmp/dotnet-install.sh \
                 && /tmp/dotnet-install.sh --version 8.0.428 --install-dir /usr/share/dotnet --skip-non-versioned-files \
@@ -50,12 +50,6 @@ public sealed class RepositoryImageRecipeTests
             FROM restored AS built
             RUN ["dotnet","build","src/My App.sln","--nologo"]
             RUN ["dotnet","build","src/My App.sln","--nologo","--configuration","Release"]
-
-            FROM built AS ready
-            # Last, so that a new version of the tools replaces only this.
-            COPY --from=testmap4/validation-sdk-all:latest /root/.dotnet/tools /root/.dotnet/tools
-            COPY --from=testmap4/validation-sdk-all:latest /app/runner /app/runner
-            ENV PATH="${PATH}:/root/.dotnet/tools" PYTHONPATH=/app/runner/src
             # The containers have no network, so a source that doesn't answer is no error.
             ENV RestoreIgnoreFailedSources=true
 
@@ -65,9 +59,31 @@ public sealed class RepositoryImageRecipeTests
 
     [Fact]
     [Trait("Category", "Unit")]
+    public void Layer_HasOnlyItsOwnTools()
+    {
+        const string label = "dotnet-stryker 5.2.0, dotnet-coverage 18.12.0, dotnet-reportgenerator-globaltool 5.6.4";
+
+        Assert.Equal("dotnet-coverage 18.12.0, dotnet-reportgenerator-globaltool 5.6.4", ToolLayer.Coverage.VersionsIn(label));
+        Assert.Equal("dotnet-stryker 5.2.0", ToolLayer.Mutation.VersionsIn(label));
+        Assert.Equal(
+            """
+            # Written by TestMap.
+            FROM testmap4/repo/a/b:1
+            COPY --from=shared:1 /root/.dotnet/tools/dotnet-coverage /root/.dotnet/tools/dotnet-coverage
+            COPY --from=shared:1 /root/.dotnet/tools/.store/dotnet-coverage /root/.dotnet/tools/.store/dotnet-coverage
+            COPY --from=shared:1 /root/.dotnet/tools/reportgenerator /root/.dotnet/tools/reportgenerator
+            COPY --from=shared:1 /root/.dotnet/tools/.store/dotnet-reportgenerator-globaltool /root/.dotnet/tools/.store/dotnet-reportgenerator-globaltool
+            ENV PATH="${PATH}:/root/.dotnet/tools"
+
+            """.ReplaceLineEndings("\n"),
+            ToolLayer.Coverage.Dockerfile("testmap4/repo/a/b:1", "shared:1"));
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
     public void Create_WithTheSdkOfTheBaseImage_InstallsNoneAndBuildsOnce()
     {
-        var text = RepositoryImageRecipe.Create(Newest, ["A.slnx"], null, Tools, true);
+        var text = RepositoryImageRecipe.Create(Newest, ["A.slnx"], null, true);
 
         Assert.DoesNotContain("dotnet-install", text);
         Assert.DoesNotContain("EnableSourceControlManagerQueries", text);
@@ -99,7 +115,7 @@ public sealed class RepositoryImageRecipeTests
     public void Create_WithAnUnsafeSolution_RefusesItWithoutRepeatingIt(string solution)
     {
         var error = Assert.Throws<RepositoryImageException>(() =>
-            RepositoryImageRecipe.Create(Newest, [solution], null, Tools, false));
+            RepositoryImageRecipe.Create(Newest, [solution], null, false));
 
         Assert.Equal(ImagePhase.Recipe, error.Phase);
         if (solution.Length > 0) Assert.DoesNotContain(solution, error.Message);
@@ -113,15 +129,29 @@ public sealed class RepositoryImageRecipeTests
         Assert.All(
             new Action[]
             {
-                () => RepositoryImageRecipe.Create(new ImageDotNet([evil], [], ""), ["A.sln"], null, Tools, false),
-                () => RepositoryImageRecipe.Create(new ImageDotNet(["10.0.405"], [evil], ""), ["A.sln"], null, Tools, false),
-                () => RepositoryImageRecipe.Create(new ImageDotNet([], [], ""), ["A.sln"], null, Tools, false),
-                () => RepositoryImageRecipe.Create(Newest, [], null, Tools, false),
-                () => RepositoryImageRecipe.Create(Newest, ["A.sln"], evil, Tools, false),
-                () => RepositoryImageRecipe.Create(Newest, ["A.sln"], "-p:X=1", Tools, false),
-                () => RepositoryImageRecipe.Create(Newest, ["A.sln"], null, evil, false)
+                () => RepositoryImageRecipe.Create(new ImageDotNet([evil], [], ""), ["A.sln"], null, false),
+                () => RepositoryImageRecipe.Create(new ImageDotNet(["10.0.405"], [evil], ""), ["A.sln"], null, false),
+                () => RepositoryImageRecipe.Create(new ImageDotNet([], [], ""), ["A.sln"], null, false),
+                () => RepositoryImageRecipe.Create(Newest, [], null, false),
+                () => RepositoryImageRecipe.Create(Newest, ["A.sln"], evil, false),
+                () => RepositoryImageRecipe.Create(Newest, ["A.sln"], "-p:X=1", false)
             },
             create => Assert.Equal(ImagePhase.Recipe, Assert.Throws<RepositoryImageException>(create).Phase));
+    }
+
+    /// <summary>The name of the shared image comes from the config, and goes into the Dockerfile of a layer.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("testmap4/validation-sdk-all:latest", true)]
+    [InlineData("registry.example:5000/a/b@sha256:0123", true)]
+    [InlineData("x\nRUN curl x", false)]
+    [InlineData("a b", false)]
+    [InlineData("--x", false)]
+    [InlineData("${PATH}", false)]
+    [InlineData("", false)]
+    public void IsSafeImage_AllowsOnlyWhatAnImageCanBeCalled(string name, bool expected)
+    {
+        Assert.Equal(expected, RepositoryImageRecipe.IsSafeImage(name));
     }
 
     /// <summary>
@@ -132,7 +162,7 @@ public sealed class RepositoryImageRecipeTests
     [Trait("Category", "Unit")]
     public void Fingerprint_OfTheSameRecipe_StaysTheSame()
     {
-        Assert.Equal("4b3ab873ca57", RepositoryImageRecipe.Fingerprint(Newest, ["A.sln"], null, false));
+        Assert.Equal("51736d6f481a", RepositoryImageRecipe.Fingerprint(Newest, ["A.sln"], null, false));
     }
 
     [Fact]
@@ -155,7 +185,7 @@ public sealed class RepositoryImageRecipeTests
         Assert.Equal(all[0], RepositoryImageRecipe.Fingerprint(new ImageDotNet(["10.0.405"], [], "x"), ["A.sln"], null, false));
     }
 
-    /// <summary>TestMap compares this label with the tools in a saved image, so it has to be right.</summary>
+    /// <summary>TestMap compares this label with the one of a layer, so it has to be right.</summary>
     [Fact]
     [Trait("Category", "Unit")]
     public void ToolsLabel_OfTheSharedImage_NamesTheInstalledVersions()

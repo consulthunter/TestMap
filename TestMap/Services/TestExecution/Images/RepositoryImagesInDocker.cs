@@ -57,18 +57,24 @@ public sealed class RepositoryImagesInDocker(IDockerCli docker, string context)
     }
 
     /// <summary>
-    /// The versions of Stryker and the coverage tools. The shared image has them as a label, and hands them on to the
-    /// images of repositories. Empty without one, which means unknown.
+    /// The versions of Stryker and the coverage tools, from the shared image or from a layer that has some of them. Empty
+    /// without the label, which means unknown, and without the image.
     /// </summary>
-    public async Task<string> ReadToolsAsync(string image)
+    public Task<string> ReadToolsAsync(string image)
+    {
+        return ReadLabelAsync(image, DockerNames.ToolsLabel);
+    }
+
+    /// <returns>Its value, or nothing when there is no such label or image.</returns>
+    public async Task<string> ReadLabelAsync(string image, string label)
     {
         var result = await docker.RunDockerAsync(
         [
             "--context", context, "image", "inspect", "--format",
-            $"{{{{index .Config.Labels \"{DockerNames.ToolsLabel}\"}}}}", image
+            $"{{{{index .Config.Labels \"{label}\"}}}}", image
         ]);
-        var tools = result.ExitCode == 0 ? result.StdOut.Trim() : string.Empty;
-        return tools == "<no value>" ? string.Empty : tools;
+        var value = result.ExitCode == 0 ? result.StdOut.Trim() : string.Empty;
+        return value == "<no value>" ? string.Empty : value;
     }
 
     /// <summary>

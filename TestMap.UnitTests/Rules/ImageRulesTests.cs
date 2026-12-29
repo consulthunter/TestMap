@@ -180,7 +180,7 @@ public sealed class ImageRulesTests : IDisposable
             RepositoryDirectory = _repository,
             Solutions = ["A.sln"],
             Projects = [project],
-            RepositoryImage = image == null ? null : (_, _) => image,
+            RepositoryImage = image == null ? null : (_, _, _) => image,
             Ci = ciSdk.Length == 0 ? CiReading.None : new CiReading([job], [])
         });
     }

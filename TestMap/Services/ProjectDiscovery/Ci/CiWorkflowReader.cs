@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using TestMap.Models.Code;
 using TestMap.Rules;
 using YamlDotNet.RepresentationModel;
 
@@ -326,7 +327,7 @@ internal sealed partial class CiWorkflowReader
             }
 
             if (TestArguments(words) is { } arguments)
-                state.Commands.Add(ReadTest(place, folder, arguments, command.InBlock));
+                state.Commands.Add(ReadTest(place, folder, arguments, command.InBlock, !IsTest(words, 0)));
             else if (words[0].ToLowerInvariant() is not ("echo" or "printf" or "write-host" or "write-output") &&
                      MentionsTest().IsMatch(string.Join(' ', words)))
                 state.Commands.Add(Unusable(place, "`dotnet test` stands inside another command"));
@@ -341,7 +342,9 @@ internal sealed partial class CiWorkflowReader
                 state.Changed.Add(match.Groups[1].Value);
     }
 
-    private CiTestCommand ReadTest(CiPlace place, string? folder, IReadOnlyList<string> arguments, bool inBlock)
+    /// <param name="isCollected">Whether <c>dotnet-coverage collect</c> starts it, which is Microsoft's tool too.</param>
+    private CiTestCommand ReadTest(
+        CiPlace place, string? folder, IReadOnlyList<string> arguments, bool inBlock, bool isCollected)
     {
         if (inBlock) return Unusable(place, "it stands in a loop or a condition of the script");
         if (folder == null) return Unusable(place, "TestMap can't read the folder that it starts in");
@@ -349,13 +352,15 @@ internal sealed partial class CiWorkflowReader
         var test = CiDotnetTest.Read(arguments);
         if (test.Problem.Length > 0) return Unusable(place, test.Problem);
 
-        var (projects, problem) = CiPaths.ProjectsOf(_repository, folder, test.Target);
+        var (projects, target, problem) = CiPaths.ProjectsOf(_repository, folder, test.Target);
         return problem.Length > 0
             ? Unusable(place, problem)
             : new CiTestCommand
             {
                 Place = place,
+                Target = target,
                 Projects = projects,
+                Collector = isCollected ? CoverageCollectorType.MicrosoftCodeCoverage : test.Collector,
                 Framework = test.Framework,
                 Configuration = test.Configuration,
                 Filter = test.Filter,

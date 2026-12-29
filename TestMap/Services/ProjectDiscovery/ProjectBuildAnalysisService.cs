@@ -40,7 +40,7 @@ public partial class ProjectBuildAnalysisService : IProjectBuildAnalysisService
         var testProject = ProjectRules.TestProject(finished, testFrameworks, exampleTest);
         var windows = ProjectRules.WindowsRequirement(projectFile, buildTargets, buildTargetsLine);
         var executionSupport = ResolveExecutionSupport(buildTargets, targetPlatformIdentifier);
-        var coverageCollector = ResolveCoverageCollector(projectFile);
+        var coverageCollector = ResolveCoverageCollector(finished);
 
         return new ProjectBuildMetadataModel
         {
@@ -140,7 +140,7 @@ public partial class ProjectBuildAnalysisService : IProjectBuildAnalysisService
         return buildTargets.Count > 0 ? ExecutionSupportType.Supported : ExecutionSupportType.Unknown;
     }
 
-    private static CoverageCollectorType ResolveCoverageCollector(ProjectFileAnalysis projectFile)
+    private static CoverageCollectorType ResolveCoverageCollector(FinishedProject project)
     {
         if (HasPackage("coverlet.collector")) return CoverageCollectorType.Coverlet;
         return HasPackage("Microsoft.CodeCoverage") || HasPackage("Microsoft.Testing.Extensions.CodeCoverage")
@@ -149,7 +149,7 @@ public partial class ProjectBuildAnalysisService : IProjectBuildAnalysisService
 
         bool HasPackage(string name)
         {
-            return projectFile.PackageReferences.Any(x => x.Value.Equals(name, StringComparison.OrdinalIgnoreCase));
+            return project.Packages.Contains(name, StringComparer.OrdinalIgnoreCase);
         }
     }
 

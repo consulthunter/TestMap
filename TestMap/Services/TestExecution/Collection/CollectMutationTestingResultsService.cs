@@ -6,16 +6,14 @@ namespace TestMap.Services.TestExecution.Collection;
 
 public class CollectMutationTestingResultsService(ProjectContext context)
 {
-    public async Task<(List<StrykerMutationResults> Reports, string Raw)> CollectAsync(string runId,
-        List<string> solutions)
+    /// <param name="folders">The folder of each report, in <c>mutation/</c>.</param>
+    public async Task<(List<StrykerMutationResults> Reports, string Raw)> CollectAsync(IReadOnlyList<string> folders)
     {
         var reports = new List<StrykerMutationResults>();
         var rawReports = new List<string>();
 
-        foreach (var solution in solutions)
+        foreach (var reportDir in folders)
         {
-            var solutionName = Path.GetFileNameWithoutExtension(solution);
-            var reportDir = $"{solutionName}_{runId}";
             var reportPath = Path.Combine(
                 context.Project.DirectoryPath!,
                 "mutation",

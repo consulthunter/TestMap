@@ -25,37 +25,38 @@ public static class CollectionRules
     /// each other's results.
     /// </summary>
     /// <param name="imageId">
-    /// Docker's id. It stands for the commit, the packages, the .NET versions, and Stryker with the other tools.
+    /// Docker's id. It stands for the commit, the packages and the .NET versions.
     /// </param>
+    /// <param name="tools">The versions of Stryker and the coverage tools, which are layers on top of the image.</param>
     /// <param name="build">Of TestMap itself, since that reads the reports and maps them to methods.</param>
-    public static string Key(string imageId, int strykerConcurrency, string build)
+    public static string Key(string imageId, string tools, int strykerConcurrency, string build)
     {
-        return $"{MeasuredWith(imageId, strykerConcurrency)}; testmap={build}";
+        return $"{MeasuredWith(imageId, tools, strykerConcurrency)}; testmap={build}";
     }
 
     /// <summary>
     /// What has to be the same for every attempt of an experiment. Without the build of TestMap, so that an update which
     /// changes no rule doesn't end an experiment that has been running for days.
     /// </summary>
-    /// <param name="image">Docker's id, or for the shared image the versions of its tools.</param>
-    public static string MeasuredWith(string image, int strykerConcurrency)
+    /// <param name="image">Docker's id, or <c>shared</c>.</param>
+    public static string MeasuredWith(string image, string tools, int strykerConcurrency)
     {
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"image={image}; stryker-concurrency={strykerConcurrency}; rules={RuleVersions.All}");
+            $"image={image}; tools={tools}; stryker-concurrency={strykerConcurrency}; rules={RuleVersions.All}");
     }
 
-    [Rule(RuleGroup.Environment, 11, CollectionId, "Are the results of an earlier collection used again?",
+    [Rule(RuleGroup.Environment, 16, CollectionId, "Are the results of an earlier collection used again?",
         Steps =
         [
             "**`collect-tests`:** never. It always runs the tests and mutation testing.",
             "**`experiment`, no:** when the repository has no saved image, or runs in the shared one.",
             "**`experiment`, no:** when anything differs from the last baseline in the database: the image by its id, which " +
-            "stands for the commit, the packages, .NET, Stryker and the other tools; an answer about the environment, such as " +
-            "the framework, the configuration or the filter; the setting `StrykerConcurrency`; the versions of the rules; or " +
+            "stands for the commit, the packages and .NET; the versions of Stryker and the coverage tools; an answer about the " +
+            "environment, such as the framework, what is tested or what is mutated; the setting `StrykerConcurrency`; the versions of the rules; or " +
             "the build of TestMap.",
-            "**`experiment`, no:** when that baseline failed, or lacks test results, usable coverage or the mutation report of " +
-            "a solution.",
+            "**`experiment`, no:** when that baseline failed, or lacks test results, usable coverage or one of the reports that " +
+            "mutation testing should leave.",
             "**Yes** otherwise. No test runs again, and no mutant.",
             "**An experiment that goes on** skips the attempts that are done. It stops with an error when they were measured " +
             "with another image, other tools, another `StrykerConcurrency` or other rules, because one experiment can't mix " +

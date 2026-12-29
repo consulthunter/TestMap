@@ -8,6 +8,7 @@ using TestMap.Persistence.Ef.Entities.Testing;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Rules;
 using TestMap.Services.TestExecution.Images;
+using TestMap.Services.TestExecution.Plan;
 
 namespace TestMap.Services.TestExecution.Collection;
 
@@ -60,7 +61,7 @@ public sealed class FoundTestsCheck(
 
     private IReadOnlyList<FoundTest> ReadResults()
     {
-        var folder = Path.Combine(context.Project.DirectoryPath, ContainerResults.CoverageFolder);
+        var folder = Path.Combine(context.Project.DirectoryPath, PlanWriter.CoverageFolder);
         return Directory.Exists(folder)
             ? Directory.GetFiles(folder, "*.trx").SelectMany(ContainerResults.ReadTests).ToList()
             : [];

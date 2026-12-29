@@ -24,8 +24,7 @@ internal static partial class RepositoryImageRecipe
     [
         ("sdk", ImagePhase.Sdk),
         ("restored", ImagePhase.Restore),
-        ("built", ImagePhase.Build),
-        ("ready", ImagePhase.Tools)
+        ("built", ImagePhase.Build)
     ];
 
     /// <summary>The same image that the shared one starts from.</summary>
@@ -33,12 +32,6 @@ internal static partial class RepositoryImageRecipe
         "mcr.microsoft.com/dotnet/sdk:10.0.405-noble@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60";
 
     internal const string BaseSdk = "10.0.405";
-
-    /// <summary>
-    /// Part of the fingerprint. Raise it when TestMap calls the runner in another way or reads its results in
-    /// another way, since a saved image has the runner of its day in it. A change to the text below needs nothing.
-    /// </summary>
-    private const int RunnerVersion = 1;
 
     /// <summary>The first line that <see cref="Create"/> adds to the .NET image. What comes after it is the repository's own.</summary>
     internal const string FirstLine = $"ENV DOTNET_ROOT={DotNetDirectory}";
@@ -51,46 +44,41 @@ internal static partial class RepositoryImageRecipe
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    /// <param name="solutions">From the top of the repository, with forward slashes.</param>
-    /// <param name="toolsImage">The shared image, which Stryker, the coverage tools and the runner come from.</param>
+    /// <param name="targets">Solutions and projects, from the top of the repository, with forward slashes.</param>
     public static string Create(
         ImageDotNet dotnet,
-        IReadOnlyList<string> solutions,
+        IReadOnlyList<string> targets,
         string? configuration,
-        string toolsImage,
         bool includesGit)
     {
         foreach (var sdk in dotnet.Sdks.Concat(dotnet.RuntimesOf))
             Require(ImageRules.IsExactSdk(sdk), "The SDK version");
         Require(dotnet.Sdks.Count > 0, "The SDK version");
-        Require(solutions.Count > 0, "The list of solutions");
-        foreach (var solution in solutions) Require(IsSafePath(solution), "The path of a solution");
+        Require(targets.Count > 0, "The list of solutions");
+        foreach (var target in targets) Require(IsSafePath(target), "The path of a solution or project");
         if (configuration != null) Require(SafeConfiguration().IsMatch(configuration), "The build configuration");
-        Require(SafeImage().IsMatch(toolsImage), "The name of the shared image in the config");
-        return Write(dotnet, solutions, configuration, toolsImage, includesGit);
+        return Write(dotnet, targets, configuration, includesGit);
     }
 
     /// <summary>
-    /// Twelve characters that stand for everything the recipe says, the exact .NET image included. The name of the
-    /// shared image isn't part of it, and neither is its id: that one is new after every build, also when the tools in
-    /// it are the same. <c>images.yaml</c> has it.
+    /// Twelve characters that stand for everything the recipe says, the exact .NET image included. No tool of TestMap's
+    /// is in the image, so another version of one doesn't change them, and neither does another step of the plan.
     /// </summary>
     public static string Fingerprint(
         ImageDotNet dotnet,
-        IReadOnlyList<string> solutions,
+        IReadOnlyList<string> targets,
         string? configuration,
         bool includesGit)
     {
         // Nothing is run here, so an unsafe value is no danger. Create refuses it before the image is built.
-        var text = $"{RunnerVersion}\n{Write(dotnet, solutions, configuration, string.Empty, includesGit)}";
+        var text = Write(dotnet, targets, configuration, includesGit);
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..12];
     }
 
     private static string Write(
         ImageDotNet dotnet,
-        IReadOnlyList<string> solutions,
+        IReadOnlyList<string> targets,
         string? configuration,
-        string toolsImage,
         bool includesGit)
     {
         var text = new StringBuilder();
@@ -110,7 +98,8 @@ internal static partial class RepositoryImageRecipe
             Line("ENV EnableSourceControlManagerQueries=false");
         }
 
-        Line("RUN apt-get update && apt-get install -y python3 && rm -rf /var/lib/apt/lists/*");
+        Line("# Older versions of Microsoft's coverage tool leave an empty file without libxml2.");
+        Line("RUN apt-get update && apt-get install -y python3 libxml2 && rm -rf /var/lib/apt/lists/*");
         AddDotNet(dotnet, Line);
 
         Line();
@@ -119,22 +108,16 @@ internal static partial class RepositoryImageRecipe
         Line($"WORKDIR {ProjectDirectory}");
         // The configuration of the CI comes last, because the test runs use that one.
         var configurations = Configurations(configuration);
-        foreach (var solution in solutions)
+        foreach (var target in targets)
         foreach (var one in configurations)
-            Line(Run(["dotnet", "restore", solution, .. one == null ? Array.Empty<string>() : [$"-p:Configuration={one}"]]));
+            Line(Run(["dotnet", "restore", target, .. one == null ? Array.Empty<string>() : [$"-p:Configuration={one}"]]));
 
         Line();
         Line("FROM restored AS built");
-        foreach (var solution in solutions)
+        foreach (var target in targets)
         foreach (var one in configurations)
-            Line(Run(["dotnet", "build", solution, "--nologo", .. one == null ? Array.Empty<string>() : ["--configuration", one]]));
+            Line(Run(["dotnet", "build", target, "--nologo", .. one == null ? Array.Empty<string>() : ["--configuration", one]]));
 
-        Line();
-        Line("FROM built AS ready");
-        Line("# Last, so that a new version of the tools replaces only this.");
-        Line($"COPY --from={toolsImage} /root/.dotnet/tools /root/.dotnet/tools");
-        Line($"COPY --from={toolsImage} /app/runner /app/runner");
-        Line("ENV PATH=\"${PATH}:/root/.dotnet/tools\" PYTHONPATH=/app/runner/src");
         Line("# The containers have no network, so a source that doesn't answer is no error.");
         Line("ENV RestoreIgnoreFailedSources=true");
         return text.ToString();
@@ -145,6 +128,12 @@ internal static partial class RepositoryImageRecipe
     {
         return SafePath().IsMatch(path) &&
                path.Split('/').All(part => part.Length > 0 && part != "." && part != ".." && !part.StartsWith('-'));
+    }
+
+    /// <summary>Whether the name of the shared image in the config can go into a Dockerfile.</summary>
+    internal static bool IsSafeImage(string name)
+    {
+        return SafeImage().IsMatch(name);
     }
 
     /// <summary>Mutation testing builds Debug, whatever the CI tests, so both are compiled.</summary>

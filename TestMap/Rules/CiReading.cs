@@ -1,3 +1,5 @@
+using TestMap.Models.Code;
+
 namespace TestMap.Rules;
 
 /// <summary>What the GitHub Actions workflows of a repository say about its tests.</summary>
@@ -56,6 +58,9 @@ public sealed record CiTestCommand
     /// <summary>Why this command can't be used. Empty when it can.</summary>
     public string Problem { get; init; } = string.Empty;
 
+    /// <summary>The solution or the project that it runs, from the top of the repository.</summary>
+    public string Target { get; init; } = string.Empty;
+
     /// <summary>The projects that it runs, from the top of the repository.</summary>
     public IReadOnlyList<string> Projects { get; init; } = [];
 
@@ -64,6 +69,9 @@ public sealed record CiTestCommand
 
     /// <summary>The value of <c>--filter</c>, which only leaves tests out by name or category.</summary>
     public string Filter { get; init; } = string.Empty;
+
+    /// <summary>The coverage tool that it asks for. Unknown when it asks for none, or for another one.</summary>
+    public CoverageCollectorType Collector { get; init; }
 
     /// <summary>What the command also has, could matter, and isn't used.</summary>
     public IReadOnlyList<string> LeftOut { get; init; } = [];

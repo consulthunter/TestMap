@@ -13,12 +13,6 @@ public sealed record SavedImage
 
     public string ImageId { get; init; } = string.Empty;
 
-    /// <summary>The shared image that Stryker, the coverage tools and the runner in it came from.</summary>
-    public string ToolsImageId { get; init; } = string.Empty;
-
-    /// <summary>The versions of those tools. Another Stryker makes other mutants.</summary>
-    public string Tools { get; init; } = string.Empty;
-
     public List<string> Sdks { get; init; } = [];
     public List<string> RuntimesOf { get; init; } = [];
     public string SavedAtUtc { get; init; } = string.Empty;

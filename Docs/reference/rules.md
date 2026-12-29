@@ -10,7 +10,7 @@ which writes it again.
 ## Contents
 
 - **Finding tests:** [test](#test), [test-projects](#test-projects), [found-tests](#found-tests)
-- **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [collection](#collection)
+- **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [what-to-test](#what-to-test), [coverage-tool](#coverage-tool), [what-to-mutate](#what-to-mutate), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [what-to-mutate-for-a-method](#what-to-mutate-for-a-method), [time-limit](#time-limit), [collection](#collection)
 - **Choosing methods:** [candidate-method](#candidate-method), [eligible-method](#eligible-method), [method-order](#method-order)
 - **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test)
 - [Known failure messages](#known-failure-messages)
@@ -174,15 +174,61 @@ Saved in: `environment_records`. Decided by: `EnvironmentRules.TargetFramework`.
 
 **Which command runs the tests?**
 
-1. **CI:** `dotnet test <solution> --framework <framework>` with the `--configuration` and the `--filter` of the job, once for each solution. The build before it gets the configuration too.
+1. **CI:** `dotnet test <solution or project> --framework <framework>` with the `--configuration` and the `--filter` of the job, once for each solution or project in [what-to-test](#what-to-test). The build before it gets the configuration too.
 2. **Default:** the same without a configuration or a filter.
 
-- Only those values are taken from the CI. Each is checked and passed on by itself, never as the text of the command. The solutions stay the ones that TestMap found, so test projects that the job leaves out run with its settings too.
+- Only those values are taken from the CI. Each is checked and passed on by itself, never as the text of the command. Test projects that the job leaves out run with its settings too.
 - Mutation testing and the runs for one method use neither the configuration nor the filter. So their coverage is that of a Debug build, also when the CI tests Release.
-- TestMap adds a coverage collector, and the options that write result files. It tries `XPlat Code Coverage` first and then `Code Coverage;Format=Cobertura`, and stops at the first that gives a coverage file. So the tests can run twice.
-- A run for one method uses `dotnet test <test project>`. Its first collector follows the project's packages: `XPlat Code Coverage` with `coverlet.collector`, else `Code Coverage;Format=Cobertura`.
+- TestMap adds a coverage collector, chosen by [coverage-tool](#coverage-tool), and the options that write result files.
+- A run for one method uses `dotnet test <test project>`.
+- `dotnet test` can run nothing and still end well. So a solution or project that leaves no result file in any try makes the run a failure (`tests_not_run`), and what the others gave is kept. One project of a solution that ran nothing isn't noticed here; [found-tests](#found-tests) then counts its tests as having no result.
 
 Saved in: `environment_records`. Decided by: `EnvironmentRules.TestCommand`.
+
+### what-to-test
+
+**What is built and tested?**
+
+1. **One solution that holds every test project:** that solution. Of several, the one that the CI job tests, then the one with the most projects, then the one nearest to the top of the repository.
+2. **CI:** when no solution holds them all, the solutions and projects that the job tests, in its order.
+3. **What the CI leaves out, or without a job:** the solutions with the most test projects first, and then each test project that is left by itself.
+
+- Every test project runs **once**. A solution that would run one of them a second time isn't taken, and its other test projects run by themselves.
+- A repository's own image is built from the same list. So a solution without tests, such as one with samples, isn't built, and can't make the repository fail.
+- Which projects are test projects is the rule [test-projects](#test-projects).
+- TestMap finds projects through solutions. A test project that is in none isn't known, and doesn't run.
+
+Saved in: `environment_records`. Decided by: `PlanRules.TestTargets`.
+
+### coverage-tool
+
+**Which tool collects the coverage?**
+
+1. **CI:** Microsoft's, when the job runs the test project with `--collect "Code Coverage"` or under `dotnet-coverage`.
+2. **Packages:** `XPlat Code Coverage`, which is coverlet, when the test project has `coverlet.collector`. MSBuild says so, so the package can also come from a `Directory.Build.props` or another file that the project imports.
+3. **Default:** `Code Coverage;Format=Cobertura`, which is Microsoft's. `Microsoft.NET.Test.Sdk` brings it along.
+
+- A CI that asks for `XPlat Code Coverage` changes nothing by itself: without the package, that tool finds nothing.
+- Test projects with different tools run separately, also when one solution holds them. Otherwise only some of them would get coverage.
+- **The other tool** gets a turn only for a command that left no coverage file and wasn't ended by the time limit. Its tests then run a second time, and both results are stored.
+- The runs for one method use the tool of their test project, so their coverage compares with the baseline's.
+- `coverlet.msbuild`, which a CI switches on with `/p:CollectCoverage=true`, isn't used.
+
+Saved in: `environment_records`; `coverage_reports.successful_collector`, and each try in `collection_metadata`. Decided by: `PlanRules.CoverageTools`.
+
+### what-to-mutate
+
+**What is mutated in a baseline?**
+
+1. **One solution** that holds every test project and every source project that they reference: Stryker goes through that solution once. It is chosen in the same way as in [what-to-test](#what-to-test).
+2. **Otherwise** each of those source projects once, together with all the test projects that reference it, also through another project.
+3. **Nothing**, when the test projects reference no source project and no solution holds them.
+
+- Stryker builds the projects itself, as Debug, whatever the CI tests.
+- **The score of the repository** counts the mutants of all runs together: detected ones by all that count. It isn't the average of the runs, since a project with three mutants would then weigh as much as one with three hundred.
+- Each run of Stryker leaves a report of its own in `mutation_testing_reports`.
+
+Saved in: `environment_records`. Decided by: `PlanRules.MutationTargets`.
 
 ### image
 
@@ -192,8 +238,10 @@ Saved in: `environment_records`. Decided by: `EnvironmentRules.TestCommand`.
 2. **Everything else:** the shared image with every SDK, and the checkout as a folder that the container can write to. That is every run on Windows, and every run of `generate-tests`.
 
 - When its own image can't be built or doesn't pass its check, the repository fails with the phase and the reason. TestMap never takes the shared image instead.
-- The image is saved and used again. Its name ends in a fingerprint of the recipe, so another .NET image or another recipe gives another name. When only an image with another fingerprint or with other versions of the tools is there, the repository fails with `image_changed`, unless the setting `RebuildChanged` allows a new one.
+- The image is saved and used again. Its name ends in a fingerprint of the recipe, so another .NET image or another recipe gives another name. When only an image with another fingerprint is there, the repository fails with `image_changed`, unless the setting `RebuildChanged` allows a new one.
+- The coverage tools and Stryker aren't in it. Each has a layer of its own on top, which TestMap builds again when the shared image has another version. [collection](#collection) says what that means for earlier results.
 - Tools that nobody knows are never taken for the same ones. When the shared image has no label with its tools, the repository fails with `image_tools` until `setup` has built it again.
+- What a step runs is in no image either: the plan and the script go into each container when it starts.
 - An experiment uses this image for the baseline of each method and for measuring every attempt. An agent itself works in the image of its tool, as before, and only what it changed is measured here.
 - An experiment doesn't start on a repository that got no image, because its attempts would then be measured in another environment than its baseline.
 
@@ -231,14 +279,40 @@ Saved in: `environment_records`. Decided by: `ImageRules.DotNet`.
 
 Saved in: the log of the attempt. Decided by: `ImageRules.NeedsPackages`.
 
+### what-to-mutate-for-a-method
+
+**What is mutated for one method?**
+
+1. The project that holds the method, with the one test project that the generated test is in.
+2. When that project's file isn't there, or is the test project itself, the run fails and says so. No other project takes its place.
+
+- The baseline of the method and every attempt mutate the same project, so their scores compare.
+
+Saved in: `mutation_testing_reports.source_project_path`. Decided by: `PlanRules.MutationSource`.
+
+### time-limit
+
+**When is a command in a container ended?**
+
+1. A build, or merging the coverage: after `BuildMinutes`, 60 by default.
+2. A test run: after `TestMinutes`, 60 by default.
+3. A run of Stryker: after `MutationMinutes`, 720 by default.
+
+- Everything that the command started ends with it. The next command of the step still runs.
+- Stryker writes its report last. So a run that is ended has no score at all, and the log says that the time was up.
+- Each command has a limit of its own, so a repository whose tests run in two commands can take twice as long.
+- The limits are the settings under [`Docker.Limits`](../CONFIG.md#runtimeconfig). They aren't part of what an experiment was measured with: a limit takes a result away, and never changes one.
+
+Saved in: `steps/<run>/` in the output folder: the time and the exit code of every command. Decided by: `PlanRules.MinutesFor`.
+
 ### collection
 
 **Are the results of an earlier collection used again?**
 
 1. **`collect-tests`:** never. It always runs the tests and mutation testing.
 2. **`experiment`, no:** when the repository has no saved image, or runs in the shared one.
-3. **`experiment`, no:** when anything differs from the last baseline in the database: the image by its id, which stands for the commit, the packages, .NET, Stryker and the other tools; an answer about the environment, such as the framework, the configuration or the filter; the setting `StrykerConcurrency`; the versions of the rules; or the build of TestMap.
-4. **`experiment`, no:** when that baseline failed, or lacks test results, usable coverage or the mutation report of a solution.
+3. **`experiment`, no:** when anything differs from the last baseline in the database: the image by its id, which stands for the commit, the packages and .NET; the versions of Stryker and the coverage tools; an answer about the environment, such as the framework, what is tested or what is mutated; the setting `StrykerConcurrency`; the versions of the rules; or the build of TestMap.
+4. **`experiment`, no:** when that baseline failed, or lacks test results, usable coverage or one of the reports that mutation testing should leave.
 5. **Yes** otherwise. No test runs again, and no mutant.
 6. **An experiment that goes on** skips the attempts that are done. It stops with an error when they were measured with another image, other tools, another `StrykerConcurrency` or other rules, because one experiment can't mix the two. Start it under another `ExperimentSeriesId` or `ResumeRunId` then.
 
@@ -305,7 +379,7 @@ These read the log and the measurements of a run.
 2. Otherwise the stage is `unknown` and the category `unknown_failure`.
 
 - The log is read only when a run gave no test result, or when a step before the tests failed. A test that ran and failed isn't a failed run.
-- The runner writes the name of the collector into every test log. So a test run without a result and without another known message is sorted as `coverage_collection_failure`, not as unknown.
+- The command of every test run is in the log, with the name of the collector. So a test run without a result and without another known message is sorted as `coverage_collection_failure`, not as unknown.
 
 Saved in: `test_runs.failure_analysis`, with the line that matched. Decided by: `OutcomeRules.FailedRun`.
 
@@ -424,6 +498,8 @@ Read from top to bottom. The first row with a message in the log wins, in any le
 | Stage | Category | Messages |
 |---|---|---|
 | `infrastructure` | `docker_engine_failure` | `Cannot connect to the Docker daemon`, `error during connect`, `The system cannot find the file specified`, `no such host` |
+| `build` | `build_time_limit` | `Time limit reached: build-` |
+| `test` | `test_time_limit` | `Time limit reached: tests` |
 | `restore` | `package_restore_failure` | `NU1101`, `NU1102`, `NU1301`, `NU1302`, `NU1303`, `NU1304`, `Unable to find package`, `Unable to load the service index`, `Response status code does not indicate success: 401`, `Response status code does not indicate success: 403` |
 | `build` | `image_dependency_missing` | `mono: command not found`, `mono: not found`, `msbuild: command not found`, `xbuild: command not found`, `nuget: command not found`, `No such file or directory: mono` |
 | `build` | `platform_mismatch` | `NETSDK1100`, `NETSDK1136`, `WindowsDesktop`, `UseWPF`, `UseWindowsForms`, `Microsoft.NET.Sdk.WindowsDesktop` |
@@ -439,7 +515,7 @@ Each group has a version, which goes up when one of its rules decides differentl
 | Rules | Version |
 |---|---|
 | Finding tests | `tests-1` |
-| Environment | `environment-5` |
+| Environment | `environment-6` |
 | Choosing methods | `selection-2` |
 | Results | `outcome-2` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |
