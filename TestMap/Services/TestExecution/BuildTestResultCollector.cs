@@ -35,7 +35,7 @@ public sealed class BuildTestResultCollector
     public async Task<BuildTestCollectedResults> CollectAndMapAsync(
         string runId,
         string runDate,
-        IReadOnlyCollection<string> mutationTargets,
+        IReadOnlyList<string> mutationReportFolders,
         CoverageReportScope? coverageScope = null)
     {
         coverageScope ??= new CoverageReportScope(
@@ -75,7 +75,7 @@ public sealed class BuildTestResultCollector
             throw;
         }
 
-        if (mutationTargets.Count == 0)
+        if (mutationReportFolders.Count == 0)
             return new BuildTestCollectedResults(
                 testResults,
                 testResultRaw,
@@ -89,11 +89,7 @@ public sealed class BuildTestResultCollector
         try
         {
             var (mutationReports, rawMutationReports) =
-                await _collectMutationTestingResultsService.CollectAsync(runId, mutationTargets.ToList());
-
-            var mutationScores = mutationReports
-                .Select(mutationReport => _mapMutationService.CalculateMutationScore(mutationReport))
-                .ToList();
+                await _collectMutationTestingResultsService.CollectAsync(mutationReportFolders);
 
             return new BuildTestCollectedResults(
                 testResults,
@@ -102,7 +98,7 @@ public sealed class BuildTestResultCollector
                 rawCoverageReport,
                 normalizedCoverageReport,
                 rawMutationReports,
-                mutationScores.Count == 0 ? null : mutationScores.Average(),
+                mutationReports.Count == 0 ? null : _mapMutationService.CalculateMutationScore(mutationReports),
                 mutationReports);
         }
         catch (Exception ex)

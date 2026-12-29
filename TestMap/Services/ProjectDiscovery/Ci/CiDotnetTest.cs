@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using TestMap.Models.Code;
 
 namespace TestMap.Services.ProjectDiscovery.Ci;
 
@@ -17,12 +18,16 @@ internal sealed partial record CiDotnetTest
     public string Framework { get; private init; } = string.Empty;
     public string Configuration { get; private init; } = string.Empty;
     public string Filter { get; private init; } = string.Empty;
+
+    /// <summary>What <c>--collect</c> asks for. Unknown when it isn't there or is neither of the two that TestMap has.</summary>
+    public CoverageCollectorType Collector { get; private init; }
+
     public IReadOnlyList<string> LeftOut { get; private init; } = [];
 
     /// <summary>TestMap sets these itself, or they change only what is printed or written.</summary>
     private static readonly HashSet<string> WithValue =
     [
-        "logger", "l", "results-directory", "verbosity", "v", "collect", "diag", "d", "output", "o",
+        "logger", "l", "results-directory", "verbosity", "v", "diag", "d", "output", "o",
         "artifacts-path", "blame-hang-timeout", "blame-hang-dump-type", "blame-crash-dump-type", "tl",
         "report-trx-filename", "coverage-output", "coverage-output-format"
     ];
@@ -44,6 +49,7 @@ internal sealed partial record CiDotnetTest
         var targets = new List<string>();
         var leftOut = new List<string>();
         string framework = string.Empty, configuration = string.Empty, filter = string.Empty;
+        var collector = CoverageCollectorType.Unknown;
 
         for (var i = 0; i < words.Count; i++)
         {
@@ -81,6 +87,9 @@ internal sealed partial record CiDotnetTest
                 case "filter":
                     filter = Next();
                     if (!filter.IsKnown()) return Unusable("TestMap can't read the value of its filter");
+                    break;
+                case "collect":
+                    collector = CollectorOf(Next()) is var asked && asked != CoverageCollectorType.Unknown ? asked : collector;
                     break;
                 case "p" or "property" or "P":
                     foreach (var property in Next().Split(';', StringSplitOptions.RemoveEmptyEntries))
@@ -144,6 +153,7 @@ internal sealed partial record CiDotnetTest
             Framework = framework,
             Configuration = configuration,
             Filter = filter,
+            Collector = collector,
             LeftOut = leftOut.Distinct().ToList()
         };
     }
@@ -151,6 +161,17 @@ internal sealed partial record CiDotnetTest
     public static CiDotnetTest Unusable(string problem)
     {
         return new CiDotnetTest { Problem = problem };
+    }
+
+    /// <summary>A collector can have settings behind a semicolon, such as <c>Code Coverage;Format=Cobertura</c>.</summary>
+    private static CoverageCollectorType CollectorOf(string value)
+    {
+        return value.Split(';')[0].Trim().ToLowerInvariant() switch
+        {
+            "xplat code coverage" => CoverageCollectorType.Coverlet,
+            "code coverage" => CoverageCollectorType.MicrosoftCodeCoverage,
+            _ => CoverageCollectorType.Unknown
+        };
     }
 
     /// <summary>

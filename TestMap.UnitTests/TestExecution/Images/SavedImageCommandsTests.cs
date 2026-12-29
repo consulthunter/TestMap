@@ -141,6 +141,28 @@ public sealed class SavedImageCommandsTests : IDisposable
         Assert.Equal([B], _docker.Images.Keys);
     }
 
+    /// <summary>The layers with tools share the fate of the image under them, and go before it.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task ListAndPrune_TakeALayerWithItsImage()
+    {
+        await SaveAsync(A, B);
+        var alone = A.Replace("/a:", "/gone:") + "-mutation";
+        foreach (var name in new[] { A + "-coverage", A + "-mutation", B + "-coverage", alone }) _docker.Images[name] = "sha256:" + name.Length;
+
+        await _commands.ListAsync();
+        Assert.DoesNotContain(A + "-coverage", _output.ToString());
+        Assert.Contains($"{alone}: tools on top of a repository's image", _output.ToString());
+
+        Assert.True(await _commands.PruneAsync("owner/a", false, true));
+        Assert.Equal([B, B + "-coverage", alone], _docker.Images.Keys.Order(StringComparer.Ordinal));
+        var removed = _docker.Commands.Where(x => x.StartsWith("image rm ", StringComparison.Ordinal)).ToList();
+        Assert.Equal($"image rm {A}", removed[^1]);
+
+        Assert.True(await _commands.PruneAsync(null, false, true));
+        Assert.Equal([B, B + "-coverage"], _docker.Images.Keys.Order(StringComparer.Ordinal));
+    }
+
     /// <summary>An image that isn't in this list is as old as its name, and of two equally old ones both stay.</summary>
     [Fact]
     [Trait("Category", "Unit")]

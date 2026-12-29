@@ -88,6 +88,7 @@ public class ExtractInformationService(
             var solution = await staticAnalysisWorkspace.OpenSolutionAsync(solutionPath);
             var projects = solution.Projects.ToList();
             List<string> solutionProjects = new();
+            List<string> allProjects = new();
 
             foreach (var project in projects)
             {
@@ -110,6 +111,7 @@ public class ExtractInformationService(
                     defaultBuildTarget: buildMetadata.DefaultBuildTarget);
 
                 var filepath = project.FilePath;
+                if (!allProjects.Contains(filepath)) allProjects.Add(filepath);
 
                 if (!context.Project.Projects.Exists(proj => proj.FilePath == filepath) &&
                     !solutionProjects.Exists(path => path == filepath))
@@ -127,7 +129,10 @@ public class ExtractInformationService(
             if (!context.Project.Solutions.Exists(sol => sol.FilePath == (solution.FilePath ?? solutionPath)))
             {
                 var analysisSolution =
-                    new CSharpSolutionModel(solutionProjects, filePath: solution.FilePath ?? solutionPath);
+                    new CSharpSolutionModel(solutionProjects, filePath: solution.FilePath ?? solutionPath)
+                    {
+                        AllProjects = allProjects
+                    };
                 context.Project.Solutions.Add(analysisSolution);
             }
             else

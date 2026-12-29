@@ -9,7 +9,7 @@ public sealed class CollectMutationTestingResultsServiceTests : IDisposable
     private readonly List<string> _directoriesToDelete = [];
 
     /// <summary>
-    /// Verifies that Stryker mutation reports are loaded from the expected solution/run report directory.
+    /// Verifies that Stryker mutation reports are loaded from the folder that the plan gave them.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
@@ -32,7 +32,7 @@ public sealed class CollectMutationTestingResultsServiceTests : IDisposable
         var service = new CollectMutationTestingResultsService(CreateContext(projectDirectory));
 
         // Act
-        var (reports, raw) = await service.CollectAsync("run-1", ["Sample.sln"]);
+        var (reports, raw) = await service.CollectAsync(["Sample_run-1"]);
 
         // Assert
         var report = Assert.Single(reports);
@@ -53,7 +53,7 @@ public sealed class CollectMutationTestingResultsServiceTests : IDisposable
         var service = new CollectMutationTestingResultsService(CreateContext(projectDirectory));
 
         // Act
-        var (reports, raw) = await service.CollectAsync("run-1", ["Missing.sln"]);
+        var (reports, raw) = await service.CollectAsync(["Missing_run-1"]);
 
         // Assert
         Assert.Empty(reports);

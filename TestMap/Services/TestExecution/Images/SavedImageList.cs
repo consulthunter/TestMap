@@ -123,8 +123,6 @@ public sealed class SavedImageList(string path)
                 "next run checks that image again.");
         return image! with
         {
-            ToolsImageId = image.ToolsImageId ?? string.Empty,
-            Tools = image.Tools ?? string.Empty,
             Sdks = image.Sdks ?? [],
             RuntimesOf = image.RuntimesOf ?? [],
             SavedAtUtc = image.SavedAtUtc ?? string.Empty,

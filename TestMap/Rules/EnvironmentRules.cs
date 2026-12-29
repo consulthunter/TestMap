@@ -36,7 +36,8 @@ public static class EnvironmentRules
         var sdk = Sdk(input, ci);
         var isOwnImage = input.RepositoryImage != null && system.Value != Windows;
         var dotnet = isOwnImage ? ImageRules.DotNet(input, sdk) : null;
-        var image = ImageRules.Image(input, dotnet, configuration);
+        var choices = PlanRules.Decide(input, ci);
+        var image = ImageRules.Image(input, dotnet, configuration, choices.Tests);
         return new RepositoryEnvironment
         {
             Answers =
@@ -47,10 +48,12 @@ public static class EnvironmentRules
                 sdk,
                 Runtime(isOwnImage),
                 framework,
-                TestCommand(input, ci, framework),
+                TestCommand(choices.Tests, ci, framework),
+                .. choices.Answers,
                 image,
                 ImageRules.DotNetAnswer(dotnet)
             ],
+            Choices = choices,
             ImageDotNet = dotnet,
             Configuration = configuration,
             Filter = ci.Filter.Length > 0 ? ci.Filter : null,
@@ -260,26 +263,24 @@ public static class EnvironmentRules
     [Rule(RuleGroup.Environment, 8, TestCommandId, "Which command runs the tests?",
         Steps =
         [
-            "**CI:** `dotnet test <solution> --framework <framework>` with the `--configuration` and the `--filter` " +
-            "of the job, once for each solution. The build before it gets the configuration too.",
+            "**CI:** `dotnet test <solution or project> --framework <framework>` with the `--configuration` and the " +
+            "`--filter` of the job, once for each solution or project in [what-to-test](#what-to-test). The build before it " +
+            "gets the configuration too.",
             "**Default:** the same without a configuration or a filter."
         ],
         Notes =
         [
             "Only those values are taken from the CI. Each is checked and passed on by itself, never as the text " +
-            "of the command. The solutions stay the ones that TestMap found, so test projects that the job leaves out " +
-            "run with its settings too.",
+            "of the command. Test projects that the job leaves out run with its settings too.",
             "Mutation testing and the runs for one method use neither the configuration nor the filter. So their " +
             "coverage is that of a Debug build, also when the CI tests Release.",
-            "TestMap adds a coverage collector, and the options that write result files. It tries " +
-            "`XPlat Code Coverage` first and then `Code Coverage;Format=Cobertura`, and stops at the first that " +
-            "gives a coverage file. So the tests can run twice.",
-            "A run for one method uses `dotnet test <test project>`. Its first collector follows the project's " +
-            "packages: `XPlat Code Coverage` with `coverlet.collector`, else `Code Coverage;Format=Cobertura`."
+            "TestMap adds a coverage collector, chosen by [coverage-tool](#coverage-tool), and the options that write " +
+            "result files.",
+            "A run for one method uses `dotnet test <test project>`."
         ],
         Recorded = "`environment_records`")]
     public static EnvironmentAnswer TestCommand(
-        EnvironmentInput input,
+        IReadOnlyList<TestTarget> targets,
         CiChoice ci,
         EnvironmentAnswer targetFramework)
     {
@@ -287,10 +288,10 @@ public static class EnvironmentRules
         if (ci.Configuration.Length > 0) arguments += $" --configuration {ci.Configuration}";
         if (ci.Filter.Length > 0) arguments += $" --filter \"{ci.Filter}\"";
 
-        var command = string.Join("; ", input.Solutions.Select(solution => $"dotnet test {solution}{arguments}"));
+        var command = string.Join("; ", targets.Select(target => $"dotnet test {target.Path}{arguments}"));
         return ci.Job == null
             ? Default(TestCommandId, command, "TestMap's own command for every repository.")
-            : FromCi(TestCommandId, command, ci.Command!.Place, "The job's command, for the solutions that TestMap found.");
+            : FromCi(TestCommandId, command, ci.Command!.Place, "The job's settings, for what TestMap tests.");
     }
 
     private static EnvironmentAnswer FromCi(string question, string value, CiPlace place, string reason)

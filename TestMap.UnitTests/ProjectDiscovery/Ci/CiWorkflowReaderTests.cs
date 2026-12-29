@@ -1,3 +1,4 @@
+using TestMap.Models.Code;
 using TestMap.Rules;
 using TestMap.Services.ProjectDiscovery.Ci;
 
@@ -56,10 +57,34 @@ public sealed class CiWorkflowReaderTests : IDisposable
         Assert.Empty(command.Problem);
         Assert.Equal(new CiPlace(Build, 15), command.Place);
         Assert.Equal(["tests/A.Tests/A.Tests.csproj", "tests/B.Tests/B.Tests.csproj"], command.Projects);
+        Assert.Equal("App.slnx", command.Target);
+        Assert.Equal(CoverageCollectorType.Unknown, command.Collector);
         Assert.Equal("net8.0", command.Framework);
         Assert.Equal("Release", command.Configuration);
         Assert.Equal("Category!=Slow", command.Filter);
         Assert.Empty(command.LeftOut);
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("dotnet test App.slnx --collect:\"XPlat Code Coverage\"", CoverageCollectorType.Coverlet)]
+    [InlineData("dotnet test App.slnx --collect 'Code Coverage;Format=cobertura'", CoverageCollectorType.MicrosoftCodeCoverage)]
+    [InlineData("dotnet-coverage collect dotnet test App.slnx", CoverageCollectorType.MicrosoftCodeCoverage)]
+    [InlineData("dotnet test App.slnx --collect Something", CoverageCollectorType.Unknown)]
+    [InlineData("dotnet test App.slnx /p:CollectCoverage=true", CoverageCollectorType.Unknown)]
+    public void Read_ACollector_GivesTheToolThatTestMapHas(string command, CoverageCollectorType expected)
+    {
+        Write(Build, $"""
+            on: [push]
+            jobs:
+              test:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: |
+                      {command}
+            """);
+
+        Assert.Equal((string.Empty, expected), Assert.Single(Assert.Single(Read().Jobs).Commands) is var x ? (x.Problem, x.Collector) : default);
     }
 
     [Fact]

@@ -14,7 +14,6 @@ public class CollectCoverageResultsService(ProjectContext context)
         var coverageDir = Path.Combine(context.Project.DirectoryPath!, "coverage");
         var rawFile = Path.Combine(coverageDir, $"merged_{runId}_raw.cobertura.xml");
         var normalizedFile = Path.Combine(coverageDir, $"report_{runId}", "Cobertura.xml");
-        var mergedNormalizedFile = Path.Combine(coverageDir, $"merged_{runId}.cobertura.xml");
         var sidecarFile = Path.Combine(coverageDir, $"collection_{runId}.json");
 
         var rawReport = string.Empty;
@@ -49,8 +48,9 @@ public class CollectCoverageResultsService(ProjectContext context)
 
             var effectiveNormalizedFile = File.Exists(normalizedFile)
                 ? normalizedFile
-                : File.Exists(mergedNormalizedFile)
-                    ? mergedNormalizedFile
+                // ReportGenerator only tidies up. Without its file, the merged one has the same numbers.
+                : rawReport.Length > 0
+                    ? rawFile
                     : null;
 
             if (effectiveNormalizedFile == null)

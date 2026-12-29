@@ -27,11 +27,18 @@ public class MapMutationService(
 
     public double CalculateMutationScore(StrykerMutationResults report)
     {
+        return CalculateMutationScore([report]);
+    }
+
+    /// <summary>
+    /// Over the mutants of all reports together. The average of their scores would give a project with three mutants as
+    /// much weight as one with three hundred.
+    /// </summary>
+    public double CalculateMutationScore(IReadOnlyCollection<StrykerMutationResults> reports)
+    {
         var aggregate = new StrykerMutationScoreResult();
 
-        if (report.files == null || report.files.Count == 0) return 0.0;
-
-        foreach (var file in report.files.Values)
+        foreach (var file in reports.SelectMany(x => x.files?.Values.AsEnumerable() ?? []))
         {
             if (file?.mutants == null) continue;
 

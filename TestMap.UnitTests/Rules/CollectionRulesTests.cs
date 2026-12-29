@@ -7,7 +7,7 @@ public sealed class CollectionRulesTests
     private static readonly EnvironmentAnswer[] Answers =
         [new("sdk", "8.0.428", "", "", null, ""), new("test-filter", "none", "", "", null, "")];
 
-    private static readonly string Key = CollectionRules.Key("sha256:a", 4, "build");
+    private static readonly string Key = CollectionRules.Key("sha256:a", "stryker 1", 4, "build");
 
     [Fact]
     [Trait("Category", "Unit")]
@@ -21,12 +21,14 @@ public sealed class CollectionRulesTests
 
     [Theory]
     [Trait("Category", "Unit")]
-    [InlineData("sha256:b", 4, "build")]
-    [InlineData("sha256:a", 5, "build")]
-    [InlineData("sha256:a", 4, "other")]
-    public void Reuse_WithAnotherImageSettingOrBuild_IsNo(string image, int concurrency, string build)
+    [InlineData("sha256:b", "stryker 1", 4, "build")]
+    [InlineData("sha256:a", "stryker 2", 4, "build")]
+    [InlineData("sha256:a", "stryker 1", 5, "build")]
+    [InlineData("sha256:a", "stryker 1", 4, "other")]
+    public void Reuse_WithAnotherImageToolSettingOrBuild_IsNo(string image, string tools, int concurrency, string build)
     {
-        Assert.False(CollectionRules.Reuse(Earlier(Key), Answers, CollectionRules.Key(image, concurrency, build)).CanReuse);
+        Assert.False(
+            CollectionRules.Reuse(Earlier(Key), Answers, CollectionRules.Key(image, tools, concurrency, build)).CanReuse);
     }
 
     [Fact]
@@ -66,7 +68,7 @@ public sealed class CollectionRulesTests
     [Trait("Category", "Unit")]
     public void MeasuredWith_IsTheKeyWithoutTheBuild()
     {
-        Assert.Equal(CollectionRules.MeasuredWith("sha256:a", 4) + "; testmap=build", Key);
+        Assert.Equal(CollectionRules.MeasuredWith("sha256:a", "stryker 1", 4) + "; testmap=build", Key);
     }
 
     private static CollectedResults Earlier(string key)

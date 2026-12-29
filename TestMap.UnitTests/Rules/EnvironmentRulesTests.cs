@@ -21,7 +21,10 @@ public sealed class EnvironmentRulesTests : IDisposable
 
     /// <summary>What TestMap decides by itself, also when it follows a CI job.</summary>
     private static readonly string[] NotFromCi =
-        [EnvironmentRules.RuntimeId, ImageRules.ImageId, ImageRules.DotNetId];
+    [
+        EnvironmentRules.RuntimeId, PlanRules.CoverageToolId, PlanRules.MutationTargetsId, ImageRules.ImageId,
+        ImageRules.DotNetId
+    ];
 
     private readonly string _repository = Directory.CreateTempSubdirectory("testmap-environment-").FullName;
 
@@ -40,12 +43,12 @@ public sealed class EnvironmentRulesTests : IDisposable
         });
         Assert.False(environment.RequiresWindows);
         Assert.Null(environment.TargetFramework);
-        Assert.Equal("dotnet test Sample.sln", Answer(environment, EnvironmentRules.TestCommandId).Value);
+        Assert.Empty(environment.Choices.Tests);
     }
 
     /// <summary>
-    /// Each environment rule has one answer, under its own name and in the page's order. The first and the last two are
-    /// asked elsewhere: before there is a repository to look at, and once there is an image.
+    /// Each environment rule has one answer, under its own name and in the page's order. The first and the last four
+    /// are asked elsewhere: before there is a repository to look at, and once something runs.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
@@ -54,7 +57,7 @@ public sealed class EnvironmentRulesTests : IDisposable
         var environment = EnvironmentRules.Decide(Input());
 
         Assert.Equal(
-            RuleCatalog.All.Where(x => x.Rule.Group == RuleGroup.Environment).Skip(1).SkipLast(2).Select(x => x.Rule.Id),
+            RuleCatalog.All.Where(x => x.Rule.Group == RuleGroup.Environment).Skip(1).SkipLast(4).Select(x => x.Rule.Id),
             environment.Answers.Select(x => x.Question));
     }
 
@@ -287,7 +290,7 @@ public sealed class EnvironmentRulesTests : IDisposable
             RepositoryDirectory = _repository,
             Solutions = ["Sample.sln"],
             Projects = projects,
-            Ci = new CiReading([job with { Commands = job.Commands.Select(x => x with { Projects = paths }).ToList() }], [])
+            Ci = new CiReading([job with { Commands = job.Commands.Select(x => x with { Target = "Sample.sln", Projects = paths }).ToList() }], [])
         };
     }
 

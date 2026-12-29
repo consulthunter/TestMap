@@ -40,13 +40,14 @@ public sealed partial class BuildTestServiceImageTests
 
         // The attempts run in the image that the results come from.
         await RunMethodAsync();
-        Assert.Contains(_docker.Commands, x => x.StartsWith("run -d ", StringComparison.Ordinal) && x.Contains(" sha256:id1 "));
+        Assert.Contains(_docker.Commands, x => x.StartsWith("create ", StringComparison.Ordinal) && x.Contains(" sha256:id1 "));
     }
 
-    /// <summary>Whatever isn't the same is measured again, and a changed image never without being asked for.</summary>
+    /// <summary>Whatever isn't the same is measured again, and nothing builds an image for it.</summary>
     [Theory]
     [Trait("Category", "Unit")]
     [InlineData("concurrency")]
+    [InlineData("tools")]
     [InlineData("answer")]
     [InlineData("image")]
     [InlineData("list")]
@@ -66,13 +67,14 @@ public sealed partial class BuildTestServiceImageTests
             case "concurrency":
                 _config.RuntimeConfig.Docker.StrykerConcurrency = 7;
                 break;
+            case "tools":
+                _docker.Tools = FakeDocker.ToolsWith(2, 1);
+                break;
             case "answer":
                 await ChangeRecordAsync(EnvironmentRules.TestCommandId, x => x + "x");
                 break;
             case "image":
-                var name = Assert.Single(_docker.Images.Keys);
-                _docker.Images[name] = "sha256:other";
-                _docker.ToolsOf["sha256:other"] = _docker.Tools;
+                _docker.Images[Assert.Single(RepositoryImages()).Key] = "sha256:other";
                 break;
             case "list":
                 File.Delete(SavedImageList.For(_config.RuntimeConfig.FilePaths).Path);
@@ -104,32 +106,13 @@ public sealed partial class BuildTestServiceImageTests
 
         Assert.Null(second.FailureAnalysis);
         Assert.NotEqual(first.RunId, second.RunId);
-        Assert.Contains(_docker.Commands, x => x.Contains(" dotnet-stryker ", StringComparison.Ordinal));
+        Assert.Equal("mutation", Steps()[^1]);
         Assert.Empty(_docker.Stages);
+        Assert.Equal(change switch { "tools" => 1, "image" => 2, _ => 0 }, _docker.Layers.Count);
 
         // And from then on, that one is used.
         await RestartAsync();
         Assert.Equal(second.RunId, (await StartExperimentAsync()).RunId);
-    }
-
-    [Theory]
-    [Trait("Category", "Unit")]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ExperimentStartedAgain_WithOtherTools_StopsUnlessARebuildIsAllowed(bool mayRebuild)
-    {
-        await SeedWidgetAsync();
-        var first = await StartExperimentAsync();
-        _docker.Tools = "stryker 2";
-        _config.RuntimeConfig.Docker.RepositoryImages.RebuildChanged = mayRebuild;
-        await RestartAsync();
-
-        var second = await StartExperimentAsync();
-
-        Assert.NotEqual(first.RunId, second.RunId);
-        Assert.Equal(mayRebuild ? null : "image_changed", second.FailureAnalysis?.Category);
-        if (mayRebuild) Assert.Contains("image=sha256:id2;", await Service.DescribeMeasurementAsync());
-        else Assert.Throws<InvalidOperationException>(Service.RequireImage);
     }
 
     [Fact]
@@ -189,26 +172,30 @@ public sealed partial class BuildTestServiceImageTests
         _repository.Write("src/A.Tests/NewTests.cs", "new");
         _repository.Write("src/A.Tests/bin/old.dll", "x");
         _docker.Runs = [["New"], null, null];
+        _docker.CopiedIn.Clear();
 
         var run = await RunMethodAsync();
 
         Assert.Equal(["New"], (await _db.TestResults.AsNoTracking().Where(x => x.TestRunId == run.DbId).ToListAsync())
             .Select(x => x.TestName));
-        var commands = _docker.Commands.Where(x => !x.StartsWith("ps ", StringComparison.Ordinal)).ToList();
+        var commands = _docker.Commands.Where(x => x.Contains("-tests", StringComparison.Ordinal)).ToList();
         Assert.Collection(
             commands,
-            x => Assert.Matches(@"\Acreate --pull never --name \S+-tests (?:--label \S+ )+--network none sha256:id1 sleep infinity\z", x),
+            x => Assert.Matches(@"\Acreate --pull never --init --name \S+-tests (?:--label \S+ )+--network none sha256:id1 sleep infinity\z", x),
+            x => Assert.Matches(@"\Acp - \S+-tests:/app\z", x),
             x => Assert.StartsWith("inspect --format {{.Created}} ", x),
             x => Assert.Matches(@"\Acp - \S+-tests:/app/project\z", x),
             x => Assert.Matches(@"\Astart \S+-tests\z", x),
-            x => Assert.Matches(
-                @"\Aexec \S+-tests python3 -m testmap_runner dotnet-test-project --run-id attempt_\S+ --project /app/project/src/A\.Tests/A\.Tests\.csproj --framework=net8\.0 ", x),
+            x => Assert.Matches(@"\Aexec \S+-tests python3 /app/testmap/run\.py tests\z", x),
+            x => Assert.Matches(@"\Acp \S+-tests:/app/testmap/tests\.json -\z", x),
             x => Assert.Matches(@"\Acp \S+-tests:/app/project/coverage -\z", x),
             x => Assert.Matches(@"\Arm -f \S+-tests\z", x));
-        var copied = Assert.Single(_docker.CopiedIn);
-        Assert.Equal(("src/A.Tests/NewTests.cs", "new"), (copied.Path, copied.Content));
+        // Once for the tests, and once for the merge, which reads the lines of the changed files again.
+        var copied = _docker.CopiedIn.Where(x => !x.Path.StartsWith("coverage/", StringComparison.Ordinal)).ToList();
+        Assert.Equal(["tests", "merge"], copied.Select(x => x.Container.Split(':')[0].Split('-')[^1]));
+        Assert.All(copied, x => Assert.Equal(("src/A.Tests/NewTests.cs", "new"), (x.Path, x.Content)));
         // Later than everything in the image, or the compiler would leave the file out.
-        Assert.InRange(copied.Time, FakeDocker.Created, FakeDocker.Created.AddSeconds(1));
+        Assert.All(copied, x => Assert.InRange(x.Time, FakeDocker.Created, FakeDocker.Created.AddSeconds(1)));
         Assert.All(_docker.Calls.SelectMany(x => x), x => Assert.DoesNotContain(_repository.Directory, x));
     }
 
@@ -228,10 +215,15 @@ public sealed partial class BuildTestServiceImageTests
             "exec" => "exec " + x.Split(' ')[2] + " " + x.Split(' ')[3],
             "create" => x.Contains("--network bridge ") ? "create with network" : "create",
             var command => command
-        }).Where(x => x is not ("ps" or "inspect" or "cp" or "rm")).ToList();
-        string[] part =
-            ["create with network", "start", "exec rm -f", "exec dotnet restore", "network", "exec python3 -m"];
-        Assert.Equal([.. part, .. part], commands);
+        }).Where(x => x is not ("ps" or "inspect" or "cp" or "rm" or "image" or "build")).ToList();
+        string[] files = ["exec rm -f"];
+        string[] packages = ["create with network", "start", .. files, "exec dotnet restore", "network"];
+        // The merge needs no package, and gets no network.
+        Assert.Equal(
+            [.. packages, "exec python3 /app/testmap/run.py", "create", "start", .. files, "exec python3 /app/testmap/run.py",
+                .. packages, "exec python3 /app/testmap/run.py"],
+            commands);
+        Assert.Equal(["tests", "merge", "mutation"], Steps());
         Assert.Contains(_docker.Commands, x => x.EndsWith(" rm -f -- src/A.sln", StringComparison.Ordinal));
         Assert.Contains(_docker.Commands, x => x.StartsWith("network disconnect bridge ", StringComparison.Ordinal));
     }
@@ -262,12 +254,27 @@ public sealed partial class BuildTestServiceImageTests
         _docker.Exec = new ProcessExecutionResult(
             1, "/app/project/src/A.Tests/NewTests.cs(1,1): error CS0116: A namespace [/app/project/src/A.Tests/A.Tests.csproj]", "");
 
-        var result = await Service.ValidateBuildAsync(_project.Projects.Single().FilePath);
+        var result = await Service.ValidateBuildAsync(TestProject);
 
         Assert.False(result.IsSuccess);
         Assert.Contains("CS0116", result.StructuredErrors);
-        Assert.Contains(_docker.Commands, x =>
-            x.EndsWith(" python3 -m testmap_runner dotnet build /app/project/src/A.Tests/A.Tests.csproj --nologo", StringComparison.Ordinal));
+        Assert.Equal(["build"], Steps());
+    }
+
+    /// <summary>No other project takes its place: the score would be about something else.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Method_WhoseProjectIsMissing_FailsAndMutatesNothing()
+    {
+        await StartExperimentAsync();
+        File.Delete(SourceProject);
+        _docker.Calls.Clear();
+
+        var run = await RunMethodAsync(mutation: true);
+
+        Assert.False(run.Success);
+        Assert.Contains("The project that holds the method isn't in the repository: src/A/A.csproj", File.ReadAllText(run.LogPath));
+        Assert.Empty(Steps());
     }
 
     /// <summary>Over the limit, the image has to last for the whole experiment, and then goes. No other one does.</summary>
@@ -281,7 +288,7 @@ public sealed partial class BuildTestServiceImageTests
 
         await StartExperimentAsync();
         await RunMethodAsync();
-        Assert.Equal(2, _docker.Images.Count);
+        Assert.Equal(2, RepositoryImages().Count);
         Assert.DoesNotContain(CollectionRules.CollectionId, (await RecordsAsync()).Keys);
 
         await Service.ReleaseImageAsync();
@@ -298,7 +305,7 @@ public sealed partial class BuildTestServiceImageTests
 
         await Service.ReleaseImageAsync();
 
-        Assert.Single(_docker.Images);
+        Assert.Single(RepositoryImages());
         Service.RequireImage();
     }
 
@@ -327,9 +334,8 @@ public sealed partial class BuildTestServiceImageTests
 
     private Task<TestRunModel> RunMethodAsync(bool mutation = false)
     {
-        var tests = _project.Projects.Single().FilePath;
         return Service.BuildTestAsync(BuildTestRunRequest.CreateIteration(
-            tests, "net8.0", null, mutationSourceProjectPath: mutation ? tests : null));
+            TestProject, "net8.0", null, mutationSourceProjectPath: mutation ? SourceProject : null));
     }
 
     /// <summary>The next start of the program, with the same database and the same Docker.</summary>
@@ -338,6 +344,7 @@ public sealed partial class BuildTestServiceImageTests
         await _provider.DisposeAsync();
         _docker.Calls.Clear();
         _docker.Stages.Clear();
+        _docker.Layers.Clear();
         CreateServices();
     }
 

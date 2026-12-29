@@ -21,10 +21,23 @@ public class DockerRuntimePathMapper
             : $"{LinuxProjectRoot}/{relativePath.Replace('\\', '/')}";
     }
 
-    public string GetMountArgument(string projectDirectory, string dockerContext)
+    /// <summary>The top of the repository in a container.</summary>
+    public string GetProjectRoot(string dockerContext)
     {
-        var containerRoot = IsWindowsContext(dockerContext) ? WindowsProjectRoot : LinuxProjectRoot;
-        return $"-v \"{projectDirectory}:{containerRoot}\"";
+        return IsWindowsContext(dockerContext) ? WindowsProjectRoot : LinuxProjectRoot;
+    }
+
+    /// <summary>
+    /// The Docker context for the system a repository needs. A configured context is kept unless it is for the
+    /// other system.
+    /// </summary>
+    public string ResolveContext(string configuredContext, bool requiresWindows)
+    {
+        if (requiresWindows) return WindowsContextName;
+
+        return string.IsNullOrWhiteSpace(configuredContext) || IsWindowsContext(configuredContext)
+            ? LinuxContextName
+            : configuredContext;
     }
 
     public bool IsWindowsContext(string dockerContext)

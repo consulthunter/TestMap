@@ -1,6 +1,7 @@
 using System.Formats.Tar;
 using LibGit2Sharp;
 using TestMap.Services.AgentTools;
+using TestMap.Services.TestExecution.Plan;
 
 namespace TestMap.Services.TestExecution.Images;
 
@@ -11,7 +12,7 @@ namespace TestMap.Services.TestExecution.Images;
 internal sealed class WorkspaceChanges
 {
     private static readonly string[] BuildFolders = ["bin", "obj", "TestResults"];
-    private static readonly string[] ResultFolders = [ContainerResults.CoverageFolder, "mutation"];
+    private static readonly string[] ResultFolders = [PlanWriter.CoverageFolder, "mutation"];
 
     private readonly string _directory;
 

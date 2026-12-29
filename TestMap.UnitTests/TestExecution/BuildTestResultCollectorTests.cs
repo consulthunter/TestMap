@@ -172,7 +172,7 @@ public sealed class BuildTestResultCollectorTests : IDisposable
             }
             """);
         await File.WriteAllTextAsync(
-            Path.Combine(coverageDirectory, $"merged_{runId}.cobertura.xml"),
+            Path.Combine(coverageDirectory, $"merged_{runId}_raw.cobertura.xml"),
             """
             <coverage line-rate="1" branch-rate="0" complexity="1" version="1"
                       lines-covered="1" lines-valid="1" branches-covered="0" branches-valid="0">

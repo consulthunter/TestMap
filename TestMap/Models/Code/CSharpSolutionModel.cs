@@ -10,5 +10,9 @@ public class CSharpSolutionModel(
     public int ProjectId { get; set; } = projectId;
     public string FilePath { get; set; } = filePath;
     public string ContentHash => Utilities.Utilities.ComputeSha256(FilePath);
+    /// <summary>Its projects, without those that a solution before it has too. So each project is analyzed once.</summary>
     public List<string> Projects { get; set; } = projects;
+
+    /// <summary>Every project in it.</summary>
+    public List<string> AllProjects { get; set; } = projects;
 }

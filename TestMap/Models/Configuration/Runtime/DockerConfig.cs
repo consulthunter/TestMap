@@ -14,6 +14,8 @@ public class DockerConfig
     /// </summary>
     public int StrykerConcurrency { get; set; } = 3;
 
+    public StepLimitConfig Limits { get; set; } = new();
+
     public DockerImageRegistry Images { get; set; } = new();
 
     public RepositoryImageConfig RepositoryImages { get; set; } = new();

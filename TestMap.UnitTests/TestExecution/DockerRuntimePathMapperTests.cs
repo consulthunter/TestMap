@@ -82,13 +82,13 @@ public sealed class DockerRuntimePathMapperTests
     }
 
     /// <summary>
-    /// Verifies mount argument and expected OS selection for Linux and Windows contexts.
+    /// Verifies the top of the repository and expected OS selection for Linux and Windows contexts.
     /// </summary>
     [Theory]
     [Trait("Category", "Unit")]
     [InlineData(DockerRuntimePathMapper.LinuxContextName, "/app/project", "linux")]
     [InlineData(DockerRuntimePathMapper.WindowsContextName, @"C:\app\project", "windows")]
-    public void GetMountArgumentAndResolveExpectedOs_WithContext_ReturnExpectedValues(
+    public void GetProjectRootAndResolveExpectedOs_WithContext_ReturnExpectedValues(
         string dockerContext,
         string containerRoot,
         string expectedOs)
@@ -97,11 +97,32 @@ public sealed class DockerRuntimePathMapperTests
         var mapper = new DockerRuntimePathMapper();
 
         // Act
-        var mount = mapper.GetMountArgument(@"D:\repo", dockerContext);
+        var root = mapper.GetProjectRoot(dockerContext);
         var os = mapper.ResolveExpectedOs(dockerContext);
 
         // Assert
-        Assert.Equal($"-v \"D:\\repo:{containerRoot}\"", mount);
+        Assert.Equal(containerRoot, root);
         Assert.Equal(expectedOs, os);
+    }
+
+    /// <summary>
+    /// Verifies that Docker context selection chooses Windows only when required and otherwise avoids stale Windows contexts.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("", false, DockerRuntimePathMapper.LinuxContextName)]
+    [InlineData(DockerRuntimePathMapper.WindowsContextName, false, DockerRuntimePathMapper.LinuxContextName)]
+    [InlineData("custom-linux", false, "custom-linux")]
+    [InlineData("custom-linux", true, DockerRuntimePathMapper.WindowsContextName)]
+    public void ResolveContext_WithConfiguredContextAndWindowsRequirement_ReturnsExpectedContext(
+        string configuredContext,
+        bool requiresWindows,
+        string expected)
+    {
+        // Act
+        var context = new DockerRuntimePathMapper().ResolveContext(configuredContext, requiresWindows);
+
+        // Assert
+        Assert.Equal(expected, context);
     }
 }

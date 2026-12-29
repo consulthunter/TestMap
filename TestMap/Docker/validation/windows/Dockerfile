@@ -13,7 +13,6 @@ ENV DOTNET_ROLL_FORWARD=latestMajor
 # Linux validation image.
 ENV NuGetAudit=false
 ENV PATH="C:\\Git\\cmd;C:\\Program Files\\dotnet;C:\\Python312;C:\\Python312\\Scripts;C:\\Users\\ContainerAdministrator\\.dotnet\\tools;C:\\Windows\\system32;C:\\Windows;C:\\Windows\\System32\\WindowsPowerShell\\v1.0"
-ENV PYTHONPATH="C:\\app\\runner\\src"
 
 RUN Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile dotnet-install.ps1
 
@@ -72,8 +71,5 @@ RUN echo VS Build Tools install completed `
 SHELL ["C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "-Command"]
 
 RUN git --version
-
-RUN New-Item -ItemType Directory -Path C:\app\runner\src -Force
-COPY runner/src/testmap_runner C:/app/runner/src/testmap_runner/
 
 ENTRYPOINT ["C:\\Program Files (x86)\\Microsoft Visual Studio\\BuildTools\\Common7\\Tools\\VsDevCmd.bat", "&&", "powershell.exe", "-NoLogo", "-ExecutionPolicy", "Bypass"]

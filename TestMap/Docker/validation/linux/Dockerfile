@@ -32,12 +32,7 @@ RUN dotnet tool install -g dotnet-reportgenerator-globaltool --version 5.6.4
 # TestMap compares this with the tools in a saved image. Keep the versions equal to the lines above.
 LABEL testmap.tools="dotnet-stryker 5.2.0, dotnet-coverage 18.12.0, dotnet-reportgenerator-globaltool 5.6.4"
 ENV PATH="${PATH}:/root/.dotnet/tools"
-ENV PYTHONPATH="/app/runner/src"
 
-# Install Python for the TestMap runner
+# Python runs the steps of a plan. TestMap puts the script and the plan into each container.
 RUN apt-get update && apt-get install -y python3 \
     && rm -rf /var/lib/apt/lists/*
-    
-# Add runner
-RUN mkdir -p /app/runner/src
-COPY runner/src/testmap_runner /app/runner/src/testmap_runner
