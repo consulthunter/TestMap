@@ -16,10 +16,10 @@ using TestMap.Services.TestExecution.Images;
 namespace TestMap.UnitTests.TestExecution.Images;
 
 /// <summary>
-/// The baseline in a repository's own image, from the request to the rows in the database. The services are the real
-/// ones, and only Docker is a stand-in.
+/// The baseline and the attempts in a repository's own image, from the request to the rows in the database. The services
+/// are the real ones, and only Docker is a stand-in.
 /// </summary>
-public sealed class BuildTestServiceImageTests : IAsyncLifetime
+public sealed partial class BuildTestServiceImageTests : IAsyncLifetime
 {
     private readonly TemporaryGitRepository _repository = new();
     private readonly string _root = Directory.CreateTempSubdirectory("testmap-image-baseline-").FullName;
@@ -27,15 +27,17 @@ public sealed class BuildTestServiceImageTests : IAsyncLifetime
     private ProjectModel _project = null!;
     private ServiceProvider _provider = null!;
     private TestMapDbContext _db = null!;
+    private TestMapConfig _config = null!;
 
     public async Task InitializeAsync()
     {
         _repository.Write("src/A.sln", "x");
         _repository.Write("src/A.Tests/A.Tests.csproj", "<Project />");
-        var config = new TestMapConfig();
+        var config = _config = new TestMapConfig();
         config.RuntimeConfig.Docker.DefaultContext = "desktop-linux";
         config.RuntimeConfig.Docker.Images.ValidationSdkAll = "testmap4/validation-sdk-all:latest";
         config.RuntimeConfig.Project.KeepProjectFiles = false;
+        config.RuntimeConfig.FilePaths.OutputDirPath = Path.Combine(_root, "Output");
 
         var solution = Path.Combine(_repository.Directory, "src", "A.sln");
         var tests = Path.Combine(_repository.Directory, "src", "A.Tests", "A.Tests.csproj");
@@ -57,11 +59,7 @@ public sealed class BuildTestServiceImageTests : IAsyncLifetime
         _project.EnsureProjectLogDir();
         _project.EnsureProjectOutputDir();
 
-        var services = new ServiceCollection();
-        services.AddTestMapServices(new ConfigurationService(config), config, new ProjectContext(_project));
-        services.AddScoped<IDockerCli>(_ => _docker);
-        _provider = services.BuildServiceProvider();
-        _db = _provider.GetRequiredService<TestMapDbContext>();
+        CreateServices();
         await _db.Database.EnsureCreatedAsync();
         _project.DbId = await _provider.GetRequiredService<ProjectRepository>().InsertOrUpdateAsync(_project);
     }
@@ -73,6 +71,15 @@ public sealed class BuildTestServiceImageTests : IAsyncLifetime
         await _provider.DisposeAsync();
         _repository.Dispose();
         Directory.Delete(_root, true);
+    }
+
+    private void CreateServices()
+    {
+        var services = new ServiceCollection();
+        services.AddTestMapServices(new ConfigurationService(_config), _config, new ProjectContext(_project));
+        services.AddScoped<IDockerCli>(_ => _docker);
+        _provider = services.BuildServiceProvider();
+        _db = _provider.GetRequiredService<TestMapDbContext>();
     }
 
     [Fact]

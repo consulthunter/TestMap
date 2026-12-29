@@ -22,6 +22,15 @@ public sealed class ExperimentMatrixWorkItemRepository
         return entity?.ToDomain();
     }
 
+    /// <summary>Whether anything has started under a key with one of these beginnings.</summary>
+    public async Task<bool> HasAnyAsync(IReadOnlyList<string> stableKeyPrefixes, CancellationToken cancellationToken = default)
+    {
+        foreach (var prefix in stableKeyPrefixes)
+            if (await _context.ExperimentMatrixWorkItems.AnyAsync(x => x.StableKey.StartsWith(prefix), cancellationToken))
+                return true;
+        return false;
+    }
+
     public async Task<List<ExperimentMatrixWorkItem>> GetByExperimentRunAsync(
         int experimentRunId,
         CancellationToken cancellationToken = default)

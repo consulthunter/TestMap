@@ -370,12 +370,101 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
         Assert.All(candidates, x => Assert.Equal(0, x.Id));
     }
 
+    /// <summary>
+    /// The attempts that are done would be skipped, so they have to be from the same image, tools, settings and rules.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(MeasuredWith, ResumeGroupId, CommitHash, null)]
+    [InlineData("image=sha256:b; stryker-concurrency=0; rules=1", ResumeGroupId, CommitHash, "Then: image=sha256:b; ")]
+    [InlineData("image=sha256:a; stryker-concurrency=4; rules=1", ResumeGroupId, CommitHash, "stryker-concurrency=4")]
+    [InlineData("image=sha256:a; stryker-concurrency=0; rules=0", ResumeGroupId, CommitHash, "rules=0")]
+    [InlineData(null, ResumeGroupId, CommitHash, "Then: unknown")]
+    [InlineData("image=sha256:b", "series-a2", CommitHash, null)]
+    [InlineData("image=sha256:b", ResumeGroupId, "1111111111111111111111111111111111111111", null)]
+    public async Task RequireSameMeasurementAsync_StopsAnExperimentThatWasMeasuredWithOtherThings(
+        string? earlier, string group, string commit, string? expected)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = new TestMapDbContext(
+            new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).Options);
+        await db.Database.EnsureCreatedAsync();
+        var run = new ExperimentRunEntity { StartTime = DateTime.UtcNow, Status = "Failed" };
+        db.ExperimentRuns.Add(run);
+        await db.SaveChangesAsync();
+        var candidate = new CandidateMethod { ExperimentRunId = run.Id, MemberId = 11, MethodName = "Start" };
+        candidate.Id = await new CandidateMethodRepository(db).InsertAsync(candidate);
+        var store = new CandidateBaselineRepository(db);
+        // Databases from before this check have keys that end earlier.
+        var key = ExperimentResumeService.BuildCandidateBaselineKey(
+            group, RepositoryIdentity, commit, candidate, earlier ?? string.Empty);
+        await store.SaveAsync(new CandidateBaselineRecord(
+            earlier == null ? key.TrimEnd('|') : key, run.Id, candidate.Id, 11, null, false, "x"));
+        var service = MakeService(
+            Path.GetTempPath(), new WritingTargetedBaselineService(Path.GetTempPath(), testRunId: 1), store,
+            workItemRepository: new ExperimentMatrixWorkItemRepository(db));
+
+        var check = () => service.RequireSameMeasurementAsync(
+            ResumeGroupId, RepositoryIdentity, CommitHash, TestGenerationObjective.TestSuiteExpansion, MeasuredWith,
+            CancellationToken.None);
+
+        if (expected == null) await check();
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(check);
+            Assert.Contains(expected, error.Message);
+            Assert.Contains($"Now: {MeasuredWith}.", error.Message);
+            Assert.Contains("ExperimentSeriesId", error.Message);
+        }
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RequireSameMeasurementAsync_WithoutAnyBaseline_StopsOnlyWhenAttemptsAreThere(bool hasAttempts)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = new TestMapDbContext(
+            new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).Options);
+        await db.Database.EnsureCreatedAsync();
+        if (hasAttempts)
+        {
+            var run = new ExperimentRunEntity { StartTime = DateTime.UtcNow, Status = "Failed" };
+            db.ExperimentRuns.Add(run);
+            await db.SaveChangesAsync();
+            db.ExperimentMatrixWorkItems.Add(new ExperimentMatrixWorkItemEntity
+            {
+                ExperimentRunId = run.Id,
+                CandidateMethodId = await new CandidateMethodRepository(db).InsertAsync(
+                    new CandidateMethod { ExperimentRunId = run.Id, MemberId = 11, MethodName = "Start" }),
+                MemberId = 11,
+                StableKey = $"{ResumeGroupId}|{RepositoryIdentity}|{CommitHash}|TestSuiteExpansion|source-member:11|x",
+                CreatedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var service = MakeService(
+            Path.GetTempPath(), new WritingTargetedBaselineService(Path.GetTempPath(), testRunId: 1),
+            new CandidateBaselineRepository(db), workItemRepository: new ExperimentMatrixWorkItemRepository(db));
+
+        var error = await Record.ExceptionAsync(() => service.RequireSameMeasurementAsync(
+            ResumeGroupId, RepositoryIdentity, CommitHash, TestGenerationObjective.TestSuiteExpansion, MeasuredWith,
+            CancellationToken.None));
+
+        Assert.Equal(hasAttempts, error is InvalidOperationException);
+    }
+
     private const string ResumeGroupId = "series-a";
     private const string RepositoryIdentity = "owner/repo";
     private const string CommitHash = "0123456789abcdef0123456789abcdef01234567";
+    private const string MeasuredWith = "image=sha256:a; stryker-concurrency=0; rules=1";
 
     private static string BaselineKey(CandidateMethod candidate) =>
-        ExperimentResumeService.BuildCandidateBaselineKey(ResumeGroupId, RepositoryIdentity, CommitHash, candidate);
+        ExperimentResumeService.BuildCandidateBaselineKey(ResumeGroupId, RepositoryIdentity, CommitHash, candidate, MeasuredWith);
 
     private static Task<Dictionary<int, TargetedBaselineResult>> PrepareAsync(
         ExperimentOrchestrationService service,
@@ -391,13 +480,15 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             [candidate],
             new Dictionary<int, CandidateMethodContext> { [candidate.MemberId] = MakeContext(candidate, repoPath) },
             anyLaneEnabled,
+            MeasuredWith,
             CancellationToken.None);
 
     private static ExperimentOrchestrationService MakeService(
         string repoPath,
         ITargetedBaselineService targetedBaselineService,
         ICandidateBaselineStore? candidateBaselineStore = null,
-        CandidateMethodRepository? candidateMethodRepository = null)
+        CandidateMethodRepository? candidateMethodRepository = null,
+        ExperimentMatrixWorkItemRepository? workItemRepository = null)
     {
         var project = new ProjectModel(directoryPath: repoPath);
         var context = new ProjectContext(project);
@@ -408,7 +499,7 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             methodSelection: null!,
             pipeline: null!,
             experimentRunRepo: null!,
-            workItemRepo: null!,
+            workItemRepo: workItemRepository!,
             candidateMethodRepo: candidateMethodRepository!,
             candidateCohortService: null!,
             attemptRepo: null!,

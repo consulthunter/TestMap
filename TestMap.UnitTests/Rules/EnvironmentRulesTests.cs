@@ -43,7 +43,10 @@ public sealed class EnvironmentRulesTests : IDisposable
         Assert.Equal("dotnet test Sample.sln", Answer(environment, EnvironmentRules.TestCommandId).Value);
     }
 
-    /// <summary>Each environment rule but the first has one answer, under its own name and in the page's order.</summary>
+    /// <summary>
+    /// Each environment rule has one answer, under its own name and in the page's order. The first and the last two are
+    /// asked elsewhere: before there is a repository to look at, and once there is an image.
+    /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
     public void Decide_AnswersTheQuestionsOfTheEnvironmentRules()
@@ -51,7 +54,7 @@ public sealed class EnvironmentRulesTests : IDisposable
         var environment = EnvironmentRules.Decide(Input());
 
         Assert.Equal(
-            RuleCatalog.All.Where(x => x.Rule.Group == RuleGroup.Environment).Skip(1).Select(x => x.Rule.Id),
+            RuleCatalog.All.Where(x => x.Rule.Group == RuleGroup.Environment).Skip(1).SkipLast(2).Select(x => x.Rule.Id),
             environment.Answers.Select(x => x.Question));
     }
 

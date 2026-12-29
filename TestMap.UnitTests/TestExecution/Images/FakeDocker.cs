@@ -50,6 +50,24 @@ internal sealed class FakeDocker : IDockerCli
     /// <summary>Whether each run leaves two results, as for a project whose first coverage collector finds nothing.</summary>
     public bool RunsTestsTwice { get; set; }
 
+    /// <summary>Whether a run leaves coverage of the file <c>src/Widget.cs</c>.</summary>
+    public bool HasCoverage { get; set; }
+
+    /// <summary>Whether Stryker leaves a report.</summary>
+    public bool HasMutationReport { get; set; } = true;
+
+    /// <summary>When every container was made.</summary>
+    public static readonly DateTimeOffset Created = new(2031, 2, 3, 4, 5, 6, 789, TimeSpan.Zero);
+
+    /// <summary>What went into each container: the path, the content and the time of the file.</summary>
+    public List<(string Container, string Path, string Content, DateTimeOffset Time)> CopiedIn { get; } = [];
+
+    /// <summary>What a command in a waiting container gives back.</summary>
+    public ProcessExecutionResult Exec { get; set; } = Result(0);
+
+    /// <summary>Whether a waiting container is still there after its command.</summary>
+    public bool IsRunning { get; set; } = true;
+
     /// <summary>Every command without the context.</summary>
     public List<string> Commands => Calls.Select(x => string.Join(" ", x.Skip(2))).ToList();
 
@@ -58,7 +76,8 @@ internal sealed class FakeDocker : IDockerCli
         return Task.CompletedTask;
     }
 
-    public async Task<ProcessExecutionResult> RunDockerAsync(IReadOnlyList<string> arguments, Stream? output = null)
+    public async Task<ProcessExecutionResult> RunDockerAsync(
+        IReadOnlyList<string> arguments, Stream? output = null, Stream? input = null)
     {
         Calls.Add(arguments);
         switch (arguments[2])
@@ -101,15 +120,31 @@ internal sealed class FakeDocker : IDockerCli
                 File.WriteAllText(After(arguments, "--output"), "archive");
                 return Result(0);
             case "tag":
-                Images[arguments[4]] = Images[arguments[3]];
+                Images[arguments[4]] = Images.GetValueOrDefault(arguments[3], arguments[3]);
                 return Result(0);
             case "history":
                 return Result(0, History);
             case "run":
-                _runId = After(arguments, "--run-id");
+                if (arguments.Contains("--run-id")) _runId = After(arguments, "--run-id");
                 return StartsContainers ? Result(0) : Result(125, "", "no space");
             case "wait":
                 return Result(0, "1\n");
+            case "create":
+                return StartsContainers ? Result(0) : Result(125, "", "no space");
+            case "exec":
+                if (arguments.Contains("--run-id")) _runId = After(arguments, "--run-id");
+                return Exec;
+            case "inspect":
+                return Result(0, arguments[4].Contains("Created", StringComparison.Ordinal)
+                    ? $"{Created:O}\n"
+                    : IsRunning ? "true\n" : "false\n");
+            case "cp" when arguments[3] == "-":
+                using (var archive = new TarReader(input!))
+                    while (await archive.GetNextEntryAsync() is { } entry)
+                        CopiedIn.Add((
+                            arguments[4], entry.Name, await new StreamReader(entry.DataStream ?? Stream.Null).ReadToEndAsync(),
+                            entry.ModificationTime));
+                return Result(0);
             case "cp":
                 return await CopyAsync(arguments[3], output!);
             default:
@@ -121,6 +156,7 @@ internal sealed class FakeDocker : IDockerCli
     {
         if (source.EndsWith("/mutation", StringComparison.Ordinal))
         {
+            if (!HasMutationReport) return Result(1, "", "Could not find the file");
             await ContainerResultsTests.Archive(ContainerResultsTests.File(
                     $"mutation/A_{_runId}/reports/mutation-report.json",
                     """{ "schemaVersion": "1", "thresholds": {}, "projectRoot": "/app/project", "files": {} }"""))
@@ -128,7 +164,9 @@ internal sealed class FakeDocker : IDockerCli
             return Result(0);
         }
 
-        var number = source[source.IndexOf(':') - 1] - '0';
+        // The runs of the image's check have a number, and those of an attempt don't.
+        var last = source[source.IndexOf(':') - 1];
+        var number = char.IsAsciiDigit(last) ? last - '0' : 1;
         if (Runs[number - 1] is not { } tests) return Result(1, "", "Could not find the file");
         var trx = ContainerResultsTests.Trx(tests
             .Select((x, i) => ($"{i}", "a.dll", x.TrimEnd('!'), x.EndsWith('!') ? "Failed" : "Passed", x.TrimEnd('!').Split('(')[0]))
@@ -140,6 +178,18 @@ internal sealed class FakeDocker : IDockerCli
             files.Add(ContainerResultsTests.File(
                 $"coverage/collection_{_runId}.json",
                 ContainerResultsTests.Collection(("X", $"first{number}.trx"), ("Y", $"run{number}.trx"))));
+        }
+
+        if (HasCoverage)
+        {
+            files.Add(ContainerResultsTests.File($"coverage/collection_{_runId}.json", $$"""{ "runId": "{{_runId}}" }"""));
+            files.Add(ContainerResultsTests.File(
+                $"coverage/merged_{_runId}.cobertura.xml",
+                """
+                <coverage line-rate="1"><packages><package name="A"><classes>
+                <class name="N.Widget" filename="src/Widget.cs" line-rate="1"><methods /><lines /></class>
+                </classes></package></packages></coverage>
+                """));
         }
 
         await ContainerResultsTests.Archive([.. files]).CopyToAsync(output);

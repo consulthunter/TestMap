@@ -189,4 +189,20 @@ public sealed class ImageRulesTests : IDisposable
     {
         return environment.Answers.Single(x => x.Question == question).Value;
     }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("src/A.Tests/A.Tests.csproj", true)]
+    [InlineData("Directory.Packages.props", true)]
+    [InlineData("build/Common.targets", true)]
+    [InlineData("src/packages.lock.json", true)]
+    [InlineData("NuGet.Config", true)]
+    [InlineData("global.json", true)]
+    [InlineData("src/A.Tests/WidgetTests.cs", false)]
+    [InlineData("src/A.Tests/data.json", false)]
+    [InlineData("docs/props", false)]
+    public void NeedsPackages_OnlyForFilesThatCanNameOne(string path, bool expected)
+    {
+        Assert.Equal(expected, ImageRules.NeedsPackages(["README.md", path]));
+    }
 }

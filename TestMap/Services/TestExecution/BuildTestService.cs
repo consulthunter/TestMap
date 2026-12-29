@@ -8,6 +8,7 @@ using TestMap.Persistence.Ef.Repositories;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Rules;
 using TestMap.Services.ProjectDiscovery.Ci;
+using TestMap.Services.TestExecution.Collection;
 using TestMap.Services.TestExecution.Images;
 
 namespace TestMap.Services.TestExecution;
@@ -25,12 +26,16 @@ public class BuildTestService : IBuildTestService
     private readonly DockerRuntimePathMapper _pathMapper;
     private readonly DockerCommandRunner _dockerCommandRunner;
     private readonly RepositoryImageService _repositoryImages;
+    private readonly CollectedResultsStore _collectedResults;
     private DockerContainerIdentity _container = null!;
     private string _runId = string.Empty;
     private string _runDate = string.Empty;
     private string? _dockerContextOverride;
     private List<string> _completedMutationTargets = new();
     private IReadOnlyCollection<StrykerMutationResults> _latestMutationReports = [];
+
+    /// <summary>Set once a baseline chose the repository's own image. From then on nothing runs in the shared one.</summary>
+    private OwnImage? _ownImage;
 
     public string? LatestLogPath { get; private set; }
     public List<TestResultModel> LatestTestResults { get; private set; } = new();
@@ -61,7 +66,8 @@ public class BuildTestService : IBuildTestService
         ProjectArtifactCleanupService artifactCleanupService,
         DockerRuntimePathMapper pathMapper,
         DockerCommandRunner dockerCommandRunner,
-        RepositoryImageService repositoryImages)
+        RepositoryImageService repositoryImages,
+        CollectedResultsStore collectedResults)
     {
         _context = context;
         _resultCollector = resultCollector;
@@ -74,6 +80,7 @@ public class BuildTestService : IBuildTestService
         _pathMapper = pathMapper;
         _dockerCommandRunner = dockerCommandRunner;
         _repositoryImages = repositoryImages;
+        _collectedResults = collectedResults;
     }
 
     public async Task<TestRunModel> BuildTestAsync(BuildTestRunRequest request)
@@ -92,25 +99,34 @@ public class BuildTestService : IBuildTestService
 
         var result = request.IsBaseline ? new TestRunModel() : new GeneratedTestRunModel();
         string? processDiagnostics = null;
+        var solutionFilenames = request.Solutions
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(Path.GetFileName)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Cast<string>()
+            .ToList();
+
+        // Outside of the part that stores a failure: when Docker doesn't answer here, that must not take the place of
+        // results that are already collected.
+        if (request.IsForExperiment && await FindEarlierBaselineAsync(solutionFilenames, request) is { } earlier)
+            return earlier;
 
         try
         {
-            var solutionFilenames = request.Solutions
-                .Where(x => !string.IsNullOrWhiteSpace(x))
-                .Select(Path.GetFileName)
-                .Where(x => !string.IsNullOrWhiteSpace(x))
-                .Cast<string>()
-                .ToList();
-
             if (request.IsBaseline)
             {
                 await RunBaselineAsync(solutionFilenames, request);
             }
+            else if (string.IsNullOrWhiteSpace(request.TargetProjectPath))
+            {
+                throw new InvalidOperationException("Iteration test runs require a target test project path.");
+            }
+            else if (_ownImage != null)
+            {
+                await RunMethodInOwnImageAsync(_ownImage, request);
+            }
             else
             {
-                if (string.IsNullOrWhiteSpace(request.TargetProjectPath))
-                    throw new InvalidOperationException("Iteration test runs require a target test project path.");
-
                 await RunDockerTargetedTestsAsync(
                     request.TargetProjectPath,
                     request.TargetFramework,
@@ -177,49 +193,71 @@ public class BuildTestService : IBuildTestService
         }
         finally
         {
-            LatestSuccess = DetermineSuccess();
-
-            result.RunId = _runId;
-            result.RunDate = _runDate;
-            result.Coverage = LatestCoverage;
-            result.MutationScore = LatestMutationScore;
-            result.LogPath = LatestLogPath ?? string.Empty;
-            result.Results = LatestTestResults;
-            result.Success = LatestSuccess;
-            result.FailureAnalysis = LatestFailureAnalysis;
-            result.ReportRole = request.ReportRole;
-
-            if (result is GeneratedTestRunModel generated)
-            {
-                generated.CoveredMethod = request.CoveredMethodName ?? string.Empty;
-                var resolution = CoverageTargetResolver.Resolve(LatestCoverageReport, request.TargetMember);
-                generated.MethodCoverage = resolution.LineRate;
-                generated.MethodCoverageStatus = resolution.Status;
-                generated.MethodCoverageReason = resolution.Reason;
-            }
-
-            var testRunId = await _testRunRepository.InsertOrUpdateAsync(result, _context.Project.DbId);
-            result.DbId = testRunId;
-            result.DbProjectId = _context.Project.DbId;
-            await _resultCollector.LinkCoverageReportAsync(testRunId, LatestCoverageReport);
-            if (LatestTestResults.Count > 0) await _testResultRepository.InsertAsync(LatestTestResults, testRunId);
-            if (_latestMutationReports.Count > 0)
-                await _resultCollector.PersistMutationReportsAsync(
-                    testRunId,
-                    _latestMutationReports,
-                    request.CreateMutationReportScope());
-
-            var analyzedCommit = _context.Project.Commit ?? _context.CurrentCommit;
-            if (!string.IsNullOrWhiteSpace(analyzedCommit))
-            {
-                _context.Project.LastAnalyzedCommit = analyzedCommit;
-                await _projectRepository.InsertOrUpdateAsync(_context.Project);
-            }
-
-            _artifactCleanupService.CleanupProjectDirectory(ShouldPreserveArtifactsAfterRun());
+            await SaveRunAsync(request, result);
         }
 
         return result;
+    }
+
+    private async Task SaveRunAsync(BuildTestRunRequest request, TestRunModel result)
+    {
+        LatestSuccess = DetermineSuccess();
+
+        result.RunId = _runId;
+        result.RunDate = _runDate;
+        result.Coverage = LatestCoverage;
+        result.MutationScore = LatestMutationScore;
+        result.LogPath = LatestLogPath ?? string.Empty;
+        result.Results = LatestTestResults;
+        result.Success = LatestSuccess;
+        result.FailureAnalysis = LatestFailureAnalysis;
+        result.ReportRole = request.ReportRole;
+
+        if (result is GeneratedTestRunModel generated)
+        {
+            generated.CoveredMethod = request.CoveredMethodName ?? string.Empty;
+            var resolution = CoverageTargetResolver.Resolve(LatestCoverageReport, request.TargetMember);
+            generated.MethodCoverage = resolution.LineRate;
+            generated.MethodCoverageStatus = resolution.Status;
+            generated.MethodCoverageReason = resolution.Reason;
+        }
+
+        var testRunId = await _testRunRepository.InsertOrUpdateAsync(result, _context.Project.DbId);
+        result.DbId = testRunId;
+        result.DbProjectId = _context.Project.DbId;
+        await _resultCollector.LinkCoverageReportAsync(testRunId, LatestCoverageReport);
+        if (LatestTestResults.Count > 0) await _testResultRepository.InsertAsync(LatestTestResults, testRunId);
+        if (_latestMutationReports.Count > 0)
+            await _resultCollector.PersistMutationReportsAsync(
+                testRunId,
+                _latestMutationReports,
+                request.CreateMutationReportScope());
+
+        var analyzedCommit = _context.Project.Commit ?? _context.CurrentCommit;
+        if (!string.IsNullOrWhiteSpace(analyzedCommit))
+        {
+            _context.Project.LastAnalyzedCommit = analyzedCommit;
+            await _projectRepository.InsertOrUpdateAsync(_context.Project);
+        }
+
+        if (request.IsBaseline && _ownImage?.Image is { IsSaved: true } image && HasEveryResult(request))
+            await _collectedResults.SaveAsync(_context.Project.DbId, _runId, CollectionKey(image));
+
+        _artifactCleanupService.CleanupProjectDirectory(ShouldPreserveArtifactsAfterRun());
+    }
+
+    /// <summary>Whether a later experiment can do without running this baseline again.</summary>
+    private bool HasEveryResult(BuildTestRunRequest request)
+    {
+        return LatestFailureAnalysis == null &&
+               LatestTestResults.Count > 0 &&
+               LatestCoverageReport?.HasUsableCoverage == true &&
+               _latestMutationReports.Count == request.Solutions.Count;
+    }
+
+    private string CollectionKey(PreparedImage image)
+    {
+        return CollectionRules.Key(image.Id, StrykerConcurrency, CollectedResultsStore.Build);
     }
 
     public async Task<DockerCompilationValidationResult> ValidateBuildAsync(
@@ -237,6 +275,8 @@ public class BuildTestService : IBuildTestService
 
         try
         {
+            if (_ownImage != null) return await ValidateBuildInOwnImageAsync(_ownImage, projectPath, cancellationToken);
+
             await RunDockerDotnetAsync(
                 [
                     "build",
@@ -342,10 +382,12 @@ public class BuildTestService : IBuildTestService
         if (solutionFilenames.Count == 0)
             throw new InvalidOperationException("Baseline test runs require at least one solution.");
 
-        var environment = await DecideEnvironmentAsync(solutionFilenames, request);
+        var environment = DecideEnvironment(solutionFilenames, request);
         var baselineFramework = environment.TargetFramework;
         var previousDockerContextOverride = _dockerContextOverride;
         _dockerContextOverride = ResolveDockerContext(environment.RequiresWindows);
+        _ownImage = environment.ImageDotNet == null ? null : new OwnImage(CurrentDockerContext, environment, null);
+        await SaveEnvironmentAsync(solutionFilenames, environment);
 
         if (string.IsNullOrWhiteSpace(baselineFramework))
             _context.Project.Logger?.Information(
@@ -395,32 +437,190 @@ public class BuildTestService : IBuildTestService
     private async Task RunBaselineInOwnImageAsync(BuildTestRunRequest request, RepositoryEnvironment environment)
     {
         LatestLogPath = ContainerLogPath;
-        var image = new RepositoryImageRequest
-        {
-            DockerContext = CurrentDockerContext,
-            Name = environment.Image,
-            Commit = ImageCommit,
-            ToolsImage = ValidationDockerImage,
-            Solutions = SolutionsInRepository(request),
-            Environment = environment,
-            RunId = _runId,
-            Container = _container,
-            LogPath = ContainerLogPath
-        };
-
-        var isSaved = await _repositoryImages.PrepareAsync(image);
+        var image = CreateImageRequest(CurrentDockerContext, environment, SolutionsInRepository(request));
+        var prepared = await _repositoryImages.PrepareAsync(image);
+        _ownImage = _ownImage! with { Image = prepared };
         try
         {
             LatestRestoreSucceeded = true;
             LatestBuildSucceeded = true;
             LatestTestsExecuted = true;
 
-            await _repositoryImages.RunMutationAsync(image, StrykerConcurrency);
+            await _repositoryImages.RunMutationAsync(image, prepared, StrykerConcurrency);
         }
         finally
         {
-            if (!isSaved) await _repositoryImages.RemoveAsync(image);
+            if (!request.IsForExperiment) await ReleaseImageAsync();
         }
+    }
+
+    private RepositoryImageRequest CreateImageRequest(
+        string dockerContext, RepositoryEnvironment environment, IReadOnlyList<string> solutions)
+    {
+        return new RepositoryImageRequest
+        {
+            DockerContext = dockerContext,
+            Name = environment.Image,
+            Commit = ImageCommit,
+            ToolsImage = ValidationDockerImage,
+            Solutions = solutions,
+            Environment = environment,
+            RunId = _runId,
+            Container = _container,
+            LogPath = ContainerLogPath
+        };
+    }
+
+    /// <summary>
+    /// Finds the baseline that an experiment can use again. Nothing is stored here, so that the rows about the last
+    /// baseline stay as they are when it is used.
+    /// </summary>
+    private async Task<TestRunModel?> FindEarlierBaselineAsync(
+        List<string> solutionFilenames, BuildTestRunRequest request)
+    {
+        var environment = DecideEnvironment(solutionFilenames, request);
+        if (environment.ImageDotNet == null) return null;
+
+        var dockerContext = ResolveDockerContext(environment.RequiresWindows);
+        var earlier = await _collectedResults.FindAsync(_context.Project.DbId);
+        if (earlier == null)
+        {
+            LogReuse(CollectionRules.Reuse(null, environment.Answers, string.Empty).Reason);
+            return null;
+        }
+
+        PreparedImage? image;
+        try
+        {
+            image = await _repositoryImages.FindSavedAsync(
+                CreateImageRequest(dockerContext, environment, SolutionsInRepository(request)));
+        }
+        catch (RepositoryImageException)
+        {
+            // Preparing the image meets the same obstacle, and stores it as the result.
+            return null;
+        }
+
+        if (image == null)
+        {
+            LogReuse("The repository has no saved image that is in the list.");
+            return null;
+        }
+
+        var (canReuse, reason) = CollectionRules.Reuse(earlier, environment.Answers, CollectionKey(image));
+        if (!canReuse || await _testRunRepository.GetByRunIdAsync(earlier.RunId) is not { } run)
+        {
+            LogReuse(reason);
+            return null;
+        }
+
+        _context.Project.Logger?.Information("Using the results that are already collected. {Reason}", reason);
+        _ownImage = new OwnImage(dockerContext, environment, image);
+        LatestDockerContext = dockerContext;
+        LatestDockerOs = ResolveDockerOs(LatestDockerContext);
+        LatestRestoreSucceeded = LatestBuildSucceeded = LatestTestsExecuted = true;
+        LatestSuccess = run.Success;
+        LatestCoverage = run.Coverage;
+        LatestMutationScore = run.MutationScore;
+        LatestLogPath = run.LogPath;
+        return run;
+    }
+
+    private void LogReuse(string reason)
+    {
+        _context.Project.Logger?.Information("Collecting the results of the repository first. {Reason}", reason);
+    }
+
+    /// <summary>
+    /// Stops an experiment on a repository that should have an image and has none. Its attempts would otherwise run in
+    /// another environment than its baseline, or fail one by one for a reason that isn't theirs.
+    /// </summary>
+    public void RequireImage()
+    {
+        if (_ownImage is { Image: null })
+            throw new InvalidOperationException(
+                "The experiment can't run, because the repository got no image of its own. project-validation.csv has the " +
+                "reason.");
+    }
+
+    /// <summary>
+    /// What this run measures with, for <see cref="CollectionRules.MeasuredWith"/>. Only known after the baseline.
+    /// </summary>
+    public async Task<string> DescribeMeasurementAsync()
+    {
+        RequireImage();
+        var image = _ownImage?.Image?.Id ??
+                    $"shared, {await _repositoryImages.ReadSharedToolsAsync(LatestDockerContext, ValidationDockerImage)}";
+        return CollectionRules.MeasuredWith(image, StrykerConcurrency);
+    }
+
+    /// <summary>Lets go of the repository's image. One that isn't saved, because the limit is reached, is removed.</summary>
+    public async Task ReleaseImageAsync()
+    {
+        if (_ownImage is not { Image.IsSaved: false } own) return;
+        await _repositoryImages.RemoveAsync(CreateImageRequest(own.DockerContext, own.Environment, []));
+        _ownImage = own with { Image = null };
+    }
+
+    /// <summary>One method's tests, and the mutants of the project it is in, on a copy of the image with the changes.</summary>
+    private async Task RunMethodInOwnImageAsync(OwnImage own, BuildTestRunRequest request)
+    {
+        RequireImage();
+        LatestLogPath = ContainerLogPath;
+        LatestDockerContext = own.DockerContext;
+        LatestDockerOs = ResolveDockerOs(own.DockerContext);
+        var image = CreateImageRequest(own.DockerContext, own.Environment, []);
+        var changes = ReadChanges();
+        var testProject = GetContainerPath(request.TargetProjectPath!, own.DockerContext);
+
+        List<string> tests = ["dotnet-test-project", "--run-id", _runId, "--project", testProject];
+        if (request.TargetFramework is { } framework) tests.Add($"--framework={framework}");
+        tests.Add($"--collector={ResolveCoverageCollectorArgument(request.TargetProjectPath!)}");
+        await _repositoryImages.RunWithChangesAsync(
+            image, own.Image!, changes, testProject, "tests", tests, ContainerResults.CoverageFolder);
+
+        if (string.IsNullOrWhiteSpace(request.MutationSourceProjectPath)) return;
+        var sourceProject = GetContainerPath(request.MutationSourceProjectPath, own.DockerContext);
+        List<string> mutation =
+        [
+            "dotnet-stryker-project", "--run-id", _runId,
+            $"--report-name={Path.GetFileNameWithoutExtension(sourceProject)}",
+            "--project", sourceProject, "--test-project", testProject
+        ];
+        if (request.TargetFramework is { } target) mutation.Add($"--target-framework={target}");
+        if (StrykerConcurrency > 0) mutation.AddRange(["--stryker-concurrency", StrykerConcurrency.ToString()]);
+        await _repositoryImages.RunWithChangesAsync(
+            image, own.Image!, changes, testProject, "mutation", mutation, "mutation");
+        _completedMutationTargets.Add(request.MutationSourceProjectPath);
+    }
+
+    private async Task<DockerCompilationValidationResult> ValidateBuildInOwnImageAsync(
+        OwnImage own, string projectPath, CancellationToken cancellationToken)
+    {
+        RequireImage();
+        LatestLogPath = ContainerLogPath;
+        var project = GetContainerPath(projectPath, own.DockerContext);
+        var exitCode = await _repositoryImages.RunWithChangesAsync(
+            CreateImageRequest(own.DockerContext, own.Environment, []), own.Image!, ReadChanges(), project, "build",
+            ["dotnet", "build", project, "--nologo"], null);
+        var log = await ReadLatestLogAsync(cancellationToken) ?? string.Empty;
+        if (exitCode == 0) return DockerCompilationValidationResult.Success(log);
+
+        LatestStructuredErrors = SerializeBuildDiagnostics(log);
+        return DockerCompilationValidationResult.Failure(log, LatestStructuredErrors);
+    }
+
+    private WorkspaceChanges ReadChanges()
+    {
+        var changes = WorkspaceChanges.Read(_context.Project.DirectoryPath!, ImageCommit);
+        if (changes.Ignored.Count > 0)
+            _context.Project.Logger?.Warning(
+                "Left out {Count} source files that git ignores: {Files}.",
+                changes.Ignored.Count, string.Join(", ", changes.Ignored.Take(5)));
+        if (changes.Links.Count > 0)
+            _context.Project.Logger?.Warning(
+                "Left out {Count} links: {Files}.", changes.Links.Count, string.Join(", ", changes.Links.Take(5)));
+        return changes;
     }
 
     /// <summary>The solutions from the top of the repository, as the recipe wants them.</summary>
@@ -574,7 +774,12 @@ public class BuildTestService : IBuildTestService
 
     private string GetContainerPath(string hostPath)
     {
-        return _pathMapper.GetContainerPath(hostPath, _context.Project.DirectoryPath!, CurrentDockerContext);
+        return GetContainerPath(hostPath, CurrentDockerContext);
+    }
+
+    private string GetContainerPath(string hostPath, string dockerContext)
+    {
+        return _pathMapper.GetContainerPath(hostPath, _context.Project.DirectoryPath!, dockerContext);
     }
 
     private static string QuoteDockerArgument(string value)
@@ -881,25 +1086,29 @@ public class BuildTestService : IBuildTestService
             _pathMapper);
     }
 
-    /// <summary>
-    /// Decides which environment the tests of these solutions run in, and saves the answers before anything
-    /// runs, so that they are also there for a repository that doesn't build.
-    /// </summary>
-    private async Task<RepositoryEnvironment> DecideEnvironmentAsync(
+    /// <summary>Decides which environment the tests of these solutions run in.</summary>
+    private RepositoryEnvironment DecideEnvironment(
         List<string> solutionFilenames,
         BuildTestRunRequest request)
     {
-        var projects = GetProjectsForSolutions(solutionFilenames).ToList();
-        var environment = EnvironmentRules.Decide(new EnvironmentInput
+        return EnvironmentRules.Decide(new EnvironmentInput
         {
             RepositoryDirectory = _context.Project.DirectoryPath!,
             Solutions = solutionFilenames,
-            Projects = projects,
+            Projects = GetProjectsForSolutions(solutionFilenames).ToList(),
             Ci = CiWorkflowReader.Read(_context.Project.DirectoryPath!),
             RepositoryImage = request.UseRepositoryImage
                 ? (dotnet, configuration) => CreateRepositoryImageName(request, dotnet, configuration)
                 : null
         });
+    }
+
+    /// <summary>
+    /// Saves the answers before anything runs, so that they are also there for a repository that doesn't build. They
+    /// replace the ones of the last baseline, also what is stored for using its results again.
+    /// </summary>
+    private async Task SaveEnvironmentAsync(List<string> solutionFilenames, RepositoryEnvironment environment)
+    {
         await _environmentRecordRepository.ReplaceAsync(_context.Project.DbId, environment);
         foreach (var answer in environment.Answers)
             _context.Project.Logger?.Information(
@@ -910,11 +1119,9 @@ public class BuildTestService : IBuildTestService
                 answer.Reason);
         if (environment.Warning is { } warning) _context.Project.Logger?.Warning("{Warning}", warning);
 
-        if (!projects.Any(project => project.BuildMetadata.IsTestProject))
+        if (!GetProjectsForSolutions(solutionFilenames).Any(project => project.BuildMetadata.IsTestProject))
             throw new InvalidOperationException(
                 $"No test projects were found for baseline solution(s): {string.Join(", ", solutionFilenames)}.");
-
-        return environment;
     }
 
     private IEnumerable<CSharpProjectModel> GetProjectsForSolutions(List<string> solutionFilenames)
@@ -931,6 +1138,9 @@ public class BuildTestService : IBuildTestService
         return _context.Project.Projects
             .Where(project => projectPaths.Contains(project.FilePath));
     }
+
+    /// <param name="Image">Null until the image is there, and when there is none.</param>
+    private sealed record OwnImage(string DockerContext, RepositoryEnvironment Environment, PreparedImage? Image);
 
     private sealed record BuildDiagnostic(
         string Severity,

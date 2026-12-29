@@ -17,7 +17,7 @@ public class ExperimentRun : IPipelineRun
     private readonly CollectCodeMetricsStep _collectCodeMetricsStep;
     private readonly EnrichTestMetadataStep _enrichTestMetadataStep;
     private readonly CollectTestSmellsStep _collectTestSmellsStep;
-    private readonly BuildTestStep _buildTestStep;
+    private readonly BuildTestForExperimentStep _buildTestStep;
     private readonly WriteCollectTestsResultStep _writeCollectTestsResultStep;
     private readonly RunExperimentStep _runExperimentStep;
 
@@ -30,7 +30,7 @@ public class ExperimentRun : IPipelineRun
         CollectCodeMetricsStep collectCodeMetricsStep,
         EnrichTestMetadataStep enrichTestMetadataStep,
         CollectTestSmellsStep collectTestSmellsStep,
-        BuildTestStep buildTestStep,
+        BuildTestForExperimentStep buildTestStep,
         WriteCollectTestsResultStep writeCollectTestsResultStep,
         RunExperimentStep runExperimentStep)
     {

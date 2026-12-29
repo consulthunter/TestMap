@@ -74,8 +74,9 @@ public static class EnvironmentRules
             "One such project is enough, also when it isn't a test project.",
             "When the CI tests only on Windows or macOS and no project needs Windows, TestMap takes Linux and the " +
             "reason names the job. It doesn't try Windows afterwards.",
-            "This decides for the baseline run of the whole repository. The later runs for one method use the " +
-            "Docker context of the config (`DefaultContext`), whatever this rule says."
+            "In a repository's own image, the later runs for one method follow this answer too. In the shared image it " +
+            "decides only for the baseline run of the whole repository, and the later runs use the Docker context of the " +
+            "config (`DefaultContext`), whatever this rule says."
         ],
         Recorded = "`environment_records`")]
     public static EnvironmentAnswer OperatingSystem(EnvironmentInput input, CiChoice ci)
@@ -133,8 +134,8 @@ public static class EnvironmentRules
             "A GitHub runner also has SDKs of its own, and `dotnet` takes the newest of all when no `global.json` " +
             "picks. So a job can have built with a newer SDK than the one it installs.",
             "A `global.json` in a deeper folder isn't used, because the build and the tests start at the top. " +
-            "Two later steps start in a project's folder, where the nearest one counts: the build that checks a " +
-            "generated test, and the mutation run for one method."
+            "The mutation run for one method starts in a project's folder, where the nearest one counts. In the shared " +
+            "image, so does the build that checks a generated test."
         ],
         Recorded = "`environment_records`")]
     public static EnvironmentAnswer Sdk(EnvironmentInput input, CiChoice ci)

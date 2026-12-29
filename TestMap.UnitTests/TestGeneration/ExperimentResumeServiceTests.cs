@@ -221,18 +221,21 @@ public sealed class ExperimentResumeServiceTests
         var resumed = new CandidateMethod { Id = 9, MemberId = 123 };
         var other = new CandidateMethod { Id = 2, MemberId = 456 };
 
-        var originalKey = ExperimentResumeService.BuildCandidateBaselineKey("run", "owner/repo", "abc", original);
+        var originalKey = ExperimentResumeService.BuildCandidateBaselineKey("run", "owner/repo", "abc", original, "image=a");
 
         Assert.Equal(
             originalKey,
-            ExperimentResumeService.BuildCandidateBaselineKey("run", "owner/repo", "abc", resumed));
+            ExperimentResumeService.BuildCandidateBaselineKey("run", "owner/repo", "abc", resumed, "image=a"));
         Assert.NotEqual(
             originalKey,
-            ExperimentResumeService.BuildCandidateBaselineKey("run", "owner/repo", "abc", other));
+            ExperimentResumeService.BuildCandidateBaselineKey("run", "owner/repo", "abc", other, "image=a"));
         Assert.NotEqual(
             originalKey,
-            ExperimentResumeService.BuildCandidateBaselineKey("other-run", "owner/repo", "abc", original));
-        Assert.EndsWith("|targeted-baseline", originalKey);
+            ExperimentResumeService.BuildCandidateBaselineKey("other-run", "owner/repo", "abc", original, "image=a"));
+        Assert.EndsWith("|targeted-baseline|image=a", originalKey);
+        Assert.NotEqual(
+            originalKey,
+            ExperimentResumeService.BuildCandidateBaselineKey("run", "owner/repo", "abc", original, "image=b"));
     }
 
     [Fact]
@@ -243,7 +246,7 @@ public sealed class ExperimentResumeServiceTests
         var renumbered = new CandidateMethod { MemberId = 321, CandidateCohortMemberId = 77 };
 
         Assert.Equal(
-            ExperimentResumeService.BuildCandidateBaselineKey("run", "owner/repo", "abc", first),
-            ExperimentResumeService.BuildCandidateBaselineKey("run", "owner/repo", "abc", renumbered));
+            ExperimentResumeService.BuildCandidateBaselineKey("run", "owner/repo", "abc", first, "image=a"),
+            ExperimentResumeService.BuildCandidateBaselineKey("run", "owner/repo", "abc", renumbered, "image=a"));
     }
 }

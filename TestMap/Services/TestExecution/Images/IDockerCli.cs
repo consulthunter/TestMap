@@ -7,5 +7,7 @@ public interface IDockerCli
     Task EnsureDockerContextReadyAsync(string context);
 
     /// <param name="output">Gets the output byte by byte, for a tar file. Otherwise it is in the result.</param>
-    Task<ProcessExecutionResult> RunDockerAsync(IReadOnlyList<string> arguments, Stream? output = null);
+    /// <param name="input">What the program reads, for a tar file that goes into a container.</param>
+    Task<ProcessExecutionResult> RunDockerAsync(
+        IReadOnlyList<string> arguments, Stream? output = null, Stream? input = null);
 }

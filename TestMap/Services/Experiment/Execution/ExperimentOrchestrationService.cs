@@ -168,6 +168,33 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         ExperimentConfig config,
         CancellationToken cancellationToken = default)
     {
+        try
+        {
+            RequireImage();
+            return await RunWithImageAsync(config, cancellationToken);
+        }
+        finally
+        {
+            await _buildTestService.ReleaseImageAsync();
+        }
+    }
+
+    private void RequireImage()
+    {
+        try
+        {
+            _buildTestService.RequireImage();
+        }
+        catch (InvalidOperationException problem)
+        {
+            // The pipeline only names the kind of an error, and this one says what to do.
+            _context.Project.Logger?.Error("{Problem}", problem.Message);
+            throw;
+        }
+    }
+
+    private async Task<ExperimentRun> RunWithImageAsync(ExperimentConfig config, CancellationToken cancellationToken)
+    {
         _activeExperimentConfig = config;
         ExperimentConfigurationValidator.ValidateMatrixSettings(config);
         ExperimentResultsWriter.RequireCurrentColumns(ResolveResultsFilePath(config));
@@ -181,6 +208,10 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             : throw new InvalidOperationException("Measured experiments require an available pinned repository revision.");
         var startIntegrity = await RequireVerifiedIntegrityAsync(
             IntegrityCheckpoint.ExperimentStart, false, null, null, null, cancellationToken);
+        var measuredWith = await _buildTestService.DescribeMeasurementAsync();
+        if (config.Resume.Enabled && ConfiguredResumeGroup is { } resumeGroup)
+            await RequireSameMeasurementAsync(
+                resumeGroup, GetRepositoryIdentity(), GetCommitHash(), config.Objective, measuredWith, cancellationToken);
         _artifactCleanupService.CleanupProjectDirectory(false);
         var experimentStopwatch = Stopwatch.StartNew();
 
@@ -305,11 +336,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 config,
                 baselineRecordedBefore,
                 cancellationToken);
-            await EnsureExperimentMutationBaselinesAsync(
-                experimentRun.Id,
-                matrix,
-                methodContextsByMemberId.Values,
-                cancellationToken);
             var targetedBaselinesByCandidateId = await PrepareCandidateBaselinesAsync(
                 experimentRun.Id,
                 ResolveResumeGroupId(experimentRun),
@@ -318,6 +344,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 candidateMethods,
                 methodContextsByMemberId,
                 config.Evaluation.TestMap.Enabled || toolAvailabilityPlan.ExecutableTools.Count > 0,
+                measuredWith,
                 cancellationToken);
 
             foreach (var candidateMethod in candidateMethods)
@@ -476,70 +503,50 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         return contexts;
     }
 
-    private async Task EnsureExperimentMutationBaselinesAsync(
-        int experimentRunId,
-        GenerationExperimentMatrix matrix,
-        IEnumerable<CandidateMethodContext> methodContexts,
-        CancellationToken cancellationToken)
-    {
-        if (!matrix.Items.Any(UsesMutationMetrics))
-            return;
-
-        var groups = methodContexts
-            .Where(x =>
-                !string.IsNullOrWhiteSpace(x.SourceProjectPath) &&
-                !string.IsNullOrWhiteSpace(x.TestProjectPath))
-            .GroupBy(x => new MutationBaselineKey(
-                NormalizeProjectPath(x.SourceProjectPath),
-                NormalizeProjectPath(x.TestProjectPath),
-                x.TargetBuildFramework?.Trim() ?? string.Empty))
-            .ToList();
-
-        if (groups.Count == 0)
-            return;
-
-        _context.Project.Logger?.Information(
-            "Running {Count} targeted mutation baseline(s) for experiment-scoped mutation comparisons.",
-            groups.Count);
-
-        foreach (var group in groups)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var key = group.Key;
-            _context.Project.Logger?.Information(
-                "Running targeted mutation baseline: SourceProject={SourceProject}, TestProject={TestProject}, TargetFramework={TargetFramework}",
-                key.SourceProjectPath,
-                key.TestProjectPath,
-                string.IsNullOrWhiteSpace(key.TargetFramework) ? "<default>" : key.TargetFramework);
-
-            await _buildTestService.BuildTestAsync(
-                BuildTestRunRequest.CreateIteration(
-                    key.TestProjectPath,
-                    key.TargetFramework,
-                    targetMember: null,
-                    key.SourceProjectPath,
-                    experimentRunId,
-                    isMutationBaseline: true));
-        }
-    }
-
-    private static bool UsesMutationMetrics(GenerationExperimentMatrixItem item)
-    {
-        return item.MetricsPath is MetricsDrivenPath.Mutation or MetricsDrivenPath.CoverageAndMutation;
-    }
-
-    private static string NormalizeProjectPath(string path)
-    {
-        return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-    }
-
     private string ResolveResumeGroupId(ExperimentRun experimentRun)
     {
-        if (!string.IsNullOrWhiteSpace(_activeExperimentConfig?.Resume.ResumeRunId))
-            return _activeExperimentConfig.Resume.ResumeRunId;
-        if (!string.IsNullOrWhiteSpace(_activeExperimentConfig?.ExperimentSeriesId))
-            return _activeExperimentConfig.ExperimentSeriesId;
-        return experimentRun.Id.ToString();
+        return ConfiguredResumeGroup ?? experimentRun.Id.ToString();
+    }
+
+    /// <summary>Null when the experiment has no name to be resumed by. Every start is then a new one.</summary>
+    private string? ConfiguredResumeGroup =>
+        !string.IsNullOrWhiteSpace(_activeExperimentConfig?.Resume.ResumeRunId)
+            ? _activeExperimentConfig.Resume.ResumeRunId
+            : !string.IsNullOrWhiteSpace(_activeExperimentConfig?.ExperimentSeriesId)
+                ? _activeExperimentConfig.ExperimentSeriesId
+                : null;
+
+    /// <summary>
+    /// Stops an experiment whose earlier attempts were measured with another image, other tools or other settings. They
+    /// would be skipped as done, and the rest would then not be comparable with them.
+    /// </summary>
+    internal async Task RequireSameMeasurementAsync(
+        string resumeGroupId,
+        string repositoryIdentity,
+        string commitHash,
+        TestGenerationObjective objective,
+        string measuredWith,
+        CancellationToken cancellationToken)
+    {
+        var keys = await _candidateBaselineStore.GetKeysAsync(
+            ExperimentResumeService.BuildCandidateBaselineKeyPrefix(resumeGroupId, repositoryIdentity, commitHash),
+            cancellationToken);
+        var suffix = ExperimentResumeService.BuildCandidateBaselineKeySuffix(measuredWith);
+        var other = keys.FirstOrDefault(x => !x.EndsWith(suffix, StringComparison.Ordinal));
+        if (other == null &&
+            (keys.Count > 0 || !await _workItemRepo.HasAnyAsync(
+                ExperimentResumeService.BuildResumeGroupKeyPrefixes(
+                    resumeGroupId, repositoryIdentity, commitHash, objective), cancellationToken))) return;
+
+        var marker = ExperimentResumeService.BuildCandidateBaselineKeySuffix(string.Empty);
+        var position = other?.LastIndexOf(marker, StringComparison.Ordinal) ?? -1;
+        var earlier = position < 0 ? "unknown, from an earlier version of TestMap" : other![(position + marker.Length)..];
+        var problem =
+            $"The experiment '{resumeGroupId}' can't go on here, because its earlier attempts were measured with other " +
+            $"things. Then: {earlier}. Now: {measuredWith}. Results from the two don't belong together. To start again " +
+            "from the beginning, set another ExperimentSeriesId or ResumeRunId.";
+        _context.Project.Logger?.Error("{Problem}", problem);
+        throw new InvalidOperationException(problem);
     }
 
     private string GetRepositoryIdentity()
@@ -554,11 +561,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                ?? throw new InvalidOperationException("Pinned resolved commit is unavailable.");
     }
 
-    private sealed record MutationBaselineKey(
-        string SourceProjectPath,
-        string TestProjectPath,
-        string TargetFramework);
-
     /// <summary>
     /// Measures each candidate once, before either lane, so the LLM lane and every agent tool
     /// compare against the same targeted baseline. A baseline stored by an earlier run in the
@@ -572,6 +574,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         IReadOnlyCollection<CandidateMethod> candidateMethods,
         IReadOnlyDictionary<int, CandidateMethodContext> methodContextsByMemberId,
         bool anyLaneEnabled,
+        string measuredWith,
         CancellationToken cancellationToken)
     {
         var results = new Dictionary<int, TargetedBaselineResult>();
@@ -589,7 +592,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 resumeGroupId,
                 repositoryIdentity,
                 commitHash,
-                candidateMethod);
+                candidateMethod,
+                measuredWith);
             var stored = await _candidateBaselineStore.GetAsync(stableKey, cancellationToken);
             if (stored != null)
             {

@@ -17,6 +17,9 @@ public interface ICandidateBaselineStore
 {
     Task<CandidateBaselineRecord?> GetAsync(string stableKey, CancellationToken cancellationToken = default);
     Task SaveAsync(CandidateBaselineRecord record, CancellationToken cancellationToken = default);
+
+    /// <summary>The keys that start with a text.</summary>
+    Task<IReadOnlyList<string>> GetKeysAsync(string prefix, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Keeps baselines for the lifetime of one orchestrator; used when no database store is wired.</summary>
@@ -32,4 +35,8 @@ public sealed class InMemoryCandidateBaselineStore : ICandidateBaselineStore
         _records[record.StableKey] = record;
         return Task.CompletedTask;
     }
+
+    public Task<IReadOnlyList<string>> GetKeysAsync(string prefix, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<string>>(
+            _records.Keys.Where(x => x.StartsWith(prefix, StringComparison.Ordinal)).ToList());
 }

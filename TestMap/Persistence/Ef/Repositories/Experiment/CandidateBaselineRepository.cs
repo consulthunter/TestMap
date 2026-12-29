@@ -38,4 +38,13 @@ public sealed class CandidateBaselineRepository(TestMapDbContext context) : ICan
         });
         await context.SaveChangesAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlyList<string>> GetKeysAsync(string prefix, CancellationToken cancellationToken = default)
+    {
+        return await context.CandidateBaselines
+            .AsNoTracking()
+            .Where(x => x.StableKey.StartsWith(prefix))
+            .Select(x => x.StableKey)
+            .ToListAsync(cancellationToken);
+    }
 }

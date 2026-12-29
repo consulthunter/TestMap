@@ -53,12 +53,14 @@ public sealed class DockerCommandRunner : IDockerCli
         return new ProcessExecutionResult(process.ExitCode, output, error);
     }
 
-    public async Task<ProcessExecutionResult> RunDockerAsync(IReadOnlyList<string> arguments, Stream? output = null)
+    public async Task<ProcessExecutionResult> RunDockerAsync(
+        IReadOnlyList<string> arguments, Stream? output = null, Stream? input = null)
     {
         var startInfo = new ProcessStartInfo("docker")
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            RedirectStandardInput = input != null,
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
             UseShellExecute = false,
@@ -71,12 +73,27 @@ public sealed class DockerCommandRunner : IDockerCli
         process.Start();
 
         var errorTask = process.StandardError.ReadToEndAsync();
+        var inputTask = input == null ? Task.CompletedTask : WriteInputAsync(process, input);
         var text = string.Empty;
         if (output == null) text = await process.StandardOutput.ReadToEndAsync();
         else await process.StandardOutput.BaseStream.CopyToAsync(output);
 
         await process.WaitForExitAsync();
+        await inputTask;
         return new ProcessExecutionResult(process.ExitCode, text, await errorTask);
+    }
+
+    private static async Task WriteInputAsync(Process process, Stream input)
+    {
+        try
+        {
+            await input.CopyToAsync(process.StandardInput.BaseStream);
+            process.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // Docker stopped reading. Its exit code and its message say why.
+        }
     }
 
     public async Task EnsureDockerContextReadyAsync(string context)

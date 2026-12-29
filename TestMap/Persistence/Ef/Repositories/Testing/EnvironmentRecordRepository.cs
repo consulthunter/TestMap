@@ -25,22 +25,40 @@ public class EnvironmentRecordRepository
 
         foreach (var answer in environment.Answers)
         {
-            if (!earlier.Remove(answer.Question, out var entity))
-            {
-                entity = new EnvironmentRecordEntity { ProjectId = projectId, Question = answer.Question };
-                _context.EnvironmentRecords.Add(entity);
-            }
-
-            entity.Value = answer.Value;
-            entity.Source = answer.Source;
-            entity.File = answer.File;
-            entity.Line = answer.Line;
-            entity.Reason = answer.Reason;
-            entity.RulesVersion = RuleVersions.Environment;
+            earlier.Remove(answer.Question, out var entity);
+            Write(projectId, answer, entity);
         }
 
         _context.EnvironmentRecords.RemoveRange(earlier.Values);
         await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>Saves more answers and leaves the others as they are.</summary>
+    public async Task AddAsync(
+        int projectId,
+        IReadOnlyCollection<EnvironmentAnswer> answers,
+        CancellationToken cancellationToken = default)
+    {
+        foreach (var answer in answers)
+            Write(projectId, answer, await _context.EnvironmentRecords.SingleOrDefaultAsync(
+                x => x.ProjectId == projectId && x.Question == answer.Question, cancellationToken));
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    private void Write(int projectId, EnvironmentAnswer answer, EnvironmentRecordEntity? entity)
+    {
+        if (entity == null)
+        {
+            entity = new EnvironmentRecordEntity { ProjectId = projectId, Question = answer.Question };
+            _context.EnvironmentRecords.Add(entity);
+        }
+
+        entity.Value = answer.Value;
+        entity.Source = answer.Source;
+        entity.File = answer.File;
+        entity.Line = answer.Line;
+        entity.Reason = answer.Reason;
+        entity.RulesVersion = RuleVersions.Environment;
     }
 
     /// <summary>The answers for a repository, by question. Empty before its first baseline run.</summary>
