@@ -198,6 +198,52 @@ don't go into a public registry, since that would hand out their code and packag
 GitHub builds them when something under `TestMap/Docker/` changes, and `setup` downloads exactly those. The agent
 images stay private until the licenses of the tools in them have been checked.
 
+### A plan and a small runner ([#99](https://github.com/consulthunter/testmap/issues/99))
+
+After #49. **Today** the runner in every image is a Python program that also decides which solution a name means, which
+coverage tool comes next and which project to mutate. TestMap knows the projects, so it will decide, and write the
+steps down before anything runs:
+
+```json
+{"steps": {"mutation": [{
+  "command": ["dotnet", "stryker", "--solution", "Example.slnx", "--concurrency", "4"],
+  "folder": ".",
+  "limit_minutes": 120,
+  "results": ["mutation/**/mutation-report.json"]}]}}
+```
+
+That is a sketch, not a decided format. `run.py mutation` runs the step, and saves exit codes, times and logs.
+
+- **Python and not bash,** so that one file works on Linux and Windows. Both images have Python already. It uses the
+  standard library only.
+- **The plan and the script go into a container when it starts.** In the image, each change of a step would make a new image.
+- **The tools that merge coverage and Stryker are a layer each,** on the image that passed its check. A new Stryker
+  then leaves everything else as it was.
+- **CI first, then the project files, then TestMap's code analysis,** for these choices too, each saved with its source.
+
+| Choice | How |
+|---|---|
+| what to test | each test project once: one solution that holds them all, or else what CI tests and then what that left out |
+| which coverage tool | the one CI names, or else the one in the project's packages; the other one only when that gives no file |
+| what to mutate, whole repository | each source project once, with the test projects that reference it |
+| what to mutate, one generated test | the project that holds the method, and an error when it isn't there |
+
+**It changes what is measured:** a test project in two solutions counts once, and a test project whose coverage tool
+differs from its neighbors' gets its coverage too. So the old and the new way run on the same commits first, and each
+difference is explained.
+
+### One database for each repository ([#100](https://github.com/consulthunter/testmap/issues/100))
+
+After #99. The database of a repository holds what was collected from it and what an experiment did with it, in the output
+folder of the run. So a study with a new output folder collects everything again, also after #49.
+
+- What is collected goes into a database of its own, kept with the saved image. **Once it is complete, nothing writes to
+  it.** Each experiment works on a copy, so its attempts can't change what the next study starts from.
+- Its key covers everything that can change a result: commit, image and layers, steps, tool versions, settings, rules,
+  database layout, and a version of the code analysis, which has none today. When one differs, the repository is
+  collected again.
+- Paths have to be saved from the top of the repository for this. Today they are full paths of one checkout.
+
 ## Step 5: Runs
 
 - **An event file** ([#52](https://github.com/consulthunter/testmap/issues/52)), with one line for each thing that
@@ -212,6 +258,22 @@ images stay private until the licenses of the tools in them have been checked.
   command that reads the event file. It never opens an issue by itself.
 
 Pausing gets cheap only with step 4, since a restart repeats the collection until then.
+
+### Repositories side by side, mutation testing alone ([#101](https://github.com/consulthunter/testmap/issues/101))
+
+After #100. **Today** the number of repositories at once times the number of Stryker sessions can be 20 or 30, and nothing
+checks the machine.
+
+- Stryker works out each mutant's time limit from an unchanged run of the tests. When the machine gets busier after
+  that, a mutant that would have survived can run out of time. A timeout counts as detected, so **a busy machine can
+  raise a score.**
+- So mutation testing runs alone, with the same sessions and limits for the baseline and every attempt. Model calls,
+  clones and analysis go on meanwhile. Builds and tests wait.
+- Everything else runs side by side, within one budget of processors and memory for all containers.
+- **It costs time:** an experiment mutates after most attempts, and the other repositories wait for that.
+
+**Still open:** agents build and run tests in their own containers, and can't wait without losing time of their attempt. The
+suggestion is to give them processors of their own that mutation testing never uses.
 
 ## Step 6: Use
 
