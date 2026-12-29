@@ -197,6 +197,28 @@ public sealed partial class BuildTestServiceImageTests : IAsyncLifetime
                 .Order(StringComparer.Ordinal));
     }
 
+    /// <summary>A second test project that ran nothing: what the first gave is stored, and the run is no success.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Baseline_WithAPartThatRanNothing_IsNoSuccess()
+    {
+        var second = Path.Combine(_repository.Directory, "src", "B.Tests", "B.Tests.csproj");
+        _repository.Write("src/B.Tests/B.Tests.csproj", "<Project />");
+        _repository.Write("src/B.sln", "x");
+        _project.Solutions.Add(new CSharpSolutionModel([second], filePath: Path.Combine(_repository.Directory, "src", "B.sln")));
+        _project.Projects.Add(new CSharpProjectModel(
+            [], [], ["net8.0"], new ProjectBuildMetadataModel { IsTestProject = true, BuildTargets = ["net8.0"] }, filePath: second));
+        _docker.RunsNothing.UnionWith(["tests-2", "tests-other-2"]);
+
+        var run = await BuildAsync(false);
+
+        Assert.False(run.Success);
+        Assert.Equal(
+            ("tests_not_run", "No test ran in src/B.Tests/B.Tests.csproj."),
+            (run.FailureAnalysis?.Category, run.FailureAnalysis?.Summary));
+        Assert.Single(await _db.TestResults.AsNoTracking().ToListAsync());
+    }
+
     [Fact]
     [Trait("Category", "Unit")]
     public async Task Baseline_WhoseBuildFails_TestsNothing()

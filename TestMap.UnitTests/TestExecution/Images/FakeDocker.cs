@@ -72,6 +72,9 @@ internal sealed partial class FakeDocker : IDockerCli
     /// <summary>Whether a run leaves coverage, of the file <c>src/Widget.cs</c>. Without it, the other tool finds no test.</summary>
     public bool HasCoverage { get; set; } = true;
 
+    /// <summary>The commands that end well and leave nothing, by their name in the plan.</summary>
+    public HashSet<string> RunsNothing { get; } = [];
+
     /// <summary>The commands that the time limit ends, by their name in the plan.</summary>
     public HashSet<string> TimedOut { get; } = [];
 
@@ -241,7 +244,7 @@ internal sealed partial class FakeDocker : IDockerCli
             var name = (string)command!["name"]!;
             var patterns = command["results"]!.AsArray().Select(x => (string)x!).ToList();
             var timedOut = TimedOut.Contains(name);
-            var written = timedOut ? [] : Leave(step, number, name[(name.LastIndexOf('-') + 1)..], patterns);
+            var written = timedOut || RunsNothing.Contains(name) ? [] : Leave(step, number, name[(name.LastIndexOf('-') + 1)..], patterns);
             foreach (var (path, content) in written) container.Files[path] = content;
             var inputs = command["command"]!.AsArray().Any(x => x is JsonObject)
                 ? container.Files.Keys.Where(x => x.EndsWith(".cobertura.xml") && !written.ContainsKey(x)).ToArray()

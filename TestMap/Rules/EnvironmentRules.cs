@@ -276,7 +276,10 @@ public static class EnvironmentRules
             "coverage is that of a Debug build, also when the CI tests Release.",
             "TestMap adds a coverage collector, chosen by [coverage-tool](#coverage-tool), and the options that write " +
             "result files.",
-            "A run for one method uses `dotnet test <test project>`."
+            "A run for one method uses `dotnet test <test project>`.",
+            "`dotnet test` can run nothing and still end well. So a solution or project that leaves no result file in any " +
+            "try makes the run a failure (`tests_not_run`), and what the others gave is kept. One project of a solution that " +
+            "ran nothing isn't noticed here; [found-tests](#found-tests) then counts its tests as having no result."
         ],
         Recorded = "`environment_records`")]
     public static EnvironmentAnswer TestCommand(

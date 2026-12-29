@@ -54,6 +54,16 @@ public sealed class TestsRunTests : IDisposable
         Assert.Empty(run.RepeatedResults());
     }
 
+    /// <summary><c>dotnet test</c> ends well for a framework that a project doesn't have, and runs nothing.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task WithoutResults_NamesWhatRanNothingInEveryTry()
+    {
+        var run = await RunAsync(Command("tests-2"), Command("tests-other-1", "coverage/a.trx"));
+
+        Assert.Equal(["b.csproj"], run.WithoutResults());
+    }
+
     [Fact]
     [Trait("Category", "Unit")]
     public async Task Description_HasEveryTryAndWhatWasMerged()

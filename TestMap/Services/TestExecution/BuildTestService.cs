@@ -35,6 +35,7 @@ public class BuildTestService : IBuildTestService
     private string? _dockerContextOverride;
     private IReadOnlyList<PlannedMutation> _plannedMutations = [];
     private IReadOnlyCollection<StrykerMutationResults> _latestMutationReports = [];
+    private IReadOnlyList<string> _withoutResults = [];
 
     /// <summary>Set once a baseline chose the repository's own image. From then on nothing runs in the shared one.</summary>
     private OwnImage? _ownImage;
@@ -134,6 +135,19 @@ public class BuildTestService : IBuildTestService
                         "Inspect the stored docker log for test host, collector, or target framework failures.",
                     Evidence = await ReadLatestLogAsync(CancellationToken.None) ?? string.Empty,
                     Source = "runner"
+                };
+
+            // The other tests have results, which are stored. But a part that ran nothing must not pass for a success.
+            if (LatestFailureAnalysis == null && _withoutResults.Count > 0)
+                LatestFailureAnalysis = new FailureAnalysisModel
+                {
+                    Stage = "test",
+                    Category = "tests_not_run",
+                    Summary = $"No test ran in {string.Join(", ", _withoutResults)}.",
+                    RemediationSuggestion =
+                        "Look at the step's commands in steps/ and at the docker log: the target framework may not be one of the project's, or the time limit ended the tests.",
+                    Evidence = string.Empty,
+                    Source = "plan"
                 };
         }
         catch (RepositoryImageException ex)
@@ -364,6 +378,7 @@ public class BuildTestService : IBuildTestService
     /// <summary>Merges the coverage files, when there are any, and writes down how they came about.</summary>
     private async Task FinishCoverageAsync(TestsRun tests, Func<Task<StepRecord>> merge)
     {
+        _withoutResults = tests.WithoutResults();
         var record = tests.HasCoverage ? await merge() : null;
         var folder = Path.Combine(_context.Project.DirectoryPath, PlanWriter.CoverageFolder);
         Directory.CreateDirectory(folder);
@@ -630,6 +645,7 @@ public class BuildTestService : IBuildTestService
         LatestCoverage = 0;
         _plannedMutations = [];
         _latestMutationReports = [];
+        _withoutResults = [];
     }
 
     private async Task CollectAndMapResultsAsync(CoverageReportScope coverageScope)

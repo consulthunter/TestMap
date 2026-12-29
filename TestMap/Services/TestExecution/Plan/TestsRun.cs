@@ -52,6 +52,18 @@ public sealed record TestsRun(PreparedPlan Prepared, StepRecord First, StepRecor
     }
 
     /// <summary>
+    /// What was to be tested and left no result file in any try. <c>dotnet test</c> can run nothing and still end well, as
+    /// with a target framework that a project doesn't have. A filter that leaves no test over gives a file.
+    /// </summary>
+    public IReadOnlyList<string> WithoutResults()
+    {
+        return Prepared.Tests
+            .Where(x => Records.Where(y => y.Name == x.Name || y.Name == x.OtherName).All(y => Results(y).Count == 0))
+            .Select(x => x.Path)
+            .ToList();
+    }
+
+    /// <summary>
     /// How the coverage came about, for <see cref="Collection.CollectCoverageResultsService"/>. Every try is in it.
     /// </summary>
     /// <param name="merge">Null when there was nothing to merge.</param>
