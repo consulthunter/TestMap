@@ -11,7 +11,6 @@ using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Models.Generation;
 using TestMap.Services.Configuration;
-using TestMap.Services.TestGeneration.Context;
 using TestMap.Services.TestGeneration.Providers.Abstractions;
 
 namespace TestMap.Services.TestGeneration;
@@ -22,26 +21,20 @@ namespace TestMap.Services.TestGeneration;
 /// </summary>
 public class TestGenerationPipelineService : ITestGenerationPipelineService
 {
-    private const string PromptVersion = "generation-pipeline-v2";
+    private const string PromptVersion = "generation-pipeline-v3";
     private readonly ProjectContext _context;
     private readonly TestMapConfig _config;
     private readonly Dictionary<AiProvider, IAiGenerationProvider> _providers;
-    private readonly IContextGraphService _contextGraphService;
-    private readonly IContextResolutionService _contextResolutionService;
     private readonly GptEncoding _encoding;
 
     public TestGenerationPipelineService(
         ProjectContext context,
         TestMapConfig config,
-        IEnumerable<IAiGenerationProvider> providers,
-        IContextGraphService? contextGraphService = null,
-        IContextResolutionService? contextResolutionService = null)
+        IEnumerable<IAiGenerationProvider> providers)
     {
         _context = context;
         _config = config;
         _providers = providers.ToDictionary(x => x.Provider);
-        _contextGraphService = contextGraphService ?? new ContextGraphService();
-        _contextResolutionService = contextResolutionService ?? new ContextResolutionService();
         _encoding = GptEncoding.GetEncoding("cl100k_base");
     }
 
@@ -63,32 +56,11 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
             var promptEvidence = GenerationPromptEvidence.FromRequest(request);
             var artifacts = new GenerationPipelineArtifacts();
 
-            if (request.Steps.EnableContextGraph)
-            {
-                artifacts.ContextGraph = await _contextGraphService.BuildAsync(request, cancellationToken);
-                steps.Add(CreateContextGraphStep(artifacts.ContextGraph));
-            }
-
-            if (request.Steps.EnableContextResolution)
-            {
-                if (artifacts.ContextGraph == null)
-                {
-                    artifacts.ContextGraph = await _contextGraphService.BuildAsync(request, cancellationToken);
-                    steps.Add(CreateContextGraphStep(artifacts.ContextGraph));
-                }
-
-                artifacts.ContextResolution = _contextResolutionService.Resolve(artifacts.ContextGraph);
-                steps.Add(CreateContextResolutionStep(artifacts.ContextResolution));
-            }
-
-            var contextSummary = BuildContextSummary(artifacts);
-
             if (ShouldUseBasicExtensionOneShot(request))
             {
                 return await GenerateBasicExtensionOneShotAsync(
                     request,
                     promptEvidence,
-                    contextSummary,
                     steps,
                     conversation,
                     provider,
@@ -155,7 +127,7 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
                         conversation,
                         request.ContextMode,
                         GenerationStepType.ArrangePlan,
-                        CreateArrangePlanPrompt(promptEvidence, artifacts.Scenario ?? string.Empty, contextSummary)),
+                        CreateArrangePlanPrompt(promptEvidence, artifacts.Scenario ?? string.Empty)),
                     provider,
                     request.Temperature,
                     request.StepErrorRetries,
@@ -171,7 +143,7 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
             if (arrangePlan.Metadata.Status == GenerationStepStatus.Executed)
                 conversation.Append(
                     GenerationStepType.ArrangePlan,
-                    CreateArrangePlanPrompt(promptEvidence, artifacts.Scenario ?? string.Empty, contextSummary),
+                    CreateArrangePlanPrompt(promptEvidence, artifacts.Scenario ?? string.Empty),
                     arrangePlan.Metadata.Response);
 
             // Step 4: Generate Input Plan
@@ -182,7 +154,7 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
                         conversation,
                         request.ContextMode,
                         GenerationStepType.InputPlan,
-                        CreateInputPlanPrompt(promptEvidence, artifacts.Scenario ?? string.Empty, arrangePlan.Structured, contextSummary)),
+                        CreateInputPlanPrompt(promptEvidence, artifacts.Scenario ?? string.Empty, arrangePlan.Structured)),
                     provider,
                     request.Temperature,
                     request.StepErrorRetries,
@@ -198,7 +170,7 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
             if (inputPlan.Metadata.Status == GenerationStepStatus.Executed)
                 conversation.Append(
                     GenerationStepType.InputPlan,
-                    CreateInputPlanPrompt(promptEvidence, artifacts.Scenario ?? string.Empty, arrangePlan.Structured, contextSummary),
+                    CreateInputPlanPrompt(promptEvidence, artifacts.Scenario ?? string.Empty, arrangePlan.Structured),
                     inputPlan.Metadata.Response);
 
             // Step 5: Generate Action Plan
@@ -271,8 +243,7 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
                 arrangePlan,
                 inputPlan,
                 actionPlan,
-                assertionPlan,
-                contextSummary);
+                assertionPlan);
             var finalTestStep = await ExecuteStepAsync(
                 GenerationStepType.FinalTest,
                 PreparePrompt(
@@ -317,7 +288,6 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
     private async Task<TestGenerationResult> GenerateBasicExtensionOneShotAsync(
         TestGenerationRequest request,
         GenerationPromptEvidence promptEvidence,
-        string contextSummary,
         List<GenerationStepMetadata> steps,
         GenerationConversationState conversation,
         IAiGenerationProvider provider,
@@ -332,7 +302,7 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
             return CreateFailureResult(steps, overallStopwatch, "Final-test step is disabled.");
         }
 
-        var finalTestPrompt = CreateBasicExtensionOneShotPatchPrompt(promptEvidence, contextSummary);
+        var finalTestPrompt = CreateBasicExtensionOneShotPatchPrompt(promptEvidence);
         var finalTestStep = await ExecuteStepAsync(
             GenerationStepType.FinalTest,
             PreparePrompt(
@@ -811,66 +781,6 @@ Instruction:
             structured);
     }
 
-    private static GenerationStepMetadata CreateContextGraphStep(ContextGraph graph)
-    {
-        var json = JsonSerializer.Serialize(graph);
-        return new GenerationStepMetadata
-        {
-            StepType = GenerationStepType.ContextGraph,
-            Status = GenerationStepStatus.Executed,
-            Prompt = string.Empty,
-            Response = json,
-            ResponseFormat = "application/json",
-            StructuredResponseJson = json,
-            PromptVersion = PromptVersion,
-            ValidationStatus = "built",
-            UsageStatus = TokenUsageVocabulary.NotApplicable,
-            Success = true,
-            StartedAt = DateTime.UtcNow,
-            CompletedAt = DateTime.UtcNow
-        };
-    }
-
-    private static GenerationStepMetadata CreateContextResolutionStep(
-        IReadOnlyList<ContextResolutionResult> resolutions)
-    {
-        var json = JsonSerializer.Serialize(resolutions);
-        return new GenerationStepMetadata
-        {
-            StepType = GenerationStepType.ContextResolution,
-            Status = GenerationStepStatus.Executed,
-            Prompt = string.Empty,
-            Response = json,
-            ResponseFormat = "application/json",
-            StructuredResponseJson = json,
-            PromptVersion = PromptVersion,
-            ValidationStatus = "resolved",
-            UsageStatus = TokenUsageVocabulary.NotApplicable,
-            Success = true,
-            StartedAt = DateTime.UtcNow,
-            CompletedAt = DateTime.UtcNow
-        };
-    }
-
-    private static string BuildContextSummary(GenerationPipelineArtifacts artifacts)
-    {
-        if (artifacts.ContextGraph == null) return "Context graph disabled or unavailable.";
-
-        var graphLines = artifacts.ContextGraph.Nodes
-            .Select(node =>
-                $"- {node.NodeType}: {node.VariableName ?? node.TypeName} ({node.TypeName}) - {node.ConstructionHint}")
-            .ToList();
-
-        var resolutionLines = artifacts.ContextResolution.Count == 0
-            ? ["- No context resolution snippets were produced."]
-            : artifacts.ContextResolution.Select(result =>
-                $"- {result.NodeId}: {result.CodeSnippet} {result.Explanation}".Trim()).ToList();
-
-        return string.Join(
-            Environment.NewLine,
-            ["Context graph:", ..graphLines, "Context resolution:", ..resolutionLines]);
-    }
-
     private static string BuildFallbackScenario(GenerationPromptEvidence evidence)
     {
         return $"Generate a focused test for {evidence.MethodName} using the available method and test context.";
@@ -901,14 +811,8 @@ Full test file for local context:
 Relevant helper/setup members already present in that file:
 {request.TestSupportContext}
 
-Context graph access path:
+Access path:
 {request.AccessPathSummary}
-
-Example test metadata:
-{request.ExampleTestMetadataSummary}
-
-Project test metadata patterns:
-{request.ProjectTestMetadataSummary}
 
 Describe a specific test scenario that would extend coverage of the target method.
 Focus on an edge case or untested path.
@@ -935,8 +839,7 @@ Respond with only the method name, nothing else.";
 
     private string CreateArrangePlanPrompt(
         GenerationPromptEvidence request,
-        string scenario,
-        string contextSummary)
+        string scenario)
     {
         var mutationEvidence = BuildMutationEvidencePromptBlock(request);
 
@@ -946,14 +849,8 @@ Respond with only the method name, nothing else.";
 And this method under test:
 {request.MethodBody}
 
-Context graph and resolution hints:
-{contextSummary}
-
-Candidate method test intentions:
-{request.CandidateTestIntentionsSummary}
-
-Type construction guidance:
-{request.CandidateTypeConstructionSummary}
+Constructors:
+{request.ConstructorSignatures}
 
 Selected access path:
 {request.AccessPathSummary}
@@ -987,8 +884,7 @@ Respond with only JSON.";
     private string CreateInputPlanPrompt(
         GenerationPromptEvidence request,
         string scenario,
-        ArrangePlan arrangePlan,
-        string contextSummary)
+        ArrangePlan arrangePlan)
     {
         var mutationEvidence = BuildMutationEvidencePromptBlock(request);
 
@@ -1001,14 +897,8 @@ Method under test:
 Arrange plan:
 {JsonSerializer.Serialize(arrangePlan)}
 
-Context graph and resolution hints:
-{contextSummary}
-
-Candidate method test intentions:
-{request.CandidateTestIntentionsSummary}
-
-Type construction guidance:
-{request.CandidateTypeConstructionSummary}
+Constructors:
+{request.ConstructorSignatures}
 
 Selected access path:
 {request.AccessPathSummary}
@@ -1066,9 +956,6 @@ The assertions should verify the expected behavior described in the scenario.
 Example test for reference:
 {request.ExampleTest}
 
-Example test metadata:
-{request.ExampleTestMetadataSummary}
-
 Relevant coverage gaps:
 {request.CoverageGapSummary}
 
@@ -1090,14 +977,12 @@ Respond with only JSON.";
         StructuredStepResult<ArrangePlan> arrangePlan,
         StructuredStepResult<InputPlan> inputPlan,
         StructuredStepResult<ActionPlan> actionPlan,
-        StructuredStepResult<AssertionPlan> assertionPlan,
-        string contextSummary)
+        StructuredStepResult<AssertionPlan> assertionPlan)
     {
         if (request.UseStructuredPatchOutput)
             return CreateBasicExtensionPatchPrompt(
                 request, scenario, methodName,
-                arrangePlan, inputPlan, actionPlan, assertionPlan,
-                contextSummary);
+                arrangePlan, inputPlan, actionPlan, assertionPlan);
 
         var mutationEvidence = BuildMutationEvidencePromptBlock(request);
 
@@ -1122,26 +1007,14 @@ Action plan:
 Assertion plan:
 {assertionPlan.Metadata.StructuredResponseJson ?? assertionPlan.Metadata.Response}
 
-Context graph and resolution hints:
-{contextSummary}
-
-Candidate method test intentions:
-{request.CandidateTestIntentionsSummary}
-
-Type construction guidance:
-{request.CandidateTypeConstructionSummary}
+Constructors:
+{request.ConstructorSignatures}
 
 Selected access path:
 {request.AccessPathSummary}
 
 Use this example test from the same class for style and framework conventions:
 {request.ExampleTest}
-
-Example test metadata:
-{request.ExampleTestMetadataSummary}
-
-Project-wide test metadata patterns:
-{request.ProjectTestMetadataSummary}
 
 The generated test will be inserted into this test class:
 {request.TestClass}
@@ -1166,7 +1039,7 @@ Requirements:
 - Include an appropriate test attribute for {request.TestFramework}
 - Include an XML doc comment describing the scenario
 - Include // Arrange, // Act, // Assert comments
-- Follow the selected context graph access path. Do not call non-public target members directly unless the access path explicitly allows it.
+- Follow the selected access path. Do not call non-public target members directly unless the access path explicitly allows it.
 - Ensure the code is valid C# and internally consistent
 - Do not include any explanation outside the code block
 
@@ -1199,23 +1072,14 @@ The full current test file is:
 Reusable helper/setup members already available:
 {request.TestSupportContext}
 
-Context graph access path:
+Access path:
 {request.AccessPathSummary}
 
-Candidate method test intentions:
-{request.CandidateTestIntentionsSummary}
-
-Type construction guidance:
-{request.CandidateTypeConstructionSummary}
+Constructors:
+{request.ConstructorSignatures}
 
 The test class dependencies are:
 {request.TestDependencies}
-
-Example test metadata:
-{request.ExampleTestMetadataSummary}
-
-Project-wide test metadata patterns:
-{request.ProjectTestMetadataSummary}
 
 Coverage gaps for the target method are:
 {request.CoverageGapSummary}
@@ -1249,14 +1113,11 @@ The full current test file is:
 Reusable helper/setup members already available:
 {request.TestSupportContext}
 
-Context graph access path:
+Access path:
 {request.AccessPathSummary}
 
-Candidate method test intentions:
-{request.CandidateTestIntentionsSummary}
-
-Type construction guidance:
-{request.CandidateTypeConstructionSummary}
+Constructors:
+{request.ConstructorSignatures}
 
 The build succeeded, but behavior or coverage was insufficient.
 
@@ -1289,8 +1150,7 @@ Respond with only the complete test method code wrapped in ```.";
         StructuredStepResult<ArrangePlan> arrangePlan,
         StructuredStepResult<InputPlan> inputPlan,
         StructuredStepResult<ActionPlan> actionPlan,
-        StructuredStepResult<AssertionPlan> assertionPlan,
-        string contextSummary)
+        StructuredStepResult<AssertionPlan> assertionPlan)
     {
         var mutationEvidence = BuildMutationEvidencePromptBlock(request);
 
@@ -1333,26 +1193,14 @@ Action plan:
 Assertion plan:
 {assertionPlan.Metadata.StructuredResponseJson ?? assertionPlan.Metadata.Response}
 
-Context graph and resolution hints:
-{contextSummary}
-
-Candidate method test intentions:
-{request.CandidateTestIntentionsSummary}
-
-Type construction guidance:
-{request.CandidateTypeConstructionSummary}
+Constructors:
+{request.ConstructorSignatures}
 
 Selected access path:
 {request.AccessPathSummary}
 
 Example test for style and framework conventions:
 {request.ExampleTest}
-
-Example test metadata:
-{request.ExampleTestMetadataSummary}
-
-Project-wide test metadata patterns:
-{request.ProjectTestMetadataSummary}
 
 The test class (for structure reference):
 {request.TestClass}
@@ -1407,8 +1255,7 @@ Respond with only the JSON object wrapped in ```json.";
     }
 
     private string CreateBasicExtensionOneShotPatchPrompt(
-        GenerationPromptEvidence request,
-        string contextSummary)
+        GenerationPromptEvidence request)
     {
         var mutationEvidence = BuildMutationEvidencePromptBlock(request);
 
@@ -1437,26 +1284,14 @@ uncovered line if that requires guessing hidden input or setup details.
 Target method:
 {request.MethodBody}
 
-Context graph and resolution hints:
-{contextSummary}
-
-Candidate method test intentions:
-{request.CandidateTestIntentionsSummary}
-
-Type construction guidance:
-{request.CandidateTypeConstructionSummary}
+Constructors:
+{request.ConstructorSignatures}
 
 Selected access path:
 {request.AccessPathSummary}
 
 Example test for style and framework conventions:
 {request.ExampleTest}
-
-Example test metadata:
-{request.ExampleTestMetadataSummary}
-
-Project-wide test metadata patterns:
-{request.ProjectTestMetadataSummary}
 
 The test class (for structure reference):
 {request.TestClass}
@@ -1649,9 +1484,6 @@ Previous patch (reference only — do not reproduce it verbatim):
 
 Test class dependencies:
 {request.TestDependencies}
-
-Example test metadata:
-{request.ExampleTestMetadataSummary}
 
 Failure details:
 {request.ErrorLogs}{diagnosticsBlock}{priorAttemptsBlock}
@@ -1849,8 +1681,6 @@ Rules:
         public required string MethodSignature { get; init; }
         public required string ContainingClass { get; init; }
         public required string ExampleTest { get; init; }
-        public required string ExampleTestMetadataSummary { get; init; }
-        public required string ProjectTestMetadataSummary { get; init; }
         public required string TestClass { get; init; }
         public required string TestFileContents { get; init; }
         public required string TestSupportContext { get; init; }
@@ -1859,8 +1689,7 @@ Rules:
         public MetricsDrivenPath? MetricsPath { get; init; }
         public required string CoverageGapSummary { get; init; }
         public required string MutationSummary { get; init; }
-        public required string CandidateTestIntentionsSummary { get; init; }
-        public required string CandidateTypeConstructionSummary { get; init; }
+        public required string ConstructorSignatures { get; init; }
         public required string AccessPathSummary { get; init; }
         public bool UseStructuredPatchOutput { get; init; }
         public string TestProjectPath { get; init; } = string.Empty;
@@ -1874,8 +1703,6 @@ Rules:
                 MethodSignature = request.MethodSignature,
                 ContainingClass = request.ContainingClass,
                 ExampleTest = request.ExampleTest,
-                ExampleTestMetadataSummary = request.ExampleTestMetadataSummary,
-                ProjectTestMetadataSummary = request.ProjectTestMetadataSummary,
                 TestClass = request.TestClass,
                 TestFileContents = request.TestFileContents,
                 TestSupportContext = request.TestSupportContext,
@@ -1884,8 +1711,7 @@ Rules:
                 MetricsPath = request.MetricsPath,
                 CoverageGapSummary = request.CoverageGapSummary,
                 MutationSummary = request.MutationSummary,
-                CandidateTestIntentionsSummary = request.CandidateTestIntentionsSummary,
-                CandidateTypeConstructionSummary = request.CandidateTypeConstructionSummary,
+                ConstructorSignatures = request.ConstructorSignatures,
                 AccessPathSummary = request.AccessPathSummary,
                 UseStructuredPatchOutput = request.UseStructuredPatchOutput,
                 TestProjectPath = request.TestProjectPath

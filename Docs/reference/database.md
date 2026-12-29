@@ -10,8 +10,12 @@ nothing reads doesn't belong in the layout.
 settled, a run stops with a message that names the file, and changes nothing in it. There is no conversion: choose
 another `OutputDirPath` and collect the repository again. TestMap 3 can still open its own.
 
-The whole layout is one migration, `Version4Layout`. A later change adds a migration after it, and TestMap applies
-that by itself when it opens a database.
+The layout is the migration `Version4Layout`, and a later change adds a migration after it. TestMap applies those by
+itself when it opens a database:
+
+| Migration | What it does |
+|---|---|
+| `RemovePromptLabels` | drops the columns that held a test's category and intent, and what prompts said about the branches and inputs of a method |
 
 ## The repository
 

@@ -62,7 +62,6 @@ public sealed class CandidateCohortServiceTests
             Signature = "public void Run()",
             BaselineCoverage = 0.42,
             ComplexityScore = 7,
-            TestIntentionsSummary = "preserved intention",
             SelectionTime = new DateTime(2026, 7, 13, 12, 0, 0, DateTimeKind.Utc)
         };
 
@@ -95,7 +94,6 @@ public sealed class CandidateCohortServiceTests
         Assert.Equal(99, reusedCandidate.MemberId);
         Assert.Equal(0.42, reusedCandidate.BaselineCoverage);
         Assert.Equal(7, reusedCandidate.ComplexityScore);
-        Assert.Equal("preserved intention", reusedCandidate.TestIntentionsSummary);
         Assert.Null(reusedCandidate.CandidateInventoryId);
         Assert.Equal(created.Cohort.Members[0].Id, reusedCandidate.CandidateCohortMemberId);
     }

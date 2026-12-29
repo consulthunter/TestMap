@@ -1,5 +1,5 @@
 using TestMap.Models.Experiment;
-using TestMap.Services.TestGeneration.Evidence;
+using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Services.TestGeneration.Execution;
 using TestMap.Services.TestGeneration.TargetSelection;
 
@@ -10,7 +10,7 @@ public sealed class GenerationValidationService : IGenerationValidationService
     public GenerationValidationResult Validate(
         GeneratedTestExecutionResult execution,
         CandidateMethodContext context,
-        GenerationEvidencePackage evidence)
+        MetricsDrivenPath? metricsPath)
     {
         var impact = EvaluationImpactPolicy.Evaluate(
             execution.AllTestsPassed,
@@ -38,7 +38,7 @@ public sealed class GenerationValidationService : IGenerationValidationService
             ImpactEvaluable = impact.ImpactEvaluable,
             CoverageImprovement = execution.CoverageImprovement,
             MutationScoreImprovement = execution.MutationScoreImprovement,
-            MetricsPath = evidence.MetricsPath,
+            MetricsPath = metricsPath,
             FailureStage = execution.FailureStage,
             FailureCategory = execution.FailureCategory,
             FailureSummary = execution.FailureSummary,

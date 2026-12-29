@@ -334,7 +334,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         return new MemberModel(
             GetAttributeStrings(declaration.AttributeLists),
             GetModifierStrings(GetModifiers(declaration)),
-            isTestMember ? GetTestCategories(declaration) : [],
             CreateLocation(declaration),
             objectEntityId: objectId,
             name: name,
@@ -342,11 +341,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             docString: symbol.GetDocumentationCommentXml() ?? string.Empty,
             fullString: declaration.ToFullString().Trim(),
             isTestMember: isTestMember,
-            testIntent: string.Empty,
             isGenerated: false,
-            testMetadataSource: string.Empty,
-            testMetadataConfidence: null,
-            testMetadataPromptVersion: string.Empty,
             // Member identity key. FullyQualifiedFormat omits parameters, so same-name overloads
             // shared one key and overwrote each other's row; the documentation id names the
             // parameter types (and ref/out), so each overload keeps its own row.
@@ -598,15 +593,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
     private bool IsTestMember(MemberDeclarationSyntax declaration)
     {
         return !string.IsNullOrWhiteSpace(ResolveTestFramework(declaration));
-    }
-
-    private static List<string> GetTestCategories(MemberDeclarationSyntax declaration)
-    {
-        return declaration.AttributeLists
-            .SelectMany(x => x.Attributes)
-            .Select(x => x.Name.ToString())
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
     }
 
     private static IEnumerable<ISymbol> GetReferencedMembersFromSignature(ISymbol symbol)

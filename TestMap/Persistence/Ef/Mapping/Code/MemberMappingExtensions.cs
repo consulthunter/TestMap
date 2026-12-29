@@ -19,11 +19,6 @@ public static class MemberMappingExtensions
             IsGenerated = model.IsGenerated,
             IsTestMember = model.IsTestMember,
             Location = model.Location,
-            TestCategories = model.TestCategories,
-            TestIntent = model.TestIntent,
-            TestMetadataSource = model.TestMetadataSource,
-            TestMetadataConfidence = model.TestMetadataConfidence,
-            TestMetadataPromptVersion = model.TestMetadataPromptVersion,
             Signature = model.Signature,
             OriginKind = model.OriginKind,
             OriginAttemptId = model.OriginAttemptId
@@ -35,7 +30,6 @@ public static class MemberMappingExtensions
         return new MemberModel(
             entity.Attributes,
             entity.Modifiers,
-            entity.TestCategories,
             entity.Location,
             entity.Id,
             entity.ObjectEntityId,
@@ -44,11 +38,7 @@ public static class MemberMappingExtensions
             entity.DocString,
             entity.FullString,
             entity.IsTestMember,
-            entity.TestIntent,
             entity.IsGenerated,
-            entity.TestMetadataSource,
-            entity.TestMetadataConfidence,
-            entity.TestMetadataPromptVersion,
             entity.Signature,
             entity.OriginKind,
             entity.OriginAttemptId

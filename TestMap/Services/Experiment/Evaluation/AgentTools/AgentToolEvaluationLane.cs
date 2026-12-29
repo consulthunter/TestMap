@@ -1408,6 +1408,9 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         builder.AppendLine($"Test file: {ToContainerWorkspacePath(context.TestFilePath, workspacePath)}");
         builder.AppendLine($"Test framework: {context.TestFramework}");
         builder.AppendLine();
+        builder.AppendLine("Constructors:");
+        builder.AppendLine(context.ConstructorSignatures);
+        builder.AppendLine();
         builder.AppendLine("Coverage gap:");
         builder.AppendLine(context.CoverageGapSummary);
         builder.AppendLine();
@@ -1461,8 +1464,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
                 $"Context evidence: {context.ContextEvidenceKind}",
                 context.ContextEvidenceSummary,
                 $"Access path: {context.AccessPathSummary}",
-                $"Candidate intentions: {context.CandidateTestIntentionsSummary}",
-                $"Type construction: {context.CandidateTypeConstructionSummary}",
+                $"Constructors:{Environment.NewLine}{context.ConstructorSignatures}",
                 $"Dependencies: {context.TestDependencies}"
             ]);
     }

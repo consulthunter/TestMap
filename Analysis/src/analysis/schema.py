@@ -26,7 +26,7 @@ TOKEN_USAGE_STATUSES = frozenset({
 # Result file version, and the count and strength of assertions
 # ---------------------------------------------------------------------------
 
-RESULTS_SCHEMA_VERSION = "5.0"
+RESULTS_SCHEMA_VERSION = "5.1"
 
 # Rules that decide what counts as an assertion and which label it gets. Labels
 # made with different rules can't be compared.
@@ -217,9 +217,6 @@ LLM_SPECIFIC_FIELDS: list[str] = [
     "access_path_member_ids",
     "test_mapping_count",
     "setup_binding_count",
-    "candidate_test_intentions_summary",
-    "candidate_type_construction_summary",
-    "candidate_metadata_json",
     "roslyn_validation_succeeded",
     "roslyn_validation_skipped",
     "roslyn_diagnostics_before_raw_count",

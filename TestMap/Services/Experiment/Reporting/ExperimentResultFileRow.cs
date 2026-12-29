@@ -7,8 +7,11 @@ namespace TestMap.Services.Experiment.Reporting;
 
 public sealed class ExperimentResultFileRow
 {
-    /// <summary>5.0 has the count and strength of the assertions in place of 4.0's tracing of them.</summary>
-    public const string CurrentSchemaVersion = "5.0";
+    /// <summary>
+    /// 5.0 has the count and strength of the assertions in place of 4.0's tracing of them. 5.1 leaves out what prompts
+    /// said about the branches of the method and how to build its inputs.
+    /// </summary>
+    public const string CurrentSchemaVersion = "5.1";
 
     public string ResultsSchemaVersion { get; init; } = CurrentSchemaVersion;
     public string RowKind { get; init; } = "attempt";
@@ -84,9 +87,6 @@ public sealed class ExperimentResultFileRow
     public int SourceMemberId { get; init; }
     public string SourceMethodName { get; init; } = string.Empty;
     public string SourceMethodSignature { get; init; } = string.Empty;
-    public string CandidateTestIntentionsSummary { get; init; } = string.Empty;
-    public string CandidateTypeConstructionSummary { get; init; } = string.Empty;
-    public string CandidateMetadataJson { get; init; } = "{}";
     public double SourceMethodBaselineCoverage { get; init; }
     public double SourceMethodComplexity { get; init; }
     public string BaselineTestState { get; init; } = string.Empty;

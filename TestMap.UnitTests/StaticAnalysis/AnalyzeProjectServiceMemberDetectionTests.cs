@@ -57,7 +57,7 @@ public sealed class AnalyzeProjectServiceMemberDetectionTests
 
         var member = await db.Members.SingleAsync(x => x.Name == "Add_ReturnsSum");
         Assert.True(member.IsTestMember);
-        Assert.Contains("Fact", member.TestCategories);
+        Assert.Equal(["[Fact]"], member.Attributes);
 
         var obj = await db.Objects.SingleAsync(x => x.Name == "CalculatorTests");
         Assert.True(obj.IsTestObject);
@@ -97,7 +97,7 @@ public sealed class AnalyzeProjectServiceMemberDetectionTests
 
         var member = await db.Members.SingleAsync(x => x.Name == "Submit_SetsStatus");
         Assert.True(member.IsTestMember);
-        Assert.Contains("Test", member.TestCategories);
+        Assert.Equal(["[Test]"], member.Attributes);
     }
 
     /// <summary>
@@ -134,7 +134,7 @@ public sealed class AnalyzeProjectServiceMemberDetectionTests
 
         var member = await db.Members.SingleAsync(x => x.Name == "Create_SetsId");
         Assert.True(member.IsTestMember);
-        Assert.Contains("TestMethod", member.TestCategories);
+        Assert.Equal(["[TestMethod]"], member.Attributes);
     }
 
     /// <summary>

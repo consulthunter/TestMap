@@ -26,7 +26,6 @@ using TestMap.Services.Experiment.TaskCards;
 using TestMap.Services.TestExecution;
 using TestMap.Services.TestGeneration;
 using TestMap.Services.TestGeneration.Classification;
-using TestMap.Services.TestGeneration.Evidence;
 using TestMap.Services.TestGeneration.Execution;
 using TestMap.Services.TestGeneration.Strategies;
 using TestMap.Services.TestGeneration.TargetSelection;
@@ -1318,9 +1317,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             SourceMemberId = candidateMethod.MemberId,
             SourceMethodName = candidateMethod.MethodName,
             SourceMethodSignature = candidateMethod.Signature,
-            CandidateTestIntentionsSummary = candidateMethod.TestIntentionsSummary,
-            CandidateTypeConstructionSummary = candidateMethod.TypeConstructionSummary,
-            CandidateMetadataJson = candidateMethod.CandidateMetadataJson,
             SourceMethodBaselineCoverage = candidateMethod.BaselineCoverage,
             SourceMethodComplexity = candidateMethod.ComplexityScore,
             BaselineTestState = candidateMethod.TestState.ToString(),
@@ -1561,9 +1557,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 SourceMemberId = candidateMethod.MemberId,
                 SourceMethodName = candidateMethod.MethodName,
                 SourceMethodSignature = candidateMethod.Signature,
-                CandidateTestIntentionsSummary = candidateMethod.TestIntentionsSummary,
-                CandidateTypeConstructionSummary = candidateMethod.TypeConstructionSummary,
-                CandidateMetadataJson = candidateMethod.CandidateMetadataJson,
                 SourceMethodBaselineCoverage = candidateMethod.BaselineCoverage,
                 SourceMethodComplexity = candidateMethod.ComplexityScore,
                 BaselineTestState = candidateMethod.TestState.ToString(),
@@ -1621,7 +1614,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 ValidationDurationSeconds = attempt.ValidationDurationSeconds,
                 TotalAttemptDurationSeconds = attempt.TotalAttemptDurationSeconds,
                 GeneratedTestExecutionTimeMs = executionTimeMs,
-                PromptVersion = "agent-tool-task-card",
+                PromptVersion = "agent-tool-task-card-v2",
                 GenerationAttemptId = 0,
                 TestExecutionId = null,
                 GeneratedTestMemberId = memberId,
@@ -2498,7 +2491,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         var validation = _generationValidationService.Validate(
             execution,
             context,
-            CreateValidationEvidence(context, matrixItem));
+            matrixItem.MetricsPath);
         var classification = _generationClassificationService.Classify(validation);
 
         return new ExperimentTestExecution
@@ -2544,20 +2537,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             PatchApplicationOutcome = execution.PatchApplicationOutcome,
             AppliedUsingCount = execution.AppliedUsingCount,
             AppliedHelperCount = execution.AppliedHelperCount
-        };
-    }
-
-    private GenerationEvidencePackage CreateValidationEvidence(
-        CandidateMethodContext context,
-        GenerationExperimentMatrixItem matrixItem)
-    {
-        return new GenerationEvidencePackage
-        {
-            Objective = GetActiveObjective(),
-            Approach = matrixItem.Approach,
-            MetricsPath = matrixItem.MetricsPath,
-            CandidateContext = context,
-            StrategyInstruction = string.Empty
         };
     }
 
@@ -2611,8 +2590,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             ExistingTestStartLine = request.ExistingTestStartLine,
             ExistingTestEndLine = request.ExistingTestEndLine,
             ExampleTest = request.ExampleTest,
-            ExampleTestMetadataSummary = request.ExampleTestMetadataSummary,
-            ProjectTestMetadataSummary = request.ProjectTestMetadataSummary,
             TestClass = request.TestClass,
             TestFileContents = request.TestFileContents,
             TestSupportContext = request.TestSupportContext,
@@ -2620,8 +2597,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             TestDependencies = request.TestDependencies,
             CoverageGapSummary = request.CoverageGapSummary,
             MutationSummary = request.MutationSummary,
-            CandidateTestIntentionsSummary = request.CandidateTestIntentionsSummary,
-            CandidateTypeConstructionSummary = request.CandidateTypeConstructionSummary,
+            ConstructorSignatures = request.ConstructorSignatures,
             AccessPathSummary = request.AccessPathSummary,
             UseStructuredPatchOutput = request.UseStructuredPatchOutput,
             TestProjectPath = request.TestProjectPath,
@@ -2654,12 +2630,9 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             TestDependencies = request.TestDependencies,
             TestFileContents = request.TestFileContents,
             TestSupportContext = request.TestSupportContext,
-            ExampleTestMetadataSummary = request.ExampleTestMetadataSummary,
-            ProjectTestMetadataSummary = request.ProjectTestMetadataSummary,
             CoverageGapSummary = request.CoverageGapSummary,
             MutationSummary = request.MutationSummary,
-            CandidateTestIntentionsSummary = request.CandidateTestIntentionsSummary,
-            CandidateTypeConstructionSummary = request.CandidateTypeConstructionSummary,
+            ConstructorSignatures = request.ConstructorSignatures,
             AccessPathSummary = request.AccessPathSummary,
             UseStructuredPatchOutput = request.UseStructuredPatchOutput,
             ErrorLogs = request.ErrorLogs,

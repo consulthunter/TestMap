@@ -74,7 +74,6 @@ public class GenerateConfigurationService(string configurationFilePath, string b
         config.TestingConfig.GenerationConfig.StepRetryDelayMs = 1000;
         config.TestingConfig.GenerationConfig.ContextMode = GenerationContextMode.ChainedHistory;
         config.TestingConfig.GenerationConfig.Steps.EnableRoslynValidation = true;
-        config.TestingConfig.MetadataEnrichmentConfig.RequestDelayMs = 0;
 
         config.TestingConfig.TestingFrameworks.Add(new NunitConfig
             { patterns = new List<string> { "Test", "TestCase", "TestCaseSource", "Theory" } });
@@ -153,9 +152,6 @@ public class GenerateConfigurationService(string configurationFilePath, string b
             MaxVariants = 32,
             Steps =
             [
-                GenerationStepType.EvidencePackage,
-                GenerationStepType.ContextGraph,
-                GenerationStepType.ContextResolution,
                 GenerationStepType.RoslynValidation,
                 GenerationStepType.Scenario,
                 GenerationStepType.MethodName,

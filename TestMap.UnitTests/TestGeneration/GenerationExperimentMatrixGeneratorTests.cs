@@ -14,8 +14,7 @@ public sealed class GenerationExperimentMatrixGeneratorTests
     {
         var config = new TestMapConfig();
         config.AiProviderConfig.OpenAi.Model = "gpt-test";
-        config.TestingConfig.GenerationConfig.Steps.EnableContextGraph = true;
-        config.TestingConfig.GenerationConfig.Steps.EnableContextResolution = true;
+        config.TestingConfig.GenerationConfig.Steps.EnableScenario = false;
         var generator = new GenerationExperimentMatrixGenerator(config, new StepAblationVariantGenerator());
 
         var matrix = generator.Generate(
@@ -49,7 +48,6 @@ public sealed class GenerationExperimentMatrixGeneratorTests
         Assert.All(matrix.Items, x => Assert.Equal(x.MetricsPath, x.EffectiveProfile!.MetricsPath));
         Assert.All(matrix.Items, x => Assert.Equal(x.ContextMode, x.EffectiveProfile!.ContextMode));
         Assert.All(matrix.Items, x => Assert.Equal(x.Temperature, x.EffectiveProfile!.Temperature));
-        Assert.All(matrix.Items, x => Assert.True(x.Steps.EnableContextGraph));
-        Assert.All(matrix.Items, x => Assert.True(x.Steps.EnableContextResolution));
+        Assert.All(matrix.Items, x => Assert.False(x.Steps.EnableScenario));
     }
 }

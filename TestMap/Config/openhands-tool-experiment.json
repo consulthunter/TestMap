@@ -51,10 +51,6 @@
       }
     }
   },
-  "MetadataEnrichmentConfig": {
-    "Enabled": true,
-    "UseModel": false
-  },
   "AiProviderConfig": {
     "Anthropic": {
       "Model": "claude-sonnet-4-6",

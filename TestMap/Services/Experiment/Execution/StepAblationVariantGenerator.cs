@@ -62,15 +62,6 @@ public sealed class StepAblationVariantGenerator : IStepAblationVariantGenerator
         {
             switch (step)
             {
-                case GenerationStepType.EvidencePackage:
-                    variant.EnableEvidencePackage = false;
-                    break;
-                case GenerationStepType.ContextGraph:
-                    variant.EnableContextGraph = false;
-                    break;
-                case GenerationStepType.ContextResolution:
-                    variant.EnableContextResolution = false;
-                    break;
                 case GenerationStepType.RoslynValidation:
                     variant.EnableRoslynValidation = false;
                     break;
@@ -106,9 +97,6 @@ public sealed class StepAblationVariantGenerator : IStepAblationVariantGenerator
         return new GenerationStepConfig
         {
             VariantId = variantId,
-            EnableEvidencePackage = steps.EnableEvidencePackage,
-            EnableContextGraph = steps.EnableContextGraph,
-            EnableContextResolution = steps.EnableContextResolution,
             EnableRoslynValidation = steps.EnableRoslynValidation,
             EnableScenario = steps.EnableScenario,
             EnableMethodName = steps.EnableMethodName,

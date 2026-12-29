@@ -51,10 +51,6 @@
       }
     }
   },
-  "MetadataEnrichmentConfig": {
-    "Enabled": true,
-    "UseModel": false
-  },
   "AiProviderConfig": {
     "OpenAi": {
       "Model": "gpt-5.3-codex",

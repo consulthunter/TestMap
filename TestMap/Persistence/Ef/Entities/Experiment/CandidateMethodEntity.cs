@@ -24,9 +24,6 @@ public class CandidateMethodEntity
     [MaxLength(50)] public string TestState { get; set; } = string.Empty;
     [MaxLength(50)] public string RecommendedAction { get; set; } = string.Empty;
     public string TestStateReason { get; set; } = string.Empty;
-    public string TestIntentionsSummary { get; set; } = string.Empty;
-    public string TypeConstructionSummary { get; set; } = string.Empty;
-    public string CandidateMetadataJson { get; set; } = "{}";
     public DateTime SelectionTime { get; set; }
 
     public virtual ExperimentRunEntity? ExperimentRun { get; set; }

@@ -120,11 +120,6 @@ public class MemberRepository
                 existing.IsGenerated = model.IsGenerated;
                 existing.IsTestMember = model.IsTestMember;
                 existing.Location = model.Location;
-                existing.TestCategories = model.TestCategories;
-                existing.TestIntent = model.TestIntent;
-                existing.TestMetadataSource = model.TestMetadataSource;
-                existing.TestMetadataConfidence = model.TestMetadataConfidence;
-                existing.TestMetadataPromptVersion = model.TestMetadataPromptVersion;
                 existing.ContentHash = model.ContentHash;
                 existing.Signature = model.Signature;
                 existing.OriginKind = model.OriginKind;
@@ -153,11 +148,6 @@ public class MemberRepository
                entity.FullString != model.FullString ||
                entity.IsGenerated != model.IsGenerated ||
                entity.IsTestMember != model.IsTestMember ||
-               !entity.TestCategories.SequenceEqual(model.TestCategories) ||
-               entity.TestIntent != model.TestIntent ||
-               entity.TestMetadataSource != model.TestMetadataSource ||
-               entity.TestMetadataConfidence != model.TestMetadataConfidence ||
-               entity.TestMetadataPromptVersion != model.TestMetadataPromptVersion ||
                entity.Location.StartLineNumber != model.Location.StartLineNumber ||
                entity.Location.BodyStartPosition != model.Location.BodyStartPosition ||
                entity.Location.EndLineNumber != model.Location.EndLineNumber ||

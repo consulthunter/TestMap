@@ -16,15 +16,13 @@ public sealed class StepAblationVariantGeneratorTests
             new StepAblationConfig { Enabled = false },
             new GenerationStepConfig
             {
-                EnableContextGraph = true,
-                EnableContextResolution = true
+                EnableRoslynValidation = false
             });
 
         var variant = Assert.Single(result.Variants);
         Assert.Equal("baseline", variant.VariantId);
         Assert.True(variant.EnableScenario);
-        Assert.True(variant.EnableContextGraph);
-        Assert.True(variant.EnableContextResolution);
+        Assert.False(variant.EnableRoslynValidation);
     }
 
     [Fact]
@@ -44,14 +42,12 @@ public sealed class StepAblationVariantGeneratorTests
             },
             new GenerationStepConfig
             {
-                EnableContextGraph = true,
-                EnableContextResolution = true
+                EnableRoslynValidation = false
             });
 
         Assert.Equal(3, result.Variants.Count);
         Assert.Contains(result.Variants, x => x.VariantId == "baseline" &&
-                                             x.EnableContextGraph &&
-                                             x.EnableContextResolution);
+                                             !x.EnableRoslynValidation);
         Assert.Contains(result.Variants, x => x.VariantId == "ablated-Scenario" && !x.EnableScenario);
         Assert.Contains(result.Variants, x => x.VariantId == "ablated-MethodName" && !x.EnableMethodName);
         Assert.DoesNotContain(result.Variants, x => x.VariantId == "ablated-Scenario-MethodName");

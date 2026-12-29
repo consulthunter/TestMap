@@ -134,7 +134,7 @@ the repair step. Outcomes: `success` = any validated success in the chain; `vep`
 - Independent runs/work items remain separate chains. Repair costs follow numeric attempt order.
   VEP cost comparisons select successful VEP chains and pool both LLM arms; missing usage stays missing.
 - Candidate-weighted views are the primary headline; attempt-weighted is a sensitivity check.
-- `read_result_grains()` reads results schema 5.0 only. A file of TestMap version 3 (schema 3.0 or 4.0) is refused:
+- `read_result_grains()` reads results schema 5.1 only. A file of TestMap version 3 (schema 3.0 or 4.0) is refused:
   analyze it with version 3, for the evaluation of January 2027 with the tag `eval-jan10`.
 - `assertion_count` and `assertion_strength` say how many checks a test makes and of what kind, `W1` to `S3`. They
   don't say that the checks are right or that they kill mutants, so read them beside the mutation score.

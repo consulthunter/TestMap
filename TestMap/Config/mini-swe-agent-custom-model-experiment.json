@@ -50,9 +50,6 @@
         "MaxIndirectInvocationDepth": 2
       },
       "Steps": {
-        "EnableEvidencePackage": true,
-        "EnableContextGraph": true,
-        "EnableContextResolution": true,
         "EnableRoslynValidation": true,
         "EnableSpeculativePlanning": false,
         "EnableScenario": false,
@@ -70,16 +67,6 @@
         "RequireCoverageImprovement": true,
         "MinCoverageImprovement": 0.1
       }
-    },
-    "MetadataEnrichmentConfig": {
-      "Enabled": true,
-      "UseModel": true,
-      "Provider": "custom-openai",
-      "Mode": "chat",
-      "Temperature": 0.0,
-      "RequestDelayMs": 2000,
-      "MaxCategories": 3,
-      "PromptVersion": "test-metadata-v1"
     },
     "TestingFrameworks": [
       {

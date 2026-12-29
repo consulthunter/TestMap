@@ -17,6 +17,7 @@ using TestMap.Persistence.Ef.Mapping.Code;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Rules;
 using TestMap.Services.StaticAnalysis;
+using TestMap.Services.TestGeneration.Context;
 
 namespace TestMap.Services.TestGeneration.TargetSelection;
 
@@ -31,7 +32,7 @@ public class MethodSelectionService : IMethodSelectionService
     private readonly CandidateMethodSelector _candidateMethodSelector;
     private readonly CandidateInventoryRepository _candidateInventoryRepository;
     private readonly IStaticAnalysisWorkspace? _staticAnalysisWorkspace;
-    private readonly ICandidateMethodMetadataService _candidateMethodMetadataService;
+    private readonly IConstructorSignatureService _constructorSignatureService;
 
     public MethodSelectionService(
         ProjectContext context,
@@ -39,14 +40,14 @@ public class MethodSelectionService : IMethodSelectionService
         CandidateMethodSelector candidateMethodSelector,
         CandidateInventoryRepository candidateInventoryRepository,
         IStaticAnalysisWorkspace? staticAnalysisWorkspace = null,
-        ICandidateMethodMetadataService? candidateMethodMetadataService = null)
+        IConstructorSignatureService? constructorSignatureService = null)
     {
         _context = context;
         _dbContext = dbContext;
         _candidateMethodSelector = candidateMethodSelector;
         _candidateInventoryRepository = candidateInventoryRepository;
         _staticAnalysisWorkspace = staticAnalysisWorkspace;
-        _candidateMethodMetadataService = candidateMethodMetadataService ?? new CandidateMethodMetadataService();
+        _constructorSignatureService = constructorSignatureService ?? new ConstructorSignatureService();
     }
 
     public async Task<List<CandidateMethod>> SelectCandidateMethodsAsync(
@@ -76,9 +77,6 @@ public class MethodSelectionService : IMethodSelectionService
             candidate.TestState = context.Method.TestState;
             candidate.RecommendedAction = context.Method.RecommendedAction;
             candidate.TestStateReason = context.Method.TestStateReason;
-            candidate.TestIntentionsSummary = context.Method.TestIntentionsSummary;
-            candidate.TypeConstructionSummary = context.Method.TypeConstructionSummary;
-            candidate.CandidateMetadataJson = context.Method.CandidateMetadataJson;
 
             var inventoryItem = CreateInventoryItem(
                 config,
@@ -322,10 +320,7 @@ public class MethodSelectionService : IMethodSelectionService
             AccessPathStrategy = ResolveInventoryAccessPathStrategy(context),
             AccessPathMemberIdsJson = SerializeAccessPathMemberIds(context),
             TraceSummary = BuildInventoryTraceSummary(context),
-            TraceJson = BuildInventoryTraceJson(context),
-            TestIntentionsSummary = context.CandidateTestIntentionsSummary,
-            TypeConstructionSummary = context.CandidateTypeConstructionSummary,
-            CandidateMetadataJson = context.CandidateMetadataJson
+            TraceJson = BuildInventoryTraceJson(context)
         };
     }
 
@@ -543,13 +538,14 @@ public class MethodSelectionService : IMethodSelectionService
             testContext,
             evidenceStatuses);
         var accessPathSummary = BuildAccessPathSummary(testability, testContext);
-        var candidateMetadata = await BuildCandidateMetadataAsync(
-            member,
-            sourceFile.FilePath,
-            solution.FilePath,
+        var constructorSignatures = await _constructorSignatureService.DescribeAsync(
+            await TryResolveDocumentAsync(sourceFile.FilePath, solution.FilePath, cancellationToken),
+            member.Name,
+            member.Location.StartLineNumber,
+            member.Location.EndLineNumber,
+            member.FullString,
             sourceObject.FullString,
             cancellationToken);
-        var candidateMetadataJson = JsonSerializer.Serialize(candidateMetadata);
 
         var candidateMethod = new CandidateMethod
         {
@@ -563,10 +559,7 @@ public class MethodSelectionService : IMethodSelectionService
             ComplexityScore = coverageEntity?.Complexity ?? 0.0,
             TestState = testAssessment.TestState,
             RecommendedAction = testAssessment.RecommendedAction,
-            TestStateReason = AppendContextMappingReason(testAssessment.Reason, testContext),
-            TestIntentionsSummary = candidateMetadata.TestIntentionsSummary,
-            TypeConstructionSummary = candidateMetadata.TypeConstructionSummary,
-            CandidateMetadataJson = candidateMetadataJson
+            TestStateReason = AppendContextMappingReason(testAssessment.Reason, testContext)
         };
 
         LogContextMapping(member, sourceObject, testContext);
@@ -605,10 +598,6 @@ public class MethodSelectionService : IMethodSelectionService
             SolutionFilePath = solution.FilePath,
             ExampleTest = testContext?.ExampleTest ?? CreateFallbackExampleTest(member.Name,
                 DetermineTestFramework(testContext?.TestClass, testContext?.Project)),
-            ExampleTestMetadataSummary = testContext?.ExampleTestMetadataSummary ??
-                                         "No enriched example test metadata is available.",
-            ProjectTestMetadataSummary = testContext?.ProjectTestMetadataSummary ??
-                                         "No enriched project test metadata is available.",
             TestClass = ResolveTestClassContents(testContext, sourceObject.Name, sourceObject.Namespace, project),
             TestFileContents = ResolveTestFileContents(testContext, sourceFile.FilePath, sourceObject.Name,
                 sourceObject.Namespace, project),
@@ -618,9 +607,7 @@ public class MethodSelectionService : IMethodSelectionService
             TestDependencies = ResolveTestDependencies(testContext, project.FilePath),
             CoverageGapSummary = BuildCoverageGapSummary(coverageGaps),
             MutationSummary = BuildMutationSummary(undetectedMutants),
-            CandidateTestIntentionsSummary = candidateMetadata.TestIntentionsSummary,
-            CandidateTypeConstructionSummary = candidateMetadata.TypeConstructionSummary,
-            CandidateMetadataJson = candidateMetadataJson,
+            ConstructorSignatures = constructorSignatures,
             ContextEvidenceKind = testContext?.EvidenceKind ?? "None",
             ContextEvidenceSummary = testContext?.EvidenceSummary ?? "No test context selected.",
             HasGroundedTestContext = testContext?.IsGrounded ?? false,
@@ -634,23 +621,6 @@ public class MethodSelectionService : IMethodSelectionService
         if (!string.IsNullOrWhiteSpace(testContext?.TestClass.Name)) return testContext.TestClass.Name;
 
         return $"{sourceObjectName}Tests";
-    }
-
-    private async Task<Models.Generation.CandidateMethodMetadata> BuildCandidateMetadataAsync(
-        Models.Code.MemberModel member,
-        string sourceFilePath,
-        string solutionFilePath,
-        string containingClassSource,
-        CancellationToken cancellationToken)
-    {
-        var document = await TryResolveDocumentAsync(sourceFilePath, solutionFilePath, cancellationToken);
-        return await _candidateMethodMetadataService.BuildAsync(
-            document,
-            member.Location.BodyStartPosition,
-            member.Location.BodyEndPosition,
-            member.FullString,
-            containingClassSource,
-            cancellationToken);
     }
 
     private async Task<Document?> TryResolveDocumentAsync(
@@ -673,7 +643,7 @@ public class MethodSelectionService : IMethodSelectionService
         catch (Exception ex)
         {
             _context.Project.Logger?.Warning(
-                "Could not resolve Roslyn document for candidate method metadata. SourceFile={SourceFilePath}, Error={ErrorMessage}",
+                "Could not resolve Roslyn document for the constructor signatures. SourceFile={SourceFilePath}, Error={ErrorMessage}",
                 sourceFilePath,
                 ex.Message);
             return null;
@@ -949,14 +919,10 @@ public class MethodSelectionService : IMethodSelectionService
                 CandidateActionKind.GenerateNewTest,
                 "No related baseline test was identified for this source method.");
 
-        var metadataConfidence = testContext.ExampleTestMetadataConfidence ?? 0.0;
         var weakQualitySignals = new List<string>();
         var extensionSignals = new List<string>();
 
         if (exampleTestSmellCount > 0) weakQualitySignals.Add($"test smell count={exampleTestSmellCount}");
-
-        if (metadataConfidence > 0.0 && metadataConfidence < 0.5)
-            weakQualitySignals.Add($"low metadata confidence={metadataConfidence:0.00}");
 
         if (testSignals <= 0) weakQualitySignals.Add("no direct or indirect test signals were found");
 
@@ -1123,9 +1089,6 @@ public class MethodSelectionService : IMethodSelectionService
             ExampleTestMethodName = selectedExample?.Name,
             ExampleTest = selectedExample?.FullString,
             ExampleTestMemberLocation = selectedExample?.Location,
-            ExampleTestMetadataSummary = BuildExampleTestMetadataSummary(selectedExample),
-            ExampleTestMetadataConfidence = selectedExample?.TestMetadataConfidence,
-            ProjectTestMetadataSummary = BuildProjectTestMetadataSummary(exampleCandidates),
             Dependencies = dependencies,
             TestFileContents = testFileContents,
             SupportContext = supportContext,
@@ -1737,9 +1700,6 @@ public class MethodSelectionService : IMethodSelectionService
         var testMembers = await _dbContext.Members
             .Where(x => x.ObjectEntityId == evidence.TestObject.Id && x.OriginKind == MemberOrigin.Baseline)
             .ToListAsync(cancellationToken);
-        var exampleCandidates = testMembers
-            .Where(x => x.IsTestMember && x.Kind == "method")
-            .ToList();
         var dependencies = BuildDependencies(testFile, testClass, testProject);
         var testFileContents = await TryReadFileAsync(testFile.FilePath, cancellationToken)
                                ?? testClass.FullString;
@@ -1755,9 +1715,6 @@ public class MethodSelectionService : IMethodSelectionService
             ExampleTestMethodName = evidence.TestMember.Name,
             ExampleTest = evidence.TestMember.FullString,
             ExampleTestMemberLocation = evidence.TestMember.Location,
-            ExampleTestMetadataSummary = BuildExampleTestMetadataSummary(evidence.TestMember),
-            ExampleTestMetadataConfidence = evidence.TestMember.TestMetadataConfidence,
-            ProjectTestMetadataSummary = BuildProjectTestMetadataSummary(exampleCandidates),
             Dependencies = dependencies,
             TestFileContents = testFileContents,
             SupportContext = supportContext,
@@ -1784,19 +1741,7 @@ public class MethodSelectionService : IMethodSelectionService
 
         if (!testMember.IsGenerated) score += 40;
 
-        if (!string.IsNullOrWhiteSpace(testMember.TestIntent)) score += 25;
-
-        if (testMember.TestCategories.Count > 0) score += 10 + testMember.TestCategories.Count * 2;
-
-        if (!string.IsNullOrWhiteSpace(testMember.TestMetadataSource)) score += 8;
-
-        if (testMember.TestMetadataConfidence.HasValue) score += (int)(testMember.TestMetadataConfidence.Value * 20);
-
         if (testMember.Name.Contains(sourceObject.Name, StringComparison.OrdinalIgnoreCase)) score += 20;
-
-        if (!string.IsNullOrWhiteSpace(testMember.TestIntent) &&
-            testMember.TestIntent.Contains(sourceObject.Name, StringComparison.OrdinalIgnoreCase))
-            score += 25;
 
         return score;
     }
@@ -1845,59 +1790,6 @@ public class MethodSelectionService : IMethodSelectionService
             testContext?.EvidenceSummary ?? "No test context selected.",
             testContext?.Score ?? 0,
             testContext?.IsGrounded ?? false);
-    }
-
-    private static string BuildExampleTestMetadataSummary(Persistence.Ef.Entities.Code.MemberEntity? exampleTest)
-    {
-        if (exampleTest == null) return "No enriched example test metadata is available.";
-
-        var categories = exampleTest.TestCategories.Count > 0
-            ? string.Join(", ", exampleTest.TestCategories)
-            : "Unspecified";
-        var intent = string.IsNullOrWhiteSpace(exampleTest.TestIntent)
-            ? "Unspecified"
-            : exampleTest.TestIntent;
-        var source = string.IsNullOrWhiteSpace(exampleTest.TestMetadataSource)
-            ? "Unknown"
-            : exampleTest.TestMetadataSource;
-        var confidence = exampleTest.TestMetadataConfidence.HasValue
-            ? exampleTest.TestMetadataConfidence.Value.ToString("0.00")
-            : "n/a";
-
-        return
-            $"Example categories: {categories}\nExample intent: {intent}\nMetadata source: {source}\nMetadata confidence: {confidence}";
-    }
-
-    private static string BuildProjectTestMetadataSummary(
-        IReadOnlyCollection<Persistence.Ef.Entities.Code.MemberEntity> testMembers)
-    {
-        if (testMembers.Count == 0) return "No enriched project test metadata is available.";
-
-        var topCategories = testMembers
-            .SelectMany(x => x.TestCategories)
-            .Where(x => !string.IsNullOrWhiteSpace(x))
-            .GroupBy(x => x)
-            .OrderByDescending(x => x.Count())
-            .ThenBy(x => x.Key)
-            .Take(5)
-            .Select(x => $"{x.Key} ({x.Count()})")
-            .ToList();
-
-        var sampleIntents = testMembers
-            .Select(x => x.TestIntent)
-            .Where(x => !string.IsNullOrWhiteSpace(x))
-            .Distinct(StringComparer.Ordinal)
-            .Take(3)
-            .ToList();
-
-        var categoryLine = topCategories.Count > 0
-            ? $"Common categories: {string.Join(", ", topCategories)}"
-            : "Common categories: none";
-        var intentLine = sampleIntents.Count > 0
-            ? $"Sample intents: {string.Join(" | ", sampleIntents)}"
-            : "Sample intents: none";
-
-        return $"{categoryLine}\n{intentLine}";
     }
 
     private static int ScoreTestContext(
@@ -2115,9 +2007,6 @@ using System;"
         public string? ExampleTestMethodName { get; init; }
         public string? ExampleTest { get; init; }
         public Models.Code.Location? ExampleTestMemberLocation { get; init; }
-        public string? ExampleTestMetadataSummary { get; init; }
-        public double? ExampleTestMetadataConfidence { get; init; }
-        public string? ProjectTestMetadataSummary { get; init; }
         public string? Dependencies { get; init; }
         public string? TestFileContents { get; init; }
         public string? SupportContext { get; init; }
@@ -2539,7 +2428,7 @@ using System;"
     {
         var evidence = string.Join(", ", testability.EvidenceStatuses);
         if (testability.AccessPaths.Count == 0)
-            return $"Context graph access: no legal access path resolved. Visibility={testability.Visibility}; evidence={evidence}.";
+            return $"Access: no legal access path resolved. Visibility={testability.Visibility}; evidence={evidence}.";
 
         var accessPath = testability.AccessPaths[0];
         var path = string.Join(" -> ", accessPath.PathMemberIds);
@@ -2547,7 +2436,7 @@ using System;"
             ? "No mapped example test."
             : $"Mapped example test: {testContext.ExampleTestMethodName}.";
         return
-            $"Context graph access: strategy={accessPath.Strategy}; visibility={testability.Visibility}; " +
+            $"Access: strategy={accessPath.Strategy}; visibility={testability.Visibility}; " +
             $"entrypointMemberId={accessPath.EntrypointMemberId}; targetMemberId={accessPath.TargetMemberId}; " +
             $"path={path}; legalFromTest={accessPath.IsLegalFromTest}; requiresReflection={accessPath.RequiresReflection}; " +
             $"evidence={evidence}. {testMapping}";

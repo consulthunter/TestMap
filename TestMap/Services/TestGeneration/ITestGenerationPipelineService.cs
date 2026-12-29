@@ -57,8 +57,6 @@ public class TestGenerationRequest
     public int? ExistingTestStartLine { get; init; }
     public int? ExistingTestEndLine { get; init; }
     public required string ExampleTest { get; init; }
-    public required string ExampleTestMetadataSummary { get; init; }
-    public required string ProjectTestMetadataSummary { get; init; }
     public required string TestClass { get; init; }
     public required string TestFileContents { get; init; }
     public required string TestSupportContext { get; init; }
@@ -66,9 +64,8 @@ public class TestGenerationRequest
     public required string TestDependencies { get; init; }
     public required string CoverageGapSummary { get; init; }
     public string MutationSummary { get; init; } = "No surviving or no-coverage mutants are available for this method.";
-    public string CandidateTestIntentionsSummary { get; init; } = "No branch-derived test intentions were identified.";
-    public string CandidateTypeConstructionSummary { get; init; } = "No type construction guidance was identified.";
-    public string AccessPathSummary { get; init; } = "No context graph access path was resolved.";
+    public string ConstructorSignatures { get; init; } = "None listed.";
+    public string AccessPathSummary { get; init; } = "No access path was resolved.";
     /// <summary>
     /// When true, the final-test step requests a <c>BasicExtensionPatch</c> JSON object
     /// instead of a raw C# method. Set by the generation approach when an existing test
@@ -115,13 +112,10 @@ public class TestRepairRequest
     public required string TestDependencies { get; init; }
     public required string TestFileContents { get; init; }
     public required string TestSupportContext { get; init; }
-    public required string ExampleTestMetadataSummary { get; init; }
-    public required string ProjectTestMetadataSummary { get; init; }
     public required string CoverageGapSummary { get; init; }
     public string MutationSummary { get; init; } = "No surviving or no-coverage mutants are available for this method.";
-    public string CandidateTestIntentionsSummary { get; init; } = "No branch-derived test intentions were identified.";
-    public string CandidateTypeConstructionSummary { get; init; } = "No type construction guidance was identified.";
-    public string AccessPathSummary { get; init; } = "No context graph access path was resolved.";
+    public string ConstructorSignatures { get; init; } = "None listed.";
+    public string AccessPathSummary { get; init; } = "No access path was resolved.";
     /// <summary>
     /// When true, the repair prompt requests a corrected <c>BasicExtensionPatch</c> JSON object
     /// instead of raw C# method code. Mirrors <see cref="TestGenerationRequest.UseStructuredPatchOutput"/>.

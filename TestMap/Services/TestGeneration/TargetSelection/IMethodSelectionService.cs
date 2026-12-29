@@ -71,8 +71,6 @@ public class CandidateMethodContext
     public required string TargetBuildFramework { get; init; }
     public required string SolutionFilePath { get; init; }
     public required string ExampleTest { get; init; }
-    public required string ExampleTestMetadataSummary { get; init; }
-    public required string ProjectTestMetadataSummary { get; init; }
     public required string TestClass { get; init; }
     public required string TestFileContents { get; init; }
     public required string TestSupportContext { get; init; }
@@ -80,14 +78,12 @@ public class CandidateMethodContext
     public required string TestDependencies { get; init; }
     public required string CoverageGapSummary { get; init; }
     public string MutationSummary { get; init; } = "No surviving or no-coverage mutants are available for this method.";
-    public string CandidateTestIntentionsSummary { get; init; } = "No branch-derived test intentions were identified.";
-    public string CandidateTypeConstructionSummary { get; init; } = "No type construction guidance was identified.";
-    public string CandidateMetadataJson { get; init; } = "{}";
+    public string ConstructorSignatures { get; init; } = "None listed.";
     public string ContextEvidenceKind { get; init; } = "None";
     public string ContextEvidenceSummary { get; init; } = string.Empty;
     public bool HasGroundedTestContext { get; init; }
     public SourceMemberTestability? Testability { get; init; }
-    public string AccessPathSummary { get; init; } = "No context graph access path was resolved.";
+    public string AccessPathSummary { get; init; } = "No access path was resolved.";
 }
 
 public sealed class CandidateSourceLocation

@@ -260,8 +260,6 @@ public sealed class BasicExtensionTestActionExecutorTests
             TargetBuildFramework = "net10.0",
             SolutionFilePath = string.Empty,
             ExampleTest = string.Empty,
-            ExampleTestMetadataSummary = string.Empty,
-            ProjectTestMetadataSummary = string.Empty,
             TestClass = string.Empty,
             TestFileContents = string.Empty,
             TestSupportContext = string.Empty,

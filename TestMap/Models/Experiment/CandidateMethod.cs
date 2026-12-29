@@ -29,9 +29,6 @@ public class CandidateMethod
     public CandidateTestState TestState { get; set; } = CandidateTestState.Unknown;
     public CandidateActionKind RecommendedAction { get; set; } = CandidateActionKind.None;
     public string TestStateReason { get; set; } = string.Empty;
-    public string TestIntentionsSummary { get; set; } = string.Empty;
-    public string TypeConstructionSummary { get; set; } = string.Empty;
-    public string CandidateMetadataJson { get; set; } = "{}";
     public DateTime SelectionTime { get; set; }
 
     public virtual ExperimentRun? ExperimentRun { get; set; }

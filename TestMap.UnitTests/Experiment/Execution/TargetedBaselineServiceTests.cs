@@ -141,8 +141,6 @@ public sealed class TargetedBaselineServiceTests
         TargetBuildFramework = "net10.0",
         SolutionFilePath = "App.sln",
         ExampleTest = string.Empty,
-        ExampleTestMetadataSummary = string.Empty,
-        ProjectTestMetadataSummary = string.Empty,
         TestClass = string.Empty,
         TestFileContents = string.Empty,
         TestSupportContext = string.Empty,

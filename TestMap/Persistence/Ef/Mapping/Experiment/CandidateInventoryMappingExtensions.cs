@@ -48,10 +48,7 @@ public static class CandidateInventoryMappingExtensions
             AccessPathStrategy = entity.AccessPathStrategy,
             AccessPathMemberIdsJson = entity.AccessPathMemberIdsJson,
             TraceSummary = entity.TraceSummary,
-            TraceJson = entity.TraceJson,
-            TestIntentionsSummary = entity.TestIntentionsSummary,
-            TypeConstructionSummary = entity.TypeConstructionSummary,
-            CandidateMetadataJson = entity.CandidateMetadataJson
+            TraceJson = entity.TraceJson
         };
     }
 
@@ -91,10 +88,7 @@ public static class CandidateInventoryMappingExtensions
             AccessPathStrategy = item.AccessPathStrategy,
             AccessPathMemberIdsJson = item.AccessPathMemberIdsJson,
             TraceSummary = item.TraceSummary,
-            TraceJson = item.TraceJson,
-            TestIntentionsSummary = item.TestIntentionsSummary,
-            TypeConstructionSummary = item.TypeConstructionSummary,
-            CandidateMetadataJson = item.CandidateMetadataJson
+            TraceJson = item.TraceJson
         };
     }
 }

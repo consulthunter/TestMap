@@ -74,8 +74,6 @@ public sealed class GeneratedTestApplicationServiceTests
             TargetBuildFramework = "net10.0",
             SolutionFilePath = "Sample.sln",
             ExampleTest = "[Fact] public void Existing() { }",
-            ExampleTestMetadataSummary = string.Empty,
-            ProjectTestMetadataSummary = string.Empty,
             TestClass = "public class CalculatorTests { }",
             TestFileContents = "public class CalculatorTests { }",
             TestSupportContext = string.Empty,

@@ -32,9 +32,6 @@ public class CandidateMethodEntityConfiguration : IEntityTypeConfiguration<Candi
         builder.Property(x => x.TestState).HasColumnName("test_state");
         builder.Property(x => x.RecommendedAction).HasColumnName("recommended_action");
         builder.Property(x => x.TestStateReason).HasColumnName("test_state_reason");
-        builder.Property(x => x.TestIntentionsSummary).HasColumnName("test_intentions_summary");
-        builder.Property(x => x.TypeConstructionSummary).HasColumnName("type_construction_summary");
-        builder.Property(x => x.CandidateMetadataJson).HasColumnName("candidate_metadata_json");
         builder.Property(x => x.SelectionTime).HasColumnName("selection_time").IsRequired();
 
         builder.HasMany(x => x.GenerationAttempts)

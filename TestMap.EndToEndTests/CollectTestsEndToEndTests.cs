@@ -88,7 +88,6 @@ public sealed class CollectTestsEndToEndTests : IDisposable
             provider.GetRequiredService<InsertProjectInfoStep>(),
             provider.GetRequiredService<AnalyzeProjectStep>(),
             provider.GetRequiredService<CollectCodeMetricsStep>(),
-            provider.GetRequiredService<EnrichTestMetadataStep>(),
             provider.GetRequiredService<CollectTestSmellsStep>(),
             new SeedPassingTestRunStep(provider.GetRequiredService<TestMapDbContext>()),
             provider.GetRequiredService<WriteCollectTestsResultStep>()
@@ -198,14 +197,6 @@ public sealed class CollectTestsEndToEndTests : IDisposable
                 Project =
                 {
                     KeepProjectFiles = true
-                }
-            },
-            TestingConfig =
-            {
-                MetadataEnrichmentConfig =
-                {
-                    Enabled = true,
-                    UseModel = false
                 }
             }
         };

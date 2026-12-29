@@ -96,9 +96,6 @@ Recommended Basic Extension defaults:
   "BudgetMode": "pass-at1-repair-at5",
   "ContextMode": "chained-history",
   "Steps": {
-    "EnableEvidencePackage": true,
-    "EnableContextGraph": true,
-    "EnableContextResolution": true,
     "EnableRoslynValidation": true,
     "EnableSpeculativePlanning": false,
     "EnableFinalTest": true

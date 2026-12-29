@@ -49,10 +49,6 @@
         "MaxProductionCallDepth": 3,
         "MaxIndirectInvocationDepth": 2
       }
-    },
-    "MetadataEnrichmentConfig": {
-      "Enabled": true,
-      "UseModel": false
     }
   },
   "AiProviderConfig": {
