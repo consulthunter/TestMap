@@ -319,6 +319,18 @@ things up, and `Docs/design/` for plans and reasons. All but the last are also a
 until then the released version is 3 and the pages describe 4. GitHub Pages deploys through a workflow, so that comes
 with the release too.
 
+**Export of a whole study** ([#104](https://github.com/consulthunter/testmap/issues/104)), after #99 and #100, so that others can
+check what a paper says. `images export` writes one image, and the rest of a study is in several folders.
+
+- **Full,** for an archive or for reviewers: images, databases, results, logs, settings and steps. On another machine, a check
+  measures some of the saved tests again. It asks no model.
+- **Public,** for a paper: commits, licenses, recipes, versions and measurements, without other people's code, folder
+  paths or server addresses. Others build the images again from it. They can differ, for example when a package was
+  withdrawn, and the export says so.
+- The public one takes only what is on a list of allowed files and columns, so that something new stays out until someone has
+  looked at it.
+- **Still open:** whether it can hold the generated tests, since a changed test file also holds the project's own tests.
+
 ## Step 7: Install
 
 **TestMap as an image that uses the Docker of the machine**
