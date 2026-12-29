@@ -63,6 +63,28 @@ public sealed class AnalyzeProjectServiceMemberDetectionTests
     }
 
     /// <summary>
+    /// The compiler calls the place of such a class "&lt;global namespace&gt;". Saved as it is, no test result matched the class.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task AnalyzeProjectAsync_ClassWithoutANamespace_IsSavedWithoutOne()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDbAsync(connection);
+        await SeedProjectEntityAsync(db);
+        const string testProjPath = "tests/Source.Tests/Source.Tests.csproj";
+        var workspace = CreateWorkspace(
+            "public class IssueTests { [Fact] public void Works() { } }",
+            "tests/Source.Tests/IssueTests.cs", testProjPath, isTestProject: true);
+        var service = CreateService(db, workspace, CreateProjectContext(testProjPath));
+
+        await service.AnalyzeProjectAsync(MakeTestProjectModel(testProjPath), []);
+
+        Assert.Empty((await db.Objects.SingleAsync(x => x.Name == "IssueTests")).Namespace);
+    }
+
+    /// <summary>
     /// A method annotated with NUnit's [Test] attribute is persisted with IsTestMember=true
     /// when the framework config includes the "Test" attribute name for nunit.
     /// </summary>
