@@ -1,4 +1,5 @@
 using System.Formats.Tar;
+using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
 using TestMap.Rules;
@@ -8,6 +9,9 @@ namespace TestMap.Services.TestExecution.Images;
 /// <summary>Reads what a container wrote. Other people's code ran in there, so nothing in it is trusted.</summary>
 internal static class ContainerResults
 {
+    /// <summary>Where the runner puts the test results, in the project.</summary>
+    public const string CoverageFolder = "coverage";
+
     private const long LargestTotal = 4L * 1024 * 1024 * 1024;
     private const int MostFiles = 100_000;
 
@@ -69,6 +73,48 @@ internal static class ContainerResults
                     name, owner.Method ?? name, owner.Method != null, (string?)result.Attribute("outcome") ?? string.Empty);
             })
             .ToList();
+    }
+
+    /// <summary>
+    /// When the first coverage collector finds nothing, the runner runs all tests again with the next one, and leaves
+    /// the results of both. Only the last ones stay, so that one check run counts each test once.
+    /// </summary>
+    /// <returns>The names of the result files it deleted.</returns>
+    public static IReadOnlyList<string> RemoveRepeatedResults(string coverageDirectory, string runId)
+    {
+        var record = Path.Combine(coverageDirectory, $"collection_{runId}.json");
+        if (!File.Exists(record)) return [];
+
+        List<(string Collector, List<string> Files)> attempts;
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(record));
+            attempts = document.RootElement.GetProperty("providerAttempts").EnumerateArray()
+                .Select(attempt => (
+                    attempt.GetProperty("collector").GetString() ?? string.Empty,
+                    attempt.GetProperty("trxFiles").EnumerateArray()
+                        .Select(x => x.GetString()!.Split('/', '\\')[^1]).ToList()))
+                .ToList();
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException
+                                       or NullReferenceException)
+        {
+            // Code of the repository can write here too. Then everything counts, as it stands.
+            return [];
+        }
+
+        var repeated = new List<string>();
+        for (var i = 0; i + 1 < attempts.Count; i++)
+        {
+            // Every solution starts with the same collector, so another one is a second try for the same solution.
+            if (attempts[i + 1].Collector == attempts[0].Collector || attempts[i + 1].Files.Count == 0) continue;
+            repeated.AddRange(attempts[i].Files);
+        }
+
+        var present = Directory.GetFiles(coverageDirectory, "*.trx").Select(Path.GetFileName).ToHashSet();
+        repeated = repeated.Where(present.Contains).Distinct().ToList();
+        foreach (var name in repeated) File.Delete(Path.Combine(coverageDirectory, name));
+        return repeated;
     }
 
     private static string? Resolve(string root, string name)

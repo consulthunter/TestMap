@@ -108,6 +108,52 @@ public sealed class ContainerResultsTests : IDisposable
         Assert.Throws<XmlException>(() => ContainerResults.ReadTests(path));
     }
 
+    /// <summary>
+    /// Without coverage from the first collector, the runner runs the tests again. The example repository does that,
+    /// and its 6 tests were counted as 12.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void RemoveRepeatedResults_KeepsTheLastTryOfEverySolution()
+    {
+        Record(("X", "a1.trx"), ("Y", "a2.trx"), ("X", "b1.trx"));
+
+        Assert.Equal(["a1.trx"], ContainerResults.RemoveRepeatedResults(_root, "r"));
+        Assert.Equal(["a2.trx", "b1.trx"], Directory.GetFiles(_root, "*.trx").Select(Path.GetFileName).Order());
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("""{ "providerAttempts": [{ "collector": "X", "trxFiles": ["a1.trx"] }, { "collector": "Y", "trxFiles": [] }] }""")]
+    [InlineData("""{ "providerAttempts": [{ "collector": "X", "trxFiles": [null] }, { "collector": "Y", "trxFiles": ["a1.trx"] }] }""")]
+    [InlineData("""{ "providerAttempts": [{ "collector": "X", "trxFiles": ["../secret.txt"] }, { "collector": "Y", "trxFiles": ["a1.trx"] }] }""")]
+    [InlineData("""{ "providerAttempts": 1 }""")]
+    [InlineData("[]")]
+    [InlineData("no json")]
+    public void RemoveRepeatedResults_WithoutASecondResult_DeletesNothing(string record)
+    {
+        System.IO.File.WriteAllText(Path.Combine(_root, "secret.txt"), "x");
+        System.IO.File.WriteAllText(Path.Combine(_root, "a1.trx"), "x");
+        System.IO.File.WriteAllText(Path.Combine(_root, "collection_r.json"), record);
+
+        Assert.Empty(ContainerResults.RemoveRepeatedResults(_root, "r"));
+        Assert.True(System.IO.File.Exists(Path.Combine(_root, "secret.txt")));
+        Assert.True(System.IO.File.Exists(Path.Combine(_root, "a1.trx")));
+    }
+
+    private void Record(params (string Collector, string File)[] attempts)
+    {
+        foreach (var (_, file) in attempts) System.IO.File.WriteAllText(Path.Combine(_root, file), "x");
+        System.IO.File.WriteAllText(Path.Combine(_root, "collection_r.json"), Collection(attempts));
+    }
+
+    /// <summary>What the runner writes about its tries, with only the parts that are read here.</summary>
+    internal static string Collection(params (string Collector, string File)[] attempts)
+    {
+        return "{ \"providerAttempts\": [" + string.Join(", ", attempts.Select(x =>
+            $"{{ \"collector\": \"{x.Collector}\", \"trxFiles\": [\"coverage/{x.File}\"] }}")) + "] }";
+    }
+
     internal static string Trx(params (string Id, string Assembly, string Name, string Outcome, string Method)[] tests)
     {
         return "<TestRun xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\"><TestDefinitions>" +

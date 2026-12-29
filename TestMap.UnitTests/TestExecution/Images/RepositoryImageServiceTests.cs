@@ -81,6 +81,24 @@ public sealed class RepositoryImageServiceTests : IDisposable
 
     [Fact]
     [Trait("Category", "Unit")]
+    public async Task BuildAndCheck_WhenARunNeedsASecondCollector_CountsEachTestOnce()
+    {
+        _docker.RunsTestsTwice = true;
+        _docker.Runs = [["A(1)", "B"], ["A(2)", "B"], ["A(3)", "B!"]];
+
+        await _service.BuildAndCheckAsync(_request);
+
+        var report = Report();
+        Assert.Equal([1, 1, 1], Assert.Single(report.GetProperty("changedMethods").EnumerateArray())
+            .GetProperty("cases").EnumerateArray().Select(x => x.GetInt32()));
+        Assert.Equal(
+            ["{\"Passed\":2}", "{\"Passed\":2}", "{\"Passed\":1,\"Failed\":1}"],
+            report.GetProperty("runs").EnumerateArray().Select(x => JsonSerializer.Serialize(x.GetProperty("outcomes"))));
+        Assert.Equal(["run1.trx"], Directory.GetFiles(Path.Combine(_repository.Directory, "coverage"), "*.trx").Select(Path.GetFileName));
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
     public async Task EveryContainer_HasNoNetworkAndNothingOfTheHost()
     {
         await _service.BuildAndCheckAsync(_request);
@@ -89,6 +107,8 @@ public sealed class RepositoryImageServiceTests : IDisposable
         var runs = _docker.Commands.Where(x => x.StartsWith("run ", StringComparison.Ordinal)).ToList();
         Assert.Equal(4, runs.Count);
         Assert.All(runs, run => Assert.Contains(" --network none ", run));
+        // An image that is gone must not be looked for on Docker Hub.
+        Assert.All(runs, run => Assert.StartsWith("run -d --pull never ", run));
         Assert.Contains("--framework=net8.0 --configuration=Release --filter=Category!=Slow", runs[0]);
         Assert.Contains($" {_request.Name} python3 -m testmap_runner dotnet-stryker ", runs[3]);
         Assert.EndsWith("--solutions A.sln --stryker-concurrency 2", runs[3]);
