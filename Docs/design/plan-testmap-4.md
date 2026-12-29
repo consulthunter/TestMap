@@ -26,20 +26,26 @@ that no longer builds everything twice.
 
 Twelve parts of TestMap were compared with what they are for: how tests and methods are labelled, traced and shown in
 prompts, how agents run, what runs share, and where the analysis lives. Five go, and the others change. That adds
-issues to steps 2, 4, 5 and 6. The order, with the plan's own #99, #100 and #101 in it:
+issues to steps 2, 4, 5 and 6. A second review looked at the tables of the database, and adds issues to step 4. The
+order, with the plan's own #99, #100 and #101 in it:
 
 | | What | Issue |
 |---|---|---|
 | 1 | remove the experiment extras in prompts | [#106](https://github.com/consulthunter/testmap/issues/106) |
-| 2 | test frameworks and test projects from the project itself, beside the small runner | [#107](https://github.com/consulthunter/testmap/issues/107), [#99](https://github.com/consulthunter/testmap/issues/99) |
-| 3 | right links from tests to methods, and then one database for each repository | [#108](https://github.com/consulthunter/testmap/issues/108), [#100](https://github.com/consulthunter/testmap/issues/100) |
-| 4 | close the gaps with shared files, and then repositories side by side | [#109](https://github.com/consulthunter/testmap/issues/109), [#101](https://github.com/consulthunter/testmap/issues/101) |
-| 5 | one function that measures a patch | first part of [#27](https://github.com/consulthunter/testmap/issues/27) |
-| 6 | agents in the repository's own image | [#59](https://github.com/consulthunter/testmap/issues/59) |
-| 7 | the generator and the experiments as projects of their own | second part of [#27](https://github.com/consulthunter/testmap/issues/27) |
-| 8 | the export for the analysis, and then the analysis in its own repository | [#110](https://github.com/consulthunter/testmap/issues/110) |
+| 2 | save calls in one go, and take out what nothing in the database reads | [#113](https://github.com/consulthunter/testmap/issues/113), [#114](https://github.com/consulthunter/testmap/issues/114) |
+| 3 | test frameworks and test projects from the project itself, beside the small runner | [#107](https://github.com/consulthunter/testmap/issues/107), [#99](https://github.com/consulthunter/testmap/issues/99) |
+| 4 | right links from tests to methods, and types told apart | [#108](https://github.com/consulthunter/testmap/issues/108), [#115](https://github.com/consulthunter/testmap/issues/115) |
+| 5 | the tables: links that are checked, rows that stay, mutants, attempts and selections | [#116](https://github.com/consulthunter/testmap/issues/116) to [#120](https://github.com/consulthunter/testmap/issues/120) |
+| 6 | one database for each repository | [#100](https://github.com/consulthunter/testmap/issues/100) |
+| 7 | close the gaps with shared files, and then repositories side by side | [#109](https://github.com/consulthunter/testmap/issues/109), [#101](https://github.com/consulthunter/testmap/issues/101) |
+| 8 | one function that measures a patch | first part of [#27](https://github.com/consulthunter/testmap/issues/27) |
+| 9 | agents in the repository's own image | [#59](https://github.com/consulthunter/testmap/issues/59) |
+| 10 | the generator and the experiments as projects of their own | second part of [#27](https://github.com/consulthunter/testmap/issues/27) |
+| 11 | the export for the analysis, and then the analysis in its own repository | [#110](https://github.com/consulthunter/testmap/issues/110) |
 
-Rows 1 to 3 change prompts, examples or which methods can be chosen, so they come before any study with version 4.
+Rows 1 to 5 change prompts, examples, which methods can be chosen or what is saved, so they come before any study with
+version 4. Rows 2 to 5 also come before #100: a saved database is used again only while its layout is the same, so
+each later change of the layout means collecting every repository again.
 
 ## Version 3 and version 4
 
@@ -293,9 +299,39 @@ through an interface is linked to every class that implements it,** and counts a
 - How a link was found takes the place of "grounded" and of the confidence number: direct, through a helper, or possible.
 - The setting for how to look for examples goes, since it can't change an experiment.
 
+### The tables of the database
+
+Before #100. The tables are mostly the right ones, and little ties them together. **SQLite checks 26 links between
+rows, and another 53 columns hold an id that nothing checks.** Of the 34 tables, 4 stay, 23 change, 4 become two, and
+3 go. With four new ones that makes 33.
+
+- **Saving calls** ([#113](https://github.com/consulthunter/testmap/issues/113)). Each call is searched for in the
+  whole table before it is saved. In a made-up database with 27,468 calls, SQLite alone needs 132 seconds for
+  them and the relations between methods, and 71 seconds again after each attempt. With indexes it is 8 and 0.3
+  seconds, and with one search for all of them less than one.
+- **What nothing reads** ([#114](https://github.com/consulthunter/testmap/issues/114)): one table and at least 38
+  columns. Two of them hold Stryker's whole report and are more than half of a made-up study's database. The report
+  becomes a file.
+- **Types told apart** ([#115](https://github.com/consulthunter/testmap/issues/115)). `Result` and `Result<T>` in one
+  file share a row today.
+- **Links and doubles** ([#116](https://github.com/consulthunter/testmap/issues/116)). Every id is a checked link,
+  unknown is empty, and a second row for the same thing is refused. From a mutant to its method, coverage and test
+  results, a query uses ids only. Paths start at the top of the repository.
+- **Rows that stay** ([#117](https://github.com/consulthunter/testmap/issues/117)). A row without an attempt is never
+  changed by one. Today an attempt changes the text of types, the smells and the number of calls.
+- **Mutants** ([#118](https://github.com/consulthunter/testmap/issues/118)). Each mutant once, its status for each
+  report, and the tests that reached and killed it, for every attempt.
+- **One table for attempts** ([#119](https://github.com/consulthunter/testmap/issues/119)) that says whether a model
+  or an agent made it. Two more hold its steps and the tests it wrote. #27 then joins the code.
+- **Selections** ([#120](https://github.com/consulthunter/testmap/issues/120)). None replaces an earlier one, only the
+  baseline counts when methods are chosen, and a saved list of methods is a file of the study.
+
+A database that an earlier build of version 4 made is refused and not converted, since no study has run with
+version 4.
+
 ### One database for each repository ([#100](https://github.com/consulthunter/testmap/issues/100))
 
-After #99, and better also after #107 and #108. The database of a repository holds what was collected from it and what an experiment did with it, in the output
+After #99, #107, #108 and the tables above. The database of a repository holds what was collected from it and what an experiment did with it, in the output
 folder of the run. So a study with a new output folder collects everything again, also after #49.
 
 - What is collected goes into a database of its own, kept with the saved image. **Once it is complete, nothing writes to
@@ -472,11 +508,17 @@ repositories fail and why: a few common causes are cheaper to fix in the recipe.
 | The first agents | Claude Code, Codex and mini-swe-agent |
 | The network of an agent | none, except the model through a proxy |
 | The analysis | a repository of its own, private for now. What is mined and the power analysis move first |
+| Databases of version 4 so far | not converted. The layout is changed in place until the first study |
+| Attempts | one table for models and agents, before #100 |
+| Which tests killed a mutant | saved for every attempt, not only for the baseline |
+| Saved lists of methods | a file of the study, not tables |
 
 **Not planned:** languages other than C#, and scores for choosing repositories.
 
 ## Not checked
 
+- How long a real analysis takes to save its calls. The times above are SQLite's alone, on made-up rows.
+- Whether Stryker finds the same mutants at the same places in two runs on unchanged code.
 - How much of an item's time goes into downloading and compiling.
 - How many repositories build with the recipe of step 4. The trial will say.
 - How tests behave on their own .NET version compared with .NET 10.
