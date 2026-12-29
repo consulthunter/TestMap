@@ -99,6 +99,20 @@ A before and after pair must also have the same scope, source project, test proj
 An attempt's `impact_measurement_status` is `Complete` when coverage and mutation both have a pair, `Partial` when
 one of them has, and `Missing` when neither has. In `project-validation.csv`, `HasCoverage` is true only for a usable report with this version name.
 
+## Flaky tests
+
+Which of a repository's own tests passed in one of the three check runs of its image and failed in another. The rule is
+[flaky-test](../reference/rules.md#flaky-test).
+
+- **Unit:** a test by its full name. For cases whose names change from run to run, their test method, once for all of them.
+- **It belongs to its three runs, not to the image.** Checking the same image again can give another list. An image that is
+  used again keeps the first one.
+- **Missing isn't zero.** `check_runs` is 0 in an entry of `images.yaml` that is older than this list. A run with a saved image
+  has no `flakyTests` in its `image-check.json`, because it didn't check the image.
+- **Nothing depends on it yet.** Coverage, mutation and the label of an attempt are the same with and without it.
+
+It is in `images.yaml` and `image-check.json`, not in the database.
+
 ## Tokens
 
 Version name: `token-accounting-v1`. The words are in `TokenUsageVocabulary`.

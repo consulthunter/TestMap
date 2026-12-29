@@ -273,6 +273,30 @@ public sealed class RepositoryImageServiceTests : IDisposable
         Assert.False(Report().GetProperty("reused").GetBoolean());
     }
 
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Prepare_WithAFlakyTest_KeepsTheImageAndListsTheTest()
+    {
+        _docker.Runs = [["A", "B", "C!"], ["A!", "B", "C!"], ["A", "B", "C!"]];
+        var log = new List<LogEvent>();
+        SetLogger(log);
+
+        await _service.PrepareAsync(_request);
+
+        var flaky = Assert.Single(Report().GetProperty("flakyTests").EnumerateArray());
+        Assert.Equal("a.dll N.C A", flaky.GetProperty("test").GetString());
+        Assert.Equal(["Passed", "Failed", "Passed"], flaky.GetProperty("outcomes").EnumerateArray().Select(x => x.GetString()));
+        var saved = Assert.Single(SavedImageList.Read(File.ReadAllText(ListPath)));
+        Assert.Equal((3, "a.dll N.C A"), (saved.CheckRuns, Assert.Single(saved.Flaky)));
+        Assert.Contains("a.dll N.C A", Assert.Single(log, x => x.Level == LogEventLevel.Warning).RenderMessage());
+
+        // The list stays as the three runs made it, also when the image is used again.
+        _docker.Runs = [["A!", "B", "C!"], null, null];
+        await _service.PrepareAsync(_request);
+        Assert.False(Report().TryGetProperty("flakyTests", out _));
+        Assert.Single(Assert.Single(SavedImageList.Read(File.ReadAllText(ListPath))).Flaky);
+    }
+
     /// <summary>The point of it all: the second run builds nothing, and runs the tests once for its baseline.</summary>
     [Fact]
     [Trait("Category", "Unit")]

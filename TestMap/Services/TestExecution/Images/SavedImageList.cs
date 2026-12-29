@@ -3,6 +3,7 @@ using TestMap.Models.Configuration.Runtime;
 using TestMap.Services.Targets;
 using YamlDotNet.Core;
 using YamlDotNet.Serialization;
+using YamlDotNet.Serialization.EventEmitters;
 using YamlDotNet.Serialization.NamingConventions;
 
 namespace TestMap.Services.TestExecution.Images;
@@ -26,6 +27,7 @@ public sealed class SavedImageList(string path)
     private static readonly ISerializer Serializer = new SerializerBuilder()
         .WithNamingConvention(UnderscoredNamingConvention.Instance)
         .DisableAliases()
+        .WithEventEmitter(next => new ExactText(next))
         .Build();
 
     private static readonly IDeserializer Deserializer = new DeserializerBuilder()
@@ -127,6 +129,7 @@ public sealed class SavedImageList(string path)
             RuntimesOf = image.RuntimesOf ?? [],
             SavedAtUtc = image.SavedAtUtc ?? string.Empty,
             TestMethodsSha256 = image.TestMethodsSha256 ?? string.Empty,
+            Flaky = (image.Flaky ?? []).OfType<string>().ToList(),
             Rules = image.Rules ?? string.Empty
         };
     }
@@ -166,6 +169,20 @@ public sealed class SavedImageList(string path)
             {
                 await Task.Delay(50);
             }
+        }
+    }
+
+    /// <summary>
+    /// The arguments in the name of a test can be anything. Without quotes, YAML turns some line breaks and tabs into
+    /// others, and the name wouldn't be the same when it is read.
+    /// </summary>
+    private sealed class ExactText(IEventEmitter next) : ChainedEventEmitter(next)
+    {
+        public override void Emit(ScalarEventInfo eventInfo, IEmitter emitter)
+        {
+            if (eventInfo.Source.Value is string text && text.Any(x => char.IsControl(x) || x is '\u2028' or '\u2029' or '\ufeff'))
+                eventInfo.Style = ScalarStyle.DoubleQuoted;
+            base.Emit(eventInfo, emitter);
         }
     }
 

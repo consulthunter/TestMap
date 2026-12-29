@@ -205,6 +205,10 @@ dotnet run --project .\TestMap\TestMap.csproj -- images prune --config <config> 
 dotnet run --project .\TestMap\TestMap.csproj -- images prune --yes --config <config>
 ```
 
+- **Flaky tests** are listed with the image: the tests that passed in one of the three check runs and failed in another.
+  `images list` has their number, `images.yaml` their names, and `image-check.json` the outcome of each run. A `-` in
+  `images list` means that nobody looked, because the entry is older than this list. The rule is
+  [flaky-test](reference/rules.md#flaky-test).
 - **`images prune`** without a choice takes what nothing uses any more: older images of a commit that has a newer one,
   and unchecked ones that are older than a day. `--repository <owner>/<name>` takes every image of one repository, and
   `--all` takes those of every one. It removes nothing without `--yes`, and it covers the images of every target file.

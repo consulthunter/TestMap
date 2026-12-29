@@ -17,14 +17,14 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
         var present = await _images.ListAsync();
         var ids = NamesToIds(present);
 
-        output.WriteLine($"{"Repository",-40} {"Commit",-12} {"Fingerprint",-12} {"Tests",6} {"Size",9}  {"Saved",-20} State");
+        output.WriteLine($"{"Repository",-40} {"Commit",-12} {"Fingerprint",-12} {"Tests",6} {"Flaky",6} {"Size",9}  {"Saved",-20} State");
         foreach (var image in saved)
         {
             var state = !ids.TryGetValue(image.Image, out var id) ? "gone from Docker"
                 : id != image.ImageId ? "changed since, is checked again when it is used"
                 : "ready";
             output.WriteLine(
-                $"{image.Repository,-40} {Start(image.Commit),-12} {RepositoryImageName.FingerprintOf(image.Image),-12} {image.Tests,6} {Gigabytes(image.SizeBytes),9}  {image.SavedAtUtc,-20} {state}");
+                $"{image.Repository,-40} {Start(image.Commit),-12} {RepositoryImageName.FingerprintOf(image.Image),-12} {image.Tests,6} {CountFlaky(image),6} {Gigabytes(image.SizeBytes),9}  {image.SavedAtUtc,-20} {state}");
         }
 
         var listed = saved.Select(x => x.Image).ToHashSet();
@@ -248,6 +248,12 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
         return image.Name == null
             ? "it has no name, so it could be anyone's"
             : "its name isn't one of TestMap's: something built on a repository's image, or a copy";
+    }
+
+    /// <summary>Without check runs nobody looked for flaky tests, which isn't the same as finding none.</summary>
+    private static string CountFlaky(SavedImage image)
+    {
+        return image.CheckRuns == 0 ? "-" : image.Flaky.Count.ToString(CultureInfo.InvariantCulture);
     }
 
     private static string DescribeUnlisted(DockerImage image)

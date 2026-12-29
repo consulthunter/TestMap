@@ -21,6 +21,14 @@ public sealed record FoundTest(string Name, string Method, bool IsMethodKnown, s
 /// <param name="Cases">How many each run found.</param>
 public sealed record ChangedMethod(string Method, IReadOnlyList<int> Cases);
 
+/// <summary>A test that passed in one check run and failed in another.</summary>
+/// <param name="Test">Its assembly, class and shown name, or its method when <paramref name="ByMethod"/>.</param>
+/// <param name="ByMethod">
+/// Whether it stands for all cases of the method whose names aren't in every run. The other cases aren't part of it.
+/// </param>
+/// <param name="Outcomes">One for each run.</param>
+public sealed record FlakyTest(string Test, bool ByMethod, IReadOnlyList<string> Outcomes);
+
 /// <summary>Whether an image is kept after its check runs, and why.</summary>
 /// <param name="ComparedBy">What decided: <see cref="Names"/> or <see cref="Methods"/>. Empty when nothing was compared.</param>
 /// <param name="Changed">The ones that differ most come first.</param>
@@ -40,12 +48,20 @@ public static partial class ImageRules
     public const string ImageId = "image";
     public const string DotNetId = "image-dotnet";
     public const string CheckId = "image-check";
+    public const string FlakyId = "flaky-test";
 
     /// <summary>The image with every SDK, which all repositories share.</summary>
     public const string SharedImage = "shared";
 
     /// <summary>How often the tests run before an image is kept.</summary>
     public const int CheckRuns = 3;
+
+    private const string Passed = "Passed";
+    private const string Failed = "Failed";
+    private const string NotRun = "NotExecuted";
+
+    /// <summary>The outcomes of a TRX file that mean the test ran and didn't pass.</summary>
+    private static readonly string[] FailedOutcomes = [Failed, "Error", "Timeout", "Aborted"];
 
     private const int NamedTests = 3;
     private const int LongestTestName = 200;
@@ -196,7 +212,7 @@ public static partial class ImageRules
             "TestMap takes off again, or writes a custom name in its place. When no method can be read, the whole " +
             "name is compared, and `image-check.json` counts those tests.",
             "A failing test doesn't matter here, because only names are compared. The results of each run are kept, " +
-            "to find flaky tests later ([#50](https://github.com/consulthunter/testmap/issues/50)).",
+            "and the next rule reads them.",
             "The first of the three runs is also the baseline, so its coverage and results are the ones stored."
         ],
         Recorded = "`image/<run>/image-check.json` in the output folder; `images.yaml` beside the targets; a failure in `test_runs.failure_analysis`")]
@@ -251,6 +267,52 @@ public static partial class ImageRules
             $"them, with the cases of each run: {string.Join("; ", changed.Take(NamedTests).Select(Describe))}.",
             ImageVerdict.Methods,
             changed);
+    }
+
+    [Rule(RuleGroup.Outcome, 8, FlakyId, "Which of a repository's own tests are flaky?",
+        Steps =
+        [
+            "**Flaky**, when a test passes in one of the three check runs of the image and fails in another.",
+            "**By its name**, when every run has that name. So each case of a test with arguments counts for itself.",
+            "**By its method**, when the names of some cases change from run to run, such as with a random argument. Only " +
+            "those cases are judged, and together: all of them pass in one run, and one fails in another."
+        ],
+        Notes =
+        [
+            "There is no score. A test that is skipped in one run isn't flaky for that, and one that fails every time " +
+            "is failing, not flaky.",
+            "Three runs miss a test that fails rarely, so a paper should say \"flaky in three runs\".",
+            "The list belongs to its three runs, not to the image. Checking the same image again can give another list.",
+            "The runs have no network. A test that needs one fails each time, and isn't flaky here.",
+            "Nothing is decided by it yet: a flaky test still counts in the baseline as the first run found it."
+        ],
+        Recorded = "`flakyTests` in `image/<run>/image-check.json`; `flaky` in `images.yaml` beside the targets")]
+    public static IReadOnlyList<FlakyTest> Flaky(IReadOnlyList<IReadOnlyCollection<FoundTest>> runs)
+    {
+        var names = runs.Select(run => run.Select(x => x.Name).ToHashSet(StringComparer.Ordinal)).ToList();
+        return runs
+            .SelectMany((run, index) => run.Select(x =>
+            {
+                // A name that is missing in a run can't be followed through the runs, but its method can.
+                var byMethod = names.Any(known => !known.Contains(x.Name));
+                return (Run: index, Key: (Test: byMethod ? x.Method : x.Name, ByMethod: byMethod), x.Outcome);
+            }))
+            // Both parts, because a case can have the name of its method.
+            .GroupBy(x => x.Key)
+            .Select(test => new FlakyTest(test.Key.Test, test.Key.ByMethod, Enumerable.Range(0, runs.Count)
+                .Select(run => Summarize(test.Where(x => x.Run == run).Select(x => x.Outcome).ToList()))
+                .ToList()))
+            .Where(x => x.Outcomes.Contains(Passed) && x.Outcomes.Contains(Failed))
+            .OrderBy(x => x.Test, StringComparer.Ordinal)
+            .ThenBy(x => x.ByMethod)
+            .ToList();
+    }
+
+    /// <summary>One failing case makes the whole test fail in that run. Skipped cases say nothing.</summary>
+    private static string Summarize(IReadOnlyCollection<string> outcomes)
+    {
+        if (outcomes.Any(x => FailedOutcomes.Contains(x))) return Failed;
+        return outcomes.Contains(Passed) ? Passed : NotRun;
     }
 
     private static List<ChangedMethod> FindChanged(IReadOnlyList<Dictionary<string, HashSet<string>>> runs)

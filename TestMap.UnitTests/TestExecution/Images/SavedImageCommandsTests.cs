@@ -45,7 +45,7 @@ public sealed class SavedImageCommandsTests : IDisposable
         await _commands.ListAsync();
 
         var text = _output.ToString();
-        Assert.Matches(@"owner/a +867ab17d3141 +aaaaaaaaaaaa +3 +1\.50 GB +2026-12-29T00:00:00Z +ready", text);
+        Assert.Matches(@"owner/a +867ab17d3141 +aaaaaaaaaaaa +3 +1 +1\.50 GB +2026-12-29T00:00:00Z +ready", text);
         Assert.Matches("owner/b .*changed since", text);
         Assert.Matches("owner/c .*gone from Docker", text);
         Assert.Matches("owner/d:.*: not in the list", text);
@@ -442,6 +442,54 @@ public sealed class SavedImageCommandsTests : IDisposable
         Assert.Contains("list of saved images", Assert.Throws<InvalidDataException>(() => SavedImageList.Read(yaml)).Message);
     }
 
+    /// <summary>None found isn't the same as nobody looked, as for an entry that is older than the list.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task List_WithoutCheckRuns_ShowsNoNumberOfFlakyTests()
+    {
+        await _list.AddAsync(Entry(A.Replace("/a:", "/g:")) with { Repository = "owner/g", Flaky = [] });
+        await _list.AddAsync(Entry(A.Replace("/a:", "/h:")) with { Repository = "owner/h", Flaky = [], CheckRuns = 0 });
+
+        await _commands.ListAsync();
+
+        var text = _output.ToString();
+        Assert.Matches(@"owner/g +867ab17d3141 +aaaaaaaaaaaa +3 +0 ", text);
+        Assert.Matches(@"owner/h +867ab17d3141 +aaaaaaaaaaaa +3 +- ", text);
+    }
+
+    /// <summary>Someone took the tests out by hand, or only their names.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("  flaky:\n", 0)]
+    [InlineData("  flaky:\n  -\n  - a.dll N.C T\n", 1)]
+    public async Task List_WithAnEmptyFlakyEntry_StillWorks(string flaky, int expected)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_list.Path)!);
+        File.WriteAllText(_list.Path,
+            $"schema_version: 1\nimages:\n- repository: owner/a\n  commit: {CommitA}\n  image: {A}\n  image_id: i\n{flaky}  check_runs: 3\n");
+
+        await _commands.ListAsync();
+
+        Assert.Matches($"owner/a +867ab17d3141 +aaaaaaaaaaaa +0 +{expected} ", _output.ToString());
+    }
+
+    /// <summary>A name can have any argument in it, and has to come back as it was to be compared.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Read_GivesTheNamesOfTestsAsTheyWere()
+    {
+        List<string> names =
+        [
+            "a.dll N.C T(a: \"x\ty\r\nz\")", "a.dll T(\"\u0085x\u2028\u2029\")", "a.dll T(\"a\nb\")", "a.dll T\t",
+            "a.dll T(\"\u0001\u00a0\ufeff\")", "a.dll T: #x '", "a.dll T(\"  two  \\u0000\")", "a.dll T(\"é😀\")",
+            $"a.dll {new string('q', 300)}  {new string('z', 300)}"
+        ];
+
+        var read = SavedImageList.Read(SavedImageList.Write([Entry(A) with { Flaky = names }]));
+
+        Assert.Equal(names, Assert.Single(read).Flaky);
+    }
+
     /// <summary>
     /// On Windows, a file can't be replaced while someone reads it, and can't be read while someone writes it. Both take
     /// only a moment, so the list waits for them.
@@ -514,7 +562,9 @@ public sealed class SavedImageCommandsTests : IDisposable
             SavedAtUtc = "2026-12-29T00:00:00Z",
             SizeBytes = 1_500_000_000,
             Tests = 3,
-            TestMethods = 2
+            TestMethods = 2,
+            Flaky = ["a.dll N.C.T"],
+            CheckRuns = 3
         };
     }
 }

@@ -11,7 +11,7 @@ which writes it again.
 
 - **Environment:** [test-projects](#test-projects), [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [image](#image), [image-dotnet](#image-dotnet)
 - **Choosing methods:** [candidate-method](#candidate-method), [eligible-method](#eligible-method), [method-order](#method-order)
-- **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check)
+- **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test)
 - [Known failure messages](#known-failure-messages)
 - [Versions](#versions)
 
@@ -320,10 +320,26 @@ Saved in: the log. A test that is kept is committed in the working copy. Decided
 
 - The names of some tests change from run to run, for example with a random argument. That alone doesn't cost a repository. The warning and `image-check.json` name the methods and how many cases each run found, so one that finds far fewer in one run can be seen.
 - The method comes from the result file. xUnit and MSTest write it there as it is. NUnit adds the arguments, which TestMap takes off again, or writes a custom name in its place. When no method can be read, the whole name is compared, and `image-check.json` counts those tests.
-- A failing test doesn't matter here, because only names are compared. The results of each run are kept, to find flaky tests later ([#50](https://github.com/consulthunter/testmap/issues/50)).
+- A failing test doesn't matter here, because only names are compared. The results of each run are kept, and the next rule reads them.
 - The first of the three runs is also the baseline, so its coverage and results are the ones stored.
 
 Saved in: `image/<run>/image-check.json` in the output folder; `images.yaml` beside the targets; a failure in `test_runs.failure_analysis`. Decided by: `ImageRules.Check`.
+
+### flaky-test
+
+**Which of a repository's own tests are flaky?**
+
+1. **Flaky**, when a test passes in one of the three check runs of the image and fails in another.
+2. **By its name**, when every run has that name. So each case of a test with arguments counts for itself.
+3. **By its method**, when the names of some cases change from run to run, such as with a random argument. Only those cases are judged, and together: all of them pass in one run, and one fails in another.
+
+- There is no score. A test that is skipped in one run isn't flaky for that, and one that fails every time is failing, not flaky.
+- Three runs miss a test that fails rarely, so a paper should say "flaky in three runs".
+- The list belongs to its three runs, not to the image. Checking the same image again can give another list.
+- The runs have no network. A test that needs one fails each time, and isn't flaky here.
+- Nothing is decided by it yet: a flaky test still counts in the baseline as the first run found it.
+
+Saved in: `flakyTests` in `image/<run>/image-check.json`; `flaky` in `images.yaml` beside the targets. Decided by: `ImageRules.Flaky`.
 
 ## Known failure messages
 

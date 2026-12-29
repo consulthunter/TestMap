@@ -96,6 +96,10 @@ new one.
 image. One without an entry is checked again, not trusted.
 *Turned down:* the database, because there is one for each repository and commit.
 
+**Flaky means different outcomes in the check runs, and nothing else.** Those runs happen anyway, in the same image, so
+the list costs nothing and anyone can check it.
+*Turned down:* a score from signs in the code, which version 3 had and nothing used.
+
 **A name decides what TestMap may remove, not a label.** An image built on a repository's image inherits its labels. So
 prune needs both labels, a name that only TestMap gives, and the id that it showed.
 
