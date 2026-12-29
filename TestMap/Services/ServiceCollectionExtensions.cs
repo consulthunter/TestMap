@@ -71,6 +71,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<DockerCommandRunner>();
         services.AddScoped<IDockerCli>(sp => sp.GetRequiredService<DockerCommandRunner>());
         services.AddScoped<RepositoryImageService>();
+        services.AddScoped<CollectedResultsStore>();
         services.AddScoped<BuildTestResultCollector>();
         services.AddScoped<TestGenerator>();
         services.AddScoped<ITestBootstrapDetectionService, TestBootstrapDetectionService>();
@@ -284,6 +285,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CollectTestSmellsStep>();
         services.AddScoped<BuildTestStep>();
         services.AddScoped<BuildTestInOwnImageStep>();
+        services.AddScoped<BuildTestForExperimentStep>();
         services.AddScoped<WriteCollectTestsResultStep>();
         services.AddScoped<GenerateTestsStep>();
         services.AddScoped<RunExperimentStep>();

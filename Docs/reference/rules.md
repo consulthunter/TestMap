@@ -9,7 +9,7 @@ which writes it again.
 
 ## Contents
 
-- **Environment:** [test-projects](#test-projects), [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [image](#image), [image-dotnet](#image-dotnet)
+- **Environment:** [test-projects](#test-projects), [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [collection](#collection)
 - **Choosing methods:** [candidate-method](#candidate-method), [eligible-method](#eligible-method), [method-order](#method-order)
 - **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test)
 - [Known failure messages](#known-failure-messages)
@@ -85,7 +85,7 @@ Saved in: `environment_records`. Decided by: `CiRules.TestProjects`.
 
 - One such project is enough, also when it isn't a test project.
 - When the CI tests only on Windows or macOS and no project needs Windows, TestMap takes Linux and the reason names the job. It doesn't try Windows afterwards.
-- This decides for the baseline run of the whole repository. The later runs for one method use the Docker context of the config (`DefaultContext`), whatever this rule says.
+- In a repository's own image, the later runs for one method follow this answer too. In the shared image it decides only for the baseline run of the whole repository, and the later runs use the Docker context of the config (`DefaultContext`), whatever this rule says.
 
 Saved in: `environment_records`. Decided by: `EnvironmentRules.OperatingSystem`.
 
@@ -100,7 +100,7 @@ Saved in: `environment_records`. Decided by: `EnvironmentRules.OperatingSystem`.
 - A repository's own image is built from this answer. The rule `image-dotnet` says how.
 - **The shared image doesn't use it.** There, `dotnet` picks by the `global.json` or takes the newest, whatever the CI installs. [SETUP.md](../SETUP.md) lists its SDKs.
 - A GitHub runner also has SDKs of its own, and `dotnet` takes the newest of all when no `global.json` picks. So a job can have built with a newer SDK than the one it installs.
-- A `global.json` in a deeper folder isn't used, because the build and the tests start at the top. Two later steps start in a project's folder, where the nearest one counts: the build that checks a generated test, and the mutation run for one method.
+- A `global.json` in a deeper folder isn't used, because the build and the tests start at the top. The mutation run for one method starts in a project's folder, where the nearest one counts. In the shared image, so does the build that checks a generated test.
 
 Saved in: `environment_records`. Decided by: `EnvironmentRules.Sdk`.
 
@@ -148,13 +148,14 @@ Saved in: `environment_records`. Decided by: `EnvironmentRules.TestCommand`.
 
 **Which image do the tests run in?**
 
-1. **`collect-tests` on Linux:** an image of the repository's own, for this commit. It holds the .NET versions below, the packages, the source and the compiled output. Its containers have no network and no folder of the host.
-2. **Everything else:** the shared image with every SDK, and the checkout as a folder that the container can write to. That is every run on Windows, and every run of `experiment` and `generate-tests`.
+1. **`collect-tests` and `experiment` on Linux:** an image of the repository's own, for this commit. It holds the .NET versions below, the packages, the source and the compiled output. Its containers have no folder of the host, and no network while tests run.
+2. **Everything else:** the shared image with every SDK, and the checkout as a folder that the container can write to. That is every run on Windows, and every run of `generate-tests`.
 
 - When its own image can't be built or doesn't pass its check, the repository fails with the phase and the reason. TestMap never takes the shared image instead.
 - The image is saved and used again. Its name ends in a fingerprint of the recipe, so another .NET image or another recipe gives another name. When only an image with another fingerprint or with other versions of the tools is there, the repository fails with `image_changed`, unless the setting `RebuildChanged` allows a new one.
 - Tools that nobody knows are never taken for the same ones. When the shared image has no label with its tools, the repository fails with `image_tools` until `setup` has built it again.
-- So a repository's results in `collect-tests` and in `experiment` come from different images until experiments start from the same one ([#49](https://github.com/consulthunter/testmap/issues/49)).
+- An experiment uses this image for the baseline of each method and for measuring every attempt. An agent itself works in the image of its tool, as before, and only what it changed is measured here.
+- An experiment doesn't start on a repository that got no image, because its attempts would then be measured in another environment than its baseline.
 
 Saved in: `environment_records`, and `image/<run>/image-check.json` in the output folder. Decided by: `ImageRules.Image`.
 
@@ -173,6 +174,41 @@ Saved in: `environment_records`, and `image/<run>/image-check.json` in the outpu
 - The runtime of the newest .NET is always there, because the image starts from Microsoft's.
 
 Saved in: `environment_records`. Decided by: `ImageRules.DotNet`.
+
+### attempt-container
+
+**What does an attempt's container start from?**
+
+1. **The repository's own image:** every build, test run and mutation run gets a new container of it, with the source and the compiled output of the commit. Only the files that the attempt changed, added or deleted are changed in it.
+2. **No network**, unless a project file changed: a `.csproj`, `.props`, `.targets`, `.sln` or `.slnx` file, `packages.lock.json`, `packages.config`, `nuget.config` or `global.json`. Then the container has one only while `dotnet restore` runs, before the build and the tests.
+3. **In the shared image**, the container works in the checkout itself and has a network.
+
+- What counts as changed is what git says, compared with the commit. Files that git ignores stay out, and the log names ignored source files. So do build output, the folders of the agent tools, and links.
+- The baseline of a method runs in the same way without any changed file, so a test that needs a network fails on both sides.
+- Without the network for new packages, an agent that adds one would always fail to build. The models change only test files, so their attempts never have a network.
+- A changed file gets a time after the build in the image, by Docker's clock. Otherwise the compiler could skip it.
+- The build that checks a generated test starts at the top of the repository, like the build of the image. In the shared image it starts in the project's folder.
+
+Saved in: the log of the attempt. Decided by: `ImageRules.NeedsPackages`.
+
+### collection
+
+**Are the results of an earlier collection used again?**
+
+1. **`collect-tests`:** never. It always runs the tests and mutation testing.
+2. **`experiment`, no:** when the repository has no saved image, or runs in the shared one.
+3. **`experiment`, no:** when anything differs from the last baseline in the database: the image by its id, which stands for the commit, the packages, .NET, Stryker and the other tools; an answer about the environment, such as the framework, the configuration or the filter; the setting `StrykerConcurrency`; the versions of the rules; or the build of TestMap.
+4. **`experiment`, no:** when that baseline failed, or lacks test results, usable coverage or the mutation report of a solution.
+5. **Yes** otherwise. No test runs again, and no mutant.
+6. **An experiment that goes on** skips the attempts that are done. It stops with an error when they were measured with another image, other tools, another `StrykerConcurrency` or other rules, because one experiment can't mix the two. Start it under another `ExperimentSeriesId` or `ResumeRunId` then.
+
+- The baseline can come from `collect-tests` or from an earlier start of the experiment.
+- Some tests may fail in it. That is a result, not a reason to run them again.
+- The setting for concurrency counts because more sessions at once can make a mutant time out.
+- After an update of TestMap, the first start of an experiment collects once more. One that is resumed keeps showing the models the baseline that its group started from.
+- When Stryker gives no report for a repository, every start tries again.
+
+Saved in: `environment_records`: the run that the results come from, and in `collection-key` what it was measured with. `candidate_baselines.stable_key`: the same for an experiment. Decided by: `CollectionRules.Reuse`.
 
 ## Choosing methods
 
@@ -362,7 +398,7 @@ Each group has a version, which goes up when one of its rules decides differentl
 
 | Rules | Version |
 |---|---|
-| Environment | `environment-3` |
+| Environment | `environment-4` |
 | Choosing methods | `selection-1` |
 | Results | `outcome-2` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |

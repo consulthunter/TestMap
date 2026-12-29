@@ -4,8 +4,8 @@ using TestMap.Services.TestExecution;
 namespace TestMap.Execution.Steps;
 
 /// <summary>
-/// The baseline of <c>collect-tests</c>, in the repository's own image. The other runs use
-/// <see cref="BuildTestStep"/> and the shared image.
+/// The baseline of <c>collect-tests</c>, in the repository's own image. <c>experiment</c> has
+/// <see cref="BuildTestForExperimentStep"/>, and <c>generate-tests</c> uses <see cref="BuildTestStep"/> and the shared image.
 /// </summary>
 public class BuildTestInOwnImageStep(IBuildTestService buildTestService) : IPipelineStep
 {

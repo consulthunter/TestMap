@@ -195,7 +195,7 @@ When an image can't be made, the repository fails with a category that names the
 ### Saved images
 
 An image is used again: the next `collect-tests` on the same commit builds nothing, and runs the tests once for its
-baseline. What is known about each image is in **`images.yaml`, beside the target file**, with its id, size, date and
+baseline. [Experiments](#experiments-from-a-saved-image) use it too. What is known about each image is in **`images.yaml`, beside the target file**, with its id, size, date and
 number of tests. The file is about this machine, so git ignores it. When an image isn't in it, the next run checks that
 image again and adds it. When an entry is broken, the run stops and names it.
 
@@ -231,6 +231,26 @@ dotnet run --project .\TestMap\TestMap.csproj -- images prune --yes --config <co
   anything but that image, then gives Docker a clean copy, so it needs the size of the file once more in the temporary
   folder. It never replaces an image. The file holds other people's code and packages, so don't publish it. And import
   only files you trust: the check says that the image is the one in the entry, not that its content is harmless.
+
+### Experiments from a saved image
+
+On Linux, `experiment` uses the repository's own image too, and builds it when there is none.
+
+- **Every attempt runs in a new container of it.** Only the files that the attempt changed go in. There is no network,
+  except while the packages are restored after an agent changed a project file. The rule is
+  [attempt-container](reference/rules.md#attempt-container).
+- **The results of `collect-tests` are used again,** so an experiment, also a restarted one, builds nothing and repeats no
+  mutation testing. They have to be complete, and from the same commit, image, tools, settings and build of TestMap. The log
+  says what is missing or different. The rule is [collection](reference/rules.md#collection).
+- **An experiment that goes on needs the image that it started with.** With another image, other tools, another
+  `StrykerConcurrency` or other rules it stops before the first attempt and names the difference, because the attempts that
+  are done don't compare with the rest. So don't remove an image while an experiment on it is unfinished: one that is built
+  again usually has another id. To start from the beginning, set another
+  [`ExperimentSeriesId` or `ResumeRunId`](CONFIG.md#experimentconfig).
+- **When the size limit is reached,** the image lasts for one start of the experiment and is then removed. Such an
+  experiment is measured again from the baseline at every start, and can only go on when the new image has the same id. Make
+  room or raise the limit before a long one.
+- **A repository without an image has no experiment.** `project-validation.csv` has the reason.
 
 ### Fixed versions
 

@@ -47,6 +47,7 @@ public static partial class ImageRules
 {
     public const string ImageId = "image";
     public const string DotNetId = "image-dotnet";
+    public const string AttemptId = "attempt-container";
     public const string CheckId = "image-check";
     public const string FlakyId = "flaky-test";
 
@@ -55,6 +56,12 @@ public static partial class ImageRules
 
     /// <summary>How often the tests run before an image is kept.</summary>
     public const int CheckRuns = 3;
+
+    /// <summary>Files that can name another package or SDK.</summary>
+    private static readonly string[] PackageFileEndings = [".csproj", ".props", ".targets", ".sln", ".slnx"];
+
+    private static readonly string[] PackageFiles =
+        ["packages.lock.json", "packages.config", "nuget.config", "global.json"];
 
     private const string Passed = "Passed";
     private const string Failed = "Failed";
@@ -75,11 +82,11 @@ public static partial class ImageRules
     [Rule(RuleGroup.Environment, 9, ImageId, "Which image do the tests run in?",
         Steps =
         [
-            "**`collect-tests` on Linux:** an image of the repository's own, for this commit. It holds the .NET versions " +
-            "below, the packages, the source and the compiled output. Its containers have no network and no folder of " +
-            "the host.",
+            "**`collect-tests` and `experiment` on Linux:** an image of the repository's own, for this commit. It holds the " +
+            ".NET versions below, the packages, the source and the compiled output. Its containers have no folder of the " +
+            "host, and no network while tests run.",
             "**Everything else:** the shared image with every SDK, and the checkout as a folder that the container can " +
-            "write to. That is every run on Windows, and every run of `experiment` and `generate-tests`."
+            "write to. That is every run on Windows, and every run of `generate-tests`."
         ],
         Notes =
         [
@@ -90,14 +97,16 @@ public static partial class ImageRules
             "tools is there, the repository fails with `image_changed`, unless the setting `RebuildChanged` allows a new one.",
             "Tools that nobody knows are never taken for the same ones. When the shared image has no label with its tools, " +
             "the repository fails with `image_tools` until `setup` has built it again.",
-            "So a repository's results in `collect-tests` and in `experiment` come from different images until " +
-            "experiments start from the same one ([#49](https://github.com/consulthunter/testmap/issues/49))."
+            "An experiment uses this image for the baseline of each method and for measuring every attempt. An agent itself " +
+            "works in the image of its tool, as before, and only what it changed is measured here.",
+            "An experiment doesn't start on a repository that got no image, because its attempts would then be measured in " +
+            "another environment than its baseline."
         ],
         Recorded = "`environment_records`, and `image/<run>/image-check.json` in the output folder")]
     public static EnvironmentAnswer Image(EnvironmentInput input, ImageDotNet? dotnet, string? configuration)
     {
         if (input.RepositoryImage is not { } name)
-            return Default(ImageId, SharedImage, "Only collect-tests builds an image for each repository.");
+            return Default(ImageId, SharedImage, "Only collect-tests and experiment use an image for each repository.");
         return dotnet == null
             ? Default(ImageId, SharedImage, "The repository needs Windows, which has no image for each repository yet.")
             : Default(ImageId, name(dotnet, configuration), "Built from this commit, and kept only if it passes its check.");
@@ -189,6 +198,40 @@ public static partial class ImageRules
 
         if (older.Count > 0) reasons.Add($"Tests also target .NET {string.Join(", ", older)}.");
         return new ImageDotNet(sdks, runtimes, string.Join(" ", reasons));
+    }
+
+    [Rule(RuleGroup.Environment, 11, AttemptId, "What does an attempt's container start from?",
+        Steps =
+        [
+            "**The repository's own image:** every build, test run and mutation run gets a new container of it, with the " +
+            "source and the compiled output of the commit. Only the files that the attempt changed, added or deleted are " +
+            "changed in it.",
+            "**No network**, unless a project file changed: a `.csproj`, `.props`, `.targets`, `.sln` or `.slnx` file, " +
+            "`packages.lock.json`, `packages.config`, `nuget.config` or `global.json`. Then the container has one only while " +
+            "`dotnet restore` runs, before the build and the tests.",
+            "**In the shared image**, the container works in the checkout itself and has a network."
+        ],
+        Notes =
+        [
+            "What counts as changed is what git says, compared with the commit. Files that git ignores stay out, and the log " +
+            "names ignored source files. So do build output, the folders of the agent tools, and links.",
+            "The baseline of a method runs in the same way without any changed file, so a test that needs a network fails on " +
+            "both sides.",
+            "Without the network for new packages, an agent that adds one would always fail to build. The models change only " +
+            "test files, so their attempts never have a network.",
+            "A changed file gets a time after the build in the image, by Docker's clock. Otherwise the compiler could skip it.",
+            "The build that checks a generated test starts at the top of the repository, like the build of the image. In the " +
+            "shared image it starts in the project's folder."
+        ],
+        Recorded = "the log of the attempt")]
+    public static bool NeedsPackages(IReadOnlyCollection<string> changedPaths)
+    {
+        return changedPaths.Any(path =>
+        {
+            var name = path[(path.LastIndexOf('/') + 1)..];
+            return PackageFiles.Contains(name, StringComparer.OrdinalIgnoreCase) ||
+                   PackageFileEndings.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase);
+        });
     }
 
     [Rule(RuleGroup.Outcome, 7, CheckId, "Is a repository's own image kept?",

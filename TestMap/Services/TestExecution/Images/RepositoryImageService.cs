@@ -35,6 +35,15 @@ public sealed class RepositoryImageRequest
     public required string LogPath { get; init; }
 }
 
+/// <summary>The image that a repository's tests run in, after <see cref="RepositoryImageService.PrepareAsync"/>.</summary>
+/// <param name="Id">
+/// Docker's id. Later runs use this and never the name, which another run of TestMap can give to a new image meanwhile.
+/// </param>
+/// <param name="IsSaved">
+/// One that isn't, because the limit is reached, is there until <see cref="RepositoryImageService.RemoveAsync"/>.
+/// </param>
+public sealed record PreparedImage(string Id, bool IsSaved);
+
 /// <summary>
 /// Finds a repository's saved image, or builds one, checks it by running the tests three times without a network, and
 /// saves it only if every run finds the same tests. See <see cref="ImageRules"/> for the decisions.
@@ -42,6 +51,9 @@ public sealed class RepositoryImageRequest
 public sealed partial class RepositoryImageService(ProjectContext context, IDockerCli docker)
 {
     private const long BytesPerGb = 1_000_000_000;
+
+    /// <summary>The network that every Docker has, with access to the outside.</summary>
+    private const string Bridge = "bridge";
 
     /// <summary>The image that this run made and that isn't saved. No other one is ever removed.</summary>
     private string? _unsavedId;
@@ -62,11 +74,7 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
     /// when there is none to use. Otherwise the coverage and the test results of the first run are in the checkout, where
     /// the collectors look for them.
     /// </summary>
-    /// <returns>
-    /// Whether the image is saved. One that isn't, because the limit is reached, keeps the name of an unchecked image and
-    /// is there until <see cref="RemoveAsync"/>.
-    /// </returns>
-    public async Task<bool> PrepareAsync(RepositoryImageRequest request)
+    public async Task<PreparedImage> PrepareAsync(RepositoryImageRequest request)
     {
         var reportDirectory = Path.Combine(
             context.Project.OutputPath ?? Path.GetDirectoryName(request.LogPath)!, "image", request.RunId);
@@ -85,21 +93,24 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
             if (found?.Entry is { } entry)
             {
                 await UseSavedAsync(request, entry, report, reportDirectory);
-                return report.Saved = true;
+                report.Saved = true;
+                return new PreparedImage(entry.ImageId, true);
             }
 
             if (found == null)
             {
                 await BuildAsync(request, report, reportDirectory);
-                return report.Saved = await CheckNewAsync(request, images, list, report, reportDirectory);
+                report.Saved = await CheckNewAsync(request, images, list, report, reportDirectory);
+                return new PreparedImage(report.ImageId!, report.Saved);
             }
 
             // It takes its space already, so the limit has no say here.
             DescribeUnlisted(request, found, report);
-            var tests = await CheckAsync(request, request.Name, report, reportDirectory);
+            var tests = await CheckAsync(request, found.Id, report, reportDirectory);
             report.SizeBytes = await images.ReadOwnSizeAsync(request.Name);
             await AddToListAsync(request, tests, list, report);
-            return report.Saved = true;
+            report.Saved = true;
+            return new PreparedImage(found.Id, true);
         }
         catch (RepositoryImageException failure)
         {
@@ -119,6 +130,25 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
             await File.WriteAllTextAsync(
                 Path.Combine(reportDirectory, "image-check.json"), JsonSerializer.Serialize(report, ReportJson));
         }
+    }
+
+    /// <summary>
+    /// The saved image that <see cref="PrepareAsync"/> would use, without running anything in it. Null when it would build
+    /// or check one. It throws in the same cases.
+    /// </summary>
+    public async Task<PreparedImage?> FindSavedAsync(RepositoryImageRequest request)
+    {
+        await docker.EnsureDockerContextReadyAsync(request.DockerContext);
+        var images = new RepositoryImagesInDocker(docker, request.DockerContext);
+        var saved = await SavedImageList.For(context.Project.Config.RuntimeConfig.FilePaths).ReadAsync();
+        var found = await FindAsync(request, images, saved);
+        return found?.Entry == null ? null : new PreparedImage(found.Id, true);
+    }
+
+    /// <summary>The versions of the tools in the shared image, for a repository that runs in it.</summary>
+    public async Task<string> ReadSharedToolsAsync(string dockerContext, string toolsImage)
+    {
+        return await new RepositoryImagesInDocker(docker, dockerContext).ReadToolsAsync(toolsImage);
     }
 
     /// <summary>
@@ -188,7 +218,7 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
         report.Sdks = entry.Sdks;
         report.RuntimesOf = entry.RuntimesOf;
 
-        var tests = await RunTestsAsync(request, request.Name, 1, 1, report, reportDirectory);
+        var tests = await RunTestsAsync(request, entry.ImageId, 1, 1, report, reportDirectory);
         if (HashMethods(tests) != entry.TestMethodsSha256)
             throw new RepositoryImageException(
                 ImagePhase.Check,
@@ -225,7 +255,7 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
         var isInUse = false;
         try
         {
-            var tests = await CheckAsync(request, name, report, reportDirectory);
+            var tests = await CheckAsync(request, report.ImageId!, report, reportDirectory);
             if (!await HasRoomAsync(request, images, list, report))
             {
                 _unsavedId = report.ImageId;
@@ -233,7 +263,7 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
                 return false;
             }
 
-            await images.RunAsync(["tag", name, request.Name]);
+            await images.RunAsync(["tag", report.ImageId!, request.Name]);
             await AddToListAsync(request, tests, list, report);
             return true;
         }
@@ -309,12 +339,118 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
     }
 
     /// <summary>Runs Stryker in the image of <see cref="PrepareAsync"/>. Its reports are in the checkout afterwards.</summary>
-    public async Task<int> RunMutationAsync(RepositoryImageRequest request, int concurrency)
+    public async Task<int> RunMutationAsync(RepositoryImageRequest request, PreparedImage image, int concurrency)
     {
-        var image = _unsavedId == null ? request.Name : RepositoryImageName.Unchecked(request.Name);
         List<string> arguments = ["dotnet-stryker", "--run-id", request.RunId, "--solutions", SolutionNames(request)];
         if (concurrency > 0) arguments.AddRange(["--stryker-concurrency", concurrency.ToString()]);
-        return await RunAsync(request, image, "mutation", arguments, "mutation", UnpackIntoCheckout);
+        return await RunAsync(request, image.Id, "mutation", arguments, "mutation", UnpackIntoCheckout);
+    }
+
+    /// <summary>
+    /// Runs one command of the runner for an attempt, or for the baseline of one method: in a new container of the image,
+    /// with only the changed files put in. The results are in the checkout afterwards.
+    /// </summary>
+    /// <param name="testProject">The path in the container. Its packages are restored when a project file changed.</param>
+    /// <param name="resultFolder">The folder to copy out, or null when only the exit code and the log count.</param>
+    internal async Task<int> RunWithChangesAsync(
+        RepositoryImageRequest request,
+        PreparedImage image,
+        WorkspaceChanges changes,
+        string testProject,
+        string part,
+        IReadOnlyList<string> runnerArguments,
+        string? resultFolder)
+    {
+        await docker.EnsureDockerContextReadyAsync(request.DockerContext);
+        await RemoveLeftoverContainersAsync(request);
+        return changes.IsEmpty
+            ? await RunAsync(request, image.Id, part, runnerArguments, resultFolder, UnpackIntoCheckout)
+            : await RunChangedAsync(request, image.Id, changes, testProject, part, runnerArguments, resultFolder);
+    }
+
+    /// <summary>
+    /// The container first only waits. Then the files go in, and after that the command runs in it. A project file can
+    /// name new packages, which aren't in the image: only then the container has a network, and only until they are
+    /// there. The tests never have one.
+    /// </summary>
+    private async Task<int> RunChangedAsync(
+        RepositoryImageRequest request,
+        string image,
+        WorkspaceChanges changes,
+        string testProject,
+        string part,
+        IReadOnlyList<string> runnerArguments,
+        string? resultFolder)
+    {
+        var name = $"{request.Container.Name}-{part}";
+        var labels = request.Container.Labels.SelectMany(label => new[] { "--label", label });
+        var images = new RepositoryImagesInDocker(docker, request.DockerContext);
+        var needsPackages = ImageRules.NeedsPackages(changes.Paths.ToList());
+        try
+        {
+            await images.RunAsync(
+            [
+                "create", "--pull", "never", "--name", name, .. labels, "--network", needsPackages ? Bridge : "none", image,
+                "sleep", "infinity"
+            ]);
+            await CopyInAsync(images, request, name, changes);
+            await images.RunAsync(["start", name]);
+            foreach (var paths in changes.Deleted.Chunk(100))
+                await images.RunAsync(["exec", name, "rm", "-f", "--", .. paths]);
+            if (needsPackages)
+            {
+                context.Project.Logger?.Information(
+                    "The attempt changed a project file, so its packages are restored with a network before the run.");
+                // A failure isn't the end here. The build then fails for the same reason, and says so.
+                await LogAsync(request, $"Restore in container {name}", await docker.RunDockerAsync(
+                    ["--context", request.DockerContext, "exec", name, "dotnet", "restore", testProject]));
+                await images.RunAsync(["network", "disconnect", Bridge, name]);
+            }
+
+            var result = await docker.RunDockerAsync(
+            [
+                "--context", request.DockerContext, "exec", name, "python3", "-m", "testmap_runner", .. runnerArguments
+            ]);
+            await LogAsync(request, $"Container {name}, exit code {result.ExitCode}", result);
+            if (result.ExitCode != 0) await RequireRunningAsync(images, name);
+            if (resultFolder != null) await CopyOutAsync(request, name, resultFolder, UnpackIntoCheckout);
+            return result.ExitCode;
+        }
+        finally
+        {
+            await docker.RunDockerAsync(["--context", request.DockerContext, "rm", "-f", name]);
+        }
+    }
+
+    private async Task CopyInAsync(
+        RepositoryImagesInDocker images, RepositoryImageRequest request, string container, WorkspaceChanges changes)
+    {
+        if (changes.Files.Count == 0) return;
+
+        // By Docker's clock, which also timed the build in the image. The clock of this machine can differ from it.
+        var created = await images.RunAsync(["inspect", "--format", "{{.Created}}", container]);
+        if (!DateTimeOffset.TryParse(
+                created.StdOut.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time))
+            throw new InvalidOperationException($"Docker gave no time for the container {container}.");
+
+        await using var archive = CreateTemporaryFile();
+        // The format counts in whole seconds, so the next one is never earlier than the container.
+        changes.Write(archive, time.AddSeconds(1));
+        archive.Position = 0;
+        List<string> arguments =
+            ["--context", request.DockerContext, "cp", "-", $"{container}:{RepositoryImageRecipe.ProjectDirectory}"];
+        var copied = await docker.RunDockerAsync(arguments, input: archive);
+        if (copied.ExitCode != 0)
+            throw new ProcessExecutionException(
+                "docker", string.Join(" ", arguments), copied.StdOut, copied.StdErr, copied.ExitCode);
+    }
+
+    /// <summary><c>docker exec</c> also fails when the container is gone, and that isn't a result of the attempt.</summary>
+    private static async Task RequireRunningAsync(RepositoryImagesInDocker images, string container)
+    {
+        var state = await images.RunAsync(["inspect", "--format", "{{.State.Running}}", container]);
+        if (state.StdOut.Trim() != "true")
+            throw new InvalidOperationException($"The container {container} stopped before its command was done.");
     }
 
     private async Task BuildAsync(RepositoryImageRequest request, ImageReport report, string reportDirectory)
@@ -525,7 +661,7 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
         string image,
         string part,
         IReadOnlyList<string> runnerArguments,
-        string resultFolder,
+        string? resultFolder,
         Action<Stream> collect)
     {
         var name = $"{request.Container.Name}-{part}";
@@ -546,30 +682,41 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
             await LogAsync(request, $"Container {name}, exit code {exitCode}",
                 await docker.RunDockerAsync(["--context", request.DockerContext, "logs", name]));
 
-            await using var archive = new FileStream(
-                Path.GetTempFileName(), FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1 << 16,
-                FileOptions.DeleteOnClose);
-            var copied = await docker.RunDockerAsync(
-                [
-                    "--context", request.DockerContext, "cp",
-                    $"{name}:{RepositoryImageRecipe.ProjectDirectory}/{resultFolder}", "-"
-                ],
-                archive);
-            if (copied.ExitCode != 0)
-            {
-                // A container that stopped early has no such folder. The check then finds no tests and says so.
-                await LogAsync(request, $"No results from container {name}", copied);
-                return exitCode;
-            }
-
-            archive.Position = 0;
-            collect(archive);
+            if (resultFolder != null) await CopyOutAsync(request, name, resultFolder, collect);
             return exitCode;
         }
         finally
         {
             await docker.RunDockerAsync(["--context", request.DockerContext, "rm", "-f", name]);
         }
+    }
+
+    private async Task CopyOutAsync(
+        RepositoryImageRequest request, string container, string resultFolder, Action<Stream> collect)
+    {
+        await using var archive = CreateTemporaryFile();
+        var copied = await docker.RunDockerAsync(
+            [
+                "--context", request.DockerContext, "cp",
+                $"{container}:{RepositoryImageRecipe.ProjectDirectory}/{resultFolder}", "-"
+            ],
+            archive);
+        if (copied.ExitCode != 0)
+        {
+            // A container that stopped early has no such folder. Whoever reads the results then finds none and says so.
+            await LogAsync(request, $"No results from container {container}", copied);
+            return;
+        }
+
+        archive.Position = 0;
+        collect(archive);
+    }
+
+    private static FileStream CreateTemporaryFile()
+    {
+        return new FileStream(
+            Path.GetTempFileName(), FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1 << 16,
+            FileOptions.DeleteOnClose);
     }
 
     /// <summary>

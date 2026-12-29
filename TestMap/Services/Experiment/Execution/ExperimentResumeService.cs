@@ -163,21 +163,31 @@ public sealed class ExperimentResumeService : IExperimentResumeService
     /// <summary>
     /// Identifies a candidate's shared targeted baseline. It omits the matrix values because one
     /// baseline serves every arm and tool for the candidate, and the objective because the
-    /// baseline measures the unmodified workspace.
+    /// baseline measures the unmodified workspace. It ends in what the baseline was measured with.
     /// </summary>
     public static string BuildCandidateBaselineKey(
         string resumeGroupId,
         string repositoryIdentity,
         string commitHash,
-        CandidateMethod candidateMethod)
+        CandidateMethod candidateMethod,
+        string measuredWith)
     {
-        return string.Join(
-            "|",
-            Normalize(resumeGroupId),
-            Normalize(repositoryIdentity),
-            Normalize(commitHash),
-            BuildCandidateIdentity(candidateMethod),
-            "targeted-baseline");
+        return BuildCandidateBaselineKeyPrefix(resumeGroupId, repositoryIdentity, commitHash) +
+               BuildCandidateIdentity(candidateMethod) +
+               BuildCandidateBaselineKeySuffix(measuredWith);
+    }
+
+    /// <summary>The start of the keys of all candidate baselines of a resume group, for this commit.</summary>
+    public static string BuildCandidateBaselineKeyPrefix(
+        string resumeGroupId, string repositoryIdentity, string commitHash)
+    {
+        return string.Join("|", Normalize(resumeGroupId), Normalize(repositoryIdentity), Normalize(commitHash)) + "|";
+    }
+
+    /// <summary>The end of the keys of all candidate baselines that were measured with the same things.</summary>
+    public static string BuildCandidateBaselineKeySuffix(string measuredWith)
+    {
+        return $"|targeted-baseline|{measuredWith}";
     }
 
     internal static string BuildCandidateIdentity(CandidateMethod candidateMethod)

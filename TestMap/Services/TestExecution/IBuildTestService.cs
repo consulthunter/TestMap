@@ -30,6 +30,12 @@ public sealed class BuildTestRunRequest
     /// <summary>Only for a baseline: build an image of the repository's own, and run in that.</summary>
     public bool UseRepositoryImage { get; init; }
 
+    /// <summary>
+    /// Only for the baseline of an experiment in the repository's own image: use the saved results when they still stand,
+    /// and keep the image for the attempts until <see cref="BuildTestService.ReleaseImageAsync"/>.
+    /// </summary>
+    public bool IsForExperiment { get; init; }
+
     public string? CoveredMethodName => TargetMember?.MethodName;
 
     public bool IsBaseline => Mode == BuildTestRunMode.Baseline;
@@ -39,12 +45,14 @@ public sealed class BuildTestRunRequest
             ? TestReportRole.TargetedBaseline
             : TestReportRole.AttemptMeasurement;
 
-    public static BuildTestRunRequest CreateBaseline(IEnumerable<string> solutions, bool useRepositoryImage = false)
+    public static BuildTestRunRequest CreateBaseline(
+        IEnumerable<string> solutions, bool useRepositoryImage = false, bool isForExperiment = false)
     {
         return new BuildTestRunRequest
         {
             Mode = BuildTestRunMode.Baseline,
             UseRepositoryImage = useRepositoryImage,
+            IsForExperiment = isForExperiment,
             Solutions = solutions
                 .Where(x => !string.IsNullOrWhiteSpace(x))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
