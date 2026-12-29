@@ -24,7 +24,7 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
                 : id != image.ImageId ? "changed since, is checked again when it is used"
                 : "ready";
             output.WriteLine(
-                $"{image.Repository,-40} {Start(image.Commit),-12} {RepositoryImageName.FingerprintOf(image.Image),-12} {image.Tests,6} {image.Flaky.Count,6} {Gigabytes(image.SizeBytes),9}  {image.SavedAtUtc,-20} {state}");
+                $"{image.Repository,-40} {Start(image.Commit),-12} {RepositoryImageName.FingerprintOf(image.Image),-12} {image.Tests,6} {CountFlaky(image),6} {Gigabytes(image.SizeBytes),9}  {image.SavedAtUtc,-20} {state}");
         }
 
         var listed = saved.Select(x => x.Image).ToHashSet();
@@ -248,6 +248,12 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
         return image.Name == null
             ? "it has no name, so it could be anyone's"
             : "its name isn't one of TestMap's: something built on a repository's image, or a copy";
+    }
+
+    /// <summary>Without check runs nobody looked for flaky tests, which isn't the same as finding none.</summary>
+    private static string CountFlaky(SavedImage image)
+    {
+        return image.CheckRuns == 0 ? "-" : image.Flaky.Count.ToString(CultureInfo.InvariantCulture);
     }
 
     private static string DescribeUnlisted(DockerImage image)
