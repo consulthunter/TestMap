@@ -610,12 +610,6 @@ public sealed class AnalyzeProjectServiceInvocationTests
     private static ProjectContext CreateProjectContext(string sourceProjPath, string? testProjPath)
     {
         var config = new TestMapConfig();
-        // Configure xUnit framework so [Fact]-annotated methods are recognised as test members
-        config.RuntimeConfig.Frameworks = new Dictionary<string, List<string>>
-        {
-            ["xunit"] = ["Fact", "Theory", "InlineData"]
-        };
-
         var allProjPaths = testProjPath != null
             ? new List<string> { sourceProjPath, testProjPath }
             : new List<string> { sourceProjPath };

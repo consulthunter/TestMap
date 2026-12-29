@@ -83,7 +83,8 @@ public sealed class CandidateMethodSelector
         [
             "It is a method of the repository as it was cloned: no constructor or property, no generated code, " +
             "nothing TestMap added.",
-            "It isn't in a test class, a test project, or a folder or project named `test` or `tests`.",
+            "It isn't in a test class, a project that holds tests or uses a test framework, or a folder or project named `test` or " +
+            "`tests`.",
             "The run of the repository's own tests measured its line coverage, and that coverage is between " +
             "`MinCoverageThreshold` and `MaxCoverageThreshold` (0% to 99% by default)."
         ],
@@ -142,7 +143,7 @@ public sealed class CandidateMethodSelector
             .ToListAsync(cancellationToken);
 
         return candidateData
-            .Where(x => !x.BuildMetadata.IsTestProject)
+            .Where(x => !x.BuildMetadata.IsTestCode)
             .Where(x => !IsLikelyTestPath(x.SourceFilePath) && !IsLikelyTestPath(x.SourceProjectPath))
             .Select(x => new CandidateSelectionRow(
                 x.Id,

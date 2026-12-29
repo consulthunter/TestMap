@@ -46,6 +46,42 @@ public sealed class MethodSelectionServiceContextMappingTests
         Assert.Contains("directly invokes source member", context.Method.TestStateReason);
     }
 
+    /// <summary>
+    /// The example test decides, then its class, then the only framework of its project. TestMap used to take NUnit when it
+    /// knew none, and then asked for a test that couldn't compile.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("MSTest", "xUnit", "NUnit", "MSTest", "using Microsoft.VisualStudio.TestTools.UnitTesting;")]
+    [InlineData("", "xUnit", "NUnit", "xUnit", "using Xunit;")]
+    [InlineData("", "", "TUnit", "TUnit", "using TUnit.Core;")]
+    [InlineData("", "", "NUnit,TUnit", "", null)]
+    [InlineData("", "", "", "", null)]
+    public async Task GetMethodContextAsync_TestFramework_IsNeverGuessed(
+        string ofTest, string ofClass, string ofProject, string expected, string? expectedUsing)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDatabaseAsync(connection);
+        await SeedProjectAsync(db, includeDirectInvocation: true);
+        (await db.Members.SingleAsync(x => x.Id == 20)).TestFramework = ofTest;
+        (await db.Objects.SingleAsync(x => x.Id == 2)).TestFramework = ofClass;
+        (await db.Files.SingleAsync(x => x.Id == 2)).UsingStatements = [];
+        var project = await db.CSharpProjects.SingleAsync(x => x.Id == 2);
+        project.BuildMetadata = new ProjectBuildMetadataModel
+        {
+            IsTestProject = true,
+            TestFrameworks = [.. ofProject.Split(',', StringSplitOptions.RemoveEmptyEntries)]
+        };
+        await db.SaveChangesAsync();
+
+        var context = await CreateService(db, TestContextMappingMode.DirectInvocationOnly).GetMethodContextAsync(10);
+
+        Assert.Equal(expected, context!.TestFramework);
+        if (expectedUsing == null) Assert.Equal("using System;", context.TestDependencies);
+        else Assert.StartsWith(expectedUsing, context.TestDependencies);
+    }
+
     [Fact]
     [Trait("Category", "Unit")]
     public async Task GetMethodContextAsync_DirectInvocationOnly_IgnoresHeuristicContextWithoutInvocation()

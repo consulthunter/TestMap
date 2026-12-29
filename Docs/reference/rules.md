@@ -1,7 +1,7 @@
 # Rules
 
-Which environment a repository's tests run in, which methods an experiment chooses, and what is reported
-about a run and a test. A rule here is a decision that can change a result.
+Which methods and projects count as tests, which environment they run in, which methods an experiment
+chooses, and what is reported about a run and a test. A rule here is a decision that can change a result.
 
 This page is written from the code: each rule's text stands beside the function that decides, in a `[Rule]`
 attribute. Don't edit the page. Change the text there, then run the unit tests with `TESTMAP_UPDATE_DOCS=1`,
@@ -9,11 +9,63 @@ which writes it again.
 
 ## Contents
 
-- **Environment:** [test-projects](#test-projects), [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [collection](#collection)
+- **Finding tests:** [test](#test), [test-projects](#test-projects), [found-tests](#found-tests)
+- **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [collection](#collection)
 - **Choosing methods:** [candidate-method](#candidate-method), [eligible-method](#eligible-method), [method-order](#method-order)
 - **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test)
 - [Known failure messages](#known-failure-messages)
 - [Versions](#versions)
+
+## Finding tests
+
+TestMap asks the project itself: the compiler for what an attribute is, and MSBuild for the project as it is
+after all its imported files. No setting names a framework or an attribute.
+
+### test
+
+**Which methods are tests, and of which framework?**
+
+1. **By class.** The compiler finds the class of an attribute. It is a test when that class, or one it derives from, is `Xunit.FactAttribute` (xUnit), `TestMethodAttribute` (MSTest) or `TUnit.Core.BaseTestAttribute` (TUnit), or when it implements `ITestBuilder` or `ISimpleTestBuilder` (NUnit) or `Xunit.v3.IFactAttribute` (xUnit). These are the classes that the frameworks themselves look for.
+2. **By name**, only when the compiler can't find that class, or one it derives from, because the project's packages didn't load: `Fact` and `Theory` are xUnit, `Test`, `TestCase`, `TestCaseSource` and `Theory` are NUnit, `TestMethod` and `DataTestMethod` are MSTest, and `Test` is TUnit.
+3. Of several frameworks with that name, the namespace written before it decides, then the frameworks that the project uses. When they leave more than one, it is a test whose framework is empty.
+4. Otherwise it isn't a test.
+
+- Each method is decided by itself. A class gets the framework that most of its tests have.
+- A project's own attribute counts when it derives from one of these. So do packages that build on a framework, such as FsCheck, Avalonia and SkippableFact.
+- Not found: tests without an attribute (Fixie, Machine.Specifications), in F# or Visual Basic, and in code that is only written during the build.
+
+Saved in: `members`: `is_test_member`, `test_framework`, `test_detection` (`type` or `name`) and `test_detection_reason`. Decided by: `TestRules.Detect`.
+
+### test-projects
+
+**Which projects hold tests?**
+
+1. MSBuild sets `IsTestProject` to false for it, and it isn't an application that runs its own tests: no.
+2. It has a test, by the rule [test](#test), in a class that isn't abstract: yes.
+3. MSBuild sets `IsTestProject` to true and it uses SpecFlow or Reqnroll, which write the tests during the build: yes.
+4. Otherwise no. So a helper library that uses a test framework and holds no test isn't a test project.
+
+- MSBuild's answers are those of the finished project, after `Directory.Build.props` and all other imported files. For several target frameworks, it is asked about the first. When MSBuild can't read a project, only the project file counts, and `ProjectSourceReason` says so.
+- MSBuild alone isn't enough: the package `xunit.core` calls every library that uses it a test project.
+- No method of a project that uses a test framework is chosen for an experiment, whether it is a test project or not.
+
+Saved in: `csharp_projects.build_metadata`: `IsTestProject`, `TestProjectReason`, `TestFrameworks` and `ProjectSource`. Decided by: `ProjectRules.TestProject`.
+
+### found-tests
+
+**Are the tests that were found the ones that ran?**
+
+1. **The run** is the one of the repository's own tests, in its own image the first of the check. A skipped test gives a result too, so it counts as one that ran.
+2. **The same test:** the class and the method have the same name. A test that a class gets from its base class is the one of the base class.
+3. **`ran-not-found`:** a test gave a result, and TestMap didn't find it.
+4. **`found-not-run`:** TestMap found a test, and it gave no result.
+
+- This only lists. No test is added to the ones that were found, and none is taken away.
+- Methods with the same name in one class count as one, because the results don't name the parameters.
+- Results with a name of their own, such as NUnit's `TestName`, don't say which method they belong to. When a class has some, the reason of its tests without a result says so.
+- Without any result there is nothing to compare, and the reason says that.
+
+Saved in: `test_detection_differences`, one row for each such test with its reason, and the counts in `environment_records` under `found-tests`. Decided by: `FoundTestRules.Compare`.
 
 ## Environment
 
@@ -30,19 +82,6 @@ The answers are saved before the first run, one row for each question, in the ta
 the value, the source (`ci`, `global.json`, `project file` or `default`), the file and the line, and the
 reason in words. The log has them too, and `project-validation.csv` of `collect-tests` has them in the column
 `Environment`.
-
-### test-projects
-
-**Which projects hold tests?**
-
-1. The project file sets `IsTestProject` to true.
-2. The project's name ends with `.Tests`.
-3. It references a package with `Microsoft.NET.Test.Sdk`, `xunit`, `nunit` or `mstest` in its name.
-4. Otherwise it isn't a test project.
-
-- The third step also finds a helper library that references xUnit but holds no test.
-
-Saved in: `csharp_projects.build_metadata`: `IsTestProject` and `TestProjectReason`. Decided by: `ProjectRules.TestProjectReason`.
 
 ### ci-job
 
@@ -219,7 +258,7 @@ An experiment asks these for every repository, after its own tests have run.
 **Which methods are looked at?**
 
 1. It is a method of the repository as it was cloned: no constructor or property, no generated code, nothing TestMap added.
-2. It isn't in a test class, a test project, or a folder or project named `test` or `tests`.
+2. It isn't in a test class, a project that holds tests or uses a test framework, or a folder or project named `test` or `tests`.
 3. The run of the repository's own tests measured its line coverage, and that coverage is between `MinCoverageThreshold` and `MaxCoverageThreshold` (0% to 99% by default).
 
 - Only coverage that was matched to exactly this method counts. A method without a measurement is left out; it doesn't count as 0%.
@@ -398,7 +437,8 @@ Each group has a version, which goes up when one of its rules decides differentl
 
 | Rules | Version |
 |---|---|
-| Environment | `environment-4` |
-| Choosing methods | `selection-1` |
+| Finding tests | `tests-1` |
+| Environment | `environment-5` |
+| Choosing methods | `selection-2` |
 | Results | `outcome-2` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |

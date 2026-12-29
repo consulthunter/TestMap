@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using TestMap.Models.Code;
 using TestMap.Rules;
+using TestMap.Services.StaticAnalysis.TestDetection;
 
 namespace TestMap.Services.ProjectDiscovery;
 
@@ -18,22 +19,30 @@ public partial class ProjectBuildAnalysisService : IProjectBuildAnalysisService
         "wasm"
     };
 
-    public Task<ProjectBuildMetadataModel> AnalyzeAsync(Project project)
+    private readonly FinishedProjectReader _finishedProjects = new();
+
+    public async Task<ProjectBuildMetadataModel> AnalyzeAsync(Project project)
     {
         if (string.IsNullOrWhiteSpace(project.FilePath) || !File.Exists(project.FilePath))
-            return Task.FromResult(new ProjectBuildMetadataModel { Notes = "Project file path is missing." });
+            return new ProjectBuildMetadataModel { Notes = "Project file path is missing." };
 
         var projectFile = ProjectFileAnalysis.Read(project.FilePath);
         var nearestGlobalJson = FindNearestGlobalJson(project.FilePath);
         var sdkVersion = GlobalJsonSdk.Read(nearestGlobalJson).Version;
         var (buildTargets, buildTargetsLine) = ReadBuildTargets(projectFile);
         var targetPlatformIdentifier = projectFile.GetProperty("TargetPlatformIdentifier");
-        var testProjectReason = ProjectRules.TestProjectReason(project.Name, projectFile);
+        var finished = _finishedProjects.Read(project.FilePath);
+        var testFrameworks = FindTestFrameworks(project, finished);
+        // A project without a framework can't hold a test, and compiling every project here would take long.
+        var exampleTest = testFrameworks.Count == 0
+            ? null
+            : await ProjectTestFinder.FindTestAsync(project, testFrameworks);
+        var testProject = ProjectRules.TestProject(finished, testFrameworks, exampleTest);
         var windows = ProjectRules.WindowsRequirement(projectFile, buildTargets, buildTargetsLine);
         var executionSupport = ResolveExecutionSupport(buildTargets, targetPlatformIdentifier);
         var coverageCollector = ResolveCoverageCollector(projectFile);
 
-        return Task.FromResult(new ProjectBuildMetadataModel
+        return new ProjectBuildMetadataModel
         {
             BuildTargets = buildTargets,
             BuildTargetsLine = buildTargetsLine,
@@ -43,8 +52,11 @@ public partial class ProjectBuildAnalysisService : IProjectBuildAnalysisService
             RuntimeIdentifier = projectFile.GetProperty("RuntimeIdentifier"),
             RuntimeIdentifiers = ProjectRules.SplitList(projectFile.GetProperty("RuntimeIdentifiers")),
             TargetPlatformIdentifier = targetPlatformIdentifier,
-            IsTestProject = testProjectReason != null,
-            TestProjectReason = testProjectReason ?? string.Empty,
+            IsTestProject = testProject.IsTestProject,
+            TestProjectReason = testProject.Reason,
+            TestFrameworks = testFrameworks,
+            ProjectSource = finished.Source,
+            ProjectSourceReason = finished.Problem,
             UsesWindowsDesktop = IsTrue(projectFile.GetProperty("UseWPF")) ||
                                  IsTrue(projectFile.GetProperty("UseWindowsForms")),
             WindowsRequirement = windows.Requirement,
@@ -59,7 +71,32 @@ public partial class ProjectBuildAnalysisService : IProjectBuildAnalysisService
                 coverageCollector,
                 windows.Requirement,
                 executionSupport)
-        });
+        };
+    }
+
+    /// <summary>
+    /// The frameworks that the compiler gets. When there are none, the packages may just not have loaded: then the ones that
+    /// the project and the projects it uses ask for.
+    /// </summary>
+    private List<string> FindTestFrameworks(Project project, FinishedProject finished)
+    {
+        var loaded = ProjectTestFinder.FindFrameworks(project);
+        if (loaded.Count > 0) return loaded.ToList();
+
+        var named = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var open = new Stack<FinishedProject>([finished]);
+        while (open.TryPop(out var current))
+        {
+            named.UnionWith(current.Packages.Select(TestFramework.FromPackage)
+                .Concat(current.References.Select(TestFramework.FromAssembly))
+                .OfType<TestFramework>()
+                .Select(x => x.Name));
+            foreach (var path in current.ProjectReferences)
+                if (seen.Add(path) && File.Exists(path)) open.Push(_finishedProjects.Read(path));
+        }
+
+        return named.Order(StringComparer.Ordinal).ToList();
     }
 
     private static (List<string> Targets, int? Line) ReadBuildTargets(ProjectFileAnalysis projectFile)

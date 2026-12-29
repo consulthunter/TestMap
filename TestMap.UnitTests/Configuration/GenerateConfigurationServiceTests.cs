@@ -68,7 +68,6 @@ public sealed class GenerateConfigurationServiceTests : IDisposable
         Assert.Equal(GenerationContextMode.ChainedHistory, config.TestingConfig.GenerationConfig.ContextMode);
         Assert.True(config.TestingConfig.GenerationConfig.Steps.EnableScenario);
         Assert.True(config.TestingConfig.GenerationConfig.Steps.EnableRoslynValidation);
-        Assert.Equal(3, config.TestingConfig.TestingFrameworks.Count);
         Assert.Equal("gpt-3.5-turbo", config.AiProviderConfig.OpenAi.Model);
         Assert.Equal("http://localhost:10000/", config.AiProviderConfig.Ollama.Endpoint);
         Assert.Equal("http://localhost:11434/", config.AiProviderConfig.CustomOpenAi.Endpoint);

@@ -20,8 +20,14 @@ agent container that rewrites a file with LF endings does not leave a phantom mo
 ## 2. Project Discovery
 
 The discovery steps locate solutions, C# projects, test projects, source files, and test files.
-Framework configuration tells TestMap which attributes count as tests, such as `Fact`, `Theory`,
-`Test`, or `TestMethod`.
+No setting names a test framework. MSBuild gives each project as it is after all its imported files, so packages
+from a `Directory.Build.props` count too, and the compiler says what each attribute is. So TestMap finds the tests of
+xUnit, NUnit, MSTest and TUnit, of packages that build on them, and of a project's own attributes.
+When a project's packages can't be restored, it compares the names of the attributes and saves that it did.
+[The rules](reference/rules.md#finding-tests) say it exactly.
+
+After the repository's own tests have run, TestMap compares them with the tests it found. The table
+`test_detection_differences` lists each one that ran and wasn't found, or was found and gave no result, with the reason.
 
 Projects are loaded with the .NET SDK on the machine, also when they target an older .NET. If
 `global.json` asks for an SDK that isn't installed, TestMap takes the `sdk` part out of the file while it

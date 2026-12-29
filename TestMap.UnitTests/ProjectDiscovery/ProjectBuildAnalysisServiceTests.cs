@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using TestMap.Models.Code;
 using TestMap.Services.ProjectDiscovery;
+using TestMap.UnitTests.StaticAnalysis.TestDetection;
 
 namespace TestMap.UnitTests.ProjectDiscovery;
 
@@ -51,13 +52,15 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         Assert.Equal("net8.0", metadata.DefaultBuildTarget);
         Assert.Equal(Path.Combine(rootPath, "global.json"), metadata.GlobalJsonPath);
         Assert.Equal("10.0.100", metadata.SdkVersion);
-        Assert.True(metadata.IsTestProject);
+        Assert.Equal(["xUnit"], metadata.TestFrameworks);
+        Assert.True(metadata.IsTestCode);
         Assert.False(metadata.UsesWindowsDesktop);
         Assert.Equal(WindowsRequirementType.NotRequired, metadata.WindowsRequirement);
         Assert.Equal(ExecutionSupportType.Supported, metadata.ExecutionSupport);
         Assert.Equal(CoverageCollectorType.Coverlet, metadata.CoverageCollector);
         Assert.Equal(3, metadata.BuildTargetsLine);
-        Assert.Equal("The project's name ends with .Tests.", metadata.TestProjectReason);
+        Assert.False(metadata.IsTestProject);
+        Assert.Equal("It uses xUnit, but holds no test that can run.", metadata.TestProjectReason);
         Assert.Contains("targets: net8.0, net10.0", metadata.Notes);
         Assert.Contains("coverage: Coverlet", metadata.Notes);
         Assert.Contains("windows: NotRequired", metadata.Notes);
@@ -92,7 +95,6 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         // Assert
         Assert.Equal(["net8.0-windows10.0.19041"], metadata.BuildTargets);
         Assert.Equal("net8.0-windows10.0.19041", metadata.DefaultBuildTarget);
-        Assert.True(metadata.IsTestProject);
         Assert.True(metadata.UsesWindowsDesktop);
         Assert.Equal(WindowsRequirementType.Required, metadata.WindowsRequirement);
         Assert.Equal(ExecutionSupportType.Supported, metadata.ExecutionSupport);
@@ -294,10 +296,10 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         var metadata = await service.AnalyzeAsync(CreateProject("QualityChecks", projectPath));
 
         // Assert
-        Assert.True(metadata.IsTestProject);
+        Assert.False(metadata.IsTestProject);
         Assert.Equal(CoverageCollectorType.MicrosoftCodeCoverage, metadata.CoverageCollector);
         Assert.Equal(WindowsRequirementType.NotRequired, metadata.WindowsRequirement);
-        Assert.Equal("The project file sets IsTestProject.", metadata.TestProjectReason);
+        Assert.Equal("It uses no test framework and holds no test.", metadata.TestProjectReason);
     }
 
     /// <summary>
@@ -410,9 +412,54 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         var metadata = await CreateService().AnalyzeAsync(CreateProject("PackageUpdateProject", projectPath));
 
         // Assert
-        Assert.True(metadata.IsTestProject);
+        Assert.Equal(["NUnit"], metadata.TestFrameworks);
         Assert.Equal(CoverageCollectorType.MicrosoftCodeCoverage, metadata.CoverageCollector);
-        Assert.Equal("The project references NUnit.", metadata.TestProjectReason);
+    }
+
+    /// <summary>
+    /// The code decides: xUnit's own packages call every library that uses them a test project.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("public class ParserTests { [Fact] public void Reads() { } }", true, "It holds tests, such as ParserTests.Reads.")]
+    [InlineData("public abstract class Spec { [Fact] public void Holds() { } } public class JsonSpec : Spec { }", true, "It holds tests, such as JsonSpec.Holds.")]
+    [InlineData("public abstract class Spec { [Fact] public void Holds() { } }", false, "It uses xUnit, but holds no test that can run.")]
+    [InlineData("public class SlowFactAttribute : FactAttribute { } public static class Helper { public static void Wait() { } }", false, "It uses xUnit, but holds no test that can run.")]
+    public async Task AnalyzeAsync_ProjectThatUsesAFramework_IsATestProjectOnlyWithATest(
+        string code, bool expected, string reason)
+    {
+        var projectPath = await WriteProjectFileAsync(
+            CreateTemporaryDirectory(),
+            "Sample",
+            "<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>");
+
+        var metadata = await CreateService().AnalyzeAsync(FrameworkAssemblies.CreateProject(
+            projectPath, "using Xunit; " + code, FrameworkAssemblies.XUnit));
+
+        Assert.Equal(expected, metadata.IsTestProject);
+        Assert.Equal(reason, metadata.TestProjectReason);
+        Assert.Equal(["xUnit"], metadata.TestFrameworks);
+        Assert.True(metadata.IsTestCode);
+    }
+
+    /// <summary>Without its packages the compiler finds no framework, so the names in the project and the code count.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task AnalyzeAsync_WhenThePackagesDidNotLoad_FindsTheTestsByName()
+    {
+        var projectPath = await WriteProjectFileAsync(
+            CreateTemporaryDirectory(),
+            "Sample",
+            "<Project><ItemGroup><PackageReference Include=\"TUnit\" Version=\"1.0.0\" /></ItemGroup></Project>");
+
+        var metadata = await CreateService().AnalyzeAsync(FrameworkAssemblies.CreateProject(
+            projectPath, "public class ParserTests { [Test] public void Reads() { } }"));
+
+        Assert.Equal(["TUnit"], metadata.TestFrameworks);
+        Assert.True(metadata.IsTestProject);
+        Assert.Equal(
+            "It holds tests, such as ParserTests.Reads. Nothing sets IsTestProject, so dotnet test may leave it out.",
+            metadata.TestProjectReason);
     }
 
     /// <summary>

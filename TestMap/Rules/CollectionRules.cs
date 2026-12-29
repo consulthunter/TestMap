@@ -45,7 +45,7 @@ public static class CollectionRules
             $"image={image}; stryker-concurrency={strykerConcurrency}; rules={RuleVersions.All}");
     }
 
-    [Rule(RuleGroup.Environment, 12, CollectionId, "Are the results of an earlier collection used again?",
+    [Rule(RuleGroup.Environment, 11, CollectionId, "Are the results of an earlier collection used again?",
         Steps =
         [
             "**`collect-tests`:** never. It always runs the tests and mutation testing.",

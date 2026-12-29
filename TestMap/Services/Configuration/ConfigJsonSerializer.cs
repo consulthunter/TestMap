@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using TestMap.Models.Configuration.Testing;
 
 namespace TestMap.Services.Configuration;
 
@@ -15,26 +14,7 @@ public static class ConfigJsonSerializer
             WriteIndented = true
         };
         options.Converters.Add(new FriendlyEnumJsonConverterFactory());
-        options.Converters.Add(new FrameworkConfigJsonConverter());
         return options;
-    }
-
-    private sealed class FrameworkConfigJsonConverter : JsonConverter<IFrameworkConfig>
-    {
-        public override IFrameworkConfig? Read(ref Utf8JsonReader reader, Type typeToConvert,
-            JsonSerializerOptions options)
-        {
-            var framework = JsonSerializer.Deserialize<FrameworkConfig>(ref reader, options);
-            return framework ?? new FrameworkConfig();
-        }
-
-        public override void Write(Utf8JsonWriter writer, IFrameworkConfig value, JsonSerializerOptions options)
-        {
-            JsonSerializer.Serialize(writer, new FrameworkConfig
-            {
-                patterns = value.patterns ?? new List<string>()
-            }, options);
-        }
     }
 
     private sealed class FriendlyEnumJsonConverterFactory : JsonConverterFactory

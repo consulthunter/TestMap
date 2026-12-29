@@ -33,6 +33,9 @@ public class MemberEntityConfiguration : IEntityTypeConfiguration<MemberEntity>
         builder.Property(x => x.DocString).HasColumnName("doc_string");
         builder.Property(x => x.FullString).HasColumnName("full_string");
         builder.Property(x => x.IsTestMember).HasColumnName("is_test_member").IsRequired();
+        builder.Property(x => x.TestFramework).HasColumnName("test_framework").HasDefaultValue(string.Empty).IsRequired();
+        builder.Property(x => x.TestDetection).HasColumnName("test_detection").HasDefaultValue(string.Empty).IsRequired();
+        builder.Property(x => x.TestDetectionReason).HasColumnName("test_detection_reason").HasDefaultValue(string.Empty).IsRequired();
         builder.Property(x => x.IsGenerated).HasColumnName("is_generated").IsRequired();
         builder.OwnsOne(x => x.Location, location =>
         {

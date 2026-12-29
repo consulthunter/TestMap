@@ -781,6 +781,12 @@ Instruction:
             structured);
     }
 
+    /// <summary>The framework in a prompt. Without a known one the existing tests in the prompt have to show it.</summary>
+    private static string NameOf(string testFramework)
+    {
+        return testFramework.Length > 0 ? testFramework : "C#";
+    }
+
     private static string BuildFallbackScenario(GenerationPromptEvidence evidence)
     {
         return $"Generate a focused test for {evidence.MethodName} using the available method and test context.";
@@ -832,7 +838,7 @@ Respond with only the scenario description, 1-2 sentences.";
 For this method:
 {request.MethodSignature}
 
-Generate an appropriate test method name following {request.TestFramework} conventions.
+Generate an appropriate test method name following {NameOf(request.TestFramework)} conventions.
 The name should clearly describe what is being tested.
 Respond with only the method name, nothing else.";
     }
@@ -950,7 +956,7 @@ Respond with only JSON.";
 Action plan:
 {JsonSerializer.Serialize(actionPlan)}
 
-Generate appropriate assertions using {request.TestFramework} assertion syntax.
+Generate appropriate assertions using {NameOf(request.TestFramework)} assertion syntax.
 The assertions should verify the expected behavior described in the scenario.
 
 Example test for reference:
@@ -986,7 +992,7 @@ Respond with only JSON.";
 
         var mutationEvidence = BuildMutationEvidencePromptBlock(request);
 
-        return $@"Write the complete final {request.TestFramework} test method for this target method:
+        return $@"Write the complete final {NameOf(request.TestFramework)} test method for this target method:
 {request.MethodBody}
 
 Scenario:
@@ -1036,7 +1042,7 @@ Coverage gaps to target:
 Requirements:
 - Return a complete test method only, not a scaffold or outline
 - Use the requested method name
-- Include an appropriate test attribute for {request.TestFramework}
+- Include an appropriate test attribute for {NameOf(request.TestFramework)}
 - Include an XML doc comment describing the scenario
 - Include // Arrange, // Act, // Assert comments
 - Follow the selected access path. Do not call non-public target members directly unless the access path explicitly allows it.
@@ -1170,7 +1176,7 @@ Respond with only the complete test method code wrapped in ```.";
             ? string.Join("\n", availablePackages.Select(p => $"  {p}"))
             : "  (none listed — use only well-known BCL namespaces and the source project's namespaces)";
 
-        return $@"Write a new {request.TestFramework} test method to extend this existing test file.
+        return $@"Write a new {NameOf(request.TestFramework)} test method to extend this existing test file.
 
 Target method:
 {request.MethodBody}
@@ -1235,7 +1241,7 @@ Return a JSON object matching this schema exactly, wrapped in ```json fences:
 {{
   ""usingsToAdd"": [""Fully.Qualified.Namespace""],
   ""helperMethodsToAdd"": [""private static ReturnType HelperName(...) {{ ... }}""],
-  ""testMethod"": ""[{request.TestFramework}Attribute]\npublic void {methodName}() {{ ... }}"",
+  ""testMethod"": ""[{NameOf(request.TestFramework)}Attribute]\npublic void {methodName}() {{ ... }}"",
   ""testMethodName"": ""{methodName}"",
   ""integrationRationale"": ""One sentence explaining what additions are needed and why.""
 }}
@@ -1245,7 +1251,7 @@ Rules:
   Only include namespaces NOT already in the file. Only use namespaces from the packages listed above.
 - helperMethodsToAdd: complete C# method declarations. Only add helpers that are essential and not already present.
 - testMethod: complete, valid C# method declaration including attributes and XML doc comment.
-  Include // Arrange, // Act, // Assert comments. Follow {request.TestFramework} conventions.
+  Include // Arrange, // Act, // Assert comments. Follow {NameOf(request.TestFramework)} conventions.
 - testMethodName: must match the method name declared in testMethod.
 - All usingsToAdd and helperMethodsToAdd entries must be valid C# that can be inserted verbatim.
 - Do not reproduce the full test file. Do not modify existing tests.
@@ -1275,7 +1281,7 @@ Respond with only the JSON object wrapped in ```json.";
             ? string.Join("\n", availablePackages.Select(p => $"  {p}"))
             : "  (none listed - use only well-known BCL namespaces and the source project's namespaces)";
 
-        return $@"Add exactly one new {request.TestFramework} test method to this existing test file.
+        return $@"Add exactly one new {NameOf(request.TestFramework)} test method to this existing test file.
 
 Use the evidence below to choose the best single behavior to test. Prefer one valid,
 terminating, high-confidence test over a broad brittle test. Do not try to cover every
@@ -1326,7 +1332,7 @@ Return a JSON object matching this schema exactly, wrapped in ```json fences:
 {{
   ""usingsToAdd"": [""Fully.Qualified.Namespace""],
   ""helperMethodsToAdd"": [""private static ReturnType HelperName(...) {{ ... }}""],
-  ""testMethod"": ""[{request.TestFramework}Attribute]\npublic void TestMethodName() {{ ... }}"",
+  ""testMethod"": ""[{NameOf(request.TestFramework)}Attribute]\npublic void TestMethodName() {{ ... }}"",
   ""testMethodName"": ""TestMethodName"",
   ""integrationRationale"": ""One sentence explaining what additions are needed and why.""
 }}
@@ -1338,7 +1344,7 @@ Rules:
   Only include namespaces NOT already in the file. Only use namespaces from the packages listed above.
 - helperMethodsToAdd: complete C# method declarations. Only add helpers that are essential and not already present.
 - testMethod: complete, valid C# method declaration including attributes and XML doc comment.
-  Include // Arrange, // Act, // Assert comments. Follow {request.TestFramework} conventions.
+  Include // Arrange, // Act, // Assert comments. Follow {NameOf(request.TestFramework)} conventions.
 - Do not reproduce the full test file. Do not modify existing tests.
 - Do not include any explanation outside the JSON block.
 

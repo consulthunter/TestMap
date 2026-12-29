@@ -66,7 +66,7 @@ public sealed class TestBootstrapService : ITestBootstrapService
         if (!detection.ShouldBootstrap) return new TestBootstrapPlan { Detection = detection };
 
         var sourceProject = _context.Project.Projects
-            .Where(x => !x.BuildMetadata.IsTestProject)
+            .Where(x => !x.BuildMetadata.IsTestCode)
             .OrderByDescending(x => x.DocumentFilePaths.Count)
             .ThenBy(x => x.FilePath, StringComparer.OrdinalIgnoreCase)
             .FirstOrDefault();
@@ -141,6 +141,8 @@ public sealed class TestBootstrapService : ITestBootstrapService
                 BuildTargets = [targetFramework],
                 DefaultBuildTarget = targetFramework,
                 IsTestProject = true,
+                TestProjectReason = "TestMap made it for the new tests.",
+                TestFrameworks = [_context.Project.Config.TestingConfig.GenerationConfig.Bootstrap.DefaultFramework],
                 CoverageCollector = sourceProject.BuildMetadata.CoverageCollector,
                 Notes =
                     $"Bootstrapped {_context.Project.Config.TestingConfig.GenerationConfig.Bootstrap.DefaultFramework} test project."

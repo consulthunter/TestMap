@@ -98,6 +98,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CollectCoverageResultsService>();
         services.AddScoped<CollectMutationTestingResultsService>();
         services.AddScoped<CollectTestResultsService>();
+        services.AddScoped<FoundTestsCheck>();
         services.AddScoped<CollectTestsResultWriter>();
         services.AddScoped<MapCoverageService>();
         services.AddScoped<MapMutationService>();

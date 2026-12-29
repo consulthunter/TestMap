@@ -227,6 +227,7 @@ public class BuildTestService : IBuildTestService
         result.DbProjectId = _context.Project.DbId;
         await _resultCollector.LinkCoverageReportAsync(testRunId, LatestCoverageReport);
         if (LatestTestResults.Count > 0) await _testResultRepository.InsertAsync(LatestTestResults, testRunId);
+        if (request.IsBaseline) await _resultCollector.CheckFoundTestsAsync(_runId);
         if (_latestMutationReports.Count > 0)
             await _resultCollector.PersistMutationReportsAsync(
                 testRunId,
@@ -1119,9 +1120,14 @@ public class BuildTestService : IBuildTestService
                 answer.Reason);
         if (environment.Warning is { } warning) _context.Project.Logger?.Warning("{Warning}", warning);
 
-        if (!GetProjectsForSolutions(solutionFilenames).Any(project => project.BuildMetadata.IsTestProject))
-            throw new InvalidOperationException(
-                $"No test projects were found for baseline solution(s): {string.Join(", ", solutionFilenames)}.");
+        var projects = GetProjectsForSolutions(solutionFilenames).ToList();
+        if (projects.Any(project => project.BuildMetadata.IsTestProject)) return;
+        var close = projects
+            .Where(project => project.BuildMetadata.IsTestCode)
+            .Select(project => $" {Path.GetFileName(project.FilePath)}: {project.BuildMetadata.TestProjectReason}");
+        throw new InvalidOperationException(
+            $"No test projects were found for baseline solution(s): {string.Join(", ", solutionFilenames)}." +
+            string.Concat(close));
     }
 
     private IEnumerable<CSharpProjectModel> GetProjectsForSolutions(List<string> solutionFilenames)
