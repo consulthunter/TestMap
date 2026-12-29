@@ -53,6 +53,7 @@ public sealed class RepositorySourceArchiveTests : IDisposable
         _repository.Write(".git/hooks/pre-commit", "secret");
         _repository.Write(".git/FETCH_HEAD", "secret");
 
+        Assert.Equal(expected, RepositorySourceArchive.NeedsGit(_repository.Directory, commit));
         Assert.Equal(expected, RepositorySourceArchive.Write(_repository.Directory, commit, ["A.sln"], _archive));
 
         var entries = Read();
@@ -60,6 +61,14 @@ public sealed class RepositorySourceArchiveTests : IDisposable
         Assert.Equal(expected, entries.Keys.Any(x => x.StartsWith(".git/objects/", StringComparison.Ordinal)));
         Assert.DoesNotContain(entries.Values, x => x.Contains("secret", StringComparison.Ordinal));
         Assert.DoesNotContain(entries.Keys, x => x.Contains("hooks", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void NeedsGit_WithoutThatCommit_IsFalse()
+    {
+        Assert.False(RepositorySourceArchive.NeedsGit(_repository.Directory, new string('a', 40)));
+        Assert.False(RepositorySourceArchive.NeedsGit(Path.Combine(_repository.Directory, "none"), new string('a', 40)));
     }
 
     /// <summary>

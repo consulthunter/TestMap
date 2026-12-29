@@ -33,3 +33,7 @@ coverage/
 !.claude/skills/
 !.claude/references/
 .agents/
+# The images saved on this machine, beside any target file (Docs/SETUP.md)
+images.yaml
+images.yaml.lock
+.images.yaml.*.tmp

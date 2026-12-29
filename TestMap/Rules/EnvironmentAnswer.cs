@@ -40,8 +40,11 @@ public sealed class EnvironmentInput
     /// <summary>What the repository's workflow files say. Every rule asks the job chosen from them first.</summary>
     public CiReading Ci { get; init; } = CiReading.None;
 
-    /// <summary>The name for an image of the repository's own, or null when this run uses the shared one.</summary>
-    public string? RepositoryImage { get; init; }
+    /// <summary>
+    /// Gives the name for an image of the repository's own, from the .NET versions and the build configuration in it.
+    /// Null when this run uses the shared one.
+    /// </summary>
+    public Func<ImageDotNet, string?, string>? RepositoryImage { get; init; }
 }
 
 /// <summary>The environment of one repository: every answer, and what steers the run.</summary>
@@ -74,6 +77,9 @@ public sealed class RepositoryEnvironment
         ? null
         : $"The CI job {ValueOf(CiRules.JobId)} runs only {ValueOf(CiRules.TestProjectsId)} test projects. " +
           $"It leaves out {string.Join(", ", NotRunByCi)}, which run with its settings all the same.";
+
+    /// <summary>The image that the tests run in: a name of the repository's own, or <see cref="ImageRules.SharedImage"/>.</summary>
+    public string Image => ValueOf(ImageRules.ImageId);
 
     private string ValueOf(string question)
     {

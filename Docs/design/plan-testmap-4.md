@@ -155,7 +155,7 @@ gets both results ([#90](https://github.com/consulthunter/testmap/issues/90)).
 - One mutant that never ends counts as killed in one run and as timed out in another. That depends on how many
   processors the container has, not on the image, and the score counts both the same.
 
-**Not tried:** a repository with a CI workflow.
+A small repository with a CI workflow was tried later. It was built by its workflow, and its image was kept.
 
 To build one yourself, start with a config of its own, whose target file is `TestMap/Data/example.yaml` and whose log, temp
 and output folders are new and empty. No other experiment may be running. Then:
@@ -174,6 +174,9 @@ results, coverage and a mutation score.
 anything is built on it.
 
 ### Keep it and use it again ([#48](https://github.com/consulthunter/testmap/issues/48), [#49](https://github.com/consulthunter/testmap/issues/49))
+
+**Built for `collect-tests`** (#48): [saved images](../SETUP.md#saved-images). A second run on the same commit builds nothing.
+Experiments still use the shared image, until #49.
 
 - The name holds the repository, the commit, and a fingerprint of the .NET image and the recipe. The commit never
   changes, so only a new .NET image or a new recipe retires an image.

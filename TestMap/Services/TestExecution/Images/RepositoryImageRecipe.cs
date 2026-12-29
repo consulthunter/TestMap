@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -33,6 +34,15 @@ internal static partial class RepositoryImageRecipe
 
     internal const string BaseSdk = "10.0.405";
 
+    /// <summary>
+    /// Part of the fingerprint. Raise it when TestMap calls the runner in another way or reads its results in
+    /// another way, since a saved image has the runner of its day in it. A change to the text below needs nothing.
+    /// </summary>
+    private const int RunnerVersion = 1;
+
+    /// <summary>The first line that <see cref="Create"/> adds to the .NET image. What comes after it is the repository's own.</summary>
+    internal const string FirstLine = $"ENV DOTNET_ROOT={DotNetDirectory}";
+
     private const string DotNetDirectory = "/usr/share/dotnet";
 
     private static readonly JsonSerializerOptions Json = new()
@@ -57,13 +67,38 @@ internal static partial class RepositoryImageRecipe
         foreach (var solution in solutions) Require(IsSafePath(solution), "The path of a solution");
         if (configuration != null) Require(SafeConfiguration().IsMatch(configuration), "The build configuration");
         Require(SafeImage().IsMatch(toolsImage), "The name of the shared image in the config");
+        return Write(dotnet, solutions, configuration, toolsImage, includesGit);
+    }
 
+    /// <summary>
+    /// Twelve characters that stand for everything the recipe says, the exact .NET image included. The name of the
+    /// shared image isn't part of it, and neither is its id: that one is new after every build, also when the tools in
+    /// it are the same. <c>images.yaml</c> has it.
+    /// </summary>
+    public static string Fingerprint(
+        ImageDotNet dotnet,
+        IReadOnlyList<string> solutions,
+        string? configuration,
+        bool includesGit)
+    {
+        // Nothing is run here, so an unsafe value is no danger. Create refuses it before the image is built.
+        var text = $"{RunnerVersion}\n{Write(dotnet, solutions, configuration, string.Empty, includesGit)}";
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..12];
+    }
+
+    private static string Write(
+        ImageDotNet dotnet,
+        IReadOnlyList<string> solutions,
+        string? configuration,
+        string toolsImage,
+        bool includesGit)
+    {
         var text = new StringBuilder();
         void Line(string line = "") => text.Append(line).Append('\n');
 
         Line("# Written by TestMap. Each stage is one phase of the build.");
         Line($"FROM {BaseImage} AS sdk");
-        Line($"ENV DOTNET_ROOT={DotNetDirectory}");
+        Line(FirstLine);
         Line("# A test runs on the .NET it was built for. If that isn't here, on the next newer one.");
         Line("ENV DOTNET_ROLL_FORWARD=Major");
         Line("# The audit compares old packages with today's list, and a warning can stop a restore.");
