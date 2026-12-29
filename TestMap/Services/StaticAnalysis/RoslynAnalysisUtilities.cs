@@ -108,6 +108,12 @@ internal static class RoslynAnalysisUtilities
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     }
 
+    /// <summary>Empty for a type without a namespace, where the compiler writes <c>&lt;global namespace&gt;</c>.</summary>
+    public static string ResolveNamespace(ISymbol symbol)
+    {
+        return symbol.ContainingNamespace is { IsGlobalNamespace: false } named ? named.ToDisplayString() : string.Empty;
+    }
+
     public static string ResolveMemberName(ISymbol symbol)
     {
         return symbol is IMethodSymbol { MethodKind: MethodKind.Constructor }

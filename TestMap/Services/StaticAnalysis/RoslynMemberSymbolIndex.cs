@@ -121,7 +121,7 @@ public sealed class RoslynMemberSymbolIndex
         var containingType = symbol.ContainingType;
         var qualifiedName = containingType == null
             ? string.Empty
-            : $"{containingType.ContainingNamespace}.{containingType.Name}.{RoslynAnalysisUtilities.ResolveMemberName(symbol)}";
+            : $"{RoslynAnalysisUtilities.ResolveNamespace(containingType)}.{containingType.Name}.{RoslynAnalysisUtilities.ResolveMemberName(symbol)}";
         // A member is identified partly by its body, so a method that has been edited leaves an
         // earlier version behind under the same qualified name. Prefer the newest.
         return _byQualifiedName.TryGetValue(qualifiedName, out var candidates)

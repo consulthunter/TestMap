@@ -92,6 +92,7 @@ public sealed class FoundTestsCheck(
                 ReadBases(x.FullString),
                 x.FilePath,
                 x.BuildMetadata.IsTestProject,
+                x.BuildMetadata.BuildTargets,
                 methods[x.Id].ToList()))
             .ToList();
     }

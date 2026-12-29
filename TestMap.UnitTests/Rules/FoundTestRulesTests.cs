@@ -59,7 +59,7 @@ public sealed class FoundTestRulesTests
             x => Assert.StartsWith("The class has no method of that name", x.Reason),
             x =>
             {
-                Assert.Equal("/src/sample.tests.dll", x.ProjectPath);
+                Assert.Equal(Project, x.ProjectPath);
                 Assert.StartsWith("The class isn't in the code", x.Reason);
             });
     }
@@ -83,16 +83,59 @@ public sealed class FoundTestRulesTests
             [
                 ("N.ParserTests.Other", "Other tests of its project ran."),
                 ("N.SpecTests.Abstract", "Its class is abstract, and no class that inherits from it gave a result for it."),
-                ("N.CaseTests.Named", "Its class has results with names of their own, so this one may have run."),
+                ("N.CaseTests.Named", "Its class has results that match no method, so this one may have run."),
                 ("N.LibraryTests.Helps", "Its project isn't a test project."),
                 ("N.SilentTests.Quiet", "No test of its project gave a result.")
             ],
             comparison.Differences.Select(x => (x.Test, x.Reason)));
     }
 
-    private static FoundTest Ran(string method)
+    /// <summary>The same test file can be part of several projects, and the results name the assembly.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Compare_ClassOfSeveralProjects_NamesTheProjectThatRanTheTest()
     {
-        return new FoundTest($"/src/sample.tests.dll {method}", $"/src/sample.tests.dll {method}", true, "Passed");
+        var comparison = FoundTestRules.Compare(
+            [Ran("N.ParserTests.Writes", "/src/bin/debug/net9.0/new.tests.dll")],
+            [Class("ParserTests", project: "tests/Old.Tests.csproj"), Class("ParserTests", project: "tests/New.Tests.csproj")]);
+
+        Assert.Equal("tests/New.Tests.csproj", Assert.Single(comparison.Differences).ProjectPath);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Compare_ProjectWithSeveralFrameworks_SaysThatTheCodeIsReadForOne()
+    {
+        const string note = "for one, and the project lists several.";
+        AnalyzedClass[] classes = [Class("ReaderTests", methods: [Test("Reads"), Test("OnlyOnOldDotNet")])
+            with { Frameworks = ["net472", "net9.0"] }];
+
+        var comparison = FoundTestRules.Compare(
+            [Ran("N.ReaderTests.Reads"), Ran("N.SpanTests.Slices")], classes);
+
+        Assert.Equal(
+            ["N.SpanTests.Slices", "N.ReaderTests.OnlyOnOldDotNet"],
+            comparison.Differences.Select(x => x.Test));
+        Assert.All(comparison.Differences, x => Assert.EndsWith(note, x.Reason));
+    }
+
+    /// <summary>NUnit's <c>TestName = "ReadsAnEmptyFile"</c> looks like a method, and the results don't tell them apart.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Compare_OwnNameThatLooksLikeAMethod_IsSaidForTheTestWithoutAResult()
+    {
+        var comparison = FoundTestRules.Compare(
+            [Ran("N.ParserTests.ReadsAnEmptyFile")], [Class("ParserTests", methods: Test("Reads"))]);
+
+        Assert.Collection(
+            comparison.Differences,
+            x => Assert.Contains("the test has a name of its own", x.Reason),
+            x => Assert.Equal("Its class has results that match no method, so this one may have run.", x.Reason));
+    }
+
+    private static FoundTest Ran(string method, string assembly = "/src/sample.tests.dll")
+    {
+        return new FoundTest($"{assembly} {method}", $"{assembly} {method}", true, "Passed");
     }
 
     private AnalyzedMethod Test(string name) => new(_nextId++, name, true);
@@ -108,6 +151,6 @@ public sealed class FoundTestRulesTests
         bool isInTestProject = true,
         params AnalyzedMethod[] methods)
     {
-        return new AnalyzedClass(ns, name, isAbstract, bases == null ? [] : [bases], project, isInTestProject, methods);
+        return new AnalyzedClass(ns, name, isAbstract, bases == null ? [] : [bases], project, isInTestProject, ["net8.0"], methods);
     }
 }
