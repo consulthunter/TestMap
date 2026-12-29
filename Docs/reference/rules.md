@@ -153,6 +153,7 @@ Saved in: `environment_records`. Decided by: `EnvironmentRules.TestCommand`.
 
 - When its own image can't be built or doesn't pass its check, the repository fails with the phase and the reason. TestMap never takes the shared image instead.
 - The image is saved and used again. Its name ends in a fingerprint of the recipe, so another .NET image or another recipe gives another name. When only an image with another fingerprint or with other versions of the tools is there, the repository fails with `image_changed`, unless the setting `RebuildChanged` allows a new one.
+- Tools that nobody knows are never taken for the same ones. When the shared image has no label with its tools, the repository fails with `image_tools` until `setup` has built it again.
 - So a repository's results in `collect-tests` and in `experiment` come from different images until experiments start from the same one ([#49](https://github.com/consulthunter/testmap/issues/49)).
 
 Saved in: `environment_records`, and `image/<run>/image-check.json` in the output folder. Decided by: `ImageRules.Image`.

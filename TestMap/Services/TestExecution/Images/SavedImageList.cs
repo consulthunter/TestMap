@@ -20,6 +20,9 @@ public sealed class SavedImageList(string path)
 
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
 
+    /// <summary>For one reading or writing, which another one holds up only for a moment.</summary>
+    private static readonly TimeSpan ShortWait = TimeSpan.FromSeconds(5);
+
     private static readonly ISerializer Serializer = new SerializerBuilder()
         .WithNamingConvention(UnderscoredNamingConvention.Instance)
         .DisableAliases()
@@ -43,7 +46,16 @@ public sealed class SavedImageList(string path)
 
     public async Task<IReadOnlyList<SavedImage>> ReadAsync()
     {
-        return File.Exists(Path) ? Read(await File.ReadAllTextAsync(Path)) : [];
+        if (!File.Exists(Path)) return [];
+        var yaml = await RetryAsync(ShortWait, async () =>
+        {
+            // Whoever replaces the file meanwhile shouldn't fail because of this.
+            await using var file = new FileStream(
+                Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(file, Encoding.UTF8);
+            return await reader.ReadToEndAsync();
+        });
+        return Read(yaml);
     }
 
     /// <summary>Adds the image, in place of an older entry with the same name.</summary>
@@ -88,7 +100,35 @@ public sealed class SavedImageList(string path)
         if (document.SchemaVersion != SchemaVersion)
             throw new InvalidDataException(
                 $"The list of saved images has version {document.SchemaVersion}, and this TestMap reads version {SchemaVersion}.");
-        return document.Images ?? [];
+        return (document.Images ?? []).Select(Complete).ToList();
+    }
+
+    /// <summary>An entry without these says nothing about an image. The rest can be empty.</summary>
+    private static SavedImage Complete(SavedImage? image, int index)
+    {
+        var missing = image switch
+        {
+            null => "anything in it",
+            _ when string.IsNullOrWhiteSpace(image.Image) => "an image",
+            _ when string.IsNullOrWhiteSpace(image.ImageId) => "an image_id",
+            _ when string.IsNullOrWhiteSpace(image.Repository) => "a repository",
+            _ when string.IsNullOrWhiteSpace(image.Commit) => "a commit",
+            _ => null
+        };
+        if (missing != null)
+            throw new InvalidDataException(
+                $"The list of saved images can't be used: entry {index + 1} is without {missing}. Take it out, and the " +
+                "next run checks that image again.");
+        return image! with
+        {
+            ToolsImageId = image.ToolsImageId ?? string.Empty,
+            Tools = image.Tools ?? string.Empty,
+            Sdks = image.Sdks ?? [],
+            RuntimesOf = image.RuntimesOf ?? [],
+            SavedAtUtc = image.SavedAtUtc ?? string.Empty,
+            TestMethodsSha256 = image.TestMethodsSha256 ?? string.Empty,
+            Rules = image.Rules ?? string.Empty
+        };
     }
 
     /// <summary>Several repositories, and several runs of TestMap, can write at the same time.</summary>
@@ -97,19 +137,30 @@ public sealed class SavedImageList(string path)
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
         await using var held = await LockAsync();
         var changed = Write(change(await ReadAsync()));
-        await new AtomicFilePublisher().PublishAsync(Path, Encoding.UTF8.GetBytes(changed));
+        // On Windows, a file that someone is reading can't be replaced at that moment.
+        await RetryAsync(ShortWait, async () =>
+        {
+            await new AtomicFilePublisher().PublishAsync(Path, Encoding.UTF8.GetBytes(changed));
+            return true;
+        });
     }
 
-    private async Task<FileStream> LockAsync()
+    private Task<FileStream> LockAsync()
     {
-        var deadline = DateTimeOffset.UtcNow + LongestWait;
+        // The system lets go of it when the process ends, however it ends. The file stays: were it deleted, two could
+        // hold a file of this name at once.
+        return RetryAsync(LongestWait, () => Task.FromResult(
+            new FileStream(Path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)));
+    }
+
+    private static async Task<T> RetryAsync<T>(TimeSpan longest, Func<Task<T>> attempt)
+    {
+        var deadline = DateTimeOffset.UtcNow + longest;
         while (true)
         {
             try
             {
-                // The system lets go of it when the process ends, however it ends. The file stays: were it deleted,
-                // two could hold a file of this name at once.
-                return new FileStream(Path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                return await attempt();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && DateTimeOffset.UtcNow < deadline)
             {

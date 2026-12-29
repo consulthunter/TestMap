@@ -4,11 +4,12 @@ namespace TestMap.Services.TestExecution.Images;
 
 /// <summary>An image of a repository as Docker has it.</summary>
 /// <param name="Name">With its tag, or null when another image took the name over.</param>
-public sealed record DockerImage(string? Name, string Id, DateTimeOffset? CreatedAt);
+public sealed record DockerImage(string? Name, string Id);
 
 /// <summary>
 /// Asks Docker about the images of repositories, and removes them. Only images with both of version 4's labels are
-/// ever listed, so nothing else can be removed through here.
+/// ever listed. That isn't enough to remove one, since an image that is built on another inherits its labels: it also
+/// needs a name that only TestMap gives.
 /// </summary>
 public sealed class RepositoryImagesInDocker(IDockerCli docker, string context)
 {
@@ -20,14 +21,14 @@ public sealed class RepositoryImagesInDocker(IDockerCli docker, string context)
         [
             "image", "ls", "--no-trunc",
             "--filter", $"label={DockerNames.VersionLabel}", "--filter", $"label={DockerNames.RepositoryImageLabel}",
-            "--format", "{{.Repository}}:{{.Tag}}\t{{.ID}}\t{{.CreatedAt}}"
+            "--format", "{{.Repository}}:{{.Tag}}\t{{.ID}}"
         ]);
         return result.StdOut
             .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.Split(Separator))
-            .Where(parts => parts.Length == 3)
+            .Where(parts => parts.Length == 2)
             .Select(parts => new DockerImage(
-                parts[0].Contains("<none>", StringComparison.Ordinal) ? null : parts[0], parts[1], ReadTime(parts[2])))
+                parts[0].Contains("<none>", StringComparison.Ordinal) ? null : parts[0], parts[1]))
             .ToList();
     }
 
@@ -39,13 +40,32 @@ public sealed class RepositoryImagesInDocker(IDockerCli docker, string context)
         return result.ExitCode == 0 ? result.StdOut.Trim() : null;
     }
 
-    /// <summary>The versions of Stryker and the coverage tools, which the shared image has as a label. Empty without one.</summary>
-    public async Task<string> ReadToolsAsync(string sharedImage)
+    /// <summary>
+    /// When the image got its name. When it was made says less: with every layer from Docker's cache, a new image is as
+    /// old as those.
+    /// </summary>
+    public async Task<DateTimeOffset?> ReadNamedAtAsync(string image)
+    {
+        var result = await docker.RunDockerAsync(
+            ["--context", context, "image", "inspect", "--format", "{{json .Metadata.LastTagTime}}", image]);
+        return result.ExitCode == 0 &&
+               DateTimeOffset.TryParse(
+                   result.StdOut.Trim().Trim('"'), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) &&
+               time.Year > 1
+            ? time
+            : null;
+    }
+
+    /// <summary>
+    /// The versions of Stryker and the coverage tools. The shared image has them as a label, and hands them on to the
+    /// images of repositories. Empty without one, which means unknown.
+    /// </summary>
+    public async Task<string> ReadToolsAsync(string image)
     {
         var result = await docker.RunDockerAsync(
         [
             "--context", context, "image", "inspect", "--format",
-            $"{{{{index .Config.Labels \"{DockerNames.ToolsLabel}\"}}}}", sharedImage
+            $"{{{{index .Config.Labels \"{DockerNames.ToolsLabel}\"}}}}", image
         ]);
         var tools = result.ExitCode == 0 ? result.StdOut.Trim() : string.Empty;
         return tools == "<no value>" ? string.Empty : tools;
@@ -72,11 +92,16 @@ public sealed class RepositoryImagesInDocker(IDockerCli docker, string context)
         return size;
     }
 
-    /// <summary>Never by force: Docker then keeps an image that a container still uses.</summary>
-    /// <returns>What Docker said against it, or null when it is gone.</returns>
-    public async Task<string?> RemoveAsync(string nameOrId)
+    /// <summary>
+    /// Removes the image if it has a name of TestMap's and is still the one with this id. Never by force: Docker then
+    /// keeps an image that a container still uses.
+    /// </summary>
+    /// <returns>What stands against it, or null when it is gone.</returns>
+    public async Task<string?> RemoveAsync(string name, string id)
     {
-        var result = await docker.RunDockerAsync(["--context", context, "image", "rm", nameOrId]);
+        if (!RepositoryImageName.IsOwn(name)) return "TestMap doesn't give such names.";
+        if (await FindIdAsync(name) != id) return "Another image has the name now, or none.";
+        var result = await docker.RunDockerAsync(["--context", context, "image", "rm", name]);
         return result.ExitCode == 0 ? null : result.StdErr.Trim();
     }
 
@@ -88,16 +113,5 @@ public sealed class RepositoryImagesInDocker(IDockerCli docker, string context)
             ? result
             : throw new ProcessExecutionException(
                 "docker", string.Join(" ", all), result.StdOut, result.StdErr, result.ExitCode);
-    }
-
-    /// <summary>Docker writes "2026-12-29 14:12:01 +0000 UTC", with the name of the zone at the end.</summary>
-    private static DateTimeOffset? ReadTime(string text)
-    {
-        var parts = text.Split(' ');
-        return parts.Length >= 3 && DateTimeOffset.TryParseExact(
-            string.Join(' ', parts.Take(3)), "yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture,
-            DateTimeStyles.None, out var time)
-            ? time
-            : null;
     }
 }

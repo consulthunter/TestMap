@@ -188,7 +188,7 @@ When an image can't be made, the repository fails with a category that names the
 | `image_sdk` | .NET can't be installed |
 | `image_restore` | the packages can't be restored |
 | `image_build` | the repository doesn't build |
-| `image_tools` | the shared validation image is missing, or its tools can't be copied |
+| `image_tools` | the shared validation image is missing, doesn't say which tools are in it (run `setup` again), or its tools can't be copied |
 | `image_check` | the tests ran, but found nothing or not the same test methods each time |
 | `image_changed` | an image of this commit is saved, but the recipe or the tools are others now |
 
@@ -197,7 +197,7 @@ When an image can't be made, the repository fails with a category that names the
 An image is used again: the next `collect-tests` on the same commit builds nothing, and runs the tests once for its
 baseline. What is known about each image is in **`images.yaml`, beside the target file**, with its id, size, date and
 number of tests. The file is about this machine, so git ignores it. When an image isn't in it, the next run checks that
-image again and adds it.
+image again and adds it. When an entry is broken, the run stops and names it.
 
 ```powershell
 dotnet run --project .\TestMap\TestMap.csproj -- images list --config <config>
@@ -208,19 +208,28 @@ dotnet run --project .\TestMap\TestMap.csproj -- images prune --yes --config <co
 - **Flaky tests** are listed with the image: the tests that passed in one of the three check runs and failed in another.
   `images list` has their number, `images.yaml` their names, and `image-check.json` the outcome of each run. The rule is
   [flaky-test](reference/rules.md#flaky-test).
-- **`images prune`** without a choice takes what nothing uses any more: images that a newer one replaced, and unchecked
-  ones that are older than a day. `--repository <owner>/<name>` takes every image of one repository, and `--all` takes
-  every one. It removes nothing without `--yes`, and never an image that isn't TestMap 4's.
-- **When the recipe or the tools change,** a repository with a saved image fails with `image_changed`, because results
-  from two images don't belong in one study. Set
+- **`images prune`** without a choice takes what nothing uses any more: older images of a commit that has a newer one,
+  and unchecked ones that are older than a day. `--repository <owner>/<name>` takes every image of one repository, and
+  `--all` takes those of every one. It removes nothing without `--yes`, and it covers the images of every target file.
+- **What prune shows but leaves alone:** an image from before names had a fingerprint, unless you choose it with
+  `--repository` or `--all`. Also any image whose name isn't one of TestMap's: Docker gives whatever is built on a
+  repository's image the same labels, so only the name tells. That includes an image that lost its name to a rebuilt
+  one. Remove it yourself with `docker image rm <id>`.
+- **When the recipe or the tools change,** or nothing says which tools a saved image has, its repository fails with
+  `image_changed`, because results from two images don't belong in one study. Set
   [`Docker.RepositoryImages.RebuildChanged`](CONFIG.md#runtimeconfig) to build a new one.
 - **Size limit:** when the saved images reach `Docker.RepositoryImages.SizeLimitGb`, a new image is still built, checked
-  and used, and then removed. The log says so, and `image-check.json` has `"saved": false`.
+  and used, and then removed. It keeps its `-unchecked` name meanwhile. The log says so, and `image-check.json` has
+  `"saved": false`. An image that was there before is never removed for the limit.
 - **`docker system prune -a` would remove them all.** Docker's build cache is separate and also grows:
-  `docker builder prune` empties it, and Docker Desktop's disk file on Windows doesn't shrink by itself.
+  `docker builder prune` empties it for every project on the machine, and Docker Desktop's disk file on
+  Windows doesn't shrink by itself.
 - **For another machine or an archive:** `images export --repository <owner>/<name> --output <file>.tar` writes the image,
-  and its entry as `<file>.tar.yaml`. `images import --input <file>.tar` loads it there, and refuses a file that holds
-  anything else.
+  and its entry as `<file>.tar.yaml`. When one commit has several images, `--fingerprint` chooses one.
+  `images import --input <file>.tar` loads it there. It checks every part of the file and refuses one that holds
+  anything but that image, then gives Docker a clean copy, so it needs the size of the file once more in the temporary
+  folder. It never replaces an image. The file holds other people's code and packages, so don't publish it. And import
+  only files you trust: the check says that the image is the one in the entry, not that its content is harmless.
 
 ### Fixed versions
 
