@@ -1,3 +1,4 @@
+using System.Formats.Tar;
 using TestMap.Services.TestExecution;
 using TestMap.Services.TestExecution.Images;
 
@@ -21,6 +22,9 @@ internal sealed class FakeDocker : IDockerCli
     /// </summary>
     public string[]?[] Runs { get; set; } = [["a"], ["a"], ["a"]];
 
+    /// <summary>Whether each run leaves two results, as for a project whose first coverage collector finds nothing.</summary>
+    public bool RunsTestsTwice { get; set; }
+
     /// <summary>Every command without the context.</summary>
     public List<string> Commands => Calls.Select(x => string.Join(" ", x.Skip(2))).ToList();
 
@@ -39,7 +43,7 @@ internal sealed class FakeDocker : IDockerCli
             case "build":
                 Assert.True(File.Exists(Path.Combine(arguments[^1], "source.tar")));
                 Stages.Add(After(arguments, "--target"));
-                return Stages[^1] == FailingStage ? Result(1, "", "#9 building\n  error NU1: x\n") : Result(0);
+                return Stages[^1] == FailingStage ? Result(1, "", "#9 building\n#9 0.800   error NU1: x\n") : Result(0);
             case "image" when arguments[3] == "inspect":
                 return HasTools ? Result(0, "sha256:id\n") : Result(1);
             case "run":
@@ -70,8 +74,16 @@ internal sealed class FakeDocker : IDockerCli
         var trx = ContainerResultsTests.Trx(tests
             .Select((x, i) => ($"{i}", "a.dll", x.TrimEnd('!'), x.EndsWith('!') ? "Failed" : "Passed", x.TrimEnd('!').Split('(')[0]))
             .ToArray());
-        await ContainerResultsTests.Archive(ContainerResultsTests.File($"coverage/run{number}.trx", trx))
-            .CopyToAsync(output);
+        var files = new List<PaxTarEntry> { ContainerResultsTests.File($"coverage/run{number}.trx", trx) };
+        if (RunsTestsTwice)
+        {
+            files.Add(ContainerResultsTests.File($"coverage/first{number}.trx", trx));
+            files.Add(ContainerResultsTests.File(
+                $"coverage/collection_{_runId}.json",
+                ContainerResultsTests.Collection(("X", $"first{number}.trx"), ("Y", $"run{number}.trx"))));
+        }
+
+        await ContainerResultsTests.Archive([.. files]).CopyToAsync(output);
         return Result(0);
     }
 

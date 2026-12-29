@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using System.Xml;
 using Serilog.Events;
 using TestMap.App;
@@ -36,7 +37,7 @@ public sealed class RepositoryImageRequest
 /// Builds a repository's own image, checks it by running the tests three times without a network, and keeps it
 /// only if every run finds the same tests. See <see cref="ImageRules"/> for the decisions.
 /// </summary>
-public sealed class RepositoryImageService(ProjectContext context, IDockerCli docker)
+public sealed partial class RepositoryImageService(ProjectContext context, IDockerCli docker)
 {
     private static readonly JsonSerializerOptions ReportJson = new()
     {
@@ -230,9 +231,13 @@ public sealed class RepositoryImageService(ProjectContext context, IDockerCli do
         {
             context.Project.Logger?.Information(
                 "Checking the image: test run {Number} of {Count}.", number, ImageRules.CheckRuns);
-            var exitCode = await RunAsync(request, image, $"check-{number}", arguments, "coverage", archive =>
+            var coverage = Path.Combine(results.FullName, ContainerResults.CoverageFolder);
+            var exitCode = await RunAsync(request, image, $"check-{number}", arguments, ContainerResults.CoverageFolder, archive =>
             {
                 Unpack(archive, results.FullName);
+                // Only for the comparison of the runs. The baseline in the database still gets both results, as in the
+                // shared image: https://github.com/consulthunter/testmap/issues/90
+                ContainerResults.RemoveRepeatedResults(coverage, request.RunId);
                 if (number > 1) return;
                 archive.Position = 0;
                 UnpackIntoCheckout(archive);
@@ -241,7 +246,6 @@ public sealed class RepositoryImageService(ProjectContext context, IDockerCli do
             var tests = new List<FoundTest>();
             var runDirectory = Path.Combine(reportDirectory, $"run-{number}");
             Directory.CreateDirectory(runDirectory);
-            var coverage = Path.Combine(results.FullName, "coverage");
             var files = Directory.Exists(coverage)
                 ? Directory.GetFiles(coverage, "*.trx").Order(StringComparer.Ordinal).ToArray()
                 : [];
@@ -300,7 +304,8 @@ public sealed class RepositoryImageService(ProjectContext context, IDockerCli do
         {
             await RequireAsync(request,
             [
-                "run", "-d", "--name", name, .. labels, "--network", "none", image,
+                // Without "never", Docker would look for a missing image on Docker Hub, where anyone can use the name.
+                "run", "-d", "--pull", "never", "--name", name, .. labels, "--network", "none", image,
                 "python3", "-m", "testmap_runner", .. runnerArguments
             ]);
             var waited = await RequireAsync(request, ["wait", name]);
@@ -403,12 +408,16 @@ public sealed class RepositoryImageService(ProjectContext context, IDockerCli do
 
     private static string FirstError(string output)
     {
-        var line = output.Split('\n').Select(x => x.Trim())
+        // Docker starts each line with the number of the step and the seconds, such as "#6 0.800 ".
+        var line = output.Split('\n').Select(x => StepOfDocker().Replace(x, string.Empty).Trim())
             .FirstOrDefault(x => x.Contains("error ", StringComparison.OrdinalIgnoreCase) ||
                                  x.Contains("error:", StringComparison.OrdinalIgnoreCase));
         if (line == null) return string.Empty;
         return " " + (line.Length <= 300 ? line : line[..300] + "…");
     }
+
+    [GeneratedRegex(@"\A#[0-9]+ (?:[0-9]+\.[0-9]+ )?")]
+    private static partial Regex StepOfDocker();
 
     private static string LastLines(string output)
     {
