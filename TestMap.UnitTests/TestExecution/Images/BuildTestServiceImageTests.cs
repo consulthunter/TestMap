@@ -117,7 +117,7 @@ public sealed class BuildTestServiceImageTests : IAsyncLifetime
         Assert.Null(run.FailureAnalysis);
         Assert.Contains(_docker.Commands, x => x.Contains("dotnet-stryker", StringComparison.Ordinal));
         Assert.Empty(_docker.Images);
-        Assert.StartsWith("image rm testmap4/repo/owner/name:", _docker.Commands[^1]);
+        Assert.Matches(@"\Aimage rm testmap4/repo/owner/name:.*-unchecked\z", _docker.Commands[^1]);
     }
 
     [Fact]

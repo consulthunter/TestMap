@@ -326,6 +326,7 @@ public sealed class RepositoryImageServiceTests : IDisposable
         await _service.PrepareAsync(_request);
         ForgetWhatRan();
         // The list is gone, or the image under the name is another one.
+        _docker.ToolsOf["sha256:other"] = "stryker 1";
         if (isListed) _docker.Images[_request.Name] = "sha256:other";
         else File.Delete(ListPath);
 
@@ -335,7 +336,65 @@ public sealed class RepositoryImageServiceTests : IDisposable
         Assert.Equal(3, _docker.Commands.Count(x => x.StartsWith("run ", StringComparison.Ordinal)));
         var saved = Assert.Single(SavedImageList.Read(File.ReadAllText(ListPath)));
         Assert.Equal(_docker.Images[_request.Name], saved.ImageId);
-        Assert.Empty(saved.Tools);
+        // From the label of the image itself, since the list doesn't know.
+        Assert.Equal("stryker 1", saved.Tools);
+    }
+
+    /// <summary>Without the label nobody knows which Stryker an image has, and unknown isn't the same as equal.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Prepare_WhenTheSharedImageDoesNotSayItsTools_StopsBeforeAnythingIsBuiltOrUsed()
+    {
+        _docker.Tools = string.Empty;
+        var first = await Assert.ThrowsAsync<RepositoryImageException>(() => _service.PrepareAsync(_request));
+        Assert.Empty(_docker.Stages);
+
+        _docker.Tools = "stryker 1";
+        await _service.PrepareAsync(_request);
+        ForgetWhatRan();
+        _docker.Tools = string.Empty;
+        var second = await Assert.ThrowsAsync<RepositoryImageException>(() => _service.PrepareAsync(_request));
+
+        Assert.All([first, second], x => Assert.Equal(ImagePhase.Tools, x.Phase));
+        Assert.All([first, second], x => Assert.Contains("Run setup", x.Message));
+        Assert.DoesNotContain(_docker.Commands, x => x.StartsWith("run ", StringComparison.Ordinal));
+    }
+
+    /// <summary>Such entries exist: they were written while the shared image had no label.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Prepare_WhenNothingSaysTheToolsOfTheSavedImage_StopsUnlessARebuildIsAllowed(bool hasTools)
+    {
+        await _service.PrepareAsync(_request);
+        ForgetWhatRan();
+        _docker.ToolsOf.Clear();
+        File.WriteAllText(ListPath, File.ReadAllText(ListPath).Replace("tools: stryker 1", "tools: ''"));
+        _docker.HasTools = hasTools;
+
+        var error = await Assert.ThrowsAsync<RepositoryImageException>(() => _service.PrepareAsync(_request));
+
+        Assert.Equal(ImagePhase.Changed, error.Phase);
+        Assert.StartsWith("Nothing says which tools the saved image has", error.Message);
+        Assert.DoesNotContain(_docker.Commands, x => x.StartsWith("run ", StringComparison.Ordinal));
+        if (!hasTools) return;
+
+        _config.RuntimeConfig.Docker.RepositoryImages.RebuildChanged = true;
+        Assert.True(await _service.PrepareAsync(_request));
+        Assert.Equal("stryker 1", Assert.Single(SavedImageList.Read(File.ReadAllText(ListPath))).Tools);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Prepare_WithABrokenList_BuildsNothing()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(ListPath)!);
+        File.WriteAllText(ListPath, "schema_version: 1\nimages:\n-\n");
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => _service.PrepareAsync(_request));
+
+        Assert.Empty(_docker.Stages);
     }
 
     [Theory]
@@ -354,6 +413,8 @@ public sealed class RepositoryImageServiceTests : IDisposable
         Assert.Equal(ImagePhase.Changed, error.Phase);
         Assert.Contains(newTools ? "(stryker 1) than the shared image has now (stryker 2)" : _request.Name, error.Message);
         Assert.Contains("RebuildChanged", error.Message);
+        // Without a choice, prune keeps the only image of a commit.
+        Assert.Contains("`images prune --repository Owner/Name`", error.Message);
         Assert.Empty(_docker.Stages);
 
         _config.RuntimeConfig.Docker.RepositoryImages.RebuildChanged = true;
@@ -376,12 +437,65 @@ public sealed class RepositoryImageServiceTests : IDisposable
 
         Assert.False(await _service.PrepareAsync(second));
 
-        Assert.Contains(second.Name, _docker.Images.Keys);
+        // It never gets the name of a saved image, and Stryker finds it all the same.
+        Assert.Equal([_request.Name, second.Name + "-unchecked"], _docker.Images.Keys.Order(StringComparer.Ordinal));
+        await _service.RunMutationAsync(second, 0);
+        Assert.Contains($" {second.Name}-unchecked python3 ", _docker.Commands.Last(x => x.StartsWith("run ", StringComparison.Ordinal)));
         Assert.Equal((true, false), (Report().GetProperty("kept").GetBoolean(), Report().GetProperty("saved").GetBoolean()));
         Assert.Single(SavedImageList.Read(File.ReadAllText(ListPath)));
         Assert.Single(log, x => x.Level == LogEventLevel.Warning);
         await _service.RemoveAsync(second);
         Assert.Equal([_request.Name], _docker.Images.Keys);
+    }
+
+    /// <summary>The list belongs to one folder of targets, and Docker to all of them.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Prepare_AtTheLimit_KeepsAnImageThatWasThereBefore()
+    {
+        await _service.PrepareAsync(_request);
+        _config.RuntimeConfig.Docker.RepositoryImages.SizeLimitGb = 1;
+        _config.RuntimeConfig.FilePaths.TargetFilePath = Path.Combine(_output, "others", "b.yaml");
+        _docker.History = "2000000000\tRUN build\n0\tENV DOTNET_ROOT=/usr/share/dotnet\n";
+
+        Assert.True(await _service.PrepareAsync(_request));
+        await _service.RemoveAsync(_request);
+
+        Assert.Equal([_request.Name], _docker.Images.Keys);
+        Assert.Single(SavedImageList.Read(File.ReadAllText(Path.Combine(_output, "others", SavedImageList.FileName))));
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Prepare_AtTheLimit_LeavesTheNameToTheImageThatItWouldHaveReplaced()
+    {
+        await _service.PrepareAsync(_request);
+        var before = _docker.Images[_request.Name];
+        _docker.Tools = "stryker 2";
+        _docker.History = "2000000000\tRUN build\n0\tENV DOTNET_ROOT=/usr/share/dotnet\n";
+        _config.RuntimeConfig.Docker.RepositoryImages.RebuildChanged = true;
+        _config.RuntimeConfig.Docker.RepositoryImages.SizeLimitGb = 1;
+
+        Assert.False(await _service.PrepareAsync(_request));
+        await _service.RemoveAsync(_request);
+
+        Assert.Equal(before, Assert.Single(_docker.Images).Value);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task TheLimit_CountsTheImagesOfEveryListButNothingElse()
+    {
+        _config.RuntimeConfig.Docker.RepositoryImages.SizeLimitGb = 1;
+        _docker.History = "400000000\tRUN build\n0\tENV DOTNET_ROOT=/usr/share/dotnet\n";
+        _docker.Images["someone/elses:1"] = "sha256:x";
+        _docker.Images["<none>:<none>"] = "sha256:y";
+        _docker.Images[_request.Name.Replace("owner/name", "owner/a")] = "sha256:a";
+        Assert.True(await _service.PrepareAsync(_request));
+
+        _docker.Images[_request.Name.Replace("owner/name", "owner/b")] = "sha256:b";
+
+        Assert.False(await _service.PrepareAsync(WithName(_request.Name.Replace("owner/name", "owner/c"))));
     }
 
     /// <summary>Only collect-tests uses an image of the repository's own. Experiments get one later.</summary>
