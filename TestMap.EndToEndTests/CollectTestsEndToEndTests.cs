@@ -190,10 +190,6 @@ public sealed class CollectTestsEndToEndTests : IDisposable
                         ValidationSdkAll = "testmap-runner"
                     }
                 },
-                Frameworks = new Dictionary<string, List<string>>
-                {
-                    ["xUnit"] = ["Fact", "Theory"]
-                },
                 Project =
                 {
                     KeepProjectFiles = true

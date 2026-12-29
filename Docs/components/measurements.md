@@ -190,6 +190,25 @@ version name `strength-1`. When you compare the lanes:
 
 The labels haven't been compared with labels by hand yet. Do that for about 100 tests before a paper uses them.
 
+## Finding tests
+
+Which methods are tests, of which framework, and which projects hold them, decides which methods an experiment can
+choose and what counts as a test everywhere else. The compiler and MSBuild answer that, not a list of names
+([rules](../reference/rules.md#finding-tests)).
+
+- **The framework belongs to one test,** in `members.test_framework`. The one in `objects` is what most tests of the
+  class have.
+- **Empty means unknown,** never NUnit. `members.test_detection_reason` says why. A prompt then names no framework, and
+  the existing tests in it show the way.
+- **`test_detection` is `name`** when the packages of the project didn't load. Such a test is less certain, since a name
+  can belong to anything.
+- **How well it worked** is in `environment_records` under `found-tests`: how many of the test methods that ran were found,
+  and how many were found and gave no result. `test_detection_differences` lists them.
+
+Models and agents get their methods from the same list, so it means the same for both.
+
+Decided in `TestRules`, `ProjectRules` and `FoundTestRules`.
+
 ## Versions that don't mix
 
 | Results from | With these | |
@@ -200,5 +219,6 @@ The labels haven't been compared with labels by hand yet. Do that for about 100 
 | before `token-accounting-v1` | later token counts | no. The counts covered other parts |
 | one `strength-` version | another | no |
 | one version of a group in `rules_version` | another | no, for what that group decides |
+| `tests-1` | results without a `tests-` version | no, for which methods are tests, their framework, and which methods can be chosen. Before it, tests were found by a list of names in the configuration |
 | `collect-tests` from `environment-3` on | `collect-tests` before it | no, for tests, coverage and mutation. They run on another .NET version, without a network and in another image. The `image` answer in `environment_records` says which |
 | `experiment` from `environment-4` on | `experiment` before it | no, for the same reason. A resumed experiment stops instead of mixing them |

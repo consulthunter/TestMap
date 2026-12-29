@@ -28,26 +28,6 @@
         }
       }
     },
-    "Frameworks": {
-      "NUnit": [
-        "Test",
-        "TestCase",
-        "TestCaseSource",
-        "Theory"
-      ],
-      "xUnit": [
-        "Fact",
-        "Theory"
-      ],
-      "MSTest": [
-        "TestMethod",
-        "DataSource"
-      ],
-      "Microsoft.VisualStudio.TestTools.UnitTesting": [
-        "TestMethod",
-        "DataSource"
-      ]
-    },
     "MaxConcurrency": 5,
     "RunDateFormat": "yyyy-MM-dd"
   },
@@ -88,29 +68,7 @@
         "RequireCoverageImprovement": true,
         "MinCoverageImprovement": 0
       }
-    },
-    "TestingFrameworks": [
-      {
-        "patterns": [
-          "Test",
-          "TestCase",
-          "TestCaseSource",
-          "Theory"
-        ]
-      },
-      {
-        "patterns": [
-          "Fact",
-          "Theory"
-        ]
-      },
-      {
-        "patterns": [
-          "TestMethod",
-          "DataSource"
-        ]
-      }
-    ]
+    }
   },
   "AiProviderConfig": {
     "OpenAi": {

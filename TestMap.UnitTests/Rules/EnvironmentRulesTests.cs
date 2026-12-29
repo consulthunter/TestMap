@@ -44,8 +44,8 @@ public sealed class EnvironmentRulesTests : IDisposable
     }
 
     /// <summary>
-    /// Each environment rule has one answer, under its own name and in the page's order. The first and the last two are
-    /// asked elsewhere: before there is a repository to look at, and once there is an image.
+    /// Each environment rule has one answer, under its own name and in the page's order. The last two are asked
+    /// elsewhere, once there is an image.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
@@ -54,7 +54,7 @@ public sealed class EnvironmentRulesTests : IDisposable
         var environment = EnvironmentRules.Decide(Input());
 
         Assert.Equal(
-            RuleCatalog.All.Where(x => x.Rule.Group == RuleGroup.Environment).Skip(1).SkipLast(2).Select(x => x.Rule.Id),
+            RuleCatalog.All.Where(x => x.Rule.Group == RuleGroup.Environment).SkipLast(2).Select(x => x.Rule.Id),
             environment.Answers.Select(x => x.Question));
     }
 

@@ -15,7 +15,6 @@ using TestMap.Models.Configuration.AiProviders.Google;
 using TestMap.Models.Configuration.AiProviders.Ollama;
 using TestMap.Models.Configuration.AiProviders.OpenAI;
 using TestMap.Models.Configuration.AiProviders;
-using TestMap.Models.Configuration.Testing.Framework;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Services.TestGeneration.Providers.Abstractions;
@@ -51,14 +50,6 @@ public class GenerateConfigurationService(string configurationFilePath, string b
             ["gemini"] = $"{SetupService.AgentToolImagePrefix}gemini:latest"
         };
 
-        config.RuntimeConfig.Frameworks = new Dictionary<string, List<string>>
-        {
-            ["NUnit"] = new() { "Test", "TestCase", "TestCaseSource", "Theory" },
-            ["xUnit"] = new() { "Fact", "Theory" },
-            ["MSTest"] = new() { "TestMethod", "DataSource" },
-            ["Microsoft.VisualStudio.TestTools.UnitTesting"] = new() { "TestMethod", "DataSource" }
-        };
-
         config.RuntimeConfig.Project.KeepProjectFiles = true;
 
         // Testing Configuration
@@ -74,13 +65,6 @@ public class GenerateConfigurationService(string configurationFilePath, string b
         config.TestingConfig.GenerationConfig.StepRetryDelayMs = 1000;
         config.TestingConfig.GenerationConfig.ContextMode = GenerationContextMode.ChainedHistory;
         config.TestingConfig.GenerationConfig.Steps.EnableRoslynValidation = true;
-
-        config.TestingConfig.TestingFrameworks.Add(new NunitConfig
-            { patterns = new List<string> { "Test", "TestCase", "TestCaseSource", "Theory" } });
-        config.TestingConfig.TestingFrameworks.Add(new XunitConfig
-            { patterns = new List<string> { "Fact", "Theory" } });
-        config.TestingConfig.TestingFrameworks.Add(new MsTestConfig
-            { patterns = new List<string> { "TestMethod", "DataSource" } });
 
         // AI Provider Configuration
         config.AiProviderConfig.OpenAi = new OpenAiConfig

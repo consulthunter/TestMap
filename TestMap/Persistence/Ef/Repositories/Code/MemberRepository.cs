@@ -119,6 +119,9 @@ public class MemberRepository
                 existing.FullString = model.FullString;
                 existing.IsGenerated = model.IsGenerated;
                 existing.IsTestMember = model.IsTestMember;
+                existing.TestFramework = model.TestFramework;
+                existing.TestDetection = model.TestDetection;
+                existing.TestDetectionReason = model.TestDetectionReason;
                 existing.Location = model.Location;
                 existing.ContentHash = model.ContentHash;
                 existing.Signature = model.Signature;
@@ -148,6 +151,9 @@ public class MemberRepository
                entity.FullString != model.FullString ||
                entity.IsGenerated != model.IsGenerated ||
                entity.IsTestMember != model.IsTestMember ||
+               entity.TestFramework != model.TestFramework ||
+               entity.TestDetection != model.TestDetection ||
+               entity.TestDetectionReason != model.TestDetectionReason ||
                entity.Location.StartLineNumber != model.Location.StartLineNumber ||
                entity.Location.BodyStartPosition != model.Location.BodyStartPosition ||
                entity.Location.EndLineNumber != model.Location.EndLineNumber ||

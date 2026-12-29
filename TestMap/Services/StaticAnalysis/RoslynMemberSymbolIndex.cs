@@ -68,7 +68,7 @@ public sealed class RoslynMemberSymbolIndex
                     sourceObject.Kind,
                     sourceFile.FilePath,
                     sourceProject.FilePath,
-                    sourceProject.BuildMetadata.IsTestProject,
+                    sourceProject.BuildMetadata.IsTestCode,
                     member.Location,
                     member.Signature))
             .ToListAsync(cancellationToken);
@@ -276,7 +276,7 @@ public sealed record RoslynMemberSymbolRow(
     string ObjectKind,
     string FilePath,
     string ProjectPath,
-    bool IsTestProject,
+    bool IsTestCode,
     CodeLocation Location,
     string Signature = "")
 {
@@ -285,13 +285,13 @@ public sealed record RoslynMemberSymbolRow(
         !IsTestMember &&
         !IsGenerated &&
         !IsTestObject &&
-        !IsTestProject &&
+        !IsTestCode &&
         !RoslynAnalysisUtilities.IsLikelyTestPath(FilePath) &&
         !RoslynAnalysisUtilities.IsLikelyTestPath(ProjectPath);
 
     public bool IsTestSupport =>
         IsTestObject ||
-        IsTestProject ||
+        IsTestCode ||
         RoslynAnalysisUtilities.IsLikelyTestPath(FilePath) ||
         RoslynAnalysisUtilities.IsLikelyTestPath(ProjectPath);
 }

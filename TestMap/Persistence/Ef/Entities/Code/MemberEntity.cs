@@ -13,6 +13,9 @@ public class MemberEntity
     public string DocString { get; set; } = string.Empty;
     public string FullString { get; set; } = string.Empty;
     public bool IsTestMember { get; set; }
+    public string TestFramework { get; set; } = string.Empty;
+    public string TestDetection { get; set; } = string.Empty;
+    public string TestDetectionReason { get; set; } = string.Empty;
     public bool IsGenerated { get; set; }
     public Location Location { get; set; } = new(0, 0, 0, 0);
     public string ContentHash { get; set; } = string.Empty;

@@ -18,6 +18,9 @@ public static class MemberMappingExtensions
             FullString = model.FullString,
             IsGenerated = model.IsGenerated,
             IsTestMember = model.IsTestMember,
+            TestFramework = model.TestFramework,
+            TestDetection = model.TestDetection,
+            TestDetectionReason = model.TestDetectionReason,
             Location = model.Location,
             Signature = model.Signature,
             OriginKind = model.OriginKind,
@@ -42,6 +45,11 @@ public static class MemberMappingExtensions
             entity.Signature,
             entity.OriginKind,
             entity.OriginAttemptId
-        );
+        )
+        {
+            TestFramework = entity.TestFramework,
+            TestDetection = entity.TestDetection,
+            TestDetectionReason = entity.TestDetectionReason
+        };
     }
 }

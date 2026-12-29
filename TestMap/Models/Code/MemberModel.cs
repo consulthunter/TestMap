@@ -25,6 +25,16 @@ public class MemberModel(
     public string DocString { get; set; } = docString;
     public string FullString { get; set; } = fullString;
     public bool IsTestMember { get; set; } = isTestMember;
+
+    /// <summary>The framework of a test. Empty for anything else, and for a test whose framework isn't known.</summary>
+    public string TestFramework { get; set; } = string.Empty;
+
+    /// <summary>How the test was found, one of <see cref="TestDetectionSource"/>. Empty when it isn't one.</summary>
+    public string TestDetection { get; set; } = string.Empty;
+
+    /// <summary>What decided that this is a test, and why its framework isn't known if it isn't.</summary>
+    public string TestDetectionReason { get; set; } = string.Empty;
+
     public bool IsGenerated { get; set; } = isGenerated;
     public string Signature { get; set; } = signature;
     public string OriginKind { get; set; } = originKind;

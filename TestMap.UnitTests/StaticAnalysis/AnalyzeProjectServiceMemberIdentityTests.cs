@@ -244,8 +244,8 @@ public sealed class AnalyzeProjectServiceMemberIdentityTests
                               namespace Source { public static class Checks { public static void Two(int x) => Xunit.Assert.Equal(2, x); } }
                               """;
         static string Tests(string helper, string added) => $$"""
+            using Xunit;
             namespace Source.Tests;
-            public class FactAttribute : System.Attribute { }
             public class ThingTests
             {
                 [Fact] public void Mined() { Helper(2); Source.Checks.Two(2); }
@@ -339,10 +339,6 @@ public sealed class AnalyzeProjectServiceMemberIdentityTests
     private static AnalyzeProjectService CreateService(TestMapDbContext db, Solution solution)
     {
         var config = new TestMapConfig();
-        config.RuntimeConfig.Frameworks = new Dictionary<string, List<string>>
-        {
-            ["xunit"] = ["Fact", "Theory", "InlineData"]
-        };
         var project = new ProjectModel(config: config)
         {
             DbId = 1,

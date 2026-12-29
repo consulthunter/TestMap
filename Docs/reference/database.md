@@ -16,6 +16,7 @@ itself when it opens a database:
 | Migration | What it does |
 |---|---|
 | `RemovePromptLabels` | drops the columns that held a test's category and intent, and what prompts said about the branches and inputs of a method |
+| `TestDetection` | adds a test's framework and how it was found to `members`, and the table `test_detection_differences` |
 
 ## The repository
 
@@ -23,10 +24,10 @@ itself when it opens a database:
 |---|---|---|
 | `projects` | the repository, with its address and commit | everything |
 | `csharp_solutions` | a solution | tracing calls from tests to methods, prompts |
-| `csharp_projects` | a C# project, and what its project file says | choosing methods, prompts |
+| `csharp_projects` | a C# project, whether it holds tests, and what its project file says | choosing methods, prompts |
 | `files` | a source file | choosing methods, prompts, code metrics |
 | `objects` | a class or another type | choosing methods, prompts, code metrics |
-| `members` | a method, property or field, in the version an attempt left it in | choosing methods, prompts, results |
+| `members` | a method, property or field, in the version an attempt left it in. For a test: its framework and how it was found ([rules](rules.md#test)) | choosing methods, prompts, results |
 | `member_relationships` | one member that uses another | choosing methods, prompts |
 | `invocations` | a call in a method | choosing methods, prompts, `Analysis/` |
 | `code_metrics` | the code metrics of a method or type | results, `Analysis/` |
@@ -40,6 +41,7 @@ itself when it opens a database:
 | Table | One row for | Read by |
 |---|---|---|
 | `environment_records` | an answer about the environment, with its source ([rules](rules.md#environment)) | `project-validation.csv`, experiments that use earlier results |
+| `test_detection_differences` | a test that ran and wasn't found, or was found and never ran ([rules](rules.md#found-tests)) | the log, and you |
 | `test_runs` | a run of tests | choosing methods, results, `Analysis/` |
 | `test_results` | a test in such a run | choosing methods, results, `Analysis/` |
 | `coverage_reports` | a coverage report | choosing methods, results, `Analysis/` |

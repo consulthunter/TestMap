@@ -614,6 +614,27 @@ namespace TestMap.Migrations
                         .HasDefaultValue("")
                         .HasColumnName("signature");
 
+                    b.Property<string>("TestDetection")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("test_detection");
+
+                    b.Property<string>("TestDetectionReason")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("test_detection_reason");
+
+                    b.Property<string>("TestFramework")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("test_framework");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ObjectEntityId", "Signature", "OriginKind", "OriginAttemptId");
@@ -2908,6 +2929,56 @@ namespace TestMap.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Testing.TestDetectionDifferenceEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("kind");
+
+                    b.Property<int?>("MemberId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("member_id");
+
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("RunId")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("run_id");
+
+                    b.Property<string>("Test")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("test");
+
+                    b.Property<string>("TestProject")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("test_project");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MemberId");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("test_detection_differences", (string)null);
+                });
+
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Testing.TestResultEntity", b =>
                 {
                     b.Property<int>("Id")
@@ -3411,6 +3482,22 @@ namespace TestMap.Migrations
                     b.Navigation("GeneratedTestExecution");
 
                     b.Navigation("Member");
+                });
+
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Testing.TestDetectionDifferenceEntity", b =>
+                {
+                    b.HasOne("TestMap.Persistence.Ef.Entities.Code.MemberEntity", null)
+                        .WithMany()
+                        .HasForeignKey("MemberId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("TestMap.Persistence.Ef.Entities.ProjectEntity", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Project");
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Testing.TestResultEntity", b =>

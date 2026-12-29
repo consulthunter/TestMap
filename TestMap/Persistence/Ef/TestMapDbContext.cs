@@ -33,6 +33,7 @@ public class TestMapDbContext : DbContext
     public DbSet<MutantEntity> Mutants => Set<MutantEntity>();
     public DbSet<TestResultEntity> TestResults => Set<TestResultEntity>();
     public DbSet<TestRunEntity> TestRuns => Set<TestRunEntity>();
+    public DbSet<TestDetectionDifferenceEntity> TestDetectionDifferences => Set<TestDetectionDifferenceEntity>();
     public DbSet<TestSmellEntity> TestSmells => Set<TestSmellEntity>();
     public DbSet<TestAssertionStrengthEntity> TestAssertionStrengths => Set<TestAssertionStrengthEntity>();
     public DbSet<ExperimentRunEntity> ExperimentRuns => Set<ExperimentRunEntity>();

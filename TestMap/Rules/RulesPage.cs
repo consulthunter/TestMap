@@ -13,12 +13,17 @@ public static class RulesPage
     private const string Intro = """
                                  # Rules
 
-                                 Which environment a repository's tests run in, which methods an experiment chooses, and what is reported
-                                 about a run and a test. A rule here is a decision that can change a result.
+                                 Which methods and projects count as tests, which environment they run in, which methods an experiment
+                                 chooses, and what is reported about a run and a test. A rule here is a decision that can change a result.
 
                                  This page is written from the code: each rule's text stands beside the function that decides, in a `[Rule]`
                                  attribute. Don't edit the page. Change the text there, then run the unit tests with `TESTMAP_UPDATE_DOCS=1`,
                                  which writes it again.
+                                 """;
+
+    private const string Tests = """
+                                 TestMap asks the project itself: the compiler for what an attribute is, and MSBuild for the project as it is
+                                 after all its imported files. No setting names a framework or an attribute.
                                  """;
 
     private const string Environment = """
@@ -99,6 +104,7 @@ public static class RulesPage
     {
         return group switch
         {
+            RuleGroup.Tests => "Finding tests",
             RuleGroup.Environment => "Environment",
             RuleGroup.Selection => "Choosing methods",
             RuleGroup.Outcome => "Results",
@@ -110,6 +116,7 @@ public static class RulesPage
     {
         return group switch
         {
+            RuleGroup.Tests => Tests,
             RuleGroup.Environment => Environment,
             RuleGroup.Selection => Selection,
             RuleGroup.Outcome => Outcome,

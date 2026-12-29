@@ -1406,7 +1406,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         builder.AppendLine($"Source project: {ToContainerWorkspacePath(context.SourceProjectPath, workspacePath)}");
         builder.AppendLine($"Test project: {ToContainerWorkspacePath(context.TestProjectPath, workspacePath)}");
         builder.AppendLine($"Test file: {ToContainerWorkspacePath(context.TestFilePath, workspacePath)}");
-        builder.AppendLine($"Test framework: {context.TestFramework}");
+        builder.AppendLine($"Test framework: {(context.TestFramework.Length > 0 ? context.TestFramework : "unknown, see the existing tests")}");
         builder.AppendLine();
         builder.AppendLine("Constructors:");
         builder.AppendLine(context.ConstructorSignatures);

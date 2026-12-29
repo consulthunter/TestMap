@@ -32,7 +32,6 @@ public class ProjectModel
     /// <param name="logsDirPath">Absolute path for the logs folder</param>
     /// <param name="outputDirPath">Absolute path for the output folder</param>
     /// <param name="tempDirPath">Absolute path for the temp directory.</param>
-    /// <param name="testingFrameworks">Testing frameworks defined in the config</param>
     /// <param name="docker">Supported docker images</param>
     /// <param name="scripts">Batch or shell scripts defined in the config</param>
     public ProjectModel(string gitHubUrl = "", string owner = "", string repoName = "", string runDate = "",
@@ -85,7 +84,6 @@ public class ProjectModel
     public string? OutputPath { get; set; }
     public string? LogsFilePath { get; private set; }
     public DateTimeOffset RunStartedAtUtc { get; }
-    public Dictionary<string, List<string>>? TestingFrameworks { get; set; }
     public Dictionary<string, string>? Docker { get; set; }
     public Dictionary<string, string>? Scripts { get; set; }
     public bool IsBaselineEstablished { get; set; }
