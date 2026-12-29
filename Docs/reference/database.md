@@ -35,7 +35,7 @@ that by itself when it opens a database.
 
 | Table | One row for | Read by |
 |---|---|---|
-| `environment_records` | an answer about the environment, with its source ([rules](rules.md#environment)) | `project-validation.csv` |
+| `environment_records` | an answer about the environment, with its source ([rules](rules.md#environment)) | `project-validation.csv`, experiments that use earlier results |
 | `test_runs` | a run of tests | choosing methods, results, `Analysis/` |
 | `test_results` | a test in such a run | choosing methods, results, `Analysis/` |
 | `coverage_reports` | a coverage report | choosing methods, results, `Analysis/` |
@@ -55,7 +55,7 @@ that by itself when it opens a database.
 | `candidate_methods` | a method that was chosen | resuming, results, `Analysis/` |
 | `candidate_cohorts` | a saved list of methods for several runs | runs that reuse it |
 | `candidate_cohort_members` | a method in such a list | runs that reuse it |
-| `candidate_baselines` | the measurements of a method before any attempt | results, `Analysis/` |
+| `candidate_baselines` | the measurements of a method before any attempt. `stable_key` ends in what it was measured with | resuming, results, `Analysis/` |
 | `generation_attempts` | an attempt of a model | resuming, results, `Analysis/` |
 | `generation_steps` | a step of such an attempt | results, `Analysis/` |
 | `generated_test_executions` | what came of such an attempt | results, `Analysis/` |

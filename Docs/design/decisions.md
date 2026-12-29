@@ -113,6 +113,22 @@ image gets its real name only when there is room for it, so the limit can only e
 one could replace the shared image. So TestMap checks each part by its checksum and writes the files with the names itself.
 *Turned down:* looking for known tricks in the file, which misses the next one.
 
+**Every run of an attempt gets a new container, with the changes copied in.** So nothing of one attempt, not even its
+compiled output, can reach the next.
+*Turned down:* one container for the whole experiment, which is faster and has to be cleaned up right every time.
+*Also turned down:* the checkout as a folder of the container, which is what the shared image does.
+
+**An attempt gets a network only while new packages are restored.** An agent may add a package, and without a network
+its attempt would always fail to build. Its tests still run without one, like the baseline that they are compared with.
+
+**Earlier results are used only when every part that can change them is the same.** The parts are in the rule
+[collection](../reference/rules.md#collection). The build of TestMap is one of them, since a fixed bug in reading a report
+changes numbers that no version name shows.
+*Turned down:* trusting the commit alone, and asking for the rules' versions alone.
+
+**An experiment with attempts from another image stops.** It could also measure everything again, but that would pay for
+the models twice without asking, and leave both kinds of rows in one result file.
+
 **Results are unpacked file by file, without links.** The code in the container isn't trusted, and a link could point
 at a file of the host.
 

@@ -194,6 +194,8 @@ Core fields:
   selecting again. A lower `CandidateLimit` keeps the first ones; a higher one adds none and logs
   a warning. Runs with a `CandidateCohort` mode use the cohort instead. Prompts are rebuilt from
   the repository baseline the first run started from, never from evidence recorded by attempts.
+  A run whose image, tools, `StrykerConcurrency` or rules differ from the ones its group was measured
+  with [stops before its first attempt](SETUP.md#experiments-from-a-saved-image).
 - `CandidateCohort`: freezes a randomly sampled candidate set for reuse by later runs.
 - `OutputPath`: CSV path or output directory.
 - `Evaluation.TestMap.Enabled`: built-in LLM lane.

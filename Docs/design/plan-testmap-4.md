@@ -177,8 +177,14 @@ anything is built on it.
 
 ### Keep it and use it again ([#48](https://github.com/consulthunter/testmap/issues/48), [#49](https://github.com/consulthunter/testmap/issues/49))
 
-**Built for `collect-tests`** (#48): [saved images](../SETUP.md#saved-images). A second run on the same commit builds nothing.
-Experiments still use the shared image, until #49.
+**Built** (#48): [saved images](../SETUP.md#saved-images). A second run on the same commit builds nothing.
+
+**Built** (#49): [experiments from a saved image](../SETUP.md#experiments-from-a-saved-image). `generate-tests` still
+uses the shared image, and so does everything on Windows.
+
+Tried on December 29, 2026, on Linux, with the example repository and a stand-in for the model that always answers. An
+experiment was killed during the mutation run of an attempt. The next start built nothing, repeated no baseline, and was at
+the attempt that was open after 16 seconds. No agent and no real model has run this way yet.
 
 - The name holds the repository, the commit, and a fingerprint of the .NET image and the recipe. The commit never
   changes, so only a new .NET image or a new recipe retires an image.
@@ -186,8 +192,8 @@ Experiments still use the shared image, until #49.
   records the id of the image it ran on ([#67](https://github.com/consulthunter/testmap/issues/67)).
 - An experiment uses the image that matches. If there is none, it is built. If the fingerprint is another one, the
   run stops and says so, unless a rebuild is allowed.
-- Containers work on a copy inside the image, and only the changed test files go in.
-- The results of the collection are used again when commit and image are the same.
+- Containers work on a copy inside the image, and only the files that an attempt changed go in.
+- The results of the collection are used again when commit, image, tools and settings are the same.
 - Saving stops at a size limit, and `testmap images prune` removes only TestMap's own.
 
 A saved image also protects a study when a package is withdrawn later. Images of other people's repositories

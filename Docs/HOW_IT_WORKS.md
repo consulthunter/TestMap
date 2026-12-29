@@ -77,8 +77,8 @@ Depending on the command and project support, TestMap collects:
 - test smells
 - source/test mappings
 
-`collect-tests` runs the tests in [an image of the repository's own](SETUP.md#an-image-for-each-repository).
-`experiment`, `generate-tests` and everything on Windows use the shared validation image.
+`collect-tests` and `experiment` run the tests in [an image of the repository's own](SETUP.md#an-image-for-each-repository).
+`generate-tests` and everything on Windows use the shared validation image.
 
 Coverage gaps and surviving or no-coverage mutants become evidence for target selection and prompt
 construction.
@@ -137,7 +137,8 @@ from changed-file counts.
 
 Before either lane runs, each candidate gets one targeted coverage and mutation baseline. Both lanes
 compare against that same baseline, it is stored in `candidate_baselines`, and a resumed run reuses
-it rather than measuring again.
+it rather than measuring again. It stops when that baseline comes from
+[another image, tool or setting](reference/rules.md#collection).
 
 After an LLM or tool attempt, TestMap re-analyzes every project in dependency order under the
 attempt's origin, traces mappings for the new or changed tests, links generated test members, runs
