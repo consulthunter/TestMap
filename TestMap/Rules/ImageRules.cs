@@ -22,9 +22,12 @@ public sealed record FoundTest(string Name, string Method, bool IsMethodKnown, s
 public sealed record ChangedMethod(string Method, IReadOnlyList<int> Cases);
 
 /// <summary>A test that passed in one check run and failed in another.</summary>
-/// <param name="Test">Its assembly, class and shown name, or its method when the names of its cases change.</param>
+/// <param name="Test">Its assembly, class and shown name, or its method when <paramref name="ByMethod"/>.</param>
+/// <param name="ByMethod">
+/// Whether it stands for all cases of the method whose names aren't in every run. The other cases aren't part of it.
+/// </param>
 /// <param name="Outcomes">One for each run.</param>
-public sealed record FlakyTest(string Test, IReadOnlyList<string> Outcomes);
+public sealed record FlakyTest(string Test, bool ByMethod, IReadOnlyList<string> Outcomes);
 
 /// <summary>Whether an image is kept after its check runs, and why.</summary>
 /// <param name="ComparedBy">What decided: <see cref="Names"/> or <see cref="Methods"/>. Empty when nothing was compared.</param>
@@ -270,14 +273,16 @@ public static partial class ImageRules
         Steps =
         [
             "**Flaky**, when a test passes in one of the three check runs of the image and fails in another.",
-            "**By its method**, when the names of its cases change from run to run, such as with a random argument: all " +
-            "cases pass in one run, and one fails in another."
+            "**By its name**, when every run has that name. So each case of a test with arguments counts for itself.",
+            "**By its method**, when the names of some cases change from run to run, such as with a random argument. Only " +
+            "those cases are judged, and together: all of them pass in one run, and one fails in another."
         ],
         Notes =
         [
             "There is no score. A test that is skipped in one run isn't flaky for that, and one that fails every time " +
             "is failing, not flaky.",
             "Three runs miss a test that fails rarely, so a paper should say \"flaky in three runs\".",
+            "The list belongs to its three runs, not to the image. Checking the same image again can give another list.",
             "The runs have no network. A test that needs one fails each time, and isn't flaky here.",
             "Nothing is decided by it yet: a flaky test still counts in the baseline as the first run found it."
         ],
@@ -285,20 +290,21 @@ public static partial class ImageRules
     public static IReadOnlyList<FlakyTest> Flaky(IReadOnlyList<IReadOnlyCollection<FoundTest>> runs)
     {
         var names = runs.Select(run => run.Select(x => x.Name).ToHashSet(StringComparer.Ordinal)).ToList();
-        // A name that is missing in a run can't be followed through the runs, but its method can.
-        var changing = runs
-            .SelectMany(run => run)
-            .Where(x => names.Any(run => !run.Contains(x.Name)))
-            .Select(x => x.Method)
-            .ToHashSet(StringComparer.Ordinal);
         return runs
-            .SelectMany((run, index) => run.Select(x => (Run: index, Test: changing.Contains(x.Method) ? x.Method : x.Name, x.Outcome)))
-            .GroupBy(x => x.Test, StringComparer.Ordinal)
-            .Select(test => new FlakyTest(test.Key, Enumerable.Range(0, runs.Count)
+            .SelectMany((run, index) => run.Select(x =>
+            {
+                // A name that is missing in a run can't be followed through the runs, but its method can.
+                var byMethod = names.Any(known => !known.Contains(x.Name));
+                return (Run: index, Key: (Test: byMethod ? x.Method : x.Name, ByMethod: byMethod), x.Outcome);
+            }))
+            // Both parts, because a case can have the name of its method.
+            .GroupBy(x => x.Key)
+            .Select(test => new FlakyTest(test.Key.Test, test.Key.ByMethod, Enumerable.Range(0, runs.Count)
                 .Select(run => Summarize(test.Where(x => x.Run == run).Select(x => x.Outcome).ToList()))
                 .ToList()))
             .Where(x => x.Outcomes.Contains(Passed) && x.Outcomes.Contains(Failed))
             .OrderBy(x => x.Test, StringComparer.Ordinal)
+            .ThenBy(x => x.ByMethod)
             .ToList();
     }
 

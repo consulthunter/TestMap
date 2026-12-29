@@ -117,7 +117,10 @@ public sealed class ImageRulesTests : IDisposable
         Assert.Equal(comparedBy != "methods", verdict.Changed.Count == 0);
     }
 
-    /// <summary>Each run is a list of tests. The sign at the end is the outcome: + passed, - failed, t timed out, s skipped.</summary>
+    /// <summary>
+    /// Each run is a list of tests. The sign at the end is the outcome: + passed, - failed, t timed out, s skipped. A star
+    /// means that the method was judged, for its cases with changing names.
+    /// </summary>
     [Theory]
     [Trait("Category", "Unit")]
     [InlineData("A+,B+|A+,B+|A+,B+", "")]
@@ -127,8 +130,16 @@ public sealed class ImageRulesTests : IDisposable
     [InlineData("As|A+|A+", "")]
     [InlineData("As|A+|At", "A NotExecuted,Passed,Failed")]
     [InlineData("A(1)+,A(2)+|A(1)+,A(2)-|A(1)+,A(2)+", "A(2) Passed,Failed,Passed")] // the case, when its name stays
-    [InlineData("A(1)+,A(2)+|A(3)+,A(4)-|A(5)+,A(6)+", "A Passed,Failed,Passed")] // the method, when it doesn't
+    [InlineData("A(1)+,A(2)+|A(3)+,A(4)-|A(5)+,A(6)+", "A* Passed,Failed,Passed")] // the method, when it doesn't
     [InlineData("A(1)-,A(2)+|A(3)+,A(4)-|A(5)-,A(6)+", "")] // one case fails each time
+    // Only the cases whose names change are judged together. These four were hidden by one that always fails.
+    [InlineData("A(1)-,A(2)-,A(4)+,A(5)+,A(6)-,A(x)-|A(1)-,A(2)+,A(4)-,A(5)-,A(6)-,A(y)-|A(1)-,A(2)-,A(4)-,A(5)+,A(6)+,A(z)-",
+        "A(2) Failed,Passed,Failed; A(4) Passed,Failed,Failed; A(5) Passed,Failed,Passed; A(6) Failed,Failed,Passed")]
+    [InlineData("A(1)+,A(x)+|A(1)-,A(y)+|A(1)+,A(z)+", "A(1) Passed,Failed,Passed")] // not the method for it
+    [InlineData("A(1)-,A(x)+|A(1)-,A(y)-|A(1)-,A(z)+", "A* Passed,Failed,Passed")] // nor the other way round
+    [InlineData("A(1)+,A(x)+|A(1)-,A(y)-|A(1)+,A(z)+", "A* Passed,Failed,Passed; A(1) Passed,Failed,Passed")]
+    [InlineData("A+,A(x)-|A-,A(y)-|A+,A(z)-", "A Passed,Failed,Passed")] // a case with the name of the method
+    [InlineData("A+,A(x)-|A-,A(y)+|A+,A(z)+", "A Passed,Failed,Passed; A* Failed,Passed,Passed")]
     [InlineData("A+,A-|A-,A+|A+,A-", "")] // two tests with one name, the same each time
     [InlineData("B-,A-|A+,B+|A+,B+", "A Failed,Passed,Passed; B Failed,Passed,Passed")]
     public void Flaky_IsATestThatPassesInOneRunAndFailsInAnother(string runs, string expected)
@@ -142,7 +153,7 @@ public sealed class ImageRulesTests : IDisposable
                 .ToList())
             .ToList());
 
-        Assert.Equal(expected, string.Join("; ", flaky.Select(x => $"{x.Test} {string.Join(",", x.Outcomes)}")));
+        Assert.Equal(expected, string.Join("; ", flaky.Select(x => $"{x.Test}{(x.ByMethod ? "*" : "")} {string.Join(",", x.Outcomes)}")));
     }
 
     private RepositoryEnvironment Decide(

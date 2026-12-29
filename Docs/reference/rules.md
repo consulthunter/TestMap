@@ -330,10 +330,12 @@ Saved in: `image/<run>/image-check.json` in the output folder; `images.yaml` bes
 **Which of a repository's own tests are flaky?**
 
 1. **Flaky**, when a test passes in one of the three check runs of the image and fails in another.
-2. **By its method**, when the names of its cases change from run to run, such as with a random argument: all cases pass in one run, and one fails in another.
+2. **By its name**, when every run has that name. So each case of a test with arguments counts for itself.
+3. **By its method**, when the names of some cases change from run to run, such as with a random argument. Only those cases are judged, and together: all of them pass in one run, and one fails in another.
 
 - There is no score. A test that is skipped in one run isn't flaky for that, and one that fails every time is failing, not flaky.
 - Three runs miss a test that fails rarely, so a paper should say "flaky in three runs".
+- The list belongs to its three runs, not to the image. Checking the same image again can give another list.
 - The runs have no network. A test that needs one fails each time, and isn't flaky here.
 - Nothing is decided by it yet: a flaky test still counts in the baseline as the first run found it.
 
