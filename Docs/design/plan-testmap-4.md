@@ -1,6 +1,6 @@
 # Plan: TestMap 4
 
-Status: live plan · last checked 2026-12-29 at 90f4ced · left: step 4 after the CI reading, and steps 5 to 8
+Status: live plan · last checked 2026-12-29 at 80b8c00 · left: the second part of step 2, step 4 after the CI reading, and steps 5 to 8
 
 Approved on December 27, 2026. The steps are the sub-issues of
 [#35](https://github.com/consulthunter/testmap/issues/35), which says how far each one is. This page has the
@@ -21,6 +21,25 @@ TestMap 4 makes a study cheaper to run and easier to check.
 
 Stopping after step 3 already leaves a smaller TestMap that is easier to install. Stopping after step 5 leaves one
 that no longer builds everything twice.
+
+## After the review of December 29, 2026
+
+Twelve parts of TestMap were compared with what they are for: how tests and methods are labelled, traced and shown in
+prompts, how agents run, what runs share, and where the analysis lives. Five go, and the others change. That adds
+issues to steps 2, 4, 5 and 6. The order, with the plan's own #99, #100 and #101 in it:
+
+| | What | Issue |
+|---|---|---|
+| 1 | remove the experiment extras in prompts | [#106](https://github.com/consulthunter/testmap/issues/106) |
+| 2 | test frameworks and test projects from the project itself, beside the small runner | [#107](https://github.com/consulthunter/testmap/issues/107), [#99](https://github.com/consulthunter/testmap/issues/99) |
+| 3 | right links from tests to methods, and then one database for each repository | [#108](https://github.com/consulthunter/testmap/issues/108), [#100](https://github.com/consulthunter/testmap/issues/100) |
+| 4 | close the gaps with shared files, and then repositories side by side | [#109](https://github.com/consulthunter/testmap/issues/109), [#101](https://github.com/consulthunter/testmap/issues/101) |
+| 5 | one function that measures a patch | first part of [#27](https://github.com/consulthunter/testmap/issues/27) |
+| 6 | agents in the repository's own image | [#59](https://github.com/consulthunter/testmap/issues/59) |
+| 7 | the generator and the experiments as projects of their own | second part of [#27](https://github.com/consulthunter/testmap/issues/27) |
+| 8 | the export for the analysis, and then the analysis in its own repository | [#110](https://github.com/consulthunter/testmap/issues/110) |
+
+Rows 1 to 3 change prompts, examples or which methods can be chosen, so they come before any study with version 4.
 
 ## Version 3 and version 4
 
@@ -43,13 +62,26 @@ that no longer builds everything twice.
   ([#38](https://github.com/consulthunter/testmap/issues/38)). An older SDK is needed only to *run* tests, and that
   happens in a container.
 
-## Step 2: Smaller (built)
+## Step 2: Smaller (first part built)
 
 | Out | Why |
 |---|---|
 | the risk score ([#39](https://github.com/consulthunter/testmap/issues/39)) | no config in the repository chose methods by it |
 | the flaky scoring ([#40](https://github.com/consulthunter/testmap/issues/40)) | nothing called it. Step 4 has the replacement |
 | tracing assertions to the method under test ([#41](https://github.com/consulthunter/testmap/issues/41), [#42](https://github.com/consulthunter/testmap/issues/42)) | the mutation score answers its question better. A count and a label for each test take its place: [assertions](../ASSERTIONS.md) |
+
+### Second part: the experiment extras ([#106](https://github.com/consulthunter/testmap/issues/106))
+
+Five parts are left from earlier prompt experiments. They repeat what the code and its measurements already say, and some of what
+they say is wrong.
+
+| Out | Why |
+|---|---|
+| test categories | they come from words anywhere in the test's class or path, so one word labels all tests of a class |
+| test intent | the test's name with spaces, and one fixed sentence |
+| method intent | one fixed sentence for each branch, which a model reads in the code itself |
+| the evidence package | nothing calls it, so turning it off in an experiment changes nothing |
+| context resolution | its example calls a constructor without arguments, also when there is no such constructor. The real signatures stay |
 
 ## Step 3: Rules and database (built)
 
@@ -238,9 +270,32 @@ That is a sketch, not a decided format. `run.py mutation` runs the step, and sav
 differs from its neighbors' gets its coverage too. So the old and the new way run on the same commits first, and each
 difference is explained.
 
+### Test frameworks and test projects ([#107](https://github.com/consulthunter/testmap/issues/107))
+
+Beside #99, which needs the list of test projects. **Today** an attribute's name is looked up in a list that every config
+repeats. `Theory` is in it for NUnit and for xUnit, so an xUnit class can be saved as NUnit. An attribute that isn't in the
+list is no test, and a test project whose packages come from an imported file isn't one either.
+
+- Roslyn knows the attribute's class, what it derives from and its package. MSBuild knows the finished project, with
+  every imported file. TestMap asks those two, and **the list leaves the configuration.**
+- The framework is decided for each test, not for a whole class.
+- The tests that ran in the check of the image are the control: what ran and wasn't found is listed.
+- Names are the fallback for a project whose packages don't load, and the record says so.
+
+### From a test to its method ([#108](https://github.com/consulthunter/testmap/issues/108))
+
+After #107 and before #100, because a changed analysis means collecting again. Links through direct calls hold up. **A call
+through an interface is linked to every class that implements it,** and counts as much as a direct one.
+
+- What the compiler knows about the object often leaves one class. When several are left, the link is only **possible**,
+  and never becomes an example while there is a better one.
+- After mutation testing, the tests that ran a method's mutants show whether a link is right.
+- How a link was found takes the place of "grounded" and of the confidence number: direct, through a helper, or possible.
+- The setting for how to look for examples goes, since it can't change an experiment.
+
 ### One database for each repository ([#100](https://github.com/consulthunter/testmap/issues/100))
 
-After #99. The database of a repository holds what was collected from it and what an experiment did with it, in the output
+After #99, and better also after #107 and #108. The database of a repository holds what was collected from it and what an experiment did with it, in the output
 folder of the run. So a study with a new output folder collects everything again, also after #49.
 
 - What is collected goes into a database of its own, kept with the saved image. **Once it is complete, nothing writes to
@@ -265,9 +320,18 @@ folder of the run. So a study with a new output folder collects everything again
 
 Pausing gets cheap only with step 4, since a restart repeats the collection until then.
 
+### Files that two runs share ([#109](https://github.com/consulthunter/testmap/issues/109))
+
+Before #101. Since #49, attempts work on a copy in the image, and four gaps are left:
+
+- the lock of a checkout is held only while it is cloned, and not for the whole run,
+- two processes can write to one result file, so each repository gets its own and they are joined at the end,
+- the manifest is written over in place, where a crash leaves half a file,
+- `generate-tests` still changes the checkout.
+
 ### Repositories side by side, mutation testing alone ([#101](https://github.com/consulthunter/testmap/issues/101))
 
-After #100. **Today** the number of repositories at once times the number of Stryker sessions can be 20 or 30, and nothing
+After #100 and #109. **Today** the number of repositories at once times the number of Stryker sessions can be 20 or 30, and nothing
 checks the machine.
 
 - Stryker works out each mutant's time limit from an unchanged run of the tests. When the machine gets busier after
@@ -282,6 +346,37 @@ checks the machine.
 suggestion is to give them processors of their own that mutation testing never uses.
 
 ## Step 6: Use
+
+### One way to measure a patch, and then two projects ([#27](https://github.com/consulthunter/testmap/issues/27))
+
+**Today** a model's attempt and an agent's attempt are run, saved and written to the results by separate code. That is how
+they came to differ in what counts as passed ([#86](https://github.com/consulthunter/testmap/issues/86)).
+
+1. **First, one function measures every patch,** after #99 and #100. It doesn't know who wrote it.
+2. **Then the generator and the experiments become projects of their own,** in this repository, because they change
+   together. The generator gets a task and gives back a patch, what it used, and a log. The harness chooses, measures,
+   sorts and saves.
+
+**Repairs see only what the build and the tests say,** as an agent does. Showing them coverage and the mutation score is a
+setting, for generating tests outside a comparison. Today they stop when the score got better.
+
+### Agents in the repository's own image ([#59](https://github.com/consulthunter/testmap/issues/59))
+
+**Today** each agent has an image with its own .NET, and works in the checkout on the host. So it can test in another
+environment than the one it is judged in.
+
+- **One image holds the tools with fixed versions,** and Docker connects it read-only to a container of the repository's
+  image. No agent needs an image for each repository. Tried on Linux with Node and the images of .NET 8 and 10, without a
+  network. Python tools, a real agent and Windows weren't tried.
+- **Only a patch comes out,** and it is measured like any other.
+- **No network except the model,** through a proxy on the host. It holds the keys and counts the tokens of models and
+  agents in the same way.
+- **No commits after the pinned one.** Today the checkout has the whole history.
+- Claude Code, Codex and mini-swe-agent come first, and the others one at a time.
+
+The Agent Client Protocol isn't the base: not every tool has it, and counting tokens is still a draft in it.
+
+### Settings, commands and docs
 
 **Settings** ([#56](https://github.com/consulthunter/testmap/issues/56)), in this order: remove what no config
 changes, refuse unknown names, and only then a new shape. That is one file for the machine, which isn't in git, and one
@@ -304,7 +399,7 @@ agent_minutes: 45
 A setting for how many of the test projects a CI job has to run may come here later. Today
 [one is enough](../reference/rules.md#ci-job).
 
-**Commands** ([#62](https://github.com/consulthunter/testmap/issues/62), the first half of
+**Commands** ([#62](https://github.com/consulthunter/testmap/issues/62), one part of
 [#27](https://github.com/consulthunter/testmap/issues/27)): one for each job, `mine`, `analyze`, `run`,
 `generate` and `experiment`. The runner, which builds and tests in Docker, becomes a part of its own.
 
@@ -331,6 +426,18 @@ check what a paper says. `images export` writes one image, and the rest of a stu
   looked at it.
 - **Still open:** whether it can hold the generated tests, since a changed test file also holds the project's own tests.
 
+### The analysis in a repository of its own ([#110](https://github.com/consulthunter/testmap/issues/110))
+
+`Analysis/` reads TestMap's databases directly, so each change of a table can break it, and it holds the analysis of one
+study. TestMap gets a command that writes plain tables with a version, and the analysis reads only those.
+
+- The new repository is private for now. It doesn't exist yet, and nothing has moved.
+- **First to move:** the validation of what is mined, and the power analysis. They need nothing from version 4.
+- **The rest** follows when the export has what it reads. It shares its parts with #104: that one is for checking a study, and
+  this one for calculating with it.
+- The page about the result columns stays here, with a small command that sums up a run.
+- The files stay in this repository's public history.
+
 ## Step 7: Install
 
 **TestMap as an image that uses the Docker of the machine**
@@ -339,8 +446,7 @@ keys. No .NET, no package token, and no build.
 
 - **Not Docker in Docker.** Every image would exist twice, it needs more rights, and Windows containers are out.
 - When TestMap asks Docker for a folder, Docker looks on the machine and not in TestMap's container. So files are
-  copied into agent containers and not connected
-  ([#59](https://github.com/consulthunter/testmap/issues/59)); step 4 does the same for tests.
+  copied into agent containers and not connected: step 6 does that for agents, and step 4 for tests.
 - A container that may use the machine's Docker controls that machine. Fine on your own, and not on a shared server.
   The docs have to say so.
 - Installing without a container stays, for development and for Windows-only repositories.
@@ -359,9 +465,13 @@ repositories fail and why: a few common causes are cheaper to fix in the recipe.
 | The assertion labels | a count, and labels adapted from [Banik, Chowdhury and Shamim](https://arxiv.org/pdf/2606.18168) |
 | Watching a run | part of step 5, not a program of its own |
 
-**Still open:** how far the split in [#27](https://github.com/consulthunter/testmap/issues/27) goes. The suggestion is
-the commands and the runner first, and then a new decision about the analyzer and the generator, since that is a
-large rewrite.
+| Decided on December 29, 2026 | |
+|---|---|
+| The split in [#27](https://github.com/consulthunter/testmap/issues/27) | the generator and the experiments become projects of their own, in this repository. The code analysis stays where it is |
+| What repairs see | the build and the tests. Coverage and the mutation score only with a setting |
+| The first agents | Claude Code, Codex and mini-swe-agent |
+| The network of an agent | none, except the model through a proxy |
+| The analysis | a repository of its own, private for now. What is mined and the power analysis move first |
 
 **Not planned:** languages other than C#, and scores for choosing repositories.
 
@@ -370,4 +480,5 @@ large rewrite.
 - How much of an item's time goes into downloading and compiling.
 - How many repositories build with the recipe of step 4. The trial will say.
 - How tests behave on their own .NET version compared with .NET 10.
+- An agent with a real model, a Python tool, and Docker Desktop with the image of the tools.
 - TestMap itself in a container. The design comes from its code and Docker's documentation.
