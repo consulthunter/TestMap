@@ -306,9 +306,9 @@ rows, and another 53 columns hold an id that nothing checks.** Of the 34 tables,
 3 go. With four new ones that makes 33.
 
 - **Saving calls** ([#113](https://github.com/consulthunter/testmap/issues/113)). Each call is searched for in the
-  whole table before it is saved. In a made-up database with 27,468 calls, SQLite alone needs 132 seconds for that,
-  and 71 seconds again after each attempt. With indexes it is 8 and 0.3 seconds, and with one search for all of them
-  less than one.
+  whole table before it is saved. In a made-up database with 27,468 calls, SQLite alone needs 132 seconds for
+  them and the relations between methods, and 71 seconds again after each attempt. With indexes it is 8 and 0.3
+  seconds, and with one search for all of them less than one.
 - **What nothing reads** ([#114](https://github.com/consulthunter/testmap/issues/114)): one table and at least 38
   columns. Two of them hold Stryker's whole report and are more than half of a made-up study's database. The report
   becomes a file.
@@ -326,8 +326,8 @@ rows, and another 53 columns hold an id that nothing checks.** Of the 34 tables,
 - **Selections** ([#120](https://github.com/consulthunter/testmap/issues/120)). None replaces an earlier one, only the
   baseline counts when methods are chosen, and a saved list of methods is a file of the study.
 
-A database that an earlier build of version 4 made is refused and not converted, since no study has run with version
-4.
+A database that an earlier build of version 4 made is refused and not converted, since no study has run with
+version 4.
 
 ### One database for each repository ([#100](https://github.com/consulthunter/testmap/issues/100))
 
