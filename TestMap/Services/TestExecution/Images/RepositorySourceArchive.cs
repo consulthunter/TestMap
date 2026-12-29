@@ -46,7 +46,9 @@ internal static partial class RepositorySourceArchive
             throw new RepositoryImageException(ImagePhase.Source, "A solution isn't in the commit under this path.");
 
         using var file = File.Create(archivePath);
-        using var archive = new TarWriter(file, TarEntryFormat.Pax);
+        // The same commit has to give the same bytes, or Docker restores and builds again. The Pax format doesn't: .NET
+        // writes the number of its process into it.
+        using var archive = new TarWriter(file, TarEntryFormat.Gnu);
         var time = commit.Committer.When;
         var needsGit = WriteTree(archive, commit.Tree, string.Empty, time);
         if (needsGit) WriteGit(archive, repository.Info.Path, time);
@@ -111,7 +113,7 @@ internal static partial class RepositorySourceArchive
                     needsGit |= WriteTree(archive, child, path + "/", time);
                     break;
                 case Blob blob when entry.Mode == Mode.SymbolicLink:
-                    archive.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, path)
+                    archive.WriteEntry(new GnuTarEntry(TarEntryType.SymbolicLink, path)
                     {
                         LinkName = blob.GetContentText(),
                         ModificationTime = time
@@ -159,7 +161,7 @@ internal static partial class RepositorySourceArchive
             WriteGitFile(archive, gitDirectory, path, time);
 
         // Git needs the folder, also when every ref is in packed-refs.
-        archive.WriteEntry(new PaxTarEntry(TarEntryType.Directory, ".git/refs/heads/")
+        archive.WriteEntry(new GnuTarEntry(TarEntryType.Directory, ".git/refs/heads/")
         {
             Mode = Executable, ModificationTime = time
         });
@@ -176,7 +178,7 @@ internal static partial class RepositorySourceArchive
 
     private static void WriteFile(TarWriter archive, string path, Stream content, UnixFileMode mode, DateTimeOffset time)
     {
-        archive.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, path)
+        archive.WriteEntry(new GnuTarEntry(TarEntryType.RegularFile, path)
         {
             DataStream = content, Mode = mode, ModificationTime = time
         });
