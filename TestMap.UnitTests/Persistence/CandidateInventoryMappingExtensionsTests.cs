@@ -36,8 +36,7 @@ public sealed class CandidateInventoryMappingExtensionsTests
             SelectionTime = new DateTime(2026, 4, 1, 0, 0, 0, DateTimeKind.Utc),
             CreatedAt = createdAt,
             TraceJson = "{}",
-            AccessPathMemberIdsJson = "[]",
-            CandidateMetadataJson = "{}"
+            AccessPathMemberIdsJson = "[]"
         };
 
         var item = entity.ToDomain();
@@ -134,8 +133,7 @@ public sealed class CandidateInventoryMappingExtensionsTests
             RecommendedAction = CandidateActionKind.GenerateNewTest,
             CreatedAt = createdAt,
             TraceJson = "{}",
-            AccessPathMemberIdsJson = "[]",
-            CandidateMetadataJson = "{}"
+            AccessPathMemberIdsJson = "[]"
         };
 
         var restored = original.ToEntity().ToDomain();
@@ -162,7 +160,6 @@ public sealed class CandidateInventoryMappingExtensionsTests
         SelectionStrategy = TargetSelectionStrategy.Existing,
         IsExperimentEligible = true,
         TraceJson = "{}",
-        AccessPathMemberIdsJson = "[]",
-        CandidateMetadataJson = "{}"
+        AccessPathMemberIdsJson = "[]"
     };
 }

@@ -53,7 +53,6 @@ public sealed class MemberRepositoryTests
         new(
             [],
             [],
-            [],
             new Location(0, 0, 0, 0),
             objectEntityId: 7,
             name: "Calculate",

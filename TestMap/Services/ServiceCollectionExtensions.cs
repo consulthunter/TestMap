@@ -26,7 +26,6 @@ using TestMap.Services.TestGeneration.Bootstrap;
 using TestMap.Services.TestGeneration.Acceptance;
 using TestMap.Services.TestGeneration.Classification;
 using TestMap.Services.TestGeneration.Context;
-using TestMap.Services.TestGeneration.Evidence;
 using TestMap.Services.TestGeneration.Providers;
 using TestMap.Services.TestGeneration.Providers.Abstractions;
 using TestMap.Services.TestGeneration.Providers.Amazon;
@@ -79,14 +78,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITestProjectScaffoldingService, TestProjectScaffoldingService>();
         services.AddScoped<ITestTypeClassificationService, TestTypeClassificationService>();
         services.AddScoped<ITestBootstrapService, TestBootstrapService>();
-        services.AddScoped<IGenerationEvidenceService, GenerationEvidenceService>();
         services.AddScoped<IGeneratedTestExecutionService, GeneratedTestExecutionService>();
         services.AddScoped<IGenerationValidationService, GenerationValidationService>();
         services.AddScoped<IRoslynGeneratedTestValidationService, RoslynGeneratedTestValidationService>();
         services.AddScoped<IGenerationAcceptanceService, GenerationAcceptanceService>();
         services.AddScoped<IGenerationClassificationService, GenerationClassificationService>();
-        services.AddScoped<IContextGraphService, ContextGraphService>();
-        services.AddScoped<IContextResolutionService, ContextResolutionService>();
         services.AddScoped<ITestGenerationPipelineService, TestGenerationPipelineService>();
         services.AddScoped<ITestGenerationApproach, NaiveGenerationApproach>();
         services.AddScoped<ITestGenerationApproach, MetricsDrivenGenerationApproach>();
@@ -102,6 +98,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CollectCoverageResultsService>();
         services.AddScoped<CollectMutationTestingResultsService>();
         services.AddScoped<CollectTestResultsService>();
+        services.AddScoped<FoundTestsCheck>();
         services.AddScoped<CollectTestsResultWriter>();
         services.AddScoped<MapCoverageService>();
         services.AddScoped<MapMutationService>();
@@ -182,7 +179,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRoslynSourceTestTraceService, RoslynSourceTestTraceService>();
         services.AddScoped<IAnalyzeProjectService, AnalyzeProjectService>();
         services.AddScoped<ICodeMetricsService, CodeMetricsService>();
-        services.AddScoped<ITestMetadataEnrichmentService, TestMetadataEnrichmentService>();
         services.AddScoped<ITestSmellService, TestSmellService>();
         services.AddScoped<XNoseNextService>();
         services.AddScoped<IProjectBuildAnalysisService, ProjectBuildAnalysisService>();
@@ -251,7 +247,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICandidateSelectionStrategy, ExistingCandidateSelectionStrategy>();
         services.AddScoped<ICandidateSelectionStrategy, MetricDrivenCandidateSelectionStrategy>();
         services.AddScoped<CandidateMethodSelector>();
-        services.AddScoped<ICandidateMethodMetadataService, CandidateMethodMetadataService>();
+        services.AddScoped<IConstructorSignatureService, ConstructorSignatureService>();
         services.AddScoped<IMethodSelectionService, MethodSelectionService>();
         services.AddScoped<IExperimentOrchestrationService, ExperimentOrchestrationService>();
         services.AddScoped<CandidateCohortService>();
@@ -281,7 +277,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<InsertProjectInfoStep>();
         services.AddScoped<AnalyzeProjectStep>();
         services.AddScoped<CollectCodeMetricsStep>();
-        services.AddScoped<EnrichTestMetadataStep>();
         services.AddScoped<CollectTestSmellsStep>();
         services.AddScoped<BuildTestStep>();
         services.AddScoped<BuildTestInOwnImageStep>();

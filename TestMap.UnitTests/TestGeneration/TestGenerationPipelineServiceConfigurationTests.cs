@@ -180,7 +180,7 @@ public sealed class TestGenerationPipelineServiceConfigurationTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task GenerateTestAsync_ContextGraphEnabled_AddsContextMetadataAndPromptHints()
+    public async Task GenerateTestAsync_GivesConstructorsAsSignatures_InEveryPromptThatBuildsATest()
     {
         var provider = new RecordingProvider([
             "```json\n{\"dependencies\":[],\"requiredNamespaces\":[],\"helperReuse\":[],\"requiresMocks\":false,\"arrangeStrategy\":\"use context\"}\n```",
@@ -189,8 +189,6 @@ public sealed class TestGenerationPipelineServiceConfigurationTests
         var service = CreateService(provider);
         var request = CreateRequest(steps: new GenerationStepConfig
         {
-            EnableContextGraph = true,
-            EnableContextResolution = true,
             EnableScenario = false,
             EnableMethodName = false,
             EnableArrangePlan = true,
@@ -202,12 +200,13 @@ public sealed class TestGenerationPipelineServiceConfigurationTests
         var result = await service.GenerateTestAsync(request);
 
         Assert.True(result.Success);
-        Assert.Contains(result.Steps, x => x.StepType == GenerationStepType.ContextGraph &&
-                                           x.StructuredResponseJson != null);
-        Assert.Contains(result.Steps, x => x.StepType == GenerationStepType.ContextResolution &&
-                                           x.StructuredResponseJson != null);
-        Assert.Contains("Context graph and resolution hints:", provider.Prompts[0]);
-        Assert.Contains("MethodParameter", provider.Prompts[0]);
+        Assert.Equal(2, provider.Prompts.Count);
+        Assert.All(provider.Prompts, prompt =>
+        {
+            Assert.Contains("Constructors:", prompt);
+            Assert.Contains("- public Calculator(IClock clock)", prompt);
+            Assert.DoesNotContain("new Calculator(", prompt);
+        });
     }
 
     [Fact]
@@ -333,8 +332,6 @@ public sealed class TestGenerationPipelineServiceConfigurationTests
             MethodSignature = "public int Add(int x, int y)",
             ContainingClass = "public class Calculator { }",
             ExampleTest = "[Fact] public void Existing() { }",
-            ExampleTestMetadataSummary = string.Empty,
-            ProjectTestMetadataSummary = string.Empty,
             TestClass = "public class CalculatorTests { }",
             TestFileContents = "public class CalculatorTests { }",
             TestSupportContext = string.Empty,
@@ -343,6 +340,7 @@ public sealed class TestGenerationPipelineServiceConfigurationTests
             MetricsPath = metricsPath,
             CoverageGapSummary = string.Empty,
             MutationSummary = mutationSummary,
+            ConstructorSignatures = "Calculator (class):\n- public Calculator(IClock clock)",
             UseStructuredPatchOutput = useStructuredPatchOutput,
             Provider = AiProvider.OpenAi,
             ContextMode = contextMode,

@@ -37,7 +37,6 @@ public sealed class GenerateConfigurationServiceIntegrationTests : IDisposable
         Assert.NotNull(config);
         Assert.Equal(Path.Combine(basePath, "Data", "example_project.txt"), config.RuntimeConfig.FilePaths.TargetFilePath);
         Assert.Equal(Path.Combine(parentPath, "Temp"), config.RuntimeConfig.FilePaths.TempDirPath);
-        Assert.Equal(3, config.TestingConfig.TestingFrameworks.Count);
     }
 
     public void Dispose()

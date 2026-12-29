@@ -46,6 +46,42 @@ public sealed class MethodSelectionServiceContextMappingTests
         Assert.Contains("directly invokes source member", context.Method.TestStateReason);
     }
 
+    /// <summary>
+    /// The example test decides, then its class, then the only framework of its project. TestMap used to take NUnit when it
+    /// knew none, and then asked for a test that couldn't compile.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("MSTest", "xUnit", "NUnit", "MSTest", "using Microsoft.VisualStudio.TestTools.UnitTesting;")]
+    [InlineData("", "xUnit", "NUnit", "xUnit", "using Xunit;")]
+    [InlineData("", "", "TUnit", "TUnit", "using TUnit.Core;")]
+    [InlineData("", "", "NUnit,TUnit", "", null)]
+    [InlineData("", "", "", "", null)]
+    public async Task GetMethodContextAsync_TestFramework_IsNeverGuessed(
+        string ofTest, string ofClass, string ofProject, string expected, string? expectedUsing)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDatabaseAsync(connection);
+        await SeedProjectAsync(db, includeDirectInvocation: true);
+        (await db.Members.SingleAsync(x => x.Id == 20)).TestFramework = ofTest;
+        (await db.Objects.SingleAsync(x => x.Id == 2)).TestFramework = ofClass;
+        (await db.Files.SingleAsync(x => x.Id == 2)).UsingStatements = [];
+        var project = await db.CSharpProjects.SingleAsync(x => x.Id == 2);
+        project.BuildMetadata = new ProjectBuildMetadataModel
+        {
+            IsTestProject = true,
+            TestFrameworks = [.. ofProject.Split(',', StringSplitOptions.RemoveEmptyEntries)]
+        };
+        await db.SaveChangesAsync();
+
+        var context = await CreateService(db, TestContextMappingMode.DirectInvocationOnly).GetMethodContextAsync(10);
+
+        Assert.Equal(expected, context!.TestFramework);
+        if (expectedUsing == null) Assert.Equal("using System;", context.TestDependencies);
+        else Assert.StartsWith(expectedUsing, context.TestDependencies);
+    }
+
     [Fact]
     [Trait("Category", "Unit")]
     public async Task GetMethodContextAsync_DirectInvocationOnly_IgnoresHeuristicContextWithoutInvocation()
@@ -307,16 +343,10 @@ public sealed class MethodSelectionServiceContextMappingTests
         var candidate = Assert.Single(selected);
         Assert.Equal(11, candidate.MemberId);
         Assert.Equal(21, candidate.ExistingTestMemberId);
-        Assert.False(string.IsNullOrWhiteSpace(candidate.TestIntentionsSummary));
-        Assert.Contains("SUT:", candidate.TypeConstructionSummary);
-        Assert.NotEqual("{}", candidate.CandidateMetadataJson);
         Assert.Equal(2, await db.CandidateInventory.CountAsync());
 
         var inventoryItem = await db.CandidateInventory.SingleAsync(x => x.SourceMemberId == 11);
         Assert.Equal("DirectMethodInvocation", inventoryItem.ContextEvidenceKind);
-        Assert.Equal(candidate.TestIntentionsSummary, inventoryItem.TestIntentionsSummary);
-        Assert.Equal(candidate.TypeConstructionSummary, inventoryItem.TypeConstructionSummary);
-        Assert.Equal(candidate.CandidateMetadataJson, inventoryItem.CandidateMetadataJson);
         Assert.True(inventoryItem.HasGroundedTestContext);
         Assert.Equal(21, inventoryItem.MappedTestMemberId);
         Assert.Equal("DirectTarget_InvokesProductionMethod", inventoryItem.MappedTestMethodName);

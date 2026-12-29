@@ -12,6 +12,7 @@ using TestMap.Persistence.Ef.Entities;
 using TestMap.Persistence.Ef.Repositories.Code;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Services.StaticAnalysis;
+using TestMap.UnitTests.StaticAnalysis.TestDetection;
 using CSharpSolutionModel = TestMap.Models.Code.CSharpSolutionModel;
 
 namespace TestMap.UnitTests.StaticAnalysis;
@@ -48,16 +49,14 @@ public sealed class AnalyzeProjectServiceMemberDetectionTests
         const string testProjPath = "tests/Source.Tests/Source.Tests.csproj";
         var workspace = CreateWorkspace(source, "tests/Source.Tests/CalculatorTests.cs",
             testProjPath, isTestProject: true);
-        var context = CreateProjectContext(
-            new Dictionary<string, List<string>> { ["xunit"] = ["Fact", "Theory"] },
-            testProjPath);
+        var context = CreateProjectContext(testProjPath);
         var service = CreateService(db, workspace, context);
 
         await service.AnalyzeProjectAsync(MakeTestProjectModel(testProjPath), []);
 
         var member = await db.Members.SingleAsync(x => x.Name == "Add_ReturnsSum");
         Assert.True(member.IsTestMember);
-        Assert.Contains("Fact", member.TestCategories);
+        Assert.Equal(["[Fact]"], member.Attributes);
 
         var obj = await db.Objects.SingleAsync(x => x.Name == "CalculatorTests");
         Assert.True(obj.IsTestObject);
@@ -88,16 +87,14 @@ public sealed class AnalyzeProjectServiceMemberDetectionTests
         const string testProjPath = "tests/Source.Tests/Source.Tests.csproj";
         var workspace = CreateWorkspace(source, "tests/Source.Tests/OrderTests.cs",
             testProjPath, isTestProject: true);
-        var context = CreateProjectContext(
-            new Dictionary<string, List<string>> { ["nunit"] = ["Test", "TestCase", "TestFixture"] },
-            testProjPath);
+        var context = CreateProjectContext(testProjPath);
         var service = CreateService(db, workspace, context);
 
         await service.AnalyzeProjectAsync(MakeTestProjectModel(testProjPath), []);
 
         var member = await db.Members.SingleAsync(x => x.Name == "Submit_SetsStatus");
         Assert.True(member.IsTestMember);
-        Assert.Contains("Test", member.TestCategories);
+        Assert.Equal(["[Test]"], member.Attributes);
     }
 
     /// <summary>
@@ -125,16 +122,14 @@ public sealed class AnalyzeProjectServiceMemberDetectionTests
         const string testProjPath = "tests/Source.Tests/Source.Tests.csproj";
         var workspace = CreateWorkspace(source, "tests/Source.Tests/UserTests.cs",
             testProjPath, isTestProject: true);
-        var context = CreateProjectContext(
-            new Dictionary<string, List<string>> { ["mstest"] = ["TestMethod", "DataTestMethod"] },
-            testProjPath);
+        var context = CreateProjectContext(testProjPath);
         var service = CreateService(db, workspace, context);
 
         await service.AnalyzeProjectAsync(MakeTestProjectModel(testProjPath), []);
 
         var member = await db.Members.SingleAsync(x => x.Name == "Create_SetsId");
         Assert.True(member.IsTestMember);
-        Assert.Contains("TestMethod", member.TestCategories);
+        Assert.Equal(["[TestMethod]"], member.Attributes);
     }
 
     /// <summary>
@@ -161,9 +156,7 @@ public sealed class AnalyzeProjectServiceMemberDetectionTests
         const string srcProjPath = "src/Source/Source.csproj";
         var workspace = CreateWorkspace(source, "src/Source/Calculator.cs",
             srcProjPath, isTestProject: false);
-        var context = CreateProjectContext(
-            new Dictionary<string, List<string>> { ["xunit"] = ["Fact", "Theory"] },
-            srcProjPath);
+        var context = CreateProjectContext(srcProjPath);
         var service = CreateService(db, workspace, context);
 
         await service.AnalyzeProjectAsync(MakeProductionProjectModel(srcProjPath), []);
@@ -204,9 +197,7 @@ public sealed class AnalyzeProjectServiceMemberDetectionTests
         const string testProjPath = "tests/Source.Tests/Source.Tests.csproj";
         var workspace = CreateWorkspace(source, "tests/Source.Tests/ServiceTests.cs",
             testProjPath, isTestProject: true);
-        var context = CreateProjectContext(
-            new Dictionary<string, List<string>> { ["xunit"] = ["Fact", "Theory"] },
-            testProjPath);
+        var context = CreateProjectContext(testProjPath);
         var service = CreateService(db, workspace, context);
 
         await service.AnalyzeProjectAsync(MakeTestProjectModel(testProjPath), []);
@@ -221,6 +212,47 @@ public sealed class AnalyzeProjectServiceMemberDetectionTests
         // has at least one test method.
         var obj = await db.Objects.SingleAsync(x => x.Name == "ServiceTests");
         Assert.True(obj.IsTestObject);
+    }
+
+    /// <summary>
+    /// A class whose first test is a Theory was saved as NUnit in an xUnit project. Every test has its own framework
+    /// now, with how it was found.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("Xunit", "Fact", "xUnit")]
+    [InlineData("NUnit.Framework", "Test", "NUnit")]
+    public async Task AnalyzeProjectAsync_ClassWithATheoryFirst_IsSavedWithTheFrameworkOfTheProject(
+        string ns, string plainTest, string expected)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDbAsync(connection);
+        await SeedProjectEntityAsync(db);
+        const string testProjPath = "tests/Source.Tests/Source.Tests.csproj";
+        var source = $$"""
+                       using {{ns}};
+                       public class ParserTests
+                       {
+                           [Theory] public void Reads(int size) { }
+                           [{{plainTest}}] public void Writes() { }
+                           private void Help() { }
+                       }
+                       """;
+        var project = FrameworkAssemblies.CreateProject(
+            testProjPath, source, expected == "xUnit" ? FrameworkAssemblies.XUnit : FrameworkAssemblies.NUnit);
+        var service = CreateService(db, new InMemoryWorkspace(project.Solution), CreateProjectContext(testProjPath));
+
+        await service.AnalyzeProjectAsync(MakeTestProjectModel(testProjPath), []);
+
+        var members = await db.Members.OrderBy(x => x.Id).ToListAsync();
+        Assert.Equal([expected, expected, ""], members.Select(x => x.TestFramework));
+        Assert.Equal(["type", "type", ""], members.Select(x => x.TestDetection));
+        Assert.StartsWith($"[Theory] is {ns}.", members[0].TestDetectionReason);
+        Assert.Empty(members[2].TestDetectionReason);
+        var type = await db.Objects.SingleAsync();
+        Assert.True(type.IsTestObject);
+        Assert.Equal(expected, type.TestFramework);
     }
 
     // ─── Infrastructure ───────────────────────────────────────────────────────
@@ -246,11 +278,9 @@ public sealed class AnalyzeProjectServiceMemberDetectionTests
     }
 
     private static ProjectContext CreateProjectContext(
-        Dictionary<string, List<string>> frameworks,
         params string[] projectFilePaths)
     {
         var config = new TestMapConfig();
-        config.RuntimeConfig.Frameworks = frameworks;
         var project = new ProjectModel(config: config)
         {
             DbId = 1,

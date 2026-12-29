@@ -546,8 +546,6 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             TargetBuildFramework = "net8.0",
             SolutionFilePath = Path.Combine(repoPath, "TestMap-Example.sln"),
             ExampleTest = string.Empty,
-            ExampleTestMetadataSummary = string.Empty,
-            ProjectTestMetadataSummary = string.Empty,
             TestClass = string.Empty,
             TestFileContents = string.Empty,
             TestSupportContext = string.Empty,

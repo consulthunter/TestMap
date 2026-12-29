@@ -130,22 +130,17 @@ public sealed class ConfigJsonSerializerTests
     }
 
     /// <summary>
-    /// Verifies that the serializer materializes interface-based test framework configuration objects.
+    /// Earlier configs list frameworks and their attributes. They still load, and the lists have no effect.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public void Deserialize_TestMapConfig_ReadsFrameworkConfigsIntoConcreteInstances()
+    public void Deserialize_TestMapConfig_IgnoresTheFrameworksOfEarlierConfigs()
     {
         // Arrange
         const string json = """
                             {
-                              "TestingConfig": {
-                                "TestingFrameworks": [
-                                  {
-                                    "patterns": ["Fact", "Theory"]
-                                  }
-                                ]
-                              }
+                              "RuntimeConfig": { "Frameworks": { "xUnit": ["Fact"] }, "MaxConcurrency": 7 },
+                              "TestingConfig": { "TestingFrameworks": [ { "patterns": ["Fact", "Theory"] } ] }
                             }
                             """;
 
@@ -153,10 +148,8 @@ public sealed class ConfigJsonSerializerTests
         var config = JsonSerializer.Deserialize<TestMapConfig>(json, _options);
 
         // Assert
-        Assert.NotNull(config);
-        var framework = Assert.Single(config.TestingConfig.TestingFrameworks);
-        var concreteFramework = Assert.IsType<FrameworkConfig>(framework);
-        Assert.Equal(["Fact", "Theory"], concreteFramework.patterns);
+        Assert.Equal(7, config!.RuntimeConfig.MaxConcurrency);
+        Assert.DoesNotContain("Fact", JsonSerializer.Serialize(config, _options));
     }
 
     [Fact]
@@ -260,34 +253,4 @@ public sealed class ConfigJsonSerializerTests
         Assert.Equal(expected, config!.ExperimentConfig.CandidateSelectionStrategy);
     }
 
-    /// <summary>
-    /// Verifies that the serializer writes interface-based framework configuration using the expected JSON shape.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public void Serialize_TestMapConfig_WritesFrameworkConfigsUsingPatternsProperty()
-    {
-        // Arrange
-        var config = new TestMapConfig
-        {
-            TestingConfig = new TestingConfig
-            {
-                TestingFrameworks =
-                [
-                    new FrameworkConfig
-                    {
-                        patterns = ["Test", "Theory"]
-                    }
-                ]
-            }
-        };
-
-        // Act
-        var json = JsonSerializer.Serialize(config, _options);
-
-        // Assert
-        Assert.Contains("\"patterns\": [", json);
-        Assert.Contains("\"Test\"", json);
-        Assert.Contains("\"Theory\"", json);
-    }
 }

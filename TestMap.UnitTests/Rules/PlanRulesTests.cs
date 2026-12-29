@@ -94,26 +94,6 @@ public sealed class PlanRulesTests : IDisposable
         Assert.NotEqual(expected, PlanRules.OtherTool(expected));
     }
 
-    [Theory]
-    [Trait("Category", "Unit")]
-    [InlineData("tests/Directory.Build.props", "<Project><ItemGroup><PackageReference Include=\"Coverlet.Collector\" /></ItemGroup></Project>", true)]
-    [InlineData("Directory.Packages.props", "<Project><ItemGroup><GlobalPackageReference Include=\"coverlet.collector\" /></ItemGroup></Project>", true)]
-    [InlineData("Directory.Packages.props", "<Project><ItemGroup><PackageVersion Include=\"coverlet.collector\" Version=\"6.0.0\" /></ItemGroup></Project>", false)]
-    [InlineData("Directory.Build.targets", "<Project><ItemGroup><PackageReference Update=\"coverlet.collector\" /></ItemGroup></Project>", false)]
-    [InlineData("other/Directory.Build.props", "<Project><ItemGroup><PackageReference Include=\"coverlet.collector\" /></ItemGroup></Project>", false)]
-    [InlineData("Directory.Build.props", "<Project>", false)]
-    public void CoverageTool_FindsThePackageInAFileAboveTheProject(string file, string content, bool isFound)
-    {
-        var path = Path.Combine(_repository, file);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, content);
-
-        var (tool, answer) = PlanRules.CoverageTool(Input([Test(A)]), NoCi, Test(A));
-
-        Assert.Equal(isFound ? CoverageCollectorType.Coverlet : CoverageCollectorType.MicrosoftCodeCoverage, tool);
-        Assert.Equal(isFound ? file : string.Empty, answer.File);
-    }
-
     [Fact]
     [Trait("Category", "Unit")]
     public void CoverageTools_ThatDiffer_AreAllNamed()

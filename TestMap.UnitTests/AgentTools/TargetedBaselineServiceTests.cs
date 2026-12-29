@@ -38,8 +38,6 @@ public sealed class TargetedBaselineServiceTests
             TargetBuildFramework = "net10.0",
             SolutionFilePath = "/repo/TestRepo.sln",
             ExampleTest = "// example",
-            ExampleTestMetadataSummary = string.Empty,
-            ProjectTestMetadataSummary = string.Empty,
             TestClass = string.Empty,
             TestFileContents = string.Empty,
             TestSupportContext = string.Empty,

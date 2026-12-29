@@ -46,7 +46,6 @@ Important fields:
   them.
 - `Docker.RepositoryImages.RebuildChanged`: whether a new image may be built when one of the same commit was saved with
   another recipe (default `false`). A new Stryker or coverage tool needs no new image.
-- `Frameworks`: test attribute names used to identify test methods.
 - `MaxConcurrency`: project-level concurrency.
 
 Measured runs should set `FilePaths.TargetFilePath` to a pinned YAML target manifest. A schema-3
@@ -100,9 +99,6 @@ Recommended Basic Extension defaults:
   "BudgetMode": "pass-at1-repair-at5",
   "ContextMode": "chained-history",
   "Steps": {
-    "EnableEvidencePackage": true,
-    "EnableContextGraph": true,
-    "EnableContextResolution": true,
     "EnableRoslynValidation": true,
     "EnableSpeculativePlanning": false,
     "EnableFinalTest": true

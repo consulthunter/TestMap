@@ -47,7 +47,7 @@ public static class PlanRules
         return new PlanChoices(tests, tools, mutations, [testAnswer, toolAnswer, mutationAnswer]);
     }
 
-    [Rule(RuleGroup.Environment, 9, TestTargetsId, "What is built and tested?",
+    [Rule(RuleGroup.Environment, 8, TestTargetsId, "What is built and tested?",
         Steps =
         [
             "**One solution that holds every test project:** that solution. Of several, the one that the CI job tests, then " +
@@ -128,13 +128,13 @@ public static class PlanRules
                 : $" The job tests the first {byCi}, and the rest is what it leaves out.")));
     }
 
-    [Rule(RuleGroup.Environment, 10, CoverageToolId, "Which tool collects the coverage?",
+    [Rule(RuleGroup.Environment, 9, CoverageToolId, "Which tool collects the coverage?",
         Steps =
         [
             "**CI:** Microsoft's, when the job runs the test project with `--collect \"Code Coverage\"` or under " +
             "`dotnet-coverage`.",
-            "**Packages:** `XPlat Code Coverage`, which is coverlet, when the test project has `coverlet.collector`: in its " +
-            "own file, or in a `Directory.Build.props`, `Directory.Build.targets` or `Directory.Packages.props` above it.",
+            "**Packages:** `XPlat Code Coverage`, which is coverlet, when the test project has `coverlet.collector`. MSBuild " +
+            "says so, so the package can also come from a `Directory.Build.props` or another file that the project imports.",
             "**Default:** `Code Coverage;Format=Cobertura`, which is Microsoft's. `Microsoft.NET.Test.Sdk` brings it along."
         ],
         Notes =
@@ -184,18 +184,15 @@ public static class PlanRules
                 CoverageToolId, Collector(CoverageCollectorType.MicrosoftCodeCoverage), EnvironmentSources.Ci,
                 command.Place.File, command.Place.Line, "The job collects coverage with it."));
 
-        var file = project.BuildMetadata.CoverageCollector == CoverageCollectorType.Coverlet
-            ? path
-            : SharedPackages.FindFileWith("coverlet.collector", input.RepositoryDirectory, project.FilePath);
-        return file != null
+        return project.BuildMetadata.CoverageCollector == CoverageCollectorType.Coverlet
             ? (CoverageCollectorType.Coverlet, FromFile(
-                CoverageToolId, Collector(CoverageCollectorType.Coverlet), file, null, "It references coverlet.collector."))
+                CoverageToolId, Collector(CoverageCollectorType.Coverlet), path, null, "The project has the package coverlet.collector."))
             : (CoverageCollectorType.MicrosoftCodeCoverage, Default(
                 CoverageToolId, Collector(CoverageCollectorType.MicrosoftCodeCoverage),
-                "No file adds coverlet.collector to the test project."));
+                "The test project doesn't have the package coverlet.collector."));
     }
 
-    [Rule(RuleGroup.Environment, 11, MutationTargetsId, "What is mutated in a baseline?",
+    [Rule(RuleGroup.Environment, 10, MutationTargetsId, "What is mutated in a baseline?",
         Steps =
         [
             "**One solution** that holds every test project and every source project that they reference: Stryker goes " +
@@ -242,7 +239,7 @@ public static class PlanRules
                 "mutated by itself."));
     }
 
-    [Rule(RuleGroup.Environment, 15, MutationSourceId, "What is mutated for one method?",
+    [Rule(RuleGroup.Environment, 14, MutationSourceId, "What is mutated for one method?",
         Steps =
         [
             "The project that holds the method, with the one test project that the generated test is in.",
@@ -265,7 +262,7 @@ public static class PlanRules
         return new MutationTarget(null, sourceProject, [testProject]);
     }
 
-    [Rule(RuleGroup.Environment, 16, TimeLimitId, "When is a command in a container ended?",
+    [Rule(RuleGroup.Environment, 15, TimeLimitId, "When is a command in a container ended?",
         Steps =
         [
             "A build, or merging the coverage: after `BuildMinutes`, 60 by default.",

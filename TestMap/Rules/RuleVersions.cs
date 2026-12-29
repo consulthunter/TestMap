@@ -8,17 +8,19 @@ namespace TestMap.Rules;
 /// </summary>
 public static class RuleVersions
 {
-    public const string Environment = "environment-5";
-    public const string Selection = "selection-1";
+    public const string Tests = "tests-1";
+    public const string Environment = "environment-6";
+    public const string Selection = "selection-2";
     public const string Outcome = "outcome-2";
 
     /// <summary>Every version in one text, as it is saved with a run.</summary>
-    public const string All = $"{Environment} {Selection} {Outcome} {AssertionCounts.RulesVersion}";
+    public const string All = $"{Tests} {Environment} {Selection} {Outcome} {AssertionCounts.RulesVersion}";
 
     public static string For(RuleGroup group)
     {
         return group switch
         {
+            RuleGroup.Tests => Tests,
             RuleGroup.Environment => Environment,
             RuleGroup.Selection => Selection,
             RuleGroup.Outcome => Outcome,

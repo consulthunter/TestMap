@@ -79,7 +79,7 @@ public static partial class ImageRules
     /// </summary>
     public static IReadOnlyList<string> KnownSdks { get; } = ["10.0.405", "9.0.321", "8.0.428", "7.0.410", "6.0.428"];
 
-    [Rule(RuleGroup.Environment, 12, ImageId, "Which image do the tests run in?",
+    [Rule(RuleGroup.Environment, 11, ImageId, "Which image do the tests run in?",
         Steps =
         [
             "**`collect-tests` and `experiment` on Linux:** an image of the repository's own, for this commit. It holds the " +
@@ -116,7 +116,7 @@ public static partial class ImageRules
             : Default(ImageId, name(dotnet, configuration, targets.Select(x => x.Path).ToList()), "Built from this commit, and kept only if it passes its check.");
     }
 
-    [Rule(RuleGroup.Environment, 13, DotNetId, "Which .NET versions are in a repository's own image?",
+    [Rule(RuleGroup.Environment, 12, DotNetId, "Which .NET versions are in a repository's own image?",
         Steps =
         [
             "**`global.json`** at the top of the repository, when it names an exact SDK.",
@@ -204,7 +204,7 @@ public static partial class ImageRules
         return new ImageDotNet(sdks, runtimes, string.Join(" ", reasons));
     }
 
-    [Rule(RuleGroup.Environment, 14, AttemptId, "What does an attempt's container start from?",
+    [Rule(RuleGroup.Environment, 13, AttemptId, "What does an attempt's container start from?",
         Steps =
         [
             "**The repository's own image:** every build, test run and mutation run gets a new container of it, with the " +

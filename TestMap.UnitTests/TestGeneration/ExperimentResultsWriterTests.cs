@@ -78,9 +78,6 @@ public sealed class ExperimentResultsWriterTests
                         RepoName = "repo",
                         SourceMethodName = "Method,WithComma",
                         SourceMethodSignature = "void Method()",
-                        CandidateTestIntentionsSummary = "- Tests branch A",
-                        CandidateTypeConstructionSummary = "SUT: Demo",
-                        CandidateMetadataJson = "{\"intentions\":1}",
                         Provider = AiProvider.OpenAi,
                         GenerationApproach = TestGenerationApproach.MetricsDriven,
                         ContextMode = GenerationContextMode.NoHistory,
@@ -114,14 +111,14 @@ public sealed class ExperimentResultsWriterTests
             var text = await File.ReadAllTextAsync(path);
 
             Assert.Contains("results_schema_version,row_kind,attempt_id,experiment_run_id,experiment_run_uid,experiment_series_id,candidate_cohort_id,candidate_cohort_member_id,producer_lane", text);
-            Assert.Contains("5.0,attempt,attempt-42,42,run-42,model-study,5,9,testmap", text);
+            Assert.Contains("5.1,attempt,attempt-42,42,run-42,model-study,5,9,testmap", text);
             Assert.DoesNotContain("metrics_path", text);
             Assert.Contains("source_method_mi,source_method_cc,source_method_coupling,source_method_dit,source_method_sloc,source_method_eloc", text);
             Assert.Contains("baseline_test_mi,baseline_test_cc,baseline_test_coupling,baseline_test_dit,baseline_test_sloc,baseline_test_eloc", text);
             Assert.Contains("generated_test_mi,generated_test_cc,generated_test_coupling,generated_test_dit,generated_test_sloc,generated_test_eloc", text);
             Assert.Contains("roslyn_diagnostics_before_raw_count,roslyn_diagnostics_after_raw_count,new_actionable_roslyn_diagnostics_count", text);
             Assert.Contains("source_member_visibility,access_strategy,access_path_member_ids,test_mapping_count,setup_binding_count", text);
-            Assert.Contains("candidate_test_intentions_summary,candidate_type_construction_summary,candidate_metadata_json", text);
+            Assert.Contains("source_method_signature,source_method_baseline_coverage", text);
             Assert.Contains(
                 "generation_duration_seconds,validation_duration_seconds,total_attempt_duration_seconds,baseline_test_execution_time_ms,generated_test_execution_time_ms",
                 text);
@@ -136,7 +133,6 @@ public sealed class ExperimentResultsWriterTests
             Assert.Contains("testmap", text);
             Assert.DoesNotContain(",classification,", text);
             Assert.Contains("\"Method,WithComma\"", text);
-            Assert.Contains("\"{\"\"intentions\"\":1}\"", text);
             Assert.Contains("Private,PublicCallerPath,12>10,1,2", text);
         }
         finally
@@ -492,7 +488,7 @@ public sealed class ExperimentResultsWriterTests
             Assert.Contains(
                 "assertion_count,assertion_strength,assertion_kinds,assertion_basis,assertion_strength_rules", text);
             Assert.Contains(",3,S3,value=2;error=1,Project,strength-1,", text);
-            Assert.Contains("\"results_schema_version\": \"5.0\"", manifest);
+            Assert.Contains("\"results_schema_version\": \"5.1\"", manifest);
             Assert.Contains("\"assertion_strength_rules\": \"strength-1\"", manifest);
         }
         finally

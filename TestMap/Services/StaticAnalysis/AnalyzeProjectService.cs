@@ -6,7 +6,9 @@ using TestMap.App;
 using TestMap.Models.Code;
 using TestMap.Persistence.Ef.Repositories.Code;
 using TestMap.Persistence.Ef.Repositories.Testing;
+using TestMap.Rules;
 using TestMap.Services.StaticAnalysis.Assertions;
+using TestMap.Services.StaticAnalysis.TestDetection;
 
 namespace TestMap.Services.StaticAnalysis;
 
@@ -90,7 +92,8 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             analysisProject.DocumentFilePaths,
             StringComparer.OrdinalIgnoreCase);
 
-        var state = new AnalysisState(projectDocumentPaths, sharedMemberIds);
+        var state = new AnalysisState(
+            projectDocumentPaths, sharedMemberIds, analysisProject.BuildMetadata.TestFrameworks);
 
         foreach (var document in project.Documents)
         {
@@ -100,6 +103,11 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         }
 
         await PersistRelationshipsAsync(state);
+        if (state.TestsFoundByName > 0)
+            _context.Logger?.Warning(
+                "{Count} tests of {ProjectFilePath} were found by the names of their attributes, because the packages of the project didn't load.",
+                state.TestsFoundByName,
+                analysisProject.FilePath);
     }
 
     public Task RefreshSourceTestMappingsAsync(
@@ -173,6 +181,10 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             if (objectSymbol == null) continue;
 
             var objectKey = GetSymbolKey(objectSymbol);
+            var members = GetMemberDeclarations(objectDeclaration)
+                .SelectMany(declaration => CreateMembers(declaration, semanticModel, state.TestFrameworks, origin)
+                    .Select(member => (Declaration: declaration, Member: member)))
+                .ToList();
 
             // A partial type has one declaration per file. Each declaration gets the object row
             // of its own file (objects are identified by file), so its members keep a correct
@@ -180,16 +192,18 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             var declarationKey = $"{fileId}|{objectKey}";
             if (!state.DeclarationObjectIds.TryGetValue(declarationKey, out var objectId))
             {
-                var objectModel = CreateObjectModel(objectDeclaration, objectSymbol, fileId);
+                var objectModel = CreateObjectModel(
+                    objectDeclaration, objectSymbol, fileId, members.Select(x => x.Member.Test).ToList());
                 objectId = await _objectRepository.InsertOrUpdateAsync(objectModel);
                 state.DeclarationObjectIds[declarationKey] = objectId;
             }
 
-            foreach (var memberDeclaration in GetMemberDeclarations(objectDeclaration))
-            foreach (var pendingMember in CreateMembers(memberDeclaration, semanticModel, objectId, origin))
+            foreach (var (memberDeclaration, pendingMember) in members)
             {
                 if (state.MemberIds.ContainsKey(pendingMember.SymbolKey)) continue;
 
+                pendingMember.Model.ObjectEntityId = objectId;
+                if (pendingMember.Test.Source == TestDetectionSource.Name) state.TestsFoundByName++;
                 var memberId = await _memberRepository.InsertOrUpdateAsync(pendingMember.Model);
                 state.MemberIds[pendingMember.SymbolKey] = memberId;
                 if (pendingMember.Model.IsTestMember)
@@ -250,13 +264,12 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             or EnumMemberDeclarationSyntax;
     }
 
-    private ObjectModel CreateObjectModel(BaseTypeDeclarationSyntax declaration, INamedTypeSymbol symbol, int fileId)
+    private static ObjectModel CreateObjectModel(
+        BaseTypeDeclarationSyntax declaration,
+        INamedTypeSymbol symbol,
+        int fileId,
+        IReadOnlyList<DetectedTest> tests)
     {
-        var members = GetMemberDeclarations(declaration).ToList();
-        var testFramework = members
-            .Select(ResolveTestFramework)
-            .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? string.Empty;
-
         return new ObjectModel(
             GetAttributeStrings(declaration.AttributeLists),
             GetModifierStrings(declaration.Modifiers),
@@ -267,12 +280,15 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             kind: CSharpAnalysisRules.GetObjectKind(symbol),
             docString: symbol.GetDocumentationCommentXml() ?? string.Empty,
             fullString: declaration.ToFullString().Trim(),
-            isTestObject: members.Any(IsTestMember),
-            testFramework: testFramework);
+            isTestObject: tests.Any(x => x.IsTest),
+            testFramework: TestRules.FrameworkOfClass(tests));
     }
 
-    private IEnumerable<PendingMember> CreateMembers(MemberDeclarationSyntax declaration, SemanticModel semanticModel,
-        int objectId, MemberAnalysisOrigin origin)
+    private static IEnumerable<PendingMember> CreateMembers(
+        MemberDeclarationSyntax declaration,
+        SemanticModel semanticModel,
+        IReadOnlyCollection<string> testFrameworks,
+        MemberAnalysisOrigin origin)
     {
         switch (declaration)
         {
@@ -283,10 +299,8 @@ public class AnalyzeProjectService : IAnalyzeProjectService
                     var symbol = semanticModel.GetDeclaredSymbol(variable) as IFieldSymbol;
                     if (symbol == null) continue;
 
-                    yield return new PendingMember(
-                        GetSymbolKey(symbol),
-                        symbol,
-                        CreateMemberModel(fieldDeclaration, symbol, objectId, variable.Identifier.Text, "field", origin));
+                    yield return CreateMember(
+                        fieldDeclaration, symbol, variable.Identifier.Text, "field", testFrameworks, origin);
                 }
 
                 yield break;
@@ -298,10 +312,8 @@ public class AnalyzeProjectService : IAnalyzeProjectService
                     var symbol = semanticModel.GetDeclaredSymbol(variable) as IEventSymbol;
                     if (symbol == null) continue;
 
-                    yield return new PendingMember(
-                        GetSymbolKey(symbol),
-                        symbol,
-                        CreateMemberModel(eventFieldDeclaration, symbol, objectId, variable.Identifier.Text, "event", origin));
+                    yield return CreateMember(
+                        eventFieldDeclaration, symbol, variable.Identifier.Text, "event", testFrameworks, origin);
                 }
 
                 yield break;
@@ -311,48 +323,45 @@ public class AnalyzeProjectService : IAnalyzeProjectService
                 var symbol = semanticModel.GetDeclaredSymbol(declaration);
                 if (symbol is not ISymbol memberSymbol) yield break;
 
-                yield return new PendingMember(
-                    GetSymbolKey(memberSymbol),
-                    memberSymbol,
-                    CreateMemberModel(declaration, memberSymbol, objectId, memberSymbol.Name,
-                        CSharpAnalysisRules.GetMemberKind(memberSymbol), origin));
+                yield return CreateMember(
+                    declaration, memberSymbol, memberSymbol.Name, CSharpAnalysisRules.GetMemberKind(memberSymbol),
+                    testFrameworks, origin);
                 yield break;
             }
         }
     }
 
-    private MemberModel CreateMemberModel(
+    private static PendingMember CreateMember(
         MemberDeclarationSyntax declaration,
         ISymbol symbol,
-        int objectId,
         string name,
         string kind,
+        IReadOnlyCollection<string> testFrameworks,
         MemberAnalysisOrigin origin)
     {
-        var isTestMember = IsTestMember(declaration);
-
-        return new MemberModel(
+        var test = TestRules.Detect(symbol, testFrameworks);
+        var model = new MemberModel(
             GetAttributeStrings(declaration.AttributeLists),
             GetModifierStrings(GetModifiers(declaration)),
-            isTestMember ? GetTestCategories(declaration) : [],
             CreateLocation(declaration),
-            objectEntityId: objectId,
             name: name,
             kind: kind,
             docString: symbol.GetDocumentationCommentXml() ?? string.Empty,
             fullString: declaration.ToFullString().Trim(),
-            isTestMember: isTestMember,
-            testIntent: string.Empty,
+            isTestMember: test.IsTest,
             isGenerated: false,
-            testMetadataSource: string.Empty,
-            testMetadataConfidence: null,
-            testMetadataPromptVersion: string.Empty,
             // Member identity key. FullyQualifiedFormat omits parameters, so same-name overloads
             // shared one key and overwrote each other's row; the documentation id names the
             // parameter types (and ref/out), so each overload keeps its own row.
             signature: GetSymbolKey(symbol),
             originKind: origin.Kind,
-            originAttemptId: origin.AttemptId);
+            originAttemptId: origin.AttemptId)
+        {
+            TestFramework = test.Framework,
+            TestDetection = test.Source,
+            TestDetectionReason = test.Reason
+        };
+        return new PendingMember(GetSymbolKey(symbol), symbol, model, test);
     }
 
     private void CollectSignatureRelationships(ISymbol memberSymbol, string memberKey, AnalysisState state)
@@ -583,32 +592,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             : [];
     }
 
-    private string ResolveTestFramework(MemberDeclarationSyntax declaration)
-    {
-        foreach (var framework in _context.Project.Config.RuntimeConfig.Frameworks ??
-                                  new Dictionary<string, List<string>>())
-            if (declaration.AttributeLists
-                .SelectMany(x => x.Attributes)
-                .Any(attribute => framework.Value.Contains(attribute.Name.ToString())))
-                return framework.Key;
-
-        return string.Empty;
-    }
-
-    private bool IsTestMember(MemberDeclarationSyntax declaration)
-    {
-        return !string.IsNullOrWhiteSpace(ResolveTestFramework(declaration));
-    }
-
-    private static List<string> GetTestCategories(MemberDeclarationSyntax declaration)
-    {
-        return declaration.AttributeLists
-            .SelectMany(x => x.Attributes)
-            .Select(x => x.Name.ToString())
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-    }
-
     private static IEnumerable<ISymbol> GetReferencedMembersFromSignature(ISymbol symbol)
     {
         if (symbol is IPropertySymbol propertySymbol)
@@ -683,11 +666,20 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         private readonly HashSet<string> _projectDocumentPaths;
         private readonly Dictionary<string, int> _sharedMemberIds;
 
-        public AnalysisState(HashSet<string> projectDocumentPaths, Dictionary<string, int> sharedMemberIds)
+        public AnalysisState(
+            HashSet<string> projectDocumentPaths,
+            Dictionary<string, int> sharedMemberIds,
+            IReadOnlyCollection<string> testFrameworks)
         {
             _projectDocumentPaths = projectDocumentPaths;
             _sharedMemberIds = sharedMemberIds;
+            TestFrameworks = testFrameworks;
         }
+
+        /// <summary>The test frameworks that the project uses.</summary>
+        public IReadOnlyCollection<string> TestFrameworks { get; }
+
+        public int TestsFoundByName { get; set; }
 
         /// <summary>
         /// Object row per (file, type) declaration. A partial type has one row per file that declares part of it.
@@ -727,7 +719,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         }
     }
 
-    private sealed record PendingMember(string SymbolKey, ISymbol Symbol, MemberModel Model);
+    private sealed record PendingMember(string SymbolKey, ISymbol Symbol, MemberModel Model, DetectedTest Test);
 
     private sealed record PendingRelationship(string SourceKey, string TargetKey, string RelationshipType);
 

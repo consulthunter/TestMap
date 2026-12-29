@@ -53,9 +53,6 @@ public static class GenerationProfileResolver
         return new GenerationStepConfig
         {
             VariantId = variantId,
-            EnableEvidencePackage = steps.EnableEvidencePackage,
-            EnableContextGraph = steps.EnableContextGraph,
-            EnableContextResolution = steps.EnableContextResolution,
             EnableRoslynValidation = steps.EnableRoslynValidation,
             EnableScenario = steps.EnableScenario,
             EnableMethodName = steps.EnableMethodName,

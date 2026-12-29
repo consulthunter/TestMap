@@ -32,6 +32,7 @@ public sealed class RuleAttribute(RuleGroup group, int order, string id, string 
 
 public enum RuleGroup
 {
+    Tests,
     Environment,
     Selection,
     Outcome

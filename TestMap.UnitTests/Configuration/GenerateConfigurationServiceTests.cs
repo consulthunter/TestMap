@@ -67,10 +67,7 @@ public sealed class GenerateConfigurationServiceTests : IDisposable
         Assert.Equal(1000, config.TestingConfig.GenerationConfig.StepRetryDelayMs);
         Assert.Equal(GenerationContextMode.ChainedHistory, config.TestingConfig.GenerationConfig.ContextMode);
         Assert.True(config.TestingConfig.GenerationConfig.Steps.EnableScenario);
-        Assert.False(config.TestingConfig.GenerationConfig.Steps.EnableContextGraph);
         Assert.True(config.TestingConfig.GenerationConfig.Steps.EnableRoslynValidation);
-        Assert.Equal(0, config.TestingConfig.MetadataEnrichmentConfig.RequestDelayMs);
-        Assert.Equal(3, config.TestingConfig.TestingFrameworks.Count);
         Assert.Equal("gpt-3.5-turbo", config.AiProviderConfig.OpenAi.Model);
         Assert.Equal("http://localhost:10000/", config.AiProviderConfig.Ollama.Endpoint);
         Assert.Equal("http://localhost:11434/", config.AiProviderConfig.CustomOpenAi.Endpoint);
@@ -89,7 +86,6 @@ public sealed class GenerateConfigurationServiceTests : IDisposable
         Assert.True(config.ExperimentConfig.StepAblation.IncludeBaseline);
         Assert.False(config.ExperimentConfig.StepAblation.IncludeAllDisabled);
         Assert.Equal(32, config.ExperimentConfig.StepAblation.MaxVariants);
-        Assert.Contains(GenerationStepType.ContextGraph, config.ExperimentConfig.StepAblation.Steps);
         Assert.Contains(GenerationStepType.RoslynValidation, config.ExperimentConfig.StepAblation.Steps);
         Assert.Equal(Path.Combine(basePath, "Output"), config.ExperimentConfig.OutputPath);
         Assert.True(config.ExperimentConfig.Resume.Enabled);

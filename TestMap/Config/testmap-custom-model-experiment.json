@@ -19,12 +19,6 @@
         "AgentTools": {}
       }
     },
-    "Frameworks": {
-      "NUnit": [ "Test", "TestCase", "TestCaseSource", "Theory" ],
-      "xUnit": [ "Fact", "Theory" ],
-      "MSTest": [ "TestMethod", "DataSource" ],
-      "Microsoft.VisualStudio.TestTools.UnitTesting": [ "TestMethod", "DataSource" ]
-    },
     "MaxConcurrency": 1,
     "RunDateFormat": "yyyy-MM-dd"
   },
@@ -48,9 +42,6 @@
         "MaxIndirectInvocationDepth": 2
       },
       "Steps": {
-        "EnableEvidencePackage": true,
-        "EnableContextGraph": true,
-        "EnableContextResolution": true,
         "EnableRoslynValidation": true,
         "EnableSpeculativePlanning": false,
         "EnableScenario": false,
@@ -68,39 +59,7 @@
         "RequireCoverageImprovement": true,
         "MinCoverageImprovement": 0.1
       }
-    },
-    "MetadataEnrichmentConfig": {
-      "Enabled": true,
-      "UseModel": true,
-      "Provider": "custom-openai",
-      "Mode": "chat",
-      "Temperature": 0.0,
-      "RequestDelayMs": 2000,
-      "MaxCategories": 3,
-      "PromptVersion": "test-metadata-v1"
-    },
-    "TestingFrameworks": [
-      {
-        "patterns": [
-          "Test",
-          "TestCase",
-          "TestCaseSource",
-          "Theory"
-        ]
-      },
-      {
-        "patterns": [
-          "Fact",
-          "Theory"
-        ]
-      },
-      {
-        "patterns": [
-          "TestMethod",
-          "DataSource"
-        ]
-      }
-    ]
+    }
   },
   "AiProviderConfig": {
     "CustomOpenAi": {

@@ -34,9 +34,6 @@ public static class CandidateMethodMappingExtensions
                 ? action
                 : CandidateActionKind.None,
             TestStateReason = entity.TestStateReason,
-            TestIntentionsSummary = entity.TestIntentionsSummary,
-            TypeConstructionSummary = entity.TypeConstructionSummary,
-            CandidateMetadataJson = entity.CandidateMetadataJson,
             SelectionTime = entity.SelectionTime
         };
     }
@@ -65,9 +62,6 @@ public static class CandidateMethodMappingExtensions
             TestState = candidateMethod.TestState.ToString(),
             RecommendedAction = candidateMethod.RecommendedAction.ToString(),
             TestStateReason = candidateMethod.TestStateReason,
-            TestIntentionsSummary = candidateMethod.TestIntentionsSummary,
-            TypeConstructionSummary = candidateMethod.TypeConstructionSummary,
-            CandidateMetadataJson = candidateMethod.CandidateMetadataJson,
             SelectionTime = candidateMethod.SelectionTime == default ? DateTime.UtcNow : candidateMethod.SelectionTime
         };
     }

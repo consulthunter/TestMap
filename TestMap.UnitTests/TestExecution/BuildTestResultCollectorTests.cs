@@ -8,6 +8,7 @@ using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Testing;
 using TestMap.Persistence.Ef.Repositories.Code;
 using TestMap.Persistence.Ef.Repositories.Coverage;
+using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Persistence.Ef.Repositories.MutationTesting;
 using TestMap.Services.TestExecution;
 using TestMap.Services.TestExecution.Collection;
@@ -115,7 +116,8 @@ public sealed class BuildTestResultCollectorTests : IDisposable
             new CollectMutationTestingResultsService(context),
             new CollectTestResultsService(context, db),
             mapCoverage,
-            new MapMutationService(context, new MutationTestingReportRepository(db)));
+            new MapMutationService(context, new MutationTestingReportRepository(db)),
+            new FoundTestsCheck(context, db, new EnvironmentRecordRepository(db)));
     }
 
     private static ProjectContext CreateContext(string projectDirectory) =>

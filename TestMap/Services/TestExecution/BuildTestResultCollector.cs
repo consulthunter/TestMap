@@ -15,6 +15,7 @@ public sealed class BuildTestResultCollector
     private readonly CollectTestResultsService _collectTestResultsService;
     private readonly MapCoverageService _mapCoverageService;
     private readonly MapMutationService _mapMutationService;
+    private readonly FoundTestsCheck _foundTestsCheck;
 
     public BuildTestResultCollector(
         ProjectContext context,
@@ -22,7 +23,8 @@ public sealed class BuildTestResultCollector
         CollectMutationTestingResultsService collectMutationTestingResultsService,
         CollectTestResultsService collectTestResultsService,
         MapCoverageService mapCoverageService,
-        MapMutationService mapMutationService)
+        MapMutationService mapMutationService,
+        FoundTestsCheck foundTestsCheck)
     {
         _context = context;
         _collectCoverageResultsService = collectCoverageResultsService;
@@ -30,6 +32,7 @@ public sealed class BuildTestResultCollector
         _collectTestResultsService = collectTestResultsService;
         _mapCoverageService = mapCoverageService;
         _mapMutationService = mapMutationService;
+        _foundTestsCheck = foundTestsCheck;
     }
 
     public async Task<BuildTestCollectedResults> CollectAndMapAsync(
@@ -115,6 +118,12 @@ public sealed class BuildTestResultCollector
     {
         foreach (var mutationReport in mutationReports)
             await _mapMutationService.MapAsync(mutationReport, testRunId, scope);
+    }
+
+    /// <summary>Compares the tests that were found in the code with the ones that gave a result.</summary>
+    public Task CheckFoundTestsAsync(string runId)
+    {
+        return _foundTestsCheck.SaveAsync(runId);
     }
 
     public Task LinkCoverageReportAsync(int testRunId, CoverageReportModel? coverageReport)

@@ -203,15 +203,36 @@ version name `strength-1`. When you compare the lanes:
 
 The labels haven't been compared with labels by hand yet. Do that for about 100 tests before a paper uses them.
 
+## Finding tests
+
+Which methods are tests, of which framework, and which projects hold them, decides which methods an experiment can
+choose and what counts as a test everywhere else. The compiler and MSBuild answer that, not a list of names
+([rules](../reference/rules.md#finding-tests)).
+
+- **The framework belongs to one test,** in `members.test_framework`. The one in `objects` is what most tests of the
+  class have.
+- **Empty means unknown,** never NUnit. `members.test_detection_reason` says why. A prompt then names no framework, and
+  the existing tests in it show the way.
+- **`test_detection` is `name`** when the packages of the project didn't load. Such a test is less certain, since a name
+  can belong to anything.
+- **How well it worked** is in `environment_records` under `found-tests`: how many of the test methods that ran were found,
+  and how many were found and gave no result. `test_detection_differences` lists them.
+
+Models and agents get their methods from the same list, so it means the same for both.
+
+Decided in `TestRules`, `ProjectRules` and `FoundTestRules`.
+
 ## Versions that don't mix
 
 | Results from | With these | |
 |---|---|---|
-| version 3 | version 4 | no. Read version 3's results with version 3's `Analysis`. Version 4 stops at a result file older than schema 5.0 |
+| version 3 | version 4 | no. Read version 3's results with version 3's `Analysis`. Version 4 stops at a result file with another schema than its own, 5.1 |
+| one `prompt_version` | another | no, for what models or agents did with the prompt. From `generation-pipeline-v3` and `agent-tool-task-card-v2` on, prompts give the constructors of the types involved, and no labels or hints |
 | before `coverage-integrity-v1` | later coverage | no. Collect again. Old rows aren't filled in, since the files they came from can't show what went wrong |
 | before `token-accounting-v1` | later token counts | no. The counts covered other parts |
 | one `strength-` version | another | no |
 | one version of a group in `rules_version` | another | no, for what that group decides |
+| `tests-1` | results without a `tests-` version | no, for which methods are tests, their framework, and which methods can be chosen. Before it, tests were found by a list of names in the configuration |
 | `collect-tests` from `environment-3` on | `collect-tests` before it | no, for tests, coverage and mutation. They run on another .NET version, without a network and in another image. The `image` answer in `environment_records` says which |
 | `experiment` from `environment-4` on | `experiment` before it | no, for the same reason. A resumed experiment stops instead of mixing them |
-| any run from `environment-5` on | runs before it | no, for a repository with several solutions, with test projects whose coverage tools differ, or whose tests ran twice. The answers `what-to-test`, `coverage-tool` and `what-to-mutate` in `environment_records` say what was chosen |
+| any run from `environment-6` on | runs before it | no, for a repository with several solutions, with test projects whose coverage tools differ, or whose tests ran twice. The answers `what-to-test`, `coverage-tool` and `what-to-mutate` in `environment_records` say what was chosen |

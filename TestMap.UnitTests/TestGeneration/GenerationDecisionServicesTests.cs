@@ -3,7 +3,6 @@ using TestMap.Models.Experiment;
 using TestMap.Rules;
 using TestMap.Services.TestGeneration.Acceptance;
 using TestMap.Services.TestGeneration.Classification;
-using TestMap.Services.TestGeneration.Evidence;
 using TestMap.Services.TestGeneration.Execution;
 using TestMap.Services.TestGeneration.TargetSelection;
 using TestMap.Services.TestGeneration.Validation;
@@ -30,10 +29,7 @@ public sealed class GenerationDecisionServicesTests
                 CoverageImprovement = 0.12
             },
             null!,
-            new GenerationEvidencePackage
-            {
-                MetricsPath = MetricsDrivenPath.Coverage
-            });
+            MetricsDrivenPath.Coverage);
 
         Assert.True(result.CodeExtracted);
         Assert.True(result.CompilationSucceeded);
@@ -74,10 +70,7 @@ public sealed class GenerationDecisionServicesTests
                 FailureKind = TestFailureKind.Compilation
             },
             null!,
-            new GenerationEvidencePackage
-            {
-                MetricsPath = MetricsDrivenPath.Coverage
-            });
+            MetricsDrivenPath.Coverage);
 
         Assert.Equal(GenerationValidationOutcome.Failed, result.Outcome);
         Assert.Equal(GenerationValidationFailureClass.Infrastructure, result.FailureClass);
@@ -102,10 +95,7 @@ public sealed class GenerationDecisionServicesTests
                 FailureKind = TestFailureKind.Generation
             },
             null!,
-            new GenerationEvidencePackage
-            {
-                MetricsPath = MetricsDrivenPath.Coverage
-            });
+            MetricsDrivenPath.Coverage);
 
         Assert.Equal(GenerationValidationOutcome.Failed, result.Outcome);
         Assert.Equal(GenerationValidationFailureClass.BadInsertion, result.FailureClass);
@@ -132,10 +122,7 @@ public sealed class GenerationDecisionServicesTests
                 FailureCategory = GenerationValidationFailureClass.MalformedGeneratedCode.ToString()
             },
             null!,
-            new GenerationEvidencePackage
-            {
-                MetricsPath = MetricsDrivenPath.Coverage
-            });
+            MetricsDrivenPath.Coverage);
 
         Assert.Equal(GenerationValidationOutcome.Failed, result.Outcome);
         Assert.Equal(GenerationValidationFailureClass.MalformedGeneratedCode, result.FailureClass);
@@ -160,10 +147,7 @@ public sealed class GenerationDecisionServicesTests
                 CoverageImprovement = 0.12
             },
             CreateContextWithAccessPath(MemberVisibility.Private, TestAccessStrategy.PublicCallerPath),
-            new GenerationEvidencePackage
-            {
-                MetricsPath = MetricsDrivenPath.Coverage
-            });
+            MetricsDrivenPath.Coverage);
 
         Assert.Equal(GenerationValidationOutcome.Passed, result.Outcome);
         Assert.Null(result.FailureClass);
@@ -231,8 +215,6 @@ public sealed class GenerationDecisionServicesTests
             TargetBuildFramework = "net10.0",
             SolutionFilePath = "Source.sln",
             ExampleTest = string.Empty,
-            ExampleTestMetadataSummary = string.Empty,
-            ProjectTestMetadataSummary = string.Empty,
             TestClass = string.Empty,
             TestFileContents = string.Empty,
             TestSupportContext = string.Empty,

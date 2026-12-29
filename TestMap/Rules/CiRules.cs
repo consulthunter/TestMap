@@ -12,7 +12,7 @@ public static class CiRules
 
     private const int MostReasons = 6;
 
-    [Rule(RuleGroup.Environment, 2, JobId, "Which job of the project's CI is followed?",
+    [Rule(RuleGroup.Environment, 1, JobId, "Which job of the project's CI is followed?",
         Steps =
         [
             "Only a job of a GitHub Actions workflow that runs `dotnet test` can be followed. It has to run at least " +
@@ -86,7 +86,7 @@ public static class CiRules
             .First();
     }
 
-    [Rule(RuleGroup.Environment, 3, TestProjectsId, "How many of the test projects does that job run?",
+    [Rule(RuleGroup.Environment, 2, TestProjectsId, "How many of the test projects does that job run?",
         Steps =
         [
             "**CI:** a count such as `1 of 3`: the test projects that the job runs with a command that TestMap can " +

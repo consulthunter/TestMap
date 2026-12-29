@@ -1,4 +1,4 @@
-using TestMap.Services.TestGeneration.Evidence;
+using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Services.TestGeneration.Execution;
 using TestMap.Services.TestGeneration.TargetSelection;
 
@@ -9,5 +9,5 @@ public interface IGenerationValidationService
     GenerationValidationResult Validate(
         GeneratedTestExecutionResult execution,
         CandidateMethodContext context,
-        GenerationEvidencePackage evidence);
+        MetricsDrivenPath? metricsPath);
 }

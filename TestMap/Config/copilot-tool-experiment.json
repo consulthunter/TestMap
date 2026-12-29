@@ -21,12 +21,6 @@
         }
       }
     },
-    "Frameworks": {
-      "NUnit": [ "Test", "TestCase", "TestCaseSource", "Theory" ],
-      "xUnit": [ "Fact", "Theory" ],
-      "MSTest": [ "TestMethod", "DataSource" ],
-      "Microsoft.VisualStudio.TestTools.UnitTesting": [ "TestMethod", "DataSource" ]
-    },
     "MaxConcurrency": 1,
     "RunDateFormat": "yyyy-MM-dd"
   },
@@ -50,10 +44,6 @@
         "MaxIndirectInvocationDepth": 2
       }
     }
-  },
-  "MetadataEnrichmentConfig": {
-    "Enabled": true,
-    "UseModel": false
   },
   "AiProviderConfig": {
     "OpenAi": {

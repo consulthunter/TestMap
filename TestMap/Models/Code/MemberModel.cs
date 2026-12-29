@@ -3,7 +3,6 @@ namespace TestMap.Models.Code;
 public class MemberModel(
     List<string> attributes,
     List<string> modifiers,
-    List<string> testCategories,
     Location location,
     int id = 0,
     int objectEntityId = 0,
@@ -12,11 +11,7 @@ public class MemberModel(
     string docString = "",
     string fullString = "",
     bool isTestMember = false,
-    string testIntent = "",
     bool isGenerated = false,
-    string testMetadataSource = "",
-    double? testMetadataConfidence = null,
-    string testMetadataPromptVersion = "",
     string signature = "",
     string originKind = MemberOrigin.Baseline,
     int? originAttemptId = null)
@@ -30,12 +25,17 @@ public class MemberModel(
     public string DocString { get; set; } = docString;
     public string FullString { get; set; } = fullString;
     public bool IsTestMember { get; set; } = isTestMember;
+
+    /// <summary>The framework of a test. Empty for anything else, and for a test whose framework isn't known.</summary>
+    public string TestFramework { get; set; } = string.Empty;
+
+    /// <summary>How the test was found, one of <see cref="TestDetectionSource"/>. Empty when it isn't one.</summary>
+    public string TestDetection { get; set; } = string.Empty;
+
+    /// <summary>What decided that this is a test, and why its framework isn't known if it isn't.</summary>
+    public string TestDetectionReason { get; set; } = string.Empty;
+
     public bool IsGenerated { get; set; } = isGenerated;
-    public List<string> TestCategories { get; set; } = testCategories;
-    public string TestIntent { get; set; } = testIntent;
-    public string TestMetadataSource { get; set; } = testMetadataSource;
-    public double? TestMetadataConfidence { get; set; } = testMetadataConfidence;
-    public string TestMetadataPromptVersion { get; set; } = testMetadataPromptVersion;
     public string Signature { get; set; } = signature;
     public string OriginKind { get; set; } = originKind;
     public int? OriginAttemptId { get; set; } = originAttemptId;

@@ -196,6 +196,7 @@ public class BuildTestService : IBuildTestService
         result.DbProjectId = _context.Project.DbId;
         await _resultCollector.LinkCoverageReportAsync(testRunId, LatestCoverageReport);
         if (LatestTestResults.Count > 0) await _testResultRepository.InsertAsync(LatestTestResults, testRunId);
+        if (request.IsBaseline) await _resultCollector.CheckFoundTestsAsync(_runId);
         if (_latestMutationReports.Count > 0)
             await _resultCollector.PersistMutationReportsAsync(
                 testRunId,
@@ -826,9 +827,14 @@ public class BuildTestService : IBuildTestService
                 answer.Reason);
         if (environment.Warning is { } warning) _context.Project.Logger?.Warning("{Warning}", warning);
 
-        if (!GetProjectsForSolutions(solutions).Any(project => project.BuildMetadata.IsTestProject))
-            throw new InvalidOperationException(
-                $"No test projects were found for baseline solution(s): {string.Join(", ", solutions.Select(InRepository))}.");
+        var projects = GetProjectsForSolutions(solutions).ToList();
+        if (projects.Any(project => project.BuildMetadata.IsTestProject)) return;
+        var close = projects
+            .Where(project => project.BuildMetadata.IsTestCode)
+            .Select(project => $" {Path.GetFileName(project.FilePath)}: {project.BuildMetadata.TestProjectReason}");
+        throw new InvalidOperationException(
+            $"No test projects were found for baseline solution(s): {string.Join(", ", solutions.Select(InRepository))}." +
+            string.Concat(close));
     }
 
     private IEnumerable<CSharpSolutionModel> SelectSolutions(IReadOnlyList<string> solutions)

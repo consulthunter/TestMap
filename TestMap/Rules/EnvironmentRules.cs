@@ -61,7 +61,7 @@ public static class EnvironmentRules
         };
     }
 
-    [Rule(RuleGroup.Environment, 4, OperatingSystemId, "Linux or Windows?",
+    [Rule(RuleGroup.Environment, 3, OperatingSystemId, "Linux or Windows?",
         Steps =
         [
             "**CI:** Linux, when the job runs on Linux. Windows, when it runs on Windows and a project needs it, as " +
@@ -120,7 +120,7 @@ public static class EnvironmentRules
                 : $"The project {reason}. {needing.Count} projects need Windows in all.");
     }
 
-    [Rule(RuleGroup.Environment, 5, SdkId, "Which .NET SDK builds the repository?",
+    [Rule(RuleGroup.Environment, 4, SdkId, "Which .NET SDK builds the repository?",
         Steps =
         [
             "**CI:** the version that `actions/setup-dotnet` installs before the tests. Of several, the newest, " +
@@ -186,7 +186,7 @@ public static class EnvironmentRules
                 : "The repository has no global.json at its top.") + note);
     }
 
-    [Rule(RuleGroup.Environment, 6, RuntimeId, "Which .NET runtime do the tests run on?",
+    [Rule(RuleGroup.Environment, 5, RuntimeId, "Which .NET runtime do the tests run on?",
         Steps =
         [
             "**A repository's own image:** the one of their framework. When that isn't in the image, the next newer " +
@@ -209,7 +209,7 @@ public static class EnvironmentRules
             : Default(RuntimeId, NewestInImage, "The images set DOTNET_ROLL_FORWARD=latestMajor.");
     }
 
-    [Rule(RuleGroup.Environment, 7, TargetFrameworkId, "Which target framework do the tests run as?",
+    [Rule(RuleGroup.Environment, 6, TargetFrameworkId, "Which target framework do the tests run as?",
         Steps =
         [
             "**CI:** the framework that the job gives to `dotnet test`, when every test project lists it. Of several, " +
@@ -260,7 +260,7 @@ public static class EnvironmentRules
                 : $"The newest framework that all {testProjects.Count} test projects list.") + note);
     }
 
-    [Rule(RuleGroup.Environment, 8, TestCommandId, "Which command runs the tests?",
+    [Rule(RuleGroup.Environment, 7, TestCommandId, "Which command runs the tests?",
         Steps =
         [
             "**CI:** `dotnet test <solution or project> --framework <framework>` with the `--configuration` and the " +

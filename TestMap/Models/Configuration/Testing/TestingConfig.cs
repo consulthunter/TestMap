@@ -1,5 +1,4 @@
 using TestMap.Models.Configuration.Testing.Generation;
-using TestMap.Models.Configuration.Testing.MetadataEnrichment;
 using TestMap.Models.Testing;
 
 namespace TestMap.Models.Configuration.Testing;
@@ -7,8 +6,6 @@ namespace TestMap.Models.Configuration.Testing;
 public class TestingConfig
 {
     public GenerationConfig GenerationConfig { get; set; } = new();
-    public MetadataEnrichmentConfig MetadataEnrichmentConfig { get; set; } = new();
-    public List<IFrameworkConfig> TestingFrameworks { get; set; } = new();
 
     /// <summary>
     /// Assertions that a repository wrote itself, and what each checks: "owner/name" to a method and its
