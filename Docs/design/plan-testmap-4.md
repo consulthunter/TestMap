@@ -119,8 +119,10 @@ decides what goes into a repository's own image.
 - **It is checked by running the tests three times without a network.** It is kept only if every run finds the same
   tests. Where only the names of cases change, the same test methods are enough.
 - A test that passes in one of these runs and fails in another is **flaky**
-  ([#50](https://github.com/consulthunter/testmap/issues/50)). There is no score. The list for a repository is built. A
-  generated test will also run three times, and a known flaky test won't be blamed on it: that comes with or after #49. Tests that fail rarely slip through, so a paper should say "flaky in three runs".
+  ([#50](https://github.com/consulthunter/testmap/issues/50)). There is no score. The list for a repository is built.
+  Tests that fail rarely slip through, so a paper should say "flaky in three runs".
+- **Left in #50:** a generated test also runs three times, a known flaky test isn't blamed on it, and a setting for the
+  number of runs. The first two come with or after #49.
 - GitBug-Actions (MIT) gave the idea of a saved container that runs offline. No code comes from it: at commit
   `7a528d1d2b1adb825b9f6dfa328eb02ba9fe54da`, its step for running .NET offline is empty.
 - Windows-only repositories keep the present way at first.
