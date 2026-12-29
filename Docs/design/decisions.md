@@ -96,6 +96,10 @@ new one.
 image. One without an entry is checked again, not trusted.
 *Turned down:* the database, because there is one for each repository and commit.
 
+**Flaky means different outcomes in the check runs, and nothing else.** Those runs happen anyway, in the same image, so
+the list costs nothing and anyone can check it.
+*Turned down:* a score from signs in the code, which version 3 had and nothing used.
+
 **Results are unpacked file by file, without links.** The code in the container isn't trusted, and a link could point
 at a file of the host.
 

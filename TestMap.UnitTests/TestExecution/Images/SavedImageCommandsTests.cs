@@ -43,7 +43,7 @@ public sealed class SavedImageCommandsTests : IDisposable
         await _commands.ListAsync();
 
         var text = _output.ToString();
-        Assert.Matches(@"owner/a +867ab17d3141 +3 +1\.50 GB +2026-12-29T00:00:00Z +ready", text);
+        Assert.Matches(@"owner/a +867ab17d3141 +3 +1 +1\.50 GB +2026-12-29T00:00:00Z +ready", text);
         Assert.Matches("owner/b .*changed since", text);
         Assert.Matches("owner/c .*gone from Docker", text);
         Assert.Matches("owner/d:.*: not in the list", text);
@@ -255,7 +255,8 @@ public sealed class SavedImageCommandsTests : IDisposable
             SavedAtUtc = "2026-12-29T00:00:00Z",
             SizeBytes = 1_500_000_000,
             Tests = 3,
-            TestMethods = 2
+            TestMethods = 2,
+            Flaky = ["a.dll N.C.T"]
         };
     }
 

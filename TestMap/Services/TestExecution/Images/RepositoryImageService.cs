@@ -222,6 +222,8 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
             Tests = tests.DistinctBy(x => x.Name).Count(),
             TestMethods = CountMethods(tests),
             TestMethodsSha256 = HashMethods(tests),
+            Flaky = report.FlakyTests!.Select(x => x.Test).ToList(),
+            CheckRuns = report.Runs.Count,
             Rules = RuleVersions.All
         });
         return true;
@@ -357,6 +359,13 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
             report.ComparedBy = verdict.ComparedBy;
             report.ChangedMethods = verdict.Changed;
             if (!verdict.Kept) throw new RepositoryImageException(ImagePhase.Check, verdict.Reason);
+
+            report.FlakyTests = ImageRules.Flaky(runs);
+            if (report.FlakyTests.Count > 0)
+                context.Project.Logger?.Warning(
+                    "{Count} tests passed in one check run and failed in another. The first: {Test} ({Outcomes}). All are " +
+                    "in image-check.json.",
+                    report.FlakyTests.Count, report.FlakyTests[0].Test, string.Join(", ", report.FlakyTests[0].Outcomes));
 
             if (isNew) await images.RunAsync(["tag", image, request.Name]);
             report.Kept = true;
@@ -610,6 +619,9 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
 
         /// <summary>Each with the number of cases in every run.</summary>
         public IReadOnlyList<ChangedMethod> ChangedMethods { get; set; } = [];
+
+        /// <summary>Null when the check runs didn't happen, or not here: a reused image has its list in images.yaml.</summary>
+        public IReadOnlyList<FlakyTest>? FlakyTests { get; set; }
 
         public List<ImageReportRun> Runs { get; } = [];
         public string Rules { get; } = RuleVersions.All;

@@ -32,6 +32,15 @@ public sealed record SavedImage
     /// <summary>Of the names of the test methods. A later run in the image has to find the same ones.</summary>
     public string TestMethodsSha256 { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The tests that passed in one check run and failed in another: each by its assembly, class and name, or by its
+    /// method when the names of its cases change. See <see cref="Rules.ImageRules.Flaky"/>.
+    /// </summary>
+    public List<string> Flaky { get; init; } = [];
+
+    /// <summary>How many runs that rests on.</summary>
+    public int CheckRuns { get; init; }
+
     /// <summary>The versions of the rules that chose what is in it, and kept it.</summary>
     public string Rules { get; init; } = string.Empty;
 }

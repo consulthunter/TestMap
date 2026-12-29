@@ -21,14 +21,14 @@ public sealed class SavedImageCommands(IDockerCli docker, string context, SavedI
         var present = await _images.ListAsync();
         var ids = NamesToIds(present);
 
-        output.WriteLine($"{"Repository",-40} {"Commit",-12} {"Tests",6} {"Size",9}  {"Saved",-20} State");
+        output.WriteLine($"{"Repository",-40} {"Commit",-12} {"Tests",6} {"Flaky",6} {"Size",9}  {"Saved",-20} State");
         foreach (var image in saved)
         {
             var state = !ids.TryGetValue(image.Image, out var id) ? "gone from Docker"
                 : id != image.ImageId ? "changed since, is checked again when it is used"
                 : "ready";
             output.WriteLine(
-                $"{image.Repository,-40} {Start(image.Commit),-12} {image.Tests,6} {Gigabytes(image.SizeBytes),9}  {image.SavedAtUtc,-20} {state}");
+                $"{image.Repository,-40} {Start(image.Commit),-12} {image.Tests,6} {image.Flaky.Count,6} {Gigabytes(image.SizeBytes),9}  {image.SavedAtUtc,-20} {state}");
         }
 
         var listed = saved.Select(x => x.Image).ToHashSet();

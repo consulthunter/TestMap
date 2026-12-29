@@ -117,6 +117,34 @@ public sealed class ImageRulesTests : IDisposable
         Assert.Equal(comparedBy != "methods", verdict.Changed.Count == 0);
     }
 
+    /// <summary>Each run is a list of tests. The sign at the end is the outcome: + passed, - failed, t timed out, s skipped.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("A+,B+|A+,B+|A+,B+", "")]
+    [InlineData("A+,B+|A-,B+|A+,B+", "A Passed,Failed,Passed")]
+    [InlineData("A-|A-|A-", "")] // it always fails
+    [InlineData("As|A-|A-", "")] // skipped once, and never passed
+    [InlineData("As|A+|A+", "")]
+    [InlineData("As|A+|At", "A NotExecuted,Passed,Failed")]
+    [InlineData("A(1)+,A(2)+|A(1)+,A(2)-|A(1)+,A(2)+", "A(2) Passed,Failed,Passed")] // the case, when its name stays
+    [InlineData("A(1)+,A(2)+|A(3)+,A(4)-|A(5)+,A(6)+", "A Passed,Failed,Passed")] // the method, when it doesn't
+    [InlineData("A(1)-,A(2)+|A(3)+,A(4)-|A(5)-,A(6)+", "")] // one case fails each time
+    [InlineData("A+,A-|A-,A+|A+,A-", "")] // two tests with one name, the same each time
+    [InlineData("B-,A-|A+,B+|A+,B+", "A Failed,Passed,Passed; B Failed,Passed,Passed")]
+    public void Flaky_IsATestThatPassesInOneRunAndFailsInAnother(string runs, string expected)
+    {
+        var flaky = ImageRules.Flaky(runs.Split('|')
+            .Select(IReadOnlyCollection<FoundTest> (run) => run.Split(',')
+                .Select(x => new FoundTest(x[..^1], x[..^1].Split('(')[0], true, x[^1] switch
+                {
+                    '+' => "Passed", '-' => "Failed", 't' => "Timeout", _ => "NotExecuted"
+                }))
+                .ToList())
+            .ToList());
+
+        Assert.Equal(expected, string.Join("; ", flaky.Select(x => $"{x.Test} {string.Join(",", x.Outcomes)}")));
+    }
+
     private RepositoryEnvironment Decide(
         string ciSdk, string[] frameworks, string? image = Name, bool needsWindows = false)
     {
