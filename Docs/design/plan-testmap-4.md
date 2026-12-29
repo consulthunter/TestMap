@@ -141,7 +141,8 @@ machine, `collect-tests` made and kept images of
 - The example's image adds 1.1 GB to Microsoft's: 0.6 GB for the second SDK, 0.3 GB for Stryker and the tools, and
   0.2 GB for packages, source and output. Docker shares the layers with an SDK between images that have the same ones.
 
-What it showed was fixed with it: a project without a coverage package ran its tests twice, and both results counted.
+A project without a coverage package runs its tests twice. The check counts each test once, and the database still
+gets both results ([#90](https://github.com/consulthunter/testmap/issues/90)).
 
 **Not tried:** Docker Desktop on Windows, and downloading .NET with Microsoft's script. That address was blocked on the
 machine, so the script took the same archives from Microsoft's images instead.

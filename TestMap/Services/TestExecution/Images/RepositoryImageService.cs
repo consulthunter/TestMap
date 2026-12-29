@@ -406,12 +406,12 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
             var exitCode = await RunAsync(request, image, $"check-{number}", arguments, ContainerResults.CoverageFolder, archive =>
             {
                 Unpack(archive, results.FullName);
-                var repeated = ContainerResults.RemoveRepeatedResults(coverage, request.RunId);
+                // Only for the comparison of the runs. The baseline in the database still gets both results, as in the
+                // shared image: https://github.com/consulthunter/testmap/issues/90
+                ContainerResults.RemoveRepeatedResults(coverage, request.RunId);
                 if (number > 1) return;
                 archive.Position = 0;
                 UnpackIntoCheckout(archive);
-                foreach (var name in repeated)
-                    File.Delete(Path.Combine(context.Project.DirectoryPath, ContainerResults.CoverageFolder, name));
             });
 
             var tests = new List<FoundTest>();
