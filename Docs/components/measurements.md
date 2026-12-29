@@ -194,7 +194,8 @@ The labels haven't been compared with labels by hand yet. Do that for about 100 
 
 | Results from | With these | |
 |---|---|---|
-| version 3 | version 4 | no. Read version 3's results with version 3's `Analysis`. Version 4 stops at a result file older than schema 5.0 |
+| version 3 | version 4 | no. Read version 3's results with version 3's `Analysis`. Version 4 stops at a result file with another schema than its own, 5.1 |
+| one `prompt_version` | another | no, for what models or agents did with the prompt. From `generation-pipeline-v3` and `agent-tool-task-card-v2` on, prompts give the constructors of the types involved, and no labels or hints |
 | before `coverage-integrity-v1` | later coverage | no. Collect again. Old rows aren't filled in, since the files they came from can't show what went wrong |
 | before `token-accounting-v1` | later token counts | no. The counts covered other parts |
 | one `strength-` version | another | no |

@@ -307,16 +307,10 @@ public sealed class MethodSelectionServiceContextMappingTests
         var candidate = Assert.Single(selected);
         Assert.Equal(11, candidate.MemberId);
         Assert.Equal(21, candidate.ExistingTestMemberId);
-        Assert.False(string.IsNullOrWhiteSpace(candidate.TestIntentionsSummary));
-        Assert.Contains("SUT:", candidate.TypeConstructionSummary);
-        Assert.NotEqual("{}", candidate.CandidateMetadataJson);
         Assert.Equal(2, await db.CandidateInventory.CountAsync());
 
         var inventoryItem = await db.CandidateInventory.SingleAsync(x => x.SourceMemberId == 11);
         Assert.Equal("DirectMethodInvocation", inventoryItem.ContextEvidenceKind);
-        Assert.Equal(candidate.TestIntentionsSummary, inventoryItem.TestIntentionsSummary);
-        Assert.Equal(candidate.TypeConstructionSummary, inventoryItem.TypeConstructionSummary);
-        Assert.Equal(candidate.CandidateMetadataJson, inventoryItem.CandidateMetadataJson);
         Assert.True(inventoryItem.HasGroundedTestContext);
         Assert.Equal(21, inventoryItem.MappedTestMemberId);
         Assert.Equal("DirectTarget_InvokesProductionMethod", inventoryItem.MappedTestMethodName);

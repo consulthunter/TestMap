@@ -290,13 +290,12 @@ public sealed class AgentToolEvaluationLaneTests
                     TargetBuildFramework = "net10.0",
                     SolutionFilePath = Path.Combine(workspace.FullName, "App.sln"),
                     ExampleTest = "[TestMethod] public void Existing() {}",
-                    ExampleTestMetadataSummary = string.Empty,
-                    ProjectTestMetadataSummary = string.Empty,
                     TestClass = "public class ProgramTests {}",
                     TestFileContents = string.Empty,
                     TestSupportContext = "No helpers.",
                     TestFramework = "MSTest",
                     TestDependencies = string.Empty,
+                    ConstructorSignatures = $"Program (class):{Environment.NewLine}- public Program(TextReader reader)",
                     CoverageGapSummary = "Cover line 1."
                 }
             };
@@ -328,6 +327,7 @@ public sealed class AgentToolEvaluationLaneTests
             Assert.Contains("Source project: /workspace/src/App.csproj", prompt);
             Assert.Contains("Test project: /workspace/tests/App.Tests.csproj", prompt);
             Assert.Contains("Test file: /workspace/tests/ProgramTests.cs", prompt);
+            Assert.Contains("Constructors:" + Environment.NewLine + "Program (class):", prompt);
             Assert.DoesNotContain(workspace.FullName, prompt);
         }
         finally

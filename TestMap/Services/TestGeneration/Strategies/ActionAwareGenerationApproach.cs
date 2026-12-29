@@ -34,21 +34,17 @@ public sealed class ActionAwareGenerationApproach : ITestGenerationApproach
             ExistingTestStartLine = methodContext.TestLocation?.StartLine,
             ExistingTestEndLine = methodContext.TestLocation?.EndLine,
             ExampleTest = methodContext.ExampleTest,
-            ExampleTestMetadataSummary = CombineMetadata(
-                methodContext.ExampleTestMetadataSummary,
-                BuildActionGuidance(methodContext)),
-            ProjectTestMetadataSummary = methodContext.ProjectTestMetadataSummary,
             TestClass = methodContext.TestClass,
             TestFileContents = methodContext.TestFileContents,
             TestSupportContext = methodContext.TestSupportContext,
             TestFramework = methodContext.TestFramework,
             TestDependencies = methodContext.TestDependencies,
-            CoverageGapSummary = CombineMetadata(
+            CoverageGapSummary = JoinParagraphs(
                 methodContext.CoverageGapSummary,
+                BuildActionGuidance(methodContext),
                 BuildCoverageDirective(methodContext)),
             MutationSummary = methodContext.MutationSummary,
-            CandidateTestIntentionsSummary = methodContext.CandidateTestIntentionsSummary,
-            CandidateTypeConstructionSummary = methodContext.CandidateTypeConstructionSummary,
+            ConstructorSignatures = methodContext.ConstructorSignatures,
             AccessPathSummary = methodContext.AccessPathSummary,
             Provider = context.Provider,
             Temperature = context.Temperature,
@@ -71,16 +67,12 @@ public sealed class ActionAwareGenerationApproach : ITestGenerationApproach
             TestDependencies = methodContext.TestDependencies,
             TestFileContents = methodContext.TestFileContents,
             TestSupportContext = methodContext.TestSupportContext,
-            ExampleTestMetadataSummary = CombineMetadata(
-                methodContext.ExampleTestMetadataSummary,
-                BuildActionGuidance(methodContext)),
-            ProjectTestMetadataSummary = methodContext.ProjectTestMetadataSummary,
-            CoverageGapSummary = CombineMetadata(
+            CoverageGapSummary = JoinParagraphs(
                 methodContext.CoverageGapSummary,
+                BuildActionGuidance(methodContext),
                 BuildRepairDirective(methodContext)),
             MutationSummary = methodContext.MutationSummary,
-            CandidateTestIntentionsSummary = methodContext.CandidateTestIntentionsSummary,
-            CandidateTypeConstructionSummary = methodContext.CandidateTypeConstructionSummary,
+            ConstructorSignatures = methodContext.ConstructorSignatures,
             AccessPathSummary = methodContext.AccessPathSummary,
             ErrorLogs = context.ErrorLogs,
             StructuredErrors = context.StructuredErrors,
@@ -137,12 +129,10 @@ public sealed class ActionAwareGenerationApproach : ITestGenerationApproach
         };
     }
 
-    private static string CombineMetadata(string primary, string? supplemental)
+    private static string JoinParagraphs(params string[] paragraphs)
     {
-        if (string.IsNullOrWhiteSpace(supplemental)) return primary;
-
-        return string.IsNullOrWhiteSpace(primary)
-            ? supplemental
-            : $"{primary}{Environment.NewLine}{Environment.NewLine}{supplemental}";
+        return string.Join(
+            $"{Environment.NewLine}{Environment.NewLine}",
+            paragraphs.Where(x => !string.IsNullOrWhiteSpace(x)));
     }
 }

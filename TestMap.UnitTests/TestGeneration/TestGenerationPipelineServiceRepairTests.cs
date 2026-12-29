@@ -273,8 +273,6 @@ public sealed class TestGenerationPipelineServiceRepairTests
             TestDependencies = "using Xunit;",
             TestFileContents = testFileContents ?? "public sealed class CalculatorTests { }",
             TestSupportContext = string.Empty,
-            ExampleTestMetadataSummary = string.Empty,
-            ProjectTestMetadataSummary = string.Empty,
             CoverageGapSummary = string.Empty,
             ErrorLogs = errorLogs ?? "Build failed: 1 error(s).",
             StructuredErrors = structuredErrors,

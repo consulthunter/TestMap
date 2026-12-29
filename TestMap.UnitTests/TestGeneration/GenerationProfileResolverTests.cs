@@ -23,7 +23,7 @@ public sealed class GenerationProfileResolverTests
             StepErrorRetries = 2,
             StepRetryDelayMs = 250
         };
-        generationConfig.Steps.EnableContextGraph = true;
+        generationConfig.Steps.EnableScenario = false;
 
         var profile = GenerationProfileResolver.ResolveBaseProfile(generationConfig, "gpt-profile");
 
@@ -35,7 +35,7 @@ public sealed class GenerationProfileResolverTests
         Assert.Equal(TestActionExecutorMode.BasicExtension, profile.Executor);
         Assert.Equal(GenerationBudgetMode.PassAt1RepairAt5, profile.BudgetMode);
         Assert.Equal(GenerationContextMode.NoHistory, profile.ContextMode);
-        Assert.True(profile.Steps.EnableContextGraph);
+        Assert.False(profile.Steps.EnableScenario);
         Assert.Equal(0.3, profile.Temperature);
         Assert.Equal(2, profile.StepErrorRetries);
         Assert.Equal(250, profile.StepRetryDelayMs);
@@ -106,7 +106,7 @@ public sealed class GenerationProfileResolverTests
         var steps = new GenerationStepConfig
         {
             VariantId = "baseline",
-            EnableContextGraph = true
+            EnableScenario = true
         };
         var matrixItem = new GenerationExperimentMatrixItem
         {
@@ -126,9 +126,9 @@ public sealed class GenerationProfileResolverTests
             experimentConfig,
             matrixItem);
 
-        profile.Steps.EnableContextGraph = false;
+        profile.Steps.EnableScenario = false;
 
-        Assert.True(steps.EnableContextGraph);
+        Assert.True(steps.EnableScenario);
     }
 
     [Fact]

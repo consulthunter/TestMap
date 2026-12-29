@@ -34,16 +34,6 @@ public class MemberEntityConfiguration : IEntityTypeConfiguration<MemberEntity>
         builder.Property(x => x.FullString).HasColumnName("full_string");
         builder.Property(x => x.IsTestMember).HasColumnName("is_test_member").IsRequired();
         builder.Property(x => x.IsGenerated).HasColumnName("is_generated").IsRequired();
-        builder.Property(x => x.TestCategories)
-            .HasColumnName("test_categories")
-            .HasConversion(
-                v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
-                v => JsonSerializer.Deserialize<List<string>>(v, (JsonSerializerOptions?)null) ?? new List<string>())
-            .IsRequired();
-        builder.Property(x => x.TestIntent).HasColumnName("test_intent");
-        builder.Property(x => x.TestMetadataSource).HasColumnName("test_metadata_source");
-        builder.Property(x => x.TestMetadataConfidence).HasColumnName("test_metadata_confidence");
-        builder.Property(x => x.TestMetadataPromptVersion).HasColumnName("test_metadata_prompt_version");
         builder.OwnsOne(x => x.Location, location =>
         {
             location.Property(x => x.StartLineNumber)

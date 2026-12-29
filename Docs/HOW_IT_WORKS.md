@@ -46,7 +46,7 @@ Roslyn analysis extracts source structure into a database model:
 - members and methods
 - invocations
 - source/test relationships
-- context graph access paths
+- access paths from tests to methods
 
 This gives later generation steps a grounded picture of how a test can legally reach a target method.
 
@@ -91,7 +91,7 @@ intentionally data-driven so experiment rows can be traced back to the same meth
 [The rules](reference/rules.md#choosing-methods) say which methods can be chosen, and in which order.
 
 For experiments split across multiple invocations, candidate cohorts separate sampling from
-execution. A `create` run performs a seeded random ordering after eligibility and context resolution,
+execution. A `create` run performs a seeded random ordering of the methods that can be chosen,
 then persists the exact candidate snapshots and stable source identities. A `reuse` run clones those
 snapshots into new run-local candidate rows. This keeps attempt ownership and reporting isolated per
 run while ensuring every compared model receives the same methods in the same order.
@@ -105,13 +105,13 @@ candidate limit, and coverage thresholds.
 The TestMap lane uses the configured provider and generation profile to produce tests. The recommended
 path is Basic Extension:
 
-1. Build an evidence package.
-2. Resolve context graph and access path evidence.
-3. Ask the model for one structured patch JSON.
-4. Apply the patch deterministically to the existing test file.
-5. Capture the modified file snapshot.
-6. Run Roslyn validation, build/test validation, coverage, and mutation measurement.
-7. Run repair attempts when configured.
+1. Collect the method, its coverage gaps and undetected mutants, an example test, the access path, and the signatures of
+   the constructors that a test may need.
+2. Ask the model for one structured patch JSON.
+3. Apply the patch deterministically to the existing test file.
+4. Capture the modified file snapshot.
+5. Run Roslyn validation, build/test validation, coverage, and mutation measurement.
+6. Run repair attempts when configured.
 
 Each generation attempt stores the raw patch, repair patch, modified file path, modified file
 contents, modified file hash, validation result, timing, token estimate, and result classification.
@@ -120,6 +120,10 @@ contents, modified file hash, validation result, timing, token estimate, and res
 
 The agent tool lane writes a task card, prompt, and evidence summary, then runs a Docker image for a
 tool such as Codex, Claude, Gemini, Aider, OpenHands, mini-swe-agent, or Copilot.
+
+The prompt gives an agent the same constructor signatures as a model gets. They are facts from the compiler: for each
+type of the repository that the method or its class takes, what can be called and with which parameters. Neither gets
+advice on what to test or how to build an input.
 
 The tool modifies the workspace directly. TestMap collects:
 

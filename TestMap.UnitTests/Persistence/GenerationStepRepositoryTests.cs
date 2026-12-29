@@ -127,7 +127,7 @@ public sealed class GenerationStepRepositoryTests
 
         var steps = new List<GenerationStep>
         {
-            MakeStep(attemptId, GenerationStepType.EvidencePackage, tokens: 50),
+            MakeStep(attemptId, GenerationStepType.MethodName, tokens: 50),
             MakeStep(attemptId, GenerationStepType.Scenario, tokens: 80),
             MakeStep(attemptId, GenerationStepType.FinalTest, tokens: 200)
         };

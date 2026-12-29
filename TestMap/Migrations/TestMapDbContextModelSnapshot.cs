@@ -614,30 +614,6 @@ namespace TestMap.Migrations
                         .HasDefaultValue("")
                         .HasColumnName("signature");
 
-                    b.Property<string>("TestCategories")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("test_categories");
-
-                    b.Property<string>("TestIntent")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("test_intent");
-
-                    b.Property<double?>("TestMetadataConfidence")
-                        .HasColumnType("REAL")
-                        .HasColumnName("test_metadata_confidence");
-
-                    b.Property<string>("TestMetadataPromptVersion")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("test_metadata_prompt_version");
-
-                    b.Property<string>("TestMetadataSource")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("test_metadata_source");
-
                     b.HasKey("Id");
 
                     b.HasIndex("ObjectEntityId", "Signature", "OriginKind", "OriginAttemptId");
@@ -1394,11 +1370,6 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("baseline_run_id");
 
-                    b.Property<string>("CandidateMetadataJson")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("candidate_metadata_json");
-
                     b.Property<double>("ComplexityScore")
                         .HasColumnType("REAL")
                         .HasColumnName("complexity_score");
@@ -1520,11 +1491,6 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("source_test_mapping_id");
 
-                    b.Property<string>("TestIntentionsSummary")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("test_intentions_summary");
-
                     b.Property<string>("TestState")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -1545,11 +1511,6 @@ namespace TestMap.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("trace_summary");
-
-                    b.Property<string>("TypeConstructionSummary")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("type_construction_summary");
 
                     b.HasKey("Id");
 
@@ -1580,11 +1541,6 @@ namespace TestMap.Migrations
                     b.Property<int?>("CandidateInventoryId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("candidate_inventory_id");
-
-                    b.Property<string>("CandidateMetadataJson")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("candidate_metadata_json");
 
                     b.Property<int?>("ExistingTestMemberId")
                         .HasColumnType("INTEGER")
@@ -1661,11 +1617,6 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("source_method_signature");
 
-                    b.Property<string>("TestIntentionsSummary")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("test_intentions_summary");
-
                     b.Property<string>("TestState")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -1676,11 +1627,6 @@ namespace TestMap.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("test_state_reason");
-
-                    b.Property<string>("TypeConstructionSummary")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("type_construction_summary");
 
                     b.HasKey("Id");
 

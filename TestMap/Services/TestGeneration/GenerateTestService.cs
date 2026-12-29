@@ -10,7 +10,6 @@ using TestMap.Services.StaticAnalysis;
 using TestMap.Services.TestExecution;
 using TestMap.Services.TestGeneration.Acceptance;
 using TestMap.Services.TestGeneration.Bootstrap;
-using TestMap.Services.TestGeneration.Evidence;
 using TestMap.Services.TestGeneration.Execution;
 using TestMap.Services.TestGeneration.Strategies;
 using TestMap.Services.TestGeneration.TargetSelection;
@@ -260,8 +259,12 @@ public class GenerateTestService : IGenerateTestService
                 continue;
             }
 
-            var evidence = CreateValidationEvidence(methodContext, generationConfig);
-            var validation = _generationValidationService.Validate(executionResult, methodContext, evidence);
+            var validation = _generationValidationService.Validate(
+                executionResult,
+                methodContext,
+                generationConfig.Strategy == Models.Configuration.Testing.Generation.TestGenerationApproach.Naive
+                    ? null
+                    : generationConfig.MetricsPath);
             var acceptance = _generationAcceptanceService.Evaluate(
                 validation,
                 _config.TestingConfig.GenerationConfig.Acceptance);
@@ -419,8 +422,6 @@ public class GenerateTestService : IGenerateTestService
             context.TargetBuildFramework,
             context.SolutionFilePath,
             context.ExampleTest,
-            context.ExampleTestMetadataSummary,
-            context.ProjectTestMetadataSummary,
             context.TestClass,
             context.TestFileContents,
             context.TestSupportContext,
@@ -429,22 +430,6 @@ public class GenerateTestService : IGenerateTestService
             context.CoverageGapSummary,
             context.MutationSummary,
             context.Method.BaselineCoverage);
-    }
-
-    private static GenerationEvidencePackage CreateValidationEvidence(
-        CandidateMethodContext context,
-        Models.Configuration.Testing.Generation.GenerationConfig generationConfig)
-    {
-        return new GenerationEvidencePackage
-        {
-            Objective = generationConfig.Objective,
-            Approach = generationConfig.Strategy,
-            MetricsPath = generationConfig.Strategy == Models.Configuration.Testing.Generation.TestGenerationApproach.Naive
-                ? null
-                : generationConfig.MetricsPath,
-            CandidateContext = context,
-            StrategyInstruction = string.Empty
-        };
     }
 
     private static TestGenerationRequest ApplyGenerationConfiguration(
@@ -475,8 +460,6 @@ public class GenerateTestService : IGenerateTestService
             ExistingTestStartLine = request.ExistingTestStartLine,
             ExistingTestEndLine = request.ExistingTestEndLine,
             ExampleTest = request.ExampleTest,
-            ExampleTestMetadataSummary = request.ExampleTestMetadataSummary,
-            ProjectTestMetadataSummary = request.ProjectTestMetadataSummary,
             TestClass = request.TestClass,
             TestFileContents = request.TestFileContents,
             TestSupportContext = request.TestSupportContext,
@@ -484,8 +467,7 @@ public class GenerateTestService : IGenerateTestService
             TestDependencies = request.TestDependencies,
             CoverageGapSummary = request.CoverageGapSummary,
             MutationSummary = request.MutationSummary,
-            CandidateTestIntentionsSummary = request.CandidateTestIntentionsSummary,
-            CandidateTypeConstructionSummary = request.CandidateTypeConstructionSummary,
+            ConstructorSignatures = request.ConstructorSignatures,
             AccessPathSummary = request.AccessPathSummary,
             UseStructuredPatchOutput = request.UseStructuredPatchOutput,
             TestProjectPath = request.TestProjectPath,
@@ -517,12 +499,9 @@ public class GenerateTestService : IGenerateTestService
             TestDependencies = request.TestDependencies,
             TestFileContents = request.TestFileContents,
             TestSupportContext = request.TestSupportContext,
-            ExampleTestMetadataSummary = request.ExampleTestMetadataSummary,
-            ProjectTestMetadataSummary = request.ProjectTestMetadataSummary,
             CoverageGapSummary = request.CoverageGapSummary,
             MutationSummary = request.MutationSummary,
-            CandidateTestIntentionsSummary = request.CandidateTestIntentionsSummary,
-            CandidateTypeConstructionSummary = request.CandidateTypeConstructionSummary,
+            ConstructorSignatures = request.ConstructorSignatures,
             AccessPathSummary = request.AccessPathSummary,
             UseStructuredPatchOutput = request.UseStructuredPatchOutput,
             ErrorLogs = request.ErrorLogs,
@@ -554,8 +533,6 @@ internal record CandidateMethodInfo(
     string TargetBuildFramework,
     string SolutionFilePath,
     string ExampleTest,
-    string ExampleTestMetadataSummary,
-    string ProjectTestMetadataSummary,
     string TestClass,
     string TestFileContents,
     string TestSupportContext,

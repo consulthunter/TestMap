@@ -14,11 +14,6 @@ public class MemberEntity
     public string FullString { get; set; } = string.Empty;
     public bool IsTestMember { get; set; }
     public bool IsGenerated { get; set; }
-    public List<string> TestCategories { get; set; } = new();
-    public string TestIntent { get; set; } = string.Empty;
-    public string TestMetadataSource { get; set; } = string.Empty;
-    public double? TestMetadataConfidence { get; set; }
-    public string TestMetadataPromptVersion { get; set; } = string.Empty;
     public Location Location { get; set; } = new(0, 0, 0, 0);
     public string ContentHash { get; set; } = string.Empty;
     public string Signature { get; set; } = string.Empty;

@@ -36,9 +36,6 @@ public class CandidateInventoryEntity
     public string AccessPathMemberIdsJson { get; set; } = "[]";
     public string TraceSummary { get; set; } = string.Empty;
     public string TraceJson { get; set; } = "{}";
-    public string TestIntentionsSummary { get; set; } = string.Empty;
-    public string TypeConstructionSummary { get; set; } = string.Empty;
-    public string CandidateMetadataJson { get; set; } = "{}";
     public DateTime CreatedAt { get; set; }
     public virtual SourceTestMappingEntity? SourceTestMapping { get; set; }
 }

@@ -21,7 +21,6 @@ public sealed class MapCoverageServiceTests
         var member = new MemberModel(
             [],
             [],
-            [],
             new Location(29, 0, 29, 20),
             name: "Process",
             kind: "method");
@@ -38,7 +37,6 @@ public sealed class MapCoverageServiceTests
     public void CoverageLinesOverlapMember_DoesNotMatchAdjacentPreviousLine()
     {
         var member = new MemberModel(
-            [],
             [],
             [],
             new Location(29, 0, 29, 20),

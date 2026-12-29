@@ -44,9 +44,6 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(x => x.AccessPathMemberIdsJson).HasColumnName("access_path_member_ids_json");
         builder.Property(x => x.TraceSummary).HasColumnName("trace_summary");
         builder.Property(x => x.TraceJson).HasColumnName("trace_json");
-        builder.Property(x => x.TestIntentionsSummary).HasColumnName("test_intentions_summary");
-        builder.Property(x => x.TypeConstructionSummary).HasColumnName("type_construction_summary");
-        builder.Property(x => x.CandidateMetadataJson).HasColumnName("candidate_metadata_json");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
 
         builder.HasIndex(x => x.ProjectId);
