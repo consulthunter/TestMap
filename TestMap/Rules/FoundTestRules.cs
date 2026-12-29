@@ -4,6 +4,7 @@ namespace TestMap.Rules;
 
 /// <summary>A class of the repository, as the code analysis has it. A partial class has one for each file.</summary>
 /// <param name="Bases">The names of its base types, without namespace and type arguments.</param>
+/// <param name="Frameworks">The target frameworks that its project lists.</param>
 /// <param name="Methods">Its methods, and whether each was found to be a test.</param>
 internal sealed record AnalyzedClass(
     string Namespace,
@@ -12,6 +13,7 @@ internal sealed record AnalyzedClass(
     IReadOnlyList<string> Bases,
     string ProjectPath,
     bool IsInTestProject,
+    IReadOnlyList<string> Frameworks,
     IReadOnlyList<AnalyzedMethod> Methods);
 
 internal sealed record AnalyzedMethod(int MemberId, string Name, bool IsTest);
@@ -53,8 +55,11 @@ internal static partial class FoundTestRules
         [
             "This only lists. No test is added to the ones that were found, and none is taken away.",
             "Methods with the same name in one class count as one, because the results don't name the parameters.",
-            "Results with a name of their own, such as NUnit's `TestName`, don't say which method they belong to. When a class " +
-            "has some, the reason of its tests without a result says so.",
+            "Results with a name of their own, such as NUnit's `TestName`, don't say which method they belong to. A name that " +
+            "could be one of a method is listed as `ran-not-found`. When a class has results that match no method, the reason " +
+            "of its tests without a result says so.",
+            "TestMap reads the code of a project for one of its target frameworks. A test that another one has, such as after " +
+            "`#if NET8_0_OR_GREATER`, isn't found, and the reason says that this can be why.",
             "Without any result there is nothing to compare, and the reason says that."
         ],
         Recorded = "`test_detection_differences`, one row for each such test with its reason, and the counts in " +
@@ -63,7 +68,7 @@ internal static partial class FoundTestRules
     {
         var byName = classes.ToLookup(x => x.Name, StringComparer.Ordinal);
         var seen = new HashSet<int>();
-        var classesWithOwnNames = new HashSet<string>(StringComparer.Ordinal);
+        var classesWithUnmatched = new HashSet<string>(StringComparer.Ordinal);
         var differences = new List<TestDifference>();
         var methods = new HashSet<string>(StringComparer.Ordinal);
         var found = 0;
@@ -74,7 +79,7 @@ internal static partial class FoundTestRules
             var name = Simplify(fullName);
             if (!test.IsMethodKnown)
             {
-                classesWithOwnNames.Add(name.Split(' ')[0]);
+                classesWithUnmatched.Add(name.Split(' ')[0]);
                 continue;
             }
 
@@ -90,17 +95,23 @@ internal static partial class FoundTestRules
                 continue;
             }
 
+            var project = NameOfProject(assembly);
+            var own = owners.Concat(classes).FirstOrDefault(x =>
+                          NameOfProject(x.ProjectPath).Equals(project, StringComparison.OrdinalIgnoreCase)) ??
+                      owners.FirstOrDefault();
             var known = owners.SelectMany(x => x.Methods).FirstOrDefault(x => x.Name == method);
+            if (known == null) classesWithUnmatched.Add(className);
             differences.Add(new TestDifference(
                 RanNotFound,
                 name,
-                owners.FirstOrDefault()?.ProjectPath ?? assembly,
+                own?.ProjectPath ?? assembly,
                 known?.MemberId,
                 known != null
                     ? "The method is there, but no attribute of it was recognized as one of a test."
-                    : owners.Count > 0
-                        ? "The class has no method of that name: it comes from a package or is written during the build, or the test has a name of its own."
-                        : "The class isn't in the code that was analyzed. It may be written during the build, or be in another language."));
+                    : (owners.Count > 0
+                          ? "The class has no method of that name: it comes from a package or is written during the build, or the test has a name of its own."
+                          : "The class isn't in the code that was analyzed. It may be written during the build, or be in another language.") +
+                      NoteOnFrameworks(own)));
         }
 
         var projectsThatRan = classes
@@ -116,20 +127,34 @@ internal static partial class FoundTestRules
                 $"{NameOf(type)}.{method.Name}",
                 type.ProjectPath,
                 method.MemberId,
-                WhyNotRun(type, projectsThatRan, classesWithOwnNames)));
+                WhyNotRun(type, projectsThatRan, classesWithUnmatched)));
         return new FoundTestComparison(methods.Count, found, differences);
     }
 
     private static string WhyNotRun(
-        AnalyzedClass type, IReadOnlySet<string> projectsThatRan, IReadOnlySet<string> classesWithOwnNames)
+        AnalyzedClass type, IReadOnlySet<string> projectsThatRan, IReadOnlySet<string> classesWithUnmatched)
     {
         if (type.IsAbstract) return "Its class is abstract, and no class that inherits from it gave a result for it.";
         if (!type.IsInTestProject) return "Its project isn't a test project.";
-        if (classesWithOwnNames.Any(x => IsNameOf(x, type)))
-            return "Its class has results with names of their own, so this one may have run.";
+        if (classesWithUnmatched.Any(x => IsNameOf(x, type)))
+            return "Its class has results that match no method, so this one may have run.";
         return projectsThatRan.Contains(type.ProjectPath)
-            ? "Other tests of its project ran."
+            ? "Other tests of its project ran." + NoteOnFrameworks(type)
             : "No test of its project gave a result.";
+    }
+
+    private static string NoteOnFrameworks(AnalyzedClass? type)
+    {
+        return type is { Frameworks.Count: > 1 }
+            ? " Or it is only there for some target frameworks: TestMap reads the code for one, and the project " +
+              "lists several."
+            : string.Empty;
+    }
+
+    /// <summary>A project's assembly has the name of its file, unless the project says otherwise.</summary>
+    private static string NameOfProject(string path)
+    {
+        return Path.GetFileNameWithoutExtension(path.Replace('\\', '/'));
     }
 
     /// <summary>The test in one of the classes, else in the nearest base class that has it.</summary>

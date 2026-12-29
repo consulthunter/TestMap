@@ -62,7 +62,8 @@ Saved in: `csharp_projects.build_metadata`: `IsTestProject`, `TestProjectReason`
 
 - This only lists. No test is added to the ones that were found, and none is taken away.
 - Methods with the same name in one class count as one, because the results don't name the parameters.
-- Results with a name of their own, such as NUnit's `TestName`, don't say which method they belong to. When a class has some, the reason of its tests without a result says so.
+- Results with a name of their own, such as NUnit's `TestName`, don't say which method they belong to. A name that could be one of a method is listed as `ran-not-found`. When a class has results that match no method, the reason of its tests without a result says so.
+- TestMap reads the code of a project for one of its target frameworks. A test that another one has, such as after `#if NET8_0_OR_GREATER`, isn't found, and the reason says that this can be why.
 - Without any result there is nothing to compare, and the reason says that.
 
 Saved in: `test_detection_differences`, one row for each such test with its reason, and the counts in `environment_records` under `found-tests`. Decided by: `FoundTestRules.Compare`.

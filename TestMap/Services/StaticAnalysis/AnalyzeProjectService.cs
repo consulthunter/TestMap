@@ -275,7 +275,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             GetModifierStrings(declaration.Modifiers),
             CreateLocation(declaration),
             fileId: fileId,
-            @namespace: symbol.ContainingNamespace?.ToDisplayString() ?? string.Empty,
+            @namespace: RoslynAnalysisUtilities.ResolveNamespace(symbol),
             name: symbol.Name,
             kind: CSharpAnalysisRules.GetObjectKind(symbol),
             docString: symbol.GetDocumentationCommentXml() ?? string.Empty,
