@@ -164,6 +164,9 @@ anything is built on it.
 
 ### Keep it and use it again ([#48](https://github.com/consulthunter/testmap/issues/48), [#49](https://github.com/consulthunter/testmap/issues/49))
 
+**Built for `collect-tests`** (#48): [saved images](../SETUP.md#saved-images). A second run on the same commit builds nothing.
+Experiments still use the shared image, until #49.
+
 - The name holds the repository, the commit, and a fingerprint of the .NET image and the recipe. The commit never
   changes, so only a new .NET image or a new recipe retires an image.
 - A file beside the targets lists every image with its id, size, date and number of tests, and every attempt
