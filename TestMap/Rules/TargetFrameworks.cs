@@ -30,6 +30,14 @@ internal static class TargetFrameworks
         return (parsed.IsModernNet, !parsed.IsNetFramework, parsed.Major, parsed.Minor);
     }
 
+    /// <summary>The .NET version of a framework, such as 8 for net8.0-android. Null for the others.</summary>
+    public static int? DotNetMajor(string framework)
+    {
+        var match = Regex.Match(
+            framework, @"^net(?:coreapp(?<major>[1-3])|(?<major>[5-9]|[1-9]\d))\.\d", RegexOptions.IgnoreCase);
+        return match.Success ? int.Parse(match.Groups["major"].Value) : null;
+    }
+
     private static Framework Parse(string name)
     {
         var netFramework = Regex.Match(name, @"^net(?<major>[1-4])(?<minor>\d)(?<patch>\d)?$", RegexOptions.IgnoreCase);

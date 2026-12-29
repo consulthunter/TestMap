@@ -1,0 +1,476 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using System.Xml;
+using Serilog.Events;
+using TestMap.App;
+using TestMap.Rules;
+
+namespace TestMap.Services.TestExecution.Images;
+
+/// <summary>What an image is built from and checked with.</summary>
+public sealed class RepositoryImageRequest
+{
+    public required string DockerContext { get; init; }
+
+    /// <summary>The name it gets once it has passed its check.</summary>
+    public required string Name { get; init; }
+
+    public required string Commit { get; init; }
+    public required string ToolsImage { get; init; }
+
+    /// <summary>From the top of the repository, with forward slashes.</summary>
+    public required IReadOnlyList<string> Solutions { get; init; }
+
+    public required RepositoryEnvironment Environment { get; init; }
+    public required string RunId { get; init; }
+
+    /// <summary>The labels of every container, and the start of its name.</summary>
+    public required DockerContainerIdentity Container { get; init; }
+
+    /// <summary>Gets everything that Docker and the containers print.</summary>
+    public required string LogPath { get; init; }
+}
+
+/// <summary>
+/// Builds a repository's own image, checks it by running the tests three times without a network, and keeps it
+/// only if every run finds the same tests. See <see cref="ImageRules"/> for the decisions.
+/// </summary>
+public sealed partial class RepositoryImageService(ProjectContext context, IDockerCli docker)
+{
+    private static readonly JsonSerializerOptions ReportJson = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
+    /// <summary>
+    /// Throws a <see cref="RepositoryImageException"/> when there is no image to use. Otherwise the coverage and
+    /// the test results of the first run are in the checkout, where the collectors look for them.
+    /// </summary>
+    public async Task BuildAndCheckAsync(RepositoryImageRequest request)
+    {
+        var reportDirectory = Path.Combine(
+            context.Project.OutputPath ?? Path.GetDirectoryName(request.LogPath)!, "image", request.RunId);
+        Directory.CreateDirectory(reportDirectory);
+        var report = new ImageReport { Image = request.Name, Commit = request.Commit };
+        try
+        {
+            await docker.EnsureDockerContextReadyAsync(request.DockerContext);
+            await RemoveLeftoverContainersAsync(request);
+            await BuildAsync(request, report, reportDirectory);
+            await CheckAsync(request, report, reportDirectory);
+        }
+        catch (RepositoryImageException failure)
+        {
+            report.Kept = false;
+            report.Phase = failure.Phase;
+            report.Reason = failure.Message;
+            throw;
+        }
+        catch (Exception failure)
+        {
+            report.Kept = false;
+            report.Reason = $"TestMap or Docker failed, not the repository: {failure.GetType().Name}.";
+            throw;
+        }
+        finally
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(reportDirectory, "image-check.json"), JsonSerializer.Serialize(report, ReportJson));
+        }
+    }
+
+    /// <summary>Runs Stryker in the kept image. Its reports are in the checkout afterwards.</summary>
+    public async Task<int> RunMutationAsync(RepositoryImageRequest request, int concurrency)
+    {
+        List<string> arguments = ["dotnet-stryker", "--run-id", request.RunId, "--solutions", SolutionNames(request)];
+        if (concurrency > 0) arguments.AddRange(["--stryker-concurrency", concurrency.ToString()]);
+        return await RunAsync(request, request.Name, "mutation", arguments, "mutation", UnpackIntoCheckout);
+    }
+
+    private async Task BuildAsync(RepositoryImageRequest request, ImageReport report, string reportDirectory)
+    {
+        var dotnet = request.Environment.ImageDotNet ??
+                     throw new InvalidOperationException("The environment rules chose the shared image.");
+        report.Sdks = dotnet.Sdks;
+        report.RuntimesOf = dotnet.RuntimesOf;
+
+        // Checks every value once before anything else happens. The second time only the .git line can differ.
+        RepositoryImageRecipe.Create(
+            dotnet, request.Solutions, request.Environment.Configuration, request.ToolsImage, false);
+
+        var tools = await InspectAsync(request, request.ToolsImage);
+        report.ToolsImageId = tools ?? throw new RepositoryImageException(
+            ImagePhase.Tools,
+            "The shared image, which Stryker and the runner come from, isn't on this machine. Run setup first.");
+
+        var folder = Directory.CreateTempSubdirectory("testmap4-image-");
+        try
+        {
+            report.IncludesGit = WriteSource(request, folder.FullName);
+            var dockerfile = RepositoryImageRecipe.Create(
+                dotnet, request.Solutions, request.Environment.Configuration, request.ToolsImage, report.IncludesGit);
+            var dockerfilePath = Path.Combine(folder.FullName, "Dockerfile");
+            await File.WriteAllTextAsync(dockerfilePath, dockerfile);
+            await File.WriteAllTextAsync(Path.Combine(reportDirectory, "Dockerfile"), dockerfile);
+
+            foreach (var (stage, phase) in RepositoryImageRecipe.Stages)
+                await BuildStageAsync(request, folder.FullName, dockerfilePath, stage, phase);
+        }
+        finally
+        {
+            DeleteQuietly(folder);
+        }
+
+        report.ImageId = await InspectAsync(request, RepositoryImageName.Unchecked(request.Name));
+    }
+
+    private bool WriteSource(RepositoryImageRequest request, string folder)
+    {
+        try
+        {
+            return RepositorySourceArchive.Write(
+                context.Project.DirectoryPath,
+                request.Commit,
+                request.Solutions,
+                Path.Combine(folder, RepositoryImageRecipe.SourceArchive));
+        }
+        catch (Exception ex) when (ex is LibGit2Sharp.LibGit2SharpException or IOException
+                                       or UnauthorizedAccessException or ArgumentException)
+        {
+            throw new RepositoryImageException(
+                ImagePhase.Source, "The source of the commit couldn't be read.", ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Each stage is built by its own command, so a failure belongs to one phase. Docker's cache keeps the stages
+    /// before it, and only the last one gets a name.
+    /// </summary>
+    private async Task BuildStageAsync(
+        RepositoryImageRequest request,
+        string folder,
+        string dockerfilePath,
+        string stage,
+        string phase)
+    {
+        var isLast = stage == RepositoryImageRecipe.Stages[^1].Stage;
+        List<string> arguments =
+        [
+            "--context", request.DockerContext, "build", "--progress", "plain", "--target", stage,
+            "--label", DockerNames.VersionLabel, "--label", DockerNames.RepositoryImageLabel,
+            "--file", dockerfilePath
+        ];
+        arguments.AddRange(isLast
+            ? ["--tag", RepositoryImageName.Unchecked(request.Name)]
+            : ["--output", "type=cacheonly"]);
+        arguments.Add(folder);
+
+        context.Project.Logger?.Information("Building the image of the repository, phase {Phase}.", phase);
+        var result = await docker.RunDockerAsync(arguments);
+        await LogAsync(request, $"Image build, phase {phase}", result);
+        if (result.ExitCode == 0) return;
+
+        var output = result.StdOut + Environment.NewLine + result.StdErr;
+        throw new RepositoryImageException(phase, phase switch
+        {
+            ImagePhase.Sdk => "The .NET versions for the repository couldn't be installed.",
+            ImagePhase.Restore => "The packages of the repository couldn't be restored.",
+            ImagePhase.Build => "The repository doesn't build.",
+            _ => "Stryker and the runner couldn't be added."
+        } + FirstError(output), LastLines(output));
+    }
+
+    private async Task CheckAsync(RepositoryImageRequest request, ImageReport report, string reportDirectory)
+    {
+        var image = RepositoryImageName.Unchecked(request.Name);
+        try
+        {
+            var runs = new List<IReadOnlyCollection<FoundTest>>();
+            for (var number = 1; number <= ImageRules.CheckRuns; number++)
+                runs.Add(await RunTestsAsync(request, image, number, report, reportDirectory));
+
+            var verdict = ImageRules.Check(runs);
+            report.ComparedBy = verdict.ComparedBy;
+            report.ChangedMethods = verdict.Changed;
+            if (!verdict.Kept) throw new RepositoryImageException(ImagePhase.Check, verdict.Reason);
+
+            await RequireAsync(request, ["tag", image, request.Name]);
+            report.Kept = true;
+            report.Reason = verdict.Reason;
+            context.Project.Logger?.Write(
+                verdict.ComparedBy == ImageVerdict.Methods ? LogEventLevel.Warning : LogEventLevel.Information,
+                "Keeping the image {Image}. {Reason}", request.Name, verdict.Reason);
+        }
+        finally
+        {
+            // Takes away the name. A kept image still has its other one.
+            await docker.RunDockerAsync(["--context", request.DockerContext, "image", "rm", image]);
+        }
+    }
+
+    private async Task<IReadOnlyCollection<FoundTest>> RunTestsAsync(
+        RepositoryImageRequest request,
+        string image,
+        int number,
+        ImageReport report,
+        string reportDirectory)
+    {
+        var environment = request.Environment;
+        // With an equals sign, a value from the repository can't be read as an option.
+        List<string> arguments = ["dotnet-tests", "--run-id", request.RunId, "--solutions", SolutionNames(request)];
+        if (environment.TargetFramework is { } framework) arguments.Add($"--framework={framework}");
+        if (environment.Configuration is { } configuration) arguments.Add($"--configuration={configuration}");
+        if (environment.Filter is { } filter) arguments.Add($"--filter={filter}");
+
+        var results = Directory.CreateTempSubdirectory("testmap4-results-");
+        try
+        {
+            context.Project.Logger?.Information(
+                "Checking the image: test run {Number} of {Count}.", number, ImageRules.CheckRuns);
+            var coverage = Path.Combine(results.FullName, ContainerResults.CoverageFolder);
+            var exitCode = await RunAsync(request, image, $"check-{number}", arguments, ContainerResults.CoverageFolder, archive =>
+            {
+                Unpack(archive, results.FullName);
+                // Only for the comparison of the runs. The baseline in the database still gets both results, as in the
+                // shared image: https://github.com/consulthunter/testmap/issues/90
+                ContainerResults.RemoveRepeatedResults(coverage, request.RunId);
+                if (number > 1) return;
+                archive.Position = 0;
+                UnpackIntoCheckout(archive);
+            });
+
+            var tests = new List<FoundTest>();
+            var runDirectory = Path.Combine(reportDirectory, $"run-{number}");
+            Directory.CreateDirectory(runDirectory);
+            var files = Directory.Exists(coverage)
+                ? Directory.GetFiles(coverage, "*.trx").Order(StringComparer.Ordinal).ToArray()
+                : [];
+            foreach (var file in files)
+            {
+                File.Copy(file, Path.Combine(runDirectory, Path.GetFileName(file)));
+                tests.AddRange(ReadTests(file, number));
+            }
+
+            report.Runs.Add(new ImageReportRun
+            {
+                Number = number,
+                ExitCode = exitCode,
+                Tests = tests.DistinctBy(x => x.Name).Count(),
+                Methods = tests.DistinctBy(x => x.Method).Count(),
+                TestsWithoutMethod = tests.Where(x => !x.IsMethodKnown).DistinctBy(x => x.Name).Count(),
+                Outcomes = tests.GroupBy(x => x.Outcome).ToDictionary(x => x.Key, x => x.Count()),
+                Results = files.Select(x => $"run-{number}/{Path.GetFileName(x)}").ToList()
+            });
+            return tests;
+        }
+        finally
+        {
+            DeleteQuietly(results);
+        }
+    }
+
+    private static IReadOnlyList<FoundTest> ReadTests(string file, int number)
+    {
+        try
+        {
+            return ContainerResults.ReadTests(file);
+        }
+        catch (XmlException ex)
+        {
+            throw new RepositoryImageException(
+                ImagePhase.Check, $"Run {number} without a network left a result file that can't be read.", ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Runs one command of the runner in a new container, which has no network and nothing of the host mounted,
+    /// and copies one result folder out of it.
+    /// </summary>
+    private async Task<int> RunAsync(
+        RepositoryImageRequest request,
+        string image,
+        string part,
+        IReadOnlyList<string> runnerArguments,
+        string resultFolder,
+        Action<Stream> collect)
+    {
+        var name = $"{request.Container.Name}-{part}";
+        var labels = request.Container.Labels.SelectMany(label => new[] { "--label", label });
+        try
+        {
+            await RequireAsync(request,
+            [
+                // Without "never", Docker would look for a missing image on Docker Hub, where anyone can use the name.
+                "run", "-d", "--pull", "never", "--name", name, .. labels, "--network", "none", image,
+                "python3", "-m", "testmap_runner", .. runnerArguments
+            ]);
+            var waited = await RequireAsync(request, ["wait", name]);
+            if (!int.TryParse(waited.StdOut.Trim(), out var exitCode))
+                throw new InvalidOperationException($"Docker gave no exit code for the container {name}.");
+
+            await LogAsync(request, $"Container {name}, exit code {exitCode}",
+                await docker.RunDockerAsync(["--context", request.DockerContext, "logs", name]));
+
+            await using var archive = new FileStream(
+                Path.GetTempFileName(), FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1 << 16,
+                FileOptions.DeleteOnClose);
+            var copied = await docker.RunDockerAsync(
+                [
+                    "--context", request.DockerContext, "cp",
+                    $"{name}:{RepositoryImageRecipe.ProjectDirectory}/{resultFolder}", "-"
+                ],
+                archive);
+            if (copied.ExitCode != 0)
+            {
+                // A container that stopped early has no such folder. The check then finds no tests and says so.
+                await LogAsync(request, $"No results from container {name}", copied);
+                return exitCode;
+            }
+
+            archive.Position = 0;
+            collect(archive);
+            return exitCode;
+        }
+        finally
+        {
+            await docker.RunDockerAsync(["--context", request.DockerContext, "rm", "-f", name]);
+        }
+    }
+
+    /// <summary>
+    /// An interrupted run leaves its containers behind. Only the ones with all the labels of this run's containers
+    /// are removed: this version's, for this workspace.
+    /// </summary>
+    private async Task RemoveLeftoverContainersAsync(RepositoryImageRequest request)
+    {
+        var filters = request.Container.Labels.SelectMany(label => new[] { "--filter", $"label={label}" });
+        var listed = await docker.RunDockerAsync(
+            ["--context", request.DockerContext, "ps", "--all", "--quiet", .. filters]);
+        if (listed.ExitCode != 0) return;
+
+        foreach (var id in listed.StdOut.Split(
+                     ['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            context.Project.Logger?.Warning(
+                "Removing container '{ContainerId}', left behind on this workspace by an earlier run.", id);
+            await docker.RunDockerAsync(["--context", request.DockerContext, "rm", "-f", id]);
+        }
+    }
+
+    private void UnpackIntoCheckout(Stream archive)
+    {
+        Unpack(archive, context.Project.DirectoryPath);
+    }
+
+    private void Unpack(Stream archive, string directory)
+    {
+        var leftOut = ContainerResults.Unpack(archive, directory);
+        if (leftOut > 0)
+            context.Project.Logger?.Warning(
+                "Left out {Count} entries of a container's results, because they are links or lead elsewhere.", leftOut);
+    }
+
+    private async Task<string?> InspectAsync(RepositoryImageRequest request, string image)
+    {
+        var result = await docker.RunDockerAsync(
+            ["--context", request.DockerContext, "image", "inspect", "--format", "{{.Id}}", image]);
+        return result.ExitCode == 0 ? result.StdOut.Trim() : null;
+    }
+
+    private async Task<ProcessExecutionResult> RequireAsync(
+        RepositoryImageRequest request,
+        IReadOnlyList<string> arguments)
+    {
+        List<string> all = ["--context", request.DockerContext, .. arguments];
+        var result = await docker.RunDockerAsync(all);
+        return result.ExitCode == 0
+            ? result
+            : throw new ProcessExecutionException(
+                "docker", string.Join(" ", all), result.StdOut, result.StdErr, result.ExitCode);
+    }
+
+    private static string SolutionNames(RepositoryImageRequest request)
+    {
+        return string.Join(",", request.Solutions.Select(x => x[(x.LastIndexOf('/') + 1)..]).Distinct());
+    }
+
+    private static async Task LogAsync(RepositoryImageRequest request, string title, ProcessExecutionResult result)
+    {
+        var text = new StringBuilder($"===== {title} ({DateTimeOffset.Now:O}) =====").AppendLine();
+        if (!string.IsNullOrWhiteSpace(result.StdOut)) text.AppendLine(result.StdOut);
+        if (!string.IsNullOrWhiteSpace(result.StdErr)) text.AppendLine(result.StdErr);
+        await File.AppendAllTextAsync(request.LogPath, text.ToString());
+    }
+
+    private static string FirstError(string output)
+    {
+        // Docker starts each line with the number of the step and the seconds, such as "#6 0.800 ".
+        var line = output.Split('\n').Select(x => StepOfDocker().Replace(x, string.Empty).Trim())
+            .FirstOrDefault(x => x.Contains("error ", StringComparison.OrdinalIgnoreCase) ||
+                                 x.Contains("error:", StringComparison.OrdinalIgnoreCase));
+        if (line == null) return string.Empty;
+        return " " + (line.Length <= 300 ? line : line[..300] + "…");
+    }
+
+    [GeneratedRegex(@"\A#[0-9]+ (?:[0-9]+\.[0-9]+ )?")]
+    private static partial Regex StepOfDocker();
+
+    private static string LastLines(string output)
+    {
+        return string.Join('\n', output.Split('\n').TakeLast(40));
+    }
+
+    /// <summary>Only for the temporary folders made here.</summary>
+    private void DeleteQuietly(DirectoryInfo folder)
+    {
+        try
+        {
+            folder.Delete(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            context.Project.Logger?.Warning("A temporary folder is left behind: {Message}", ex.Message);
+        }
+    }
+
+    private sealed class ImageReport
+    {
+        public required string Image { get; init; }
+        public required string Commit { get; init; }
+        public bool Kept { get; set; }
+        public string? Phase { get; set; }
+        public string Reason { get; set; } = string.Empty;
+        public string? ImageId { get; set; }
+        public string? ToolsImageId { get; set; }
+        public IReadOnlyList<string> Sdks { get; set; } = [];
+        public IReadOnlyList<string> RuntimesOf { get; set; } = [];
+        public bool IncludesGit { get; set; }
+
+        /// <summary>Whether the full names matched, or only the methods.</summary>
+        public string? ComparedBy { get; set; }
+
+        /// <summary>Each with the number of cases in every run.</summary>
+        public IReadOnlyList<ChangedMethod> ChangedMethods { get; set; } = [];
+
+        public List<ImageReportRun> Runs { get; } = [];
+        public string Rules { get; } = RuleVersions.All;
+    }
+
+    private sealed class ImageReportRun
+    {
+        public int Number { get; init; }
+        public int ExitCode { get; init; }
+        public int Tests { get; init; }
+        public int Methods { get; init; }
+
+        /// <summary>Tests whose method the result file doesn't say, so that their whole name counts.</summary>
+        public int TestsWithoutMethod { get; init; }
+
+        public IReadOnlyDictionary<string, int> Outcomes { get; init; } = new Dictionary<string, int>();
+        public IReadOnlyList<string> Results { get; init; } = [];
+    }
+}

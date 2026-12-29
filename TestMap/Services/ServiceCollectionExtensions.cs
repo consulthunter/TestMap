@@ -19,6 +19,7 @@ using TestMap.Services.StaticAnalysis;
 using TestMap.Services.StaticAnalysis.Assertions;
 using TestMap.Services.StaticAnalysis.Enrichment;
 using TestMap.Services.TestExecution;
+using TestMap.Services.TestExecution.Images;
 using TestMap.Services.TestExecution.Collection;
 using TestMap.Services.TestGeneration;
 using TestMap.Services.TestGeneration.Bootstrap;
@@ -68,6 +69,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ProjectArtifactCleanupService>();
         services.AddScoped<DockerRuntimePathMapper>();
         services.AddScoped<DockerCommandRunner>();
+        services.AddScoped<IDockerCli>(sp => sp.GetRequiredService<DockerCommandRunner>());
+        services.AddScoped<RepositoryImageService>();
         services.AddScoped<BuildTestResultCollector>();
         services.AddScoped<TestGenerator>();
         services.AddScoped<ITestBootstrapDetectionService, TestBootstrapDetectionService>();
@@ -280,6 +283,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<EnrichTestMetadataStep>();
         services.AddScoped<CollectTestSmellsStep>();
         services.AddScoped<BuildTestStep>();
+        services.AddScoped<BuildTestInOwnImageStep>();
         services.AddScoped<WriteCollectTestsResultStep>();
         services.AddScoped<GenerateTestsStep>();
         services.AddScoped<RunExperimentStep>();

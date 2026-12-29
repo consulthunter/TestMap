@@ -27,6 +27,9 @@ public sealed class BuildTestRunRequest
     public string? TargetFramework { get; init; }
     public TargetMemberDescriptor? TargetMember { get; init; }
 
+    /// <summary>Only for a baseline: build an image of the repository's own, and run in that.</summary>
+    public bool UseRepositoryImage { get; init; }
+
     public string? CoveredMethodName => TargetMember?.MethodName;
 
     public bool IsBaseline => Mode == BuildTestRunMode.Baseline;
@@ -36,11 +39,12 @@ public sealed class BuildTestRunRequest
             ? TestReportRole.TargetedBaseline
             : TestReportRole.AttemptMeasurement;
 
-    public static BuildTestRunRequest CreateBaseline(IEnumerable<string> solutions)
+    public static BuildTestRunRequest CreateBaseline(IEnumerable<string> solutions, bool useRepositoryImage = false)
     {
         return new BuildTestRunRequest
         {
             Mode = BuildTestRunMode.Baseline,
+            UseRepositoryImage = useRepositoryImage,
             Solutions = solutions
                 .Where(x => !string.IsNullOrWhiteSpace(x))
                 .Distinct(StringComparer.OrdinalIgnoreCase)

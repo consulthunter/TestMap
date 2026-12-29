@@ -17,6 +17,9 @@ internal static class DockerNames
     /// </summary>
     public const string VersionLabel = "testmap.version=4";
 
+    /// <summary>On every image that holds a repository. Such an image is never pushed anywhere.</summary>
+    public const string RepositoryImageLabel = "testmap.role=repository-image";
+
     private const string ContainerPrefix = "testmap4-";
     private const string RoleLabel = "testmap.role";
     private const string WorkspaceLabel = "testmap.workspace";
@@ -71,7 +74,7 @@ internal static class DockerNames
     }
 }
 
-internal sealed record DockerContainerIdentity(string Name, IReadOnlyList<string> Labels)
+public sealed record DockerContainerIdentity(string Name, IReadOnlyList<string> Labels)
 {
     /// <summary>The <c>docker run</c> arguments that name and label the container.</summary>
     public IReadOnlyList<string> RunArguments => ["--name", Name, .. Labels.SelectMany(label => new[] { "--label", label })];

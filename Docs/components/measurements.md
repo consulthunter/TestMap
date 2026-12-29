@@ -185,3 +185,4 @@ The labels haven't been compared with labels by hand yet. Do that for about 100 
 | before `token-accounting-v1` | later token counts | no. The counts covered other parts |
 | one `strength-` version | another | no |
 | one version of a group in `rules_version` | another | no, for what that group decides |
+| `collect-tests` from `environment-3` on | `collect-tests` before it, or `experiment` | no, for tests, coverage and mutation. They run on another .NET version, without a network and in another image. The `image` answer in `environment_records` says which |

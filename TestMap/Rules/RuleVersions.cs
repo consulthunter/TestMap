@@ -8,9 +8,9 @@ namespace TestMap.Rules;
 /// </summary>
 public static class RuleVersions
 {
-    public const string Environment = "environment-2";
+    public const string Environment = "environment-3";
     public const string Selection = "selection-1";
-    public const string Outcome = "outcome-1";
+    public const string Outcome = "outcome-2";
 
     /// <summary>Every version in one text, as it is saved with a run.</summary>
     public const string All = $"{Environment} {Selection} {Outcome} {AssertionCounts.RulesVersion}";

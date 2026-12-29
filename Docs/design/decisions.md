@@ -66,6 +66,30 @@ behind is marked as TestMap's own, and that is cleaned up.
 **Line ends are fixed to what the commit has.** Otherwise Windows changes them on checkout, and a container on Linux
 sees every file as edited.
 
+## The image of a repository
+
+How it works: [setup](../SETUP.md#an-image-for-each-repository).
+
+**The Dockerfile is written from checked values.** A repository and its workflow files are other people's text. A
+value with any other character than the allowed ones ends the build, and commands with such a value never go through a
+shell.
+*Turned down:* escaping. One mistake in it would run a stranger's command.
+
+**The source comes from git's objects, not from the checkout.** So a file that was never committed can't get in.
+
+**No fallback to the shared image.** Two repositories would then have been measured in two ways, and only the log
+would say so.
+
+**Test methods are compared when the names differ.** Some names change by themselves, such as with a random argument,
+and one of them would cost the whole repository. A method that is missing or new in one run still does. A method that
+finds fewer cases doesn't, so the numbers are listed and TestMap warns.
+*Turned down:* comparing only full names, and comparing only methods from the start, which would hide the difference.
+
+**The first check run is the baseline.** A fourth run would measure the same thing again.
+
+**Results are unpacked file by file, without links.** The code in the container isn't trusted, and a link could point
+at a file of the host.
+
 ## Logs
 
 **One folder for each run, named by date, time and repository, in UTC.** The folders sort by time, and a run that

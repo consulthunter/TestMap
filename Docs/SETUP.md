@@ -155,6 +155,40 @@ One thing is shared: Docker Desktop reaches either Linux or Windows containers. 
 while Linux containers are running, and skips the Windows image instead. A run does switch it for a
 repository that needs Windows, so don't start one while version 3 is running.
 
+### An image for each repository
+
+`collect-tests` builds an image for each repository and commit, except on Windows. The image has the .NET versions the
+repository asks for, its packages, its source and the compiled output. TestMap then runs the tests three times
+without a network, and keeps the image only if every run finds the same tests. When only the names of some cases
+change, such as with a random argument, the same test methods are enough, and TestMap warns. The rules are under
+[image](reference/rules.md#image), [image-dotnet](reference/rules.md#image-dotnet) and
+[image-check](reference/rules.md#image-check).
+
+- **It needs the shared validation image.** Stryker, the coverage tools and the runner are copied from it, so run
+  `setup` first.
+- **Name:** `testmap4/repo/<owner>/<repository>:<commit>`. While it is being checked, it ends in `-unchecked`.
+- **Building uses the network** to install .NET and restore packages. The containers that run the tests have none, and
+  see no folder of your machine.
+- **What stays out:** everything that isn't in the commit, such as a `.env` file, and TestMap's own results. `.git`
+  goes in only when a project uses `Nerdbank.GitVersioning`, `GitVersion` or `MinVer`, which read the history. Its
+  config, which can hold a password, never does.
+- **Never push such an image.** It holds other people's code and packages.
+- **What happened** is in the output folder of the repository, under `image/<run>/`: the Dockerfile,
+  `image-check.json` with the result and the reason, and the test results of each run. `comparedBy` says whether the
+  full names matched (`names`) or only the `methods`. `changedMethods` then lists how many cases each run found.
+
+When an image can't be made, the repository fails with a category that names the phase:
+
+| Category | |
+|---|---|
+| `image_recipe` | a value, such as the path of a solution, has characters that TestMap doesn't put into a Dockerfile |
+| `image_source` | the source of the commit can't be read |
+| `image_sdk` | .NET can't be installed |
+| `image_restore` | the packages can't be restored |
+| `image_build` | the repository doesn't build |
+| `image_tools` | the shared validation image is missing, or its tools can't be copied |
+| `image_check` | the tests ran, but found nothing or not the same test methods each time |
+
 ### Fixed versions
 
 The Dockerfiles name an exact version of everything that can change a result: the .NET image by its
@@ -169,8 +203,9 @@ docker run --rm testmap4/validation-sdk-all:latest dotnet --list-sdks
 ```
 
 To move to a newer version, change it in `TestMap/Docker/validation/linux`, in `validation/windows` and,
-for .NET, in `agentic-tools/testmap-dotnet-agent-base`, and run `setup`. The unit tests check that the
-three agree. Do it between studies, never during one: another Stryker makes other mutants.
+for .NET, in `agentic-tools/testmap-dotnet-agent-base`, and run `setup`. For .NET, also change `KnownSdks` in
+`TestMap/Rules/ImageRules.cs` and `BaseImage` in `RepositoryImageRecipe.cs`. The unit tests check that all of
+them agree. Do it between studies, never during one: another Stryker makes other mutants.
 
 Not fixed: the packages of the Linux distribution (Python, git), the Visual Studio Build Tools in the
 Windows image, and the npm packages that Claude, Codex, Copilot and Gemini bring along.

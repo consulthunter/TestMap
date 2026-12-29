@@ -77,6 +77,9 @@ Depending on the command and project support, TestMap collects:
 - test smells
 - source/test mappings
 
+`collect-tests` runs the tests in [an image of the repository's own](SETUP.md#an-image-for-each-repository).
+`experiment`, `generate-tests` and everything on Windows use the shared validation image.
+
 Coverage gaps and surviving or no-coverage mutants become evidence for target selection and prompt
 construction.
 
