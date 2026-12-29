@@ -639,10 +639,10 @@ public class BuildTestService : IBuildTestService
         LatestTestResultRaw = collectedResults.TestResultRaw;
         LatestCoverageReport = collectedResults.CoverageReport;
         LatestCoverageReportRaw = collectedResults.CoverageReportRaw;
-            LatestCoverageReportNormalizedRaw = collectedResults.CoverageReportNormalizedRaw;
-            LatestMutationReportRaw = collectedResults.MutationReportRaw;
-            LatestMutationScore = collectedResults.MutationScore;
-            _latestMutationReports = collectedResults.MutationReports;
+        LatestCoverageReportNormalizedRaw = collectedResults.CoverageReportNormalizedRaw;
+        LatestMutationReportRaw = collectedResults.MutationReportRaw;
+        LatestMutationScore = collectedResults.MutationScore;
+        _latestMutationReports = collectedResults.MutationReports;
     }
 
     private bool DetermineSuccess()
