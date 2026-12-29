@@ -96,6 +96,19 @@ new one.
 image. One without an entry is checked again, not trusted.
 *Turned down:* the database, because there is one for each repository and commit.
 
+**A name decides what TestMap may remove, not a label.** An image built on a repository's image inherits its labels. So
+prune needs both labels, a name that only TestMap gives, and the id that it showed.
+
+**Tools that nobody knows aren't the same tools.** The label with their versions goes from the shared image to each
+repository's image, so it is still there when the list is lost. Without it, the run stops.
+
+**The size limit counts what Docker has.** Each folder with targets has a list of its own, but they share the disk. An
+image gets its real name only when there is room for it, so the limit can only ever remove an image that the same run made.
+
+**An import loads a clean copy, never the file itself.** `docker load` takes every name it finds, in several places, and
+one could replace the shared image. So TestMap checks each part by its checksum and writes the files with the names itself.
+*Turned down:* looking for known tricks in the file, which misses the next one.
+
 **Results are unpacked file by file, without links.** The code in the container isn't trusted, and a link could point
 at a file of the host.
 
