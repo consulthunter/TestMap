@@ -15,6 +15,23 @@ public class DockerConfig
     public int StrykerConcurrency { get; set; } = 3;
 
     public DockerImageRegistry Images { get; set; } = new();
+
+    public RepositoryImageConfig RepositoryImages { get; set; } = new();
+}
+
+/// <summary>The saved images, one for each repository and commit.</summary>
+public class RepositoryImageConfig
+{
+    /// <summary>
+    /// When the saved images take this much, new ones are used and then removed again. 0 or less means no limit.
+    /// </summary>
+    public int SizeLimitGb { get; set; } = 100;
+
+    /// <summary>
+    /// Whether a new image may be built when one of the same commit was saved with another recipe. Otherwise the
+    /// repository fails and says so, because results from the two don't belong together.
+    /// </summary>
+    public bool RebuildChanged { get; set; }
 }
 
 public class DockerImageRegistry

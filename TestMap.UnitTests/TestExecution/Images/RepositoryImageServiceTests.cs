@@ -5,6 +5,7 @@ using Serilog.Events;
 using TestMap.App;
 using TestMap.Execution.Steps;
 using TestMap.Models;
+using TestMap.Models.Configuration;
 using TestMap.Models.Testing;
 using TestMap.Rules;
 using TestMap.Runs;
@@ -21,6 +22,7 @@ public sealed class RepositoryImageServiceTests : IDisposable
     private readonly TemporaryGitRepository _repository = new();
     private readonly string _output = Directory.CreateTempSubdirectory("testmap-image-output-").FullName;
     private readonly FakeDocker _docker = new();
+    private readonly TestMapConfig _config = new();
     private readonly RepositoryImageRequest _request;
     private readonly RepositoryImageService _service;
     private readonly ProjectModel _project;
@@ -29,12 +31,17 @@ public sealed class RepositoryImageServiceTests : IDisposable
     {
         _repository.Write("src/A.sln", "x");
         var commit = _repository.Commit("src/A.sln");
-        _project = new ProjectModel(directoryPath: _repository.Directory) { OutputPath = _output };
+        _config.RuntimeConfig.FilePaths.OutputDirPath = _output;
+        _config.RuntimeConfig.FilePaths.TargetFilePath = Path.Combine(_output, "targets", "a.yaml");
+        _project = new ProjectModel("https://github.com/Owner/Name", "Owner", "Name", directoryPath: _repository.Directory, config: _config)
+        {
+            OutputPath = _output
+        };
         _service = new RepositoryImageService(new ProjectContext(_project), _docker);
         _request = new RepositoryImageRequest
         {
             DockerContext = "desktop-linux",
-            Name = RepositoryImageName.Create("owner", "name", commit),
+            Name = RepositoryImageName.Create("Owner", "Name", commit, "0123456789ab"),
             Commit = commit,
             ToolsImage = Tools,
             Solutions = ["src/A.sln"],
@@ -59,19 +66,18 @@ public sealed class RepositoryImageServiceTests : IDisposable
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task BuildAndCheck_WithTheSameTestsEachTime_KeepsTheImage()
+    public async Task Prepare_WithTheSameTestsEachTime_KeepsTheImage()
     {
         // A failing test is no reason to drop an image.
         _docker.Runs = [["a", "b"], ["b", "a"], ["a", "b!"]];
 
-        await _service.BuildAndCheckAsync(_request);
+        Assert.True(await _service.PrepareAsync(_request));
 
         Assert.Equal(["sdk", "restored", "built", "ready"], _docker.Stages);
-        Assert.Contains($"tag {_request.Name}-unchecked {_request.Name}", _docker.Commands);
-        Assert.Equal($"image rm {_request.Name}-unchecked", _docker.Commands[^1]);
+        Assert.Equal([_request.Name], _docker.Images.Keys);
         var report = Report();
         Assert.True(report.GetProperty("kept").GetBoolean());
-        Assert.Equal("sha256:id", report.GetProperty("imageId").GetString());
+        Assert.Equal("sha256:id1", report.GetProperty("imageId").GetString());
         Assert.Equal([2, 2, 2], report.GetProperty("runs").EnumerateArray().Select(x => x.GetProperty("tests").GetInt32()));
         // The results of each run stay, and the first run is the baseline.
         Assert.Equal(3, Directory.GetFiles(_output, "*.trx", SearchOption.AllDirectories).Length);
@@ -81,12 +87,12 @@ public sealed class RepositoryImageServiceTests : IDisposable
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task BuildAndCheck_WhenARunNeedsASecondCollector_CountsEachTestOnce()
+    public async Task Prepare_WhenARunNeedsASecondCollector_CountsEachTestOnce()
     {
         _docker.RunsTestsTwice = true;
         _docker.Runs = [["A(1)", "B"], ["A(2)", "B"], ["A(3)", "B!"]];
 
-        await _service.BuildAndCheckAsync(_request);
+        await _service.PrepareAsync(_request);
 
         var report = Report();
         Assert.Equal([1, 1, 1], Assert.Single(report.GetProperty("changedMethods").EnumerateArray())
@@ -101,7 +107,7 @@ public sealed class RepositoryImageServiceTests : IDisposable
     [Trait("Category", "Unit")]
     public async Task EveryContainer_HasNoNetworkAndNothingOfTheHost()
     {
-        await _service.BuildAndCheckAsync(_request);
+        await _service.PrepareAsync(_request);
         await _service.RunMutationAsync(_request, 2);
 
         var runs = _docker.Commands.Where(x => x.StartsWith("run ", StringComparison.Ordinal)).ToList();
@@ -120,16 +126,16 @@ public sealed class RepositoryImageServiceTests : IDisposable
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task BuildAndCheck_WithOtherTestsInOneRun_KeepsNothingAndSaysWhy()
+    public async Task Prepare_WithOtherTestsInOneRun_KeepsNothingAndSaysWhy()
     {
         _docker.Runs = [["a", "b"], ["a", "b"], ["a"]];
 
-        var error = await Assert.ThrowsAsync<RepositoryImageException>(() => _service.BuildAndCheckAsync(_request));
+        var error = await Assert.ThrowsAsync<RepositoryImageException>(() => _service.PrepareAsync(_request));
 
         Assert.Equal(ImagePhase.Check, error.Phase);
         Assert.StartsWith("Run 3 found other test methods than run 1: 1 missing", error.Message);
-        Assert.DoesNotContain(_docker.Commands, x => x.StartsWith("tag ", StringComparison.Ordinal));
-        Assert.Equal($"image rm {_request.Name}-unchecked", _docker.Commands[^1]);
+        Assert.Empty(_docker.Images);
+        Assert.False(File.Exists(ListPath));
         Assert.False(Report().GetProperty("kept").GetBoolean());
         Assert.Equal("check", Report().GetProperty("phase").GetString());
         Assert.Equal(3, Report().GetProperty("runs").GetArrayLength());
@@ -137,13 +143,13 @@ public sealed class RepositoryImageServiceTests : IDisposable
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task BuildAndCheck_WithRandomArguments_KeepsTheImageAndShowsTheCases()
+    public async Task Prepare_WithRandomArguments_KeepsTheImageAndShowsTheCases()
     {
         _docker.Runs = [["A(1)", "A(2)", "A(3)", "B(7)", "C"], ["A(4)", "B(8)", "C"], ["A(1)", "A(2)", "A(3)", "B(9)", "C"]];
         var log = new List<LogEvent>();
         SetLogger(log);
 
-        await _service.BuildAndCheckAsync(_request);
+        await _service.PrepareAsync(_request);
 
         var report = Report();
         Assert.True(report.GetProperty("kept").GetBoolean());
@@ -161,13 +167,13 @@ public sealed class RepositoryImageServiceTests : IDisposable
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task BuildAndCheck_WithTheSameNames_WarnsOfNothing()
+    public async Task Prepare_WithTheSameNames_WarnsOfNothing()
     {
         _docker.Runs = [["A(1)", "C"], ["A(1)", "C"], ["C", "A(1)"]];
         var log = new List<LogEvent>();
         SetLogger(log);
 
-        await _service.BuildAndCheckAsync(_request);
+        await _service.PrepareAsync(_request);
 
         Assert.DoesNotContain(log, x => x.Level >= LogEventLevel.Warning);
         Assert.Equal("names", Report().GetProperty("comparedBy").GetString());
@@ -176,11 +182,11 @@ public sealed class RepositoryImageServiceTests : IDisposable
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task BuildAndCheck_RemovesOnlyContainersWithItsOwnLabels()
+    public async Task Prepare_RemovesOnlyContainersWithItsOwnLabels()
     {
         _docker.Leftovers = "abc\ndef\n";
 
-        await _service.BuildAndCheckAsync(_request);
+        await _service.PrepareAsync(_request);
 
         Assert.Equal(
             ["ps --all --quiet --filter label=testmap.version=4", "rm -f abc", "rm -f def"], _docker.Commands.Take(3));
@@ -188,11 +194,11 @@ public sealed class RepositoryImageServiceTests : IDisposable
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task BuildAndCheck_WithoutAnyResults_KeepsNothing()
+    public async Task Prepare_WithoutAnyResults_KeepsNothing()
     {
         _docker.Runs = [["a"], null, ["a"]];
 
-        var error = await Assert.ThrowsAsync<RepositoryImageException>(() => _service.BuildAndCheckAsync(_request));
+        var error = await Assert.ThrowsAsync<RepositoryImageException>(() => _service.PrepareAsync(_request));
 
         Assert.Equal("Run 2 without a network found no tests.", error.Message);
         Assert.Contains("Could not find the file", File.ReadAllText(_request.LogPath));
@@ -204,11 +210,11 @@ public sealed class RepositoryImageServiceTests : IDisposable
     [InlineData("restored", ImagePhase.Restore, "The packages of the repository couldn't be restored. error NU1: x")]
     [InlineData("built", ImagePhase.Build, "The repository doesn't build. error NU1: x")]
     [InlineData("ready", ImagePhase.Tools, "Stryker and the runner couldn't be added. error NU1: x")]
-    public async Task BuildAndCheck_WhenAStageFails_NamesThePhaseAndRunsNothing(string stage, string phase, string message)
+    public async Task Prepare_WhenAStageFails_NamesThePhaseAndRunsNothing(string stage, string phase, string message)
     {
         _docker.FailingStage = stage;
 
-        var error = await Assert.ThrowsAsync<RepositoryImageException>(() => _service.BuildAndCheckAsync(_request));
+        var error = await Assert.ThrowsAsync<RepositoryImageException>(() => _service.PrepareAsync(_request));
 
         Assert.Equal(phase, error.Phase);
         Assert.Equal(message, error.Message);
@@ -222,11 +228,11 @@ public sealed class RepositoryImageServiceTests : IDisposable
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task BuildAndCheck_WithoutTheSharedImage_BuildsNothing()
+    public async Task Prepare_WithoutTheSharedImage_BuildsNothing()
     {
         _docker.HasTools = false;
 
-        var error = await Assert.ThrowsAsync<RepositoryImageException>(() => _service.BuildAndCheckAsync(_request));
+        var error = await Assert.ThrowsAsync<RepositoryImageException>(() => _service.PrepareAsync(_request));
 
         Assert.Equal(ImagePhase.Tools, error.Phase);
         Assert.Empty(_docker.Stages);
@@ -235,14 +241,144 @@ public sealed class RepositoryImageServiceTests : IDisposable
     /// <summary>A problem with Docker isn't the repository's fault, and the report has to say so.</summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task BuildAndCheck_WhenAContainerDoesNotStart_BlamesDocker()
+    public async Task Prepare_WhenAContainerDoesNotStart_BlamesDocker()
     {
         _docker.StartsContainers = false;
 
-        await Assert.ThrowsAsync<ProcessExecutionException>(() => _service.BuildAndCheckAsync(_request));
+        await Assert.ThrowsAsync<ProcessExecutionException>(() => _service.PrepareAsync(_request));
 
         Assert.StartsWith("TestMap or Docker failed", Report().GetProperty("reason").GetString());
-        Assert.Equal($"image rm {_request.Name}-unchecked", _docker.Commands[^1]);
+        Assert.Empty(_docker.Images);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Prepare_WithANewImage_WritesItIntoTheListBesideTheTargets()
+    {
+        _docker.Runs = [["A(1)", "A(2)", "B"], ["A(1)", "A(2)", "B"], ["A(1)", "A(2)", "B"]];
+
+        await _service.PrepareAsync(_request);
+
+        var saved = Assert.Single(SavedImageList.Read(File.ReadAllText(ListPath)));
+        Assert.Equal(("owner/name", _request.Commit, _request.Name), (saved.Repository, saved.Commit, saved.Image));
+        Assert.Equal(("sha256:id1", "sha256:tools", "stryker 1"), (saved.ImageId, saved.ToolsImageId, saved.Tools));
+        // The layers of Microsoft's image don't count.
+        Assert.Equal((25, 3, 2), (saved.SizeBytes, saved.Tests, saved.TestMethods));
+        Assert.Equal(["8.0.428"], saved.Sdks);
+        Assert.Equal(RuleVersions.All, saved.Rules);
+        Assert.True(Report().GetProperty("saved").GetBoolean());
+        Assert.False(Report().GetProperty("reused").GetBoolean());
+    }
+
+    /// <summary>The point of it all: the second run builds nothing, and runs the tests once for its baseline.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Prepare_WithASavedImage_BuildsNothingAndRunsTheTestsOnce()
+    {
+        _docker.Runs = [["A(1)", "B"], ["A(2)", "B"], ["A(3)", "B"]];
+        await _service.PrepareAsync(_request);
+        ForgetWhatRan();
+        // Another case, but the same methods.
+        _docker.Runs = [["A(9)", "B!"], null, null];
+
+        Assert.True(await _service.PrepareAsync(_request));
+
+        Assert.Empty(_docker.Stages);
+        Assert.Contains($" {_request.Name} python3", Assert.Single(_docker.Commands, x => x.StartsWith("run ", StringComparison.Ordinal)));
+        Assert.True(File.Exists(Path.Combine(_repository.Directory, "coverage", "run1.trx")));
+        Assert.True(Report().GetProperty("reused").GetBoolean());
+        Assert.StartsWith("The image was saved on 2", Report().GetProperty("reason").GetString());
+        Assert.Equal([_request.Name], _docker.Images.Keys);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Prepare_WithoutTheSharedImage_StillUsesASavedOne()
+    {
+        await _service.PrepareAsync(_request);
+        _docker.HasTools = false;
+
+        Assert.True(await _service.PrepareAsync(_request));
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Prepare_WhenASavedImageGivesOtherTests_FailsTheRepository()
+    {
+        await _service.PrepareAsync(_request);
+        _docker.Runs = [["a", "b"], null, null];
+
+        var error = await Assert.ThrowsAsync<RepositoryImageException>(() => _service.PrepareAsync(_request));
+
+        Assert.Equal(ImagePhase.Check, error.Phase);
+        Assert.EndsWith("2 test methods, and 1 then.", error.Message);
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Prepare_WithAnImageThatTheListDoesNotDescribe_ChecksItAgainWithoutBuilding(bool isListed)
+    {
+        await _service.PrepareAsync(_request);
+        ForgetWhatRan();
+        // The list is gone, or the image under the name is another one.
+        if (isListed) _docker.Images[_request.Name] = "sha256:other";
+        else File.Delete(ListPath);
+
+        Assert.True(await _service.PrepareAsync(_request));
+
+        Assert.Empty(_docker.Stages);
+        Assert.Equal(3, _docker.Commands.Count(x => x.StartsWith("run ", StringComparison.Ordinal)));
+        var saved = Assert.Single(SavedImageList.Read(File.ReadAllText(ListPath)));
+        Assert.Equal(_docker.Images[_request.Name], saved.ImageId);
+        Assert.Empty(saved.Tools);
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Prepare_WhenTheRecipeOrTheToolsChanged_StopsUnlessARebuildIsAllowed(bool newTools)
+    {
+        await _service.PrepareAsync(_request);
+        ForgetWhatRan();
+        var request = newTools ? _request : WithName(_request.Name[..^12] + "ffffffffffff");
+        if (newTools) _docker.Tools = "stryker 2";
+
+        var error = await Assert.ThrowsAsync<RepositoryImageException>(() => _service.PrepareAsync(request));
+
+        Assert.Equal(ImagePhase.Changed, error.Phase);
+        Assert.Contains(newTools ? "(stryker 1) than the shared image has now (stryker 2)" : _request.Name, error.Message);
+        Assert.Contains("RebuildChanged", error.Message);
+        Assert.Empty(_docker.Stages);
+
+        _config.RuntimeConfig.Docker.RepositoryImages.RebuildChanged = true;
+        Assert.True(await _service.PrepareAsync(request));
+        Assert.Equal(4, _docker.Stages.Count);
+        Assert.Equal(newTools ? 1 : 2, SavedImageList.Read(File.ReadAllText(ListPath)).Count);
+        Assert.Contains(_request.Name, _docker.Images.Keys);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Prepare_AtTheLimit_UsesTheImageAndDoesNotSaveIt()
+    {
+        _config.RuntimeConfig.Docker.RepositoryImages.SizeLimitGb = 1;
+        await _service.PrepareAsync(_request);
+        var second = WithName(_request.Name.Replace("owner/name", "owner/second"));
+        _docker.History = "999999980\tRUN build\n0\tENV DOTNET_ROOT=/usr/share/dotnet\n";
+        var log = new List<LogEvent>();
+        SetLogger(log);
+
+        Assert.False(await _service.PrepareAsync(second));
+
+        Assert.Contains(second.Name, _docker.Images.Keys);
+        Assert.Equal((true, false), (Report().GetProperty("kept").GetBoolean(), Report().GetProperty("saved").GetBoolean()));
+        Assert.Single(SavedImageList.Read(File.ReadAllText(ListPath)));
+        Assert.Single(log, x => x.Level == LogEventLevel.Warning);
+        await _service.RemoveAsync(second);
+        Assert.Equal([_request.Name], _docker.Images.Keys);
     }
 
     /// <summary>Only collect-tests uses an image of the repository's own. Experiments get one later.</summary>
@@ -260,6 +396,24 @@ public sealed class RepositoryImageServiceTests : IDisposable
         Assert.Contains(typeof(BuildTestInOwnImageStep), StepsOf(typeof(CollectTestsRun)));
         Assert.DoesNotContain(typeof(BuildTestInOwnImageStep), StepsOf(typeof(ExperimentRun)));
         Assert.DoesNotContain(typeof(BuildTestInOwnImageStep), StepsOf(typeof(GenerateTestsRun)));
+    }
+
+    private string ListPath => Path.Combine(_output, "targets", SavedImageList.FileName);
+
+    private void ForgetWhatRan()
+    {
+        _docker.Calls.Clear();
+        _docker.Stages.Clear();
+    }
+
+    private RepositoryImageRequest WithName(string name)
+    {
+        return new RepositoryImageRequest
+        {
+            DockerContext = _request.DockerContext, Name = name, Commit = _request.Commit, ToolsImage = _request.ToolsImage,
+            Solutions = _request.Solutions, Environment = _request.Environment, RunId = _request.RunId,
+            Container = _request.Container, LogPath = _request.LogPath
+        };
     }
 
     private static IEnumerable<Type> StepsOf(Type run)

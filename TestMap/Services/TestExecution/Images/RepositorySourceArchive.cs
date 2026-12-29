@@ -53,6 +53,47 @@ internal static partial class RepositorySourceArchive
         return needsGit;
     }
 
+    /// <summary>Whether <c>.git</c> will go in, without writing anything. False when the commit can't be read.</summary>
+    public static bool NeedsGit(string repositoryDirectory, string commitId)
+    {
+        try
+        {
+            using var repository = new Repository(repositoryDirectory);
+            return repository.Lookup<Commit>(commitId) is { } commit && NeedsGit(commit.Tree, string.Empty);
+        }
+        catch (LibGit2SharpException)
+        {
+            // Writing the source meets the same problem, and says so.
+            return false;
+        }
+    }
+
+    private static bool NeedsGit(Tree tree, string folder)
+    {
+        return tree.Any(entry =>
+        {
+            if (folder.Length == 0 && ResultFolders.Contains(entry.Name, StringComparer.Ordinal)) return false;
+            switch (entry.Target)
+            {
+                case Tree child:
+                    return NeedsGit(child, folder + entry.Name + "/");
+                case Blob blob when entry.Mode != Mode.SymbolicLink && IsProjectFile(entry.Name) && blob.Size <= LargestProjectFile:
+                    using (var content = new MemoryStream())
+                    {
+                        using (var stream = blob.GetContentStream(new FilteringOptions(folder + entry.Name))) stream.CopyTo(content);
+                        return NeedsGit(entry.Name, content);
+                    }
+                default:
+                    return false;
+            }
+        });
+    }
+
+    private static bool IsProjectFile(string name)
+    {
+        return ProjectFiles.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase);
+    }
+
     private static bool WriteTree(TarWriter archive, Tree tree, string folder, DateTimeOffset time)
     {
         var needsGit = false;
@@ -96,8 +137,7 @@ internal static partial class RepositorySourceArchive
 
     private static bool NeedsGit(string name, MemoryStream content)
     {
-        if (content.Length > LargestProjectFile ||
-            !ProjectFiles.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase)) return false;
+        if (content.Length > LargestProjectFile || !IsProjectFile(name)) return false;
         return GitVersionTool().IsMatch(Encoding.UTF8.GetString(content.GetBuffer(), 0, (int)content.Length));
     }
 

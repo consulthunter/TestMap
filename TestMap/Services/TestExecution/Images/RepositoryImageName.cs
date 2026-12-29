@@ -4,22 +4,51 @@ using System.Text.RegularExpressions;
 
 namespace TestMap.Services.TestExecution.Images;
 
-/// <summary>The name of a repository's image: the same one for the same repository and commit.</summary>
+/// <summary>
+/// The name of a repository's image: <c>testmap4/repo/&lt;owner&gt;/&lt;name&gt;:&lt;commit&gt;-&lt;fingerprint&gt;</c>. The fingerprint
+/// is of the recipe, so the same commit with another .NET image or another recipe is another image.
+/// </summary>
 internal static partial class RepositoryImageName
 {
-    private const string Prefix = DockerNames.ImagePrefix + "repo/";
+    /// <summary>How the name of every repository's image starts.</summary>
+    public const string Prefix = DockerNames.ImagePrefix + "repo/";
 
-    public static string Create(string owner, string repository, string commit)
+    private const string UncheckedEnd = "-unchecked";
+
+    public static string Create(string owner, string repository, string commit, string fingerprint)
     {
         if (!FullCommit().IsMatch(commit))
             throw new RepositoryImageException(ImagePhase.Recipe, "The repository has no exact commit to build from.");
-        return $"{Prefix}{Part(owner)}/{Part(repository)}:{commit}";
+        return $"{ForRepository(owner, repository)}:{commit}-{fingerprint}";
+    }
+
+    /// <summary>The part that all images of one repository share.</summary>
+    public static string ForRepository(string owner, string repository)
+    {
+        return $"{Prefix}{Part(owner)}/{Part(repository)}";
+    }
+
+    /// <summary>Whether TestMap could have given this name to an image that passed its check.</summary>
+    public static bool IsKept(string name)
+    {
+        return KeptName().IsMatch(name);
+    }
+
+    public static bool IsUnchecked(string name)
+    {
+        return name.EndsWith(UncheckedEnd, StringComparison.Ordinal) && IsKept(name[..^UncheckedEnd.Length]);
+    }
+
+    /// <summary>The start of the names that images of the same commit have, whatever their recipe.</summary>
+    public static string WithoutFingerprint(string name)
+    {
+        return name[..(name.LastIndexOf('-') + 1)];
     }
 
     /// <summary>What an image is called until it has passed its check. Nothing else ever uses this name.</summary>
     public static string Unchecked(string name)
     {
-        return name + "-unchecked";
+        return name + UncheckedEnd;
     }
 
     /// <summary>
@@ -35,6 +64,9 @@ internal static partial class RepositoryImageName
         var cleaned = NotAllowed().Replace(lower, "-").Trim('-');
         return cleaned.Length == 0 ? hash : $"{cleaned}-{hash}";
     }
+
+    [GeneratedRegex(@"\Atestmap4/repo/[a-z0-9._-]+/[a-z0-9._-]+:[0-9a-f]{40}-[0-9a-f]{12}\z")]
+    private static partial Regex KeptName();
 
     [GeneratedRegex(@"\A[0-9a-f]{40}\z")]
     private static partial Regex FullCommit();

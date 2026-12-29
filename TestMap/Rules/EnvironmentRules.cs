@@ -32,10 +32,11 @@ public static class EnvironmentRules
         var ci = CiRules.Job(input);
         var framework = TargetFramework(input, ci);
         var system = OperatingSystem(input, ci);
-        var image = ImageRules.Image(input, system.Value == Windows);
-        var isOwnImage = image.Value != ImageRules.SharedImage;
+        var configuration = ci.Configuration.Length > 0 ? ci.Configuration : null;
         var sdk = Sdk(input, ci);
+        var isOwnImage = input.RepositoryImage != null && system.Value != Windows;
         var dotnet = isOwnImage ? ImageRules.DotNet(input, sdk) : null;
+        var image = ImageRules.Image(input, dotnet, configuration);
         return new RepositoryEnvironment
         {
             Answers =
@@ -51,7 +52,7 @@ public static class EnvironmentRules
                 ImageRules.DotNetAnswer(dotnet)
             ],
             ImageDotNet = dotnet,
-            Configuration = ci.Configuration.Length > 0 ? ci.Configuration : null,
+            Configuration = configuration,
             Filter = ci.Filter.Length > 0 ? ci.Filter : null,
             NotRunByCi = ci.LeftOut
         };

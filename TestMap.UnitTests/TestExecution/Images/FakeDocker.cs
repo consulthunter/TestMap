@@ -7,7 +7,27 @@ namespace TestMap.UnitTests.TestExecution.Images;
 /// <summary>A stand-in for Docker that remembers every command and hands out results like the runner's.</summary>
 internal sealed class FakeDocker : IDockerCli
 {
+    public const string SharedImage = "testmap4/validation-sdk-all:latest";
+
     private string _runId = string.Empty;
+    private int _built;
+
+    /// <summary>The images of repositories on this machine: the id of each name.</summary>
+    public Dictionary<string, string> Images { get; } = [];
+
+    /// <summary>When every one of them was made.</summary>
+    public string CreatedAt { get; set; } = "2026-12-29 14:12:01 +0000 UTC";
+
+    public Dictionary<string, string> CreatedAtOf { get; } = [];
+
+    /// <summary>The label of the shared image.</summary>
+    public string Tools { get; set; } = "stryker 1";
+
+    /// <summary>What <c>docker history</c> says, with the newest layer first.</summary>
+    public string History { get; set; } = "5\tCOPY tools\n20\tRUN build\n0\tENV DOTNET_ROOT=/usr/share/dotnet\n900\tCOPY /dotnet\n";
+
+    /// <summary>What an archive for <c>docker load</c> holds, by name.</summary>
+    public Dictionary<string, string> Loads { get; } = [];
 
     public List<IReadOnlyList<string>> Calls { get; } = [];
     public List<string> Stages { get; } = [];
@@ -43,9 +63,29 @@ internal sealed class FakeDocker : IDockerCli
             case "build":
                 Assert.True(File.Exists(Path.Combine(arguments[^1], "source.tar")));
                 Stages.Add(After(arguments, "--target"));
-                return Stages[^1] == FailingStage ? Result(1, "", "#9 building\n#9 0.800   error NU1: x\n") : Result(0);
+                if (Stages[^1] == FailingStage) return Result(1, "", "#9 building\n#9 0.800   error NU1: x\n");
+                if (arguments.Contains("--tag")) Images[After(arguments, "--tag")] = $"sha256:id{++_built}";
+                return Result(0);
+            case "image" when arguments[3] == "inspect" && arguments[^1] == SharedImage:
+                if (!HasTools) return Result(1);
+                return Result(0, arguments[5].Contains("Labels", StringComparison.Ordinal) ? $"{Tools}\n" : "sha256:tools\n");
             case "image" when arguments[3] == "inspect":
-                return HasTools ? Result(0, "sha256:id\n") : Result(1);
+                return Images.TryGetValue(arguments[^1], out var id) ? Result(0, $"{id}\n") : Result(1);
+            case "image" when arguments[3] == "ls":
+                return Result(0, string.Concat(Images.Select(x => $"{x.Key}\t{x.Value}\t{CreatedAtOf.GetValueOrDefault(x.Key, CreatedAt)}\n")));
+            case "image" when arguments[3] == "rm":
+                return Images.Remove(arguments[^1]) ? Result(0) : Result(1, "", "No such image");
+            case "image" when arguments[3] == "load":
+                foreach (var (name, loaded) in Loads) Images[name] = loaded;
+                return Result(0);
+            case "image" when arguments[3] == "save":
+                File.WriteAllText(After(arguments, "--output"), "archive");
+                return Result(0);
+            case "tag":
+                Images[arguments[4]] = Images[arguments[3]];
+                return Result(0);
+            case "history":
+                return Result(0, History);
             case "run":
                 _runId = After(arguments, "--run-id");
                 return StartsContainers ? Result(0) : Result(125, "", "no space");

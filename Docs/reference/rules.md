@@ -152,6 +152,7 @@ Saved in: `environment_records`. Decided by: `EnvironmentRules.TestCommand`.
 2. **Everything else:** the shared image with every SDK, and the checkout as a folder that the container can write to. That is every run on Windows, and every run of `experiment` and `generate-tests`.
 
 - When its own image can't be built or doesn't pass its check, the repository fails with the phase and the reason. TestMap never takes the shared image instead.
+- The image is saved and used again. Its name ends in a fingerprint of the recipe, so another .NET image or another recipe gives another name. When only an image with another fingerprint or with other versions of the tools is there, the repository fails with `image_changed`, unless the setting `RebuildChanged` allows a new one.
 - So a repository's results in `collect-tests` and in `experiment` come from different images until experiments start from the same one ([#49](https://github.com/consulthunter/testmap/issues/49)).
 
 Saved in: `environment_records`, and `image/<run>/image-check.json` in the output folder. Decided by: `ImageRules.Image`.
@@ -314,13 +315,14 @@ Saved in: the log. A test that is kept is committed in the working copy. Decided
 3. **Kept**, when all three find the same tests: the same assembly, class and name with the arguments.
 4. **Kept with a warning**, when the names differ but all three find the same test methods: the same assembly, class and method, without the arguments.
 5. **Not kept** otherwise. The repository then fails with the category `image_check`.
+6. **A saved image** has passed already. The tests run once in it, for the baseline, and have to find the same test methods as when it was saved.
 
 - The names of some tests change from run to run, for example with a random argument. That alone doesn't cost a repository. The warning and `image-check.json` name the methods and how many cases each run found, so one that finds far fewer in one run can be seen.
 - The method comes from the result file. xUnit and MSTest write it there as it is. NUnit adds the arguments, which TestMap takes off again, or writes a custom name in its place. When no method can be read, the whole name is compared, and `image-check.json` counts those tests.
 - A failing test doesn't matter here, because only names are compared. The results of each run are kept, to find flaky tests later ([#50](https://github.com/consulthunter/testmap/issues/50)).
 - The first of the three runs is also the baseline, so its coverage and results are the ones stored.
 
-Saved in: `image/<run>/image-check.json` in the output folder; a failure in `test_runs.failure_analysis`. Decided by: `ImageRules.Check`.
+Saved in: `image/<run>/image-check.json` in the output folder; `images.yaml` beside the targets; a failure in `test_runs.failure_analysis`. Decided by: `ImageRules.Check`.
 
 ## Known failure messages
 

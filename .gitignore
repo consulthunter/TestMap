@@ -33,3 +33,6 @@ coverage/
 !.claude/skills/
 !.claude/references/
 .agents/
+# The images saved on this machine (Docs/SETUP.md)
+TestMap/Data/images.yaml
+images.yaml.lock

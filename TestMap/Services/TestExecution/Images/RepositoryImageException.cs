@@ -5,6 +5,9 @@ namespace TestMap.Services.TestExecution.Images;
 /// <summary>The steps of making a repository's image, in order. A failure names the one it happened in.</summary>
 public static class ImagePhase
 {
+    /// <summary>An image of the same commit is there, made by another recipe.</summary>
+    public const string Changed = "changed";
+
     public const string Recipe = "recipe";
     public const string Source = "source";
     public const string Sdk = "sdk";

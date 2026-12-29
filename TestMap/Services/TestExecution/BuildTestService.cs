@@ -342,7 +342,7 @@ public class BuildTestService : IBuildTestService
         if (solutionFilenames.Count == 0)
             throw new InvalidOperationException("Baseline test runs require at least one solution.");
 
-        var environment = await DecideEnvironmentAsync(solutionFilenames, request.UseRepositoryImage);
+        var environment = await DecideEnvironmentAsync(solutionFilenames, request);
         var baselineFramework = environment.TargetFramework;
         var previousDockerContextOverride = _dockerContextOverride;
         _dockerContextOverride = ResolveDockerContext(environment.RequiresWindows);
@@ -398,30 +398,45 @@ public class BuildTestService : IBuildTestService
         var image = new RepositoryImageRequest
         {
             DockerContext = CurrentDockerContext,
-            Name = CreateRepositoryImageName(),
+            Name = environment.Image,
             Commit = ImageCommit,
             ToolsImage = ValidationDockerImage,
-            Solutions = request.Solutions
-                .Select(x => Path.GetRelativePath(_context.Project.DirectoryPath, x).Replace('\\', '/'))
-                .ToList(),
+            Solutions = SolutionsInRepository(request),
             Environment = environment,
             RunId = _runId,
             Container = _container,
             LogPath = ContainerLogPath
         };
 
-        await _repositoryImages.BuildAndCheckAsync(image);
-        LatestRestoreSucceeded = true;
-        LatestBuildSucceeded = true;
-        LatestTestsExecuted = true;
+        var isSaved = await _repositoryImages.PrepareAsync(image);
+        try
+        {
+            LatestRestoreSucceeded = true;
+            LatestBuildSucceeded = true;
+            LatestTestsExecuted = true;
 
-        await _repositoryImages.RunMutationAsync(image, StrykerConcurrency);
+            await _repositoryImages.RunMutationAsync(image, StrykerConcurrency);
+        }
+        finally
+        {
+            if (!isSaved) await _repositoryImages.RemoveAsync(image);
+        }
     }
 
-    private string CreateRepositoryImageName()
+    /// <summary>The solutions from the top of the repository, as the recipe wants them.</summary>
+    private List<string> SolutionsInRepository(BuildTestRunRequest request)
     {
+        return request.Solutions
+            .Select(x => Path.GetRelativePath(_context.Project.DirectoryPath, x).Replace('\\', '/'))
+            .ToList();
+    }
+
+    private string CreateRepositoryImageName(BuildTestRunRequest request, ImageDotNet dotnet, string? configuration)
+    {
+        var includesGit = RepositorySourceArchive.NeedsGit(_context.Project.DirectoryPath, ImageCommit);
         return RepositoryImageName.Create(
-            _context.Project.Owner, _context.Project.RepoName, ImageCommit);
+            _context.Project.Owner, _context.Project.RepoName, ImageCommit,
+            RepositoryImageRecipe.Fingerprint(dotnet, SolutionsInRepository(request), configuration, includesGit));
     }
 
     /// <summary>The pinned commit, or for a target without one the commit that the clone is at.</summary>
@@ -872,7 +887,7 @@ public class BuildTestService : IBuildTestService
     /// </summary>
     private async Task<RepositoryEnvironment> DecideEnvironmentAsync(
         List<string> solutionFilenames,
-        bool useRepositoryImage)
+        BuildTestRunRequest request)
     {
         var projects = GetProjectsForSolutions(solutionFilenames).ToList();
         var environment = EnvironmentRules.Decide(new EnvironmentInput
@@ -881,7 +896,9 @@ public class BuildTestService : IBuildTestService
             Solutions = solutionFilenames,
             Projects = projects,
             Ci = CiWorkflowReader.Read(_context.Project.DirectoryPath!),
-            RepositoryImage = useRepositoryImage ? CreateRepositoryImageName() : null
+            RepositoryImage = request.UseRepositoryImage
+                ? (dotnet, configuration) => CreateRepositoryImageName(request, dotnet, configuration)
+                : null
         });
         await _environmentRecordRepository.ReplaceAsync(_context.Project.DbId, environment);
         foreach (var answer in environment.Answers)

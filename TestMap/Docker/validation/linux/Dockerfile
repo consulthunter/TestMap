@@ -29,6 +29,8 @@ ENV PATH="${DOTNET_ROOT}:${PATH}"
 RUN dotnet tool install -g dotnet-stryker --version 5.2.0
 RUN dotnet tool install -g dotnet-coverage --version 18.12.0
 RUN dotnet tool install -g dotnet-reportgenerator-globaltool --version 5.6.4
+# TestMap compares this with the tools in a saved image. Keep the versions equal to the lines above.
+LABEL testmap.tools="dotnet-stryker 5.2.0, dotnet-coverage 18.12.0, dotnet-reportgenerator-globaltool 5.6.4"
 ENV PATH="${PATH}:/root/.dotnet/tools"
 ENV PYTHONPATH="/app/runner/src"
 

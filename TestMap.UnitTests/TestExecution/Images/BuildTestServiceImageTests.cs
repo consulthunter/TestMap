@@ -90,8 +90,8 @@ public sealed class BuildTestServiceImageTests : IAsyncLifetime
         // Only the first run is the baseline: two results, and the failure of the second run isn't one of them.
         Assert.Equal(["A Passed", "B Passed"], (await _db.TestResults.AsNoTracking().ToListAsync())
             .Select(x => $"{x.TestName} {x.Outcome}").Order());
-        Assert.Equal(
-            $"testmap4/repo/owner/name:{_project.Commit}",
+        Assert.Matches(
+            $@"\Atestmap4/repo/owner/name:{_project.Commit}-[0-9a-f]{{12}}\z",
             (await _db.EnvironmentRecords.AsNoTracking().SingleAsync(x => x.Question == ImageRules.ImageId)).Value);
 
         var service = _provider.GetRequiredService<BuildTestService>();
@@ -102,6 +102,36 @@ public sealed class BuildTestServiceImageTests : IAsyncLifetime
         Assert.Contains("dotnet-stryker", runs[3]);
         Assert.All(runs, x => Assert.DoesNotContain(_repository.Directory, x));
         Assert.False(Directory.Exists(Path.Combine(_repository.Directory, "coverage")));
+    }
+
+    /// <summary>Over the limit, the image is there for the mutation run and gone after it.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Baseline_OverTheLimit_RemovesTheImageAfterTheMutationRun()
+    {
+        _project.Config.RuntimeConfig.Docker.RepositoryImages.SizeLimitGb = 1;
+        _docker.History = "2000000000\tRUN build\n";
+
+        var run = await BuildAsync();
+
+        Assert.Null(run.FailureAnalysis);
+        Assert.Contains(_docker.Commands, x => x.Contains("dotnet-stryker", StringComparison.Ordinal));
+        Assert.Empty(_docker.Images);
+        Assert.StartsWith("image rm testmap4/repo/owner/name:", _docker.Commands[^1]);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task Baseline_OfTheSameCommitAgain_BuildsNoImage()
+    {
+        await BuildAsync();
+        _docker.Stages.Clear();
+
+        var run = await BuildAsync();
+
+        Assert.Null(run.FailureAnalysis);
+        Assert.Empty(_docker.Stages);
+        Assert.Single(_docker.Images);
     }
 
     [Theory]

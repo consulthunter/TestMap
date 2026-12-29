@@ -36,6 +36,10 @@ Important fields:
   `3`). It multiplies with `MaxConcurrency`, since each project runs its own container. `0` passes
   no flag, so Stryker uses its own default of half the CPUs the container sees. The runner reads
   it as `--stryker-concurrency`, so an older `ValidationSdkAll` image must be rebuilt first.
+- `Docker.RepositoryImages.SizeLimitGb`: how much [saved images](SETUP.md#saved-images) may take in all (default `100`).
+  Beyond it, a new image is used and then removed. `0` means no limit. Layers that images share count for each of them.
+- `Docker.RepositoryImages.RebuildChanged`: whether a new image may be built when one of the same commit was saved with
+  another recipe or other tools (default `false`).
 - `Frameworks`: test attribute names used to identify test methods.
 - `MaxConcurrency`: project-level concurrency.
 

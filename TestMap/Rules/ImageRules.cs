@@ -69,17 +69,20 @@ public static partial class ImageRules
         [
             "When its own image can't be built or doesn't pass its check, the repository fails with the phase and the " +
             "reason. TestMap never takes the shared image instead.",
+            "The image is saved and used again. Its name ends in a fingerprint of the recipe, so another .NET image or " +
+            "another recipe gives another name. When only an image with another fingerprint or with other versions of the " +
+            "tools is there, the repository fails with `image_changed`, unless the setting `RebuildChanged` allows a new one.",
             "So a repository's results in `collect-tests` and in `experiment` come from different images until " +
             "experiments start from the same one ([#49](https://github.com/consulthunter/testmap/issues/49))."
         ],
         Recorded = "`environment_records`, and `image/<run>/image-check.json` in the output folder")]
-    public static EnvironmentAnswer Image(EnvironmentInput input, bool windows)
+    public static EnvironmentAnswer Image(EnvironmentInput input, ImageDotNet? dotnet, string? configuration)
     {
         if (input.RepositoryImage is not { } name)
             return Default(ImageId, SharedImage, "Only collect-tests builds an image for each repository.");
-        return windows
+        return dotnet == null
             ? Default(ImageId, SharedImage, "The repository needs Windows, which has no image for each repository yet.")
-            : Default(ImageId, name, "Built from this commit, and kept only if it passes its check.");
+            : Default(ImageId, name(dotnet, configuration), "Built from this commit, and kept only if it passes its check.");
     }
 
     [Rule(RuleGroup.Environment, 10, DotNetId, "Which .NET versions are in a repository's own image?",
@@ -178,7 +181,9 @@ public static partial class ImageRules
             "**Kept**, when all three find the same tests: the same assembly, class and name with the arguments.",
             "**Kept with a warning**, when the names differ but all three find the same test methods: the same assembly, " +
             "class and method, without the arguments.",
-            "**Not kept** otherwise. The repository then fails with the category `image_check`."
+            "**Not kept** otherwise. The repository then fails with the category `image_check`.",
+            "**A saved image** has passed already. The tests run once in it, for the baseline, and have to find the same " +
+            "test methods as when it was saved."
         ],
         Notes =
         [
@@ -192,7 +197,7 @@ public static partial class ImageRules
             "to find flaky tests later ([#50](https://github.com/consulthunter/testmap/issues/50)).",
             "The first of the three runs is also the baseline, so its coverage and results are the ones stored."
         ],
-        Recorded = "`image/<run>/image-check.json` in the output folder; a failure in `test_runs.failure_analysis`")]
+        Recorded = "`image/<run>/image-check.json` in the output folder; `images.yaml` beside the targets; a failure in `test_runs.failure_analysis`")]
     public static ImageVerdict Check(IReadOnlyList<IReadOnlyCollection<FoundTest>> runs)
     {
         if (runs.Count < CheckRuns)

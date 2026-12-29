@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -34,11 +36,17 @@ public sealed class RepositoryImageRequest
 }
 
 /// <summary>
-/// Builds a repository's own image, checks it by running the tests three times without a network, and keeps it
-/// only if every run finds the same tests. See <see cref="ImageRules"/> for the decisions.
+/// Finds a repository's saved image, or builds one, checks it by running the tests three times without a network, and
+/// saves it only if every run finds the same tests. See <see cref="ImageRules"/> for the decisions.
 /// </summary>
 public sealed partial class RepositoryImageService(ProjectContext context, IDockerCli docker)
 {
+    private const long BytesPerGb = 1_000_000_000;
+
+    private const string HowToGoOn =
+        "Results from the two don't belong together. Set RebuildChanged to build a new one, or remove the old one with " +
+        "`images prune`.";
+
     private static readonly JsonSerializerOptions ReportJson = new()
     {
         WriteIndented = true,
@@ -47,10 +55,15 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
     };
 
     /// <summary>
-    /// Throws a <see cref="RepositoryImageException"/> when there is no image to use. Otherwise the coverage and
-    /// the test results of the first run are in the checkout, where the collectors look for them.
+    /// Finds the image of the repository, or builds and checks one. Throws a <see cref="RepositoryImageException"/>
+    /// when there is none to use. Otherwise the coverage and the test results of the first run are in the checkout, where
+    /// the collectors look for them.
     /// </summary>
-    public async Task BuildAndCheckAsync(RepositoryImageRequest request)
+    /// <returns>
+    /// Whether the image is saved. One that isn't, because the limit is reached, is there until
+    /// <see cref="RemoveAsync"/>.
+    /// </returns>
+    public async Task<bool> PrepareAsync(RepositoryImageRequest request)
     {
         var reportDirectory = Path.Combine(
             context.Project.OutputPath ?? Path.GetDirectoryName(request.LogPath)!, "image", request.RunId);
@@ -60,8 +73,21 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
         {
             await docker.EnsureDockerContextReadyAsync(request.DockerContext);
             await RemoveLeftoverContainersAsync(request);
-            await BuildAsync(request, report, reportDirectory);
-            await CheckAsync(request, report, reportDirectory);
+            var images = new RepositoryImagesInDocker(docker, request.DockerContext);
+            var list = SavedImageList.For(context.Project.Config.RuntimeConfig.FilePaths);
+
+            var found = await FindAsync(request, images, list);
+            if (found?.Entry is { } entry)
+            {
+                await UseSavedAsync(request, entry, report, reportDirectory);
+                return report.Saved = true;
+            }
+
+            if (found == null) await BuildAsync(request, report, reportDirectory);
+            else DescribeUnlisted(request, found.Id, report);
+            var tests = await CheckAsync(request, found == null, report, reportDirectory);
+            report.Saved = await SaveAsync(request, tests, images, list, report);
+            return report.Saved;
         }
         catch (RepositoryImageException failure)
         {
@@ -83,6 +109,135 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
         }
     }
 
+    /// <summary>Takes away an image that wasn't saved, once nothing needs it any more.</summary>
+    public async Task RemoveAsync(RepositoryImageRequest request)
+    {
+        if (await new RepositoryImagesInDocker(docker, request.DockerContext).RemoveAsync(request.Name) is { } problem)
+            context.Project.Logger?.Warning("The image {Image} is left behind: {Problem}", request.Name, problem);
+    }
+
+    /// <summary>
+    /// The image under this name, with its entry when the list has it. Null when a new one has to be built. An image
+    /// of the same commit that was made in another way ends the repository's run, unless the config allows a new one.
+    /// </summary>
+    private async Task<FoundImage?> FindAsync(
+        RepositoryImageRequest request, RepositoryImagesInDocker images, SavedImageList list)
+    {
+        var mayRebuild = context.Project.Config.RuntimeConfig.Docker.RepositoryImages.RebuildChanged;
+        if (await images.FindIdAsync(request.Name) is { } id)
+        {
+            var entry = (await list.ReadAsync()).FirstOrDefault(x => x.Image == request.Name && x.ImageId == id);
+            // Without the shared image nothing can be compared, and nothing is needed from it either.
+            var tools = await images.ReadToolsAsync(request.ToolsImage);
+            if (entry == null || tools.Length == 0 || entry.Tools.Length == 0 || entry.Tools == tools)
+                return new FoundImage(id, entry);
+            if (mayRebuild) return null;
+            throw new RepositoryImageException(
+                ImagePhase.Changed,
+                $"The saved image has other tools ({entry.Tools}) than the shared image has now ({tools}). {HowToGoOn}");
+        }
+
+        var sameCommit = RepositoryImageName.WithoutFingerprint(request.Name);
+        var other = (await images.ListAsync()).FirstOrDefault(x =>
+            x.Name?.StartsWith(sameCommit, StringComparison.Ordinal) == true && RepositoryImageName.IsKept(x.Name));
+        if (other == null || mayRebuild) return null;
+        throw new RepositoryImageException(
+            ImagePhase.Changed,
+            $"An image of this commit was saved with another recipe: {other.Name}, and now it would be {request.Name}. " +
+            HowToGoOn);
+    }
+
+    /// <summary>The image has passed its check already, so one run is enough: the one for the baseline.</summary>
+    private async Task UseSavedAsync(
+        RepositoryImageRequest request, SavedImage entry, ImageReport report, string reportDirectory)
+    {
+        context.Project.Logger?.Information(
+            "Using the saved image {Image}, from {SavedAt}.", request.Name, entry.SavedAtUtc);
+        report.Reused = true;
+        report.ImageId = entry.ImageId;
+        report.ToolsImageId = entry.ToolsImageId;
+        report.Tools = entry.Tools;
+        report.Sdks = entry.Sdks;
+        report.RuntimesOf = entry.RuntimesOf;
+
+        var tests = await RunTestsAsync(request, request.Name, 1, 1, report, reportDirectory);
+        if (HashMethods(tests) != entry.TestMethodsSha256)
+            throw new RepositoryImageException(
+                ImagePhase.Check,
+                $"The saved image gives other tests than when it was saved: {CountMethods(tests)} test methods, and " +
+                $"{entry.TestMethods} then.");
+        report.Kept = true;
+        report.Reason = $"The image was saved on {entry.SavedAtUtc}, and one run found the same {entry.TestMethods} test methods.";
+    }
+
+    /// <summary>An image that the list doesn't have, for example because the list was deleted. It is checked again.</summary>
+    private void DescribeUnlisted(RepositoryImageRequest request, string id, ImageReport report)
+    {
+        context.Project.Logger?.Information(
+            "The image {Image} is there, but not in the list of saved images. Checking it again.", request.Name);
+        report.Reused = true;
+        report.ImageId = id;
+        // Which tools are in it isn't known, so nothing is said about them.
+        report.Sdks = request.Environment.ImageDotNet!.Sdks;
+        report.RuntimesOf = request.Environment.ImageDotNet.RuntimesOf;
+    }
+
+    private async Task<bool> SaveAsync(
+        RepositoryImageRequest request,
+        IReadOnlyCollection<FoundTest> tests,
+        RepositoryImagesInDocker images,
+        SavedImageList list,
+        ImageReport report)
+    {
+        var size = await images.ReadOwnSizeAsync(request.Name);
+        report.SizeBytes = size;
+
+        var limit = context.Project.Config.RuntimeConfig.Docker.RepositoryImages.SizeLimitGb;
+        if (limit > 0)
+        {
+            var present = (await images.ListAsync()).Select(x => x.Name).ToHashSet();
+            var saved = (await list.ReadAsync()).Where(x => x.Image != request.Name && present.Contains(x.Image)).Sum(x => x.SizeBytes);
+            if (saved + size > limit * BytesPerGb)
+            {
+                context.Project.Logger?.Warning(
+                    "The image {Image} is used now but not saved: with its {Size:0.0} GB, the saved images would take " +
+                    "{Total:0.0} GB, and the limit is {Limit} GB.",
+                    request.Name, (double)size / BytesPerGb, (double)(saved + size) / BytesPerGb, limit);
+                return false;
+            }
+        }
+
+        await list.AddAsync(new SavedImage
+        {
+            Repository = $"{context.Project.Owner}/{context.Project.RepoName}".ToLowerInvariant(),
+            Commit = request.Commit,
+            Image = request.Name,
+            ImageId = report.ImageId ?? string.Empty,
+            ToolsImageId = report.ToolsImageId ?? string.Empty,
+            Tools = report.Tools,
+            Sdks = [.. report.Sdks],
+            RuntimesOf = [.. report.RuntimesOf],
+            SavedAtUtc = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+            SizeBytes = size,
+            Tests = tests.DistinctBy(x => x.Name).Count(),
+            TestMethods = CountMethods(tests),
+            TestMethodsSha256 = HashMethods(tests),
+            Rules = RuleVersions.All
+        });
+        return true;
+    }
+
+    private static int CountMethods(IEnumerable<FoundTest> tests)
+    {
+        return tests.DistinctBy(x => x.Method).Count();
+    }
+
+    private static string HashMethods(IEnumerable<FoundTest> tests)
+    {
+        var methods = string.Join('\n', tests.Select(x => x.Method).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(methods)));
+    }
+
     /// <summary>Runs Stryker in the kept image. Its reports are in the checkout afterwards.</summary>
     public async Task<int> RunMutationAsync(RepositoryImageRequest request, int concurrency)
     {
@@ -102,10 +257,11 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
         RepositoryImageRecipe.Create(
             dotnet, request.Solutions, request.Environment.Configuration, request.ToolsImage, false);
 
-        var tools = await InspectAsync(request, request.ToolsImage);
-        report.ToolsImageId = tools ?? throw new RepositoryImageException(
+        var images = new RepositoryImagesInDocker(docker, request.DockerContext);
+        report.ToolsImageId = await images.FindIdAsync(request.ToolsImage) ?? throw new RepositoryImageException(
             ImagePhase.Tools,
             "The shared image, which Stryker and the runner come from, isn't on this machine. Run setup first.");
+        report.Tools = await images.ReadToolsAsync(request.ToolsImage);
 
         var folder = Directory.CreateTempSubdirectory("testmap4-image-");
         try
@@ -125,7 +281,7 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
             DeleteQuietly(folder);
         }
 
-        report.ImageId = await InspectAsync(request, RepositoryImageName.Unchecked(request.Name));
+        report.ImageId = await images.FindIdAsync(RepositoryImageName.Unchecked(request.Name));
     }
 
     private bool WriteSource(RepositoryImageRequest request, string folder)
@@ -184,31 +340,36 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
         } + FirstError(output), LastLines(output));
     }
 
-    private async Task CheckAsync(RepositoryImageRequest request, ImageReport report, string reportDirectory)
+    /// <param name="isNew">Whether it still has the name of an unchecked image.</param>
+    /// <returns>The tests of the first run.</returns>
+    private async Task<IReadOnlyCollection<FoundTest>> CheckAsync(
+        RepositoryImageRequest request, bool isNew, ImageReport report, string reportDirectory)
     {
-        var image = RepositoryImageName.Unchecked(request.Name);
+        var images = new RepositoryImagesInDocker(docker, request.DockerContext);
+        var image = isNew ? RepositoryImageName.Unchecked(request.Name) : request.Name;
         try
         {
             var runs = new List<IReadOnlyCollection<FoundTest>>();
             for (var number = 1; number <= ImageRules.CheckRuns; number++)
-                runs.Add(await RunTestsAsync(request, image, number, report, reportDirectory));
+                runs.Add(await RunTestsAsync(request, image, number, ImageRules.CheckRuns, report, reportDirectory));
 
             var verdict = ImageRules.Check(runs);
             report.ComparedBy = verdict.ComparedBy;
             report.ChangedMethods = verdict.Changed;
             if (!verdict.Kept) throw new RepositoryImageException(ImagePhase.Check, verdict.Reason);
 
-            await RequireAsync(request, ["tag", image, request.Name]);
+            if (isNew) await images.RunAsync(["tag", image, request.Name]);
             report.Kept = true;
             report.Reason = verdict.Reason;
             context.Project.Logger?.Write(
                 verdict.ComparedBy == ImageVerdict.Methods ? LogEventLevel.Warning : LogEventLevel.Information,
-                "Keeping the image {Image}. {Reason}", request.Name, verdict.Reason);
+                "The image {Image} passed its check. {Reason}", request.Name, verdict.Reason);
+            return runs[0];
         }
         finally
         {
             // Takes away the name. A kept image still has its other one.
-            await docker.RunDockerAsync(["--context", request.DockerContext, "image", "rm", image]);
+            if (isNew) await images.RemoveAsync(image);
         }
     }
 
@@ -216,6 +377,7 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
         RepositoryImageRequest request,
         string image,
         int number,
+        int count,
         ImageReport report,
         string reportDirectory)
     {
@@ -230,7 +392,7 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
         try
         {
             context.Project.Logger?.Information(
-                "Checking the image: test run {Number} of {Count}.", number, ImageRules.CheckRuns);
+                "Running the tests in the image: run {Number} of {Count}.", number, count);
             var coverage = Path.Combine(results.FullName, ContainerResults.CoverageFolder);
             var exitCode = await RunAsync(request, image, $"check-{number}", arguments, ContainerResults.CoverageFolder, archive =>
             {
@@ -251,7 +413,7 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
                 : [];
             foreach (var file in files)
             {
-                File.Copy(file, Path.Combine(runDirectory, Path.GetFileName(file)));
+                File.Copy(file, Path.Combine(runDirectory, Path.GetFileName(file)), true);
                 tests.AddRange(ReadTests(file, number));
             }
 
@@ -300,15 +462,16 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
     {
         var name = $"{request.Container.Name}-{part}";
         var labels = request.Container.Labels.SelectMany(label => new[] { "--label", label });
+        var images = new RepositoryImagesInDocker(docker, request.DockerContext);
         try
         {
-            await RequireAsync(request,
+            await images.RunAsync(
             [
                 // Without "never", Docker would look for a missing image on Docker Hub, where anyone can use the name.
                 "run", "-d", "--pull", "never", "--name", name, .. labels, "--network", "none", image,
                 "python3", "-m", "testmap_runner", .. runnerArguments
             ]);
-            var waited = await RequireAsync(request, ["wait", name]);
+            var waited = await images.RunAsync(["wait", name]);
             if (!int.TryParse(waited.StdOut.Trim(), out var exitCode))
                 throw new InvalidOperationException($"Docker gave no exit code for the container {name}.");
 
@@ -374,25 +537,6 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
                 "Left out {Count} entries of a container's results, because they are links or lead elsewhere.", leftOut);
     }
 
-    private async Task<string?> InspectAsync(RepositoryImageRequest request, string image)
-    {
-        var result = await docker.RunDockerAsync(
-            ["--context", request.DockerContext, "image", "inspect", "--format", "{{.Id}}", image]);
-        return result.ExitCode == 0 ? result.StdOut.Trim() : null;
-    }
-
-    private async Task<ProcessExecutionResult> RequireAsync(
-        RepositoryImageRequest request,
-        IReadOnlyList<string> arguments)
-    {
-        List<string> all = ["--context", request.DockerContext, .. arguments];
-        var result = await docker.RunDockerAsync(all);
-        return result.ExitCode == 0
-            ? result
-            : throw new ProcessExecutionException(
-                "docker", string.Join(" ", all), result.StdOut, result.StdErr, result.ExitCode);
-    }
-
     private static string SolutionNames(RepositoryImageRequest request)
     {
         return string.Join(",", request.Solutions.Select(x => x[(x.LastIndexOf('/') + 1)..]).Distinct());
@@ -437,15 +581,26 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
         }
     }
 
+    /// <param name="Entry">What the list says about exactly this image, or null.</param>
+    private sealed record FoundImage(string Id, SavedImage? Entry);
+
     private sealed class ImageReport
     {
         public required string Image { get; init; }
         public required string Commit { get; init; }
         public bool Kept { get; set; }
+
+        /// <summary>False for a kept image when the limit is reached: it is used in this run and then removed.</summary>
+        public bool Saved { get; set; }
+
+        /// <summary>Whether it was there already.</summary>
+        public bool Reused { get; set; }
         public string? Phase { get; set; }
         public string Reason { get; set; } = string.Empty;
         public string? ImageId { get; set; }
         public string? ToolsImageId { get; set; }
+        public string Tools { get; set; } = string.Empty;
+        public long? SizeBytes { get; set; }
         public IReadOnlyList<string> Sdks { get; set; } = [];
         public IReadOnlyList<string> RuntimesOf { get; set; } = [];
         public bool IncludesGit { get; set; }

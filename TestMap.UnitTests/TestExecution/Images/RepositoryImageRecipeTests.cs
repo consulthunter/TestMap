@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using TestMap.Rules;
+using TestMap.Services.TestExecution;
 using TestMap.Services.TestExecution.Images;
 
 namespace TestMap.UnitTests.TestExecution.Images;
@@ -123,6 +124,52 @@ public sealed class RepositoryImageRecipeTests
             create => Assert.Equal(ImagePhase.Recipe, Assert.Throws<RepositoryImageException>(create).Phase));
     }
 
+    /// <summary>
+    /// The fingerprint tells saved images apart. When this fails, the recipe has changed, and every image that anyone has
+    /// saved is retired: the runs then stop with <c>image_changed</c>. If that is meant, write the new value here.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Fingerprint_OfTheSameRecipe_StaysTheSame()
+    {
+        Assert.Equal("4b3ab873ca57", RepositoryImageRecipe.Fingerprint(Newest, ["A.sln"], null, false));
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Fingerprint_ChangesWithEverythingInTheRecipe()
+    {
+        string[] all =
+        [
+            RepositoryImageRecipe.Fingerprint(Newest, ["A.sln"], null, false),
+            RepositoryImageRecipe.Fingerprint(new ImageDotNet(["9.0.321"], [], ""), ["A.sln"], null, false),
+            RepositoryImageRecipe.Fingerprint(new ImageDotNet(["10.0.405"], ["8.0.428"], ""), ["A.sln"], null, false),
+            RepositoryImageRecipe.Fingerprint(Newest, ["B.sln"], null, false),
+            RepositoryImageRecipe.Fingerprint(Newest, ["A.sln"], "Release", false),
+            RepositoryImageRecipe.Fingerprint(Newest, ["A.sln"], null, true)
+        ];
+
+        Assert.Equal(all.Length, all.Distinct().Count());
+        Assert.All(all, x => Assert.Matches(@"\A[0-9a-f]{12}\z", x));
+        // Why a version was chosen is no part of the image.
+        Assert.Equal(all[0], RepositoryImageRecipe.Fingerprint(new ImageDotNet(["10.0.405"], [], "x"), ["A.sln"], null, false));
+    }
+
+    /// <summary>TestMap compares this label with the tools in a saved image, so it has to be right.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void ToolsLabel_OfTheSharedImage_NamesTheInstalledVersions()
+    {
+        var shared = File.ReadAllText(
+            Path.Combine(RepositoryRoot.Path, "TestMap", "Docker", "validation", "linux", "Dockerfile"));
+
+        var installed = Regex.Matches(shared, @"dotnet tool install -g (\S+) --version (\S+)")
+            .Select(x => $"{x.Groups[1].Value} {x.Groups[2].Value}").ToList();
+
+        Assert.Equal(3, installed.Count);
+        Assert.Contains($"LABEL {DockerNames.ToolsLabel}=\"{string.Join(", ", installed)}\"", shared);
+    }
+
     /// <summary>One .NET version means the same SDK here and in the shared image.</summary>
     [Fact]
     [Trait("Category", "Unit")]
@@ -145,7 +192,12 @@ public sealed class RepositoryImageRecipeTests
     [InlineData("HNGprojects", "hng_boilerplate.web", "testmap4/repo/hngprojects/hng_boilerplate.web")]
     public void Name_IsTheRepositoryAndItsCommit(string owner, string repository, string expected)
     {
-        Assert.Equal($"{expected}:{Commit}", RepositoryImageName.Create(owner, repository, Commit));
+        var name = RepositoryImageName.Create(owner, repository, Commit, "0123456789ab");
+
+        Assert.Equal($"{expected}:{Commit}-0123456789ab", name);
+        Assert.Equal((true, false), (RepositoryImageName.IsKept(name), RepositoryImageName.IsUnchecked(name)));
+        var building = RepositoryImageName.Unchecked(name);
+        Assert.Equal((false, true), (RepositoryImageName.IsKept(building), RepositoryImageName.IsUnchecked(building)));
     }
 
     [Theory]
@@ -156,10 +208,10 @@ public sealed class RepositoryImageRecipeTests
     [InlineData("---")]
     public void Name_ThatDockerDoesNotAllow_IsChangedAndStaysItsOwn(string repository)
     {
-        var name = RepositoryImageName.Create("owner", repository, Commit);
+        var name = RepositoryImageName.Create("owner", repository, Commit, "0123456789ab");
 
-        Assert.Matches(@"\Atestmap4/repo/owner/(?:[a-z0-9]+-)*[0-9a-f]{8}:[0-9a-f]{40}\z", name);
-        Assert.NotEqual(name, RepositoryImageName.Create("owner", repository + ".", Commit));
+        Assert.Matches(@"\Atestmap4/repo/owner/(?:[a-z0-9]+-)*[0-9a-f]{8}:[0-9a-f]{40}-[0-9a-f]{12}\z", name);
+        Assert.NotEqual(name, RepositoryImageName.Create("owner", repository + ".", Commit, "0123456789ab"));
     }
 
     [Theory]
@@ -169,6 +221,6 @@ public sealed class RepositoryImageRecipeTests
     [InlineData("867ab17")]
     public void Name_WithoutAnExactCommit_IsRefused(string commit)
     {
-        Assert.Throws<RepositoryImageException>(() => RepositoryImageName.Create("a", "b", commit));
+        Assert.Throws<RepositoryImageException>(() => RepositoryImageName.Create("a", "b", commit, "0123456789ab"));
     }
 }

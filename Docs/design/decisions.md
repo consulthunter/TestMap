@@ -87,6 +87,15 @@ finds fewer cases doesn't, so the numbers are listed and TestMap warns.
 
 **The first check run is the baseline.** A fourth run would measure the same thing again.
 
+**The fingerprint is of the whole recipe text.** Nobody has to remember to raise a number when the recipe changes. The
+versions of the tools are compared too, by a label on the shared image. Its id wouldn't do, since every build gives it a
+new one.
+*Turned down:* a warning and going on with the old image, which would mix two kinds of results.
+
+**The list of saved images is a file, and Docker has the last word.** An entry counts only when Docker has exactly that
+image. One without an entry is checked again, not trusted.
+*Turned down:* the database, because there is one for each repository and commit.
+
 **Results are unpacked file by file, without links.** The code in the container isn't trusted, and a link could point
 at a file of the host.
 

@@ -166,7 +166,9 @@ change, such as with a random argument, the same test methods are enough, and Te
 
 - **It needs the shared validation image.** Stryker, the coverage tools and the runner are copied from it, so run
   `setup` first.
-- **Name:** `testmap4/repo/<owner>/<repository>:<commit>`. While it is being checked, it ends in `-unchecked`.
+- **Name:** `testmap4/repo/<owner>/<repository>:<commit>-<fingerprint>`. The fingerprint stands for the recipe: the
+  exact .NET image, the .NET versions, the solutions and the build configuration. While an image is being checked, its
+  name ends in `-unchecked`.
 - **Building uses the network** to install .NET and restore packages. The containers that run the tests have none, and
   see no folder of your machine.
 - **What stays out:** everything that isn't in the commit, such as a `.env` file, and TestMap's own results. `.git`
@@ -188,6 +190,34 @@ When an image can't be made, the repository fails with a category that names the
 | `image_build` | the repository doesn't build |
 | `image_tools` | the shared validation image is missing, or its tools can't be copied |
 | `image_check` | the tests ran, but found nothing or not the same test methods each time |
+| `image_changed` | an image of this commit is saved, but the recipe or the tools are others now |
+
+### Saved images
+
+An image is used again: the next `collect-tests` on the same commit builds nothing, and runs the tests once for its
+baseline. What is known about each image is in **`images.yaml`, beside the target file**, with its id, size, date and
+number of tests. The file is about this machine, so git ignores it. When an image isn't in it, the next run checks that
+image again and adds it.
+
+```powershell
+dotnet run --project .\TestMap\TestMap.csproj -- images list --config <config>
+dotnet run --project .\TestMap\TestMap.csproj -- images prune --config <config>          # shows what would go
+dotnet run --project .\TestMap\TestMap.csproj -- images prune --yes --config <config>
+```
+
+- **`images prune`** without a choice takes what nothing uses any more: images that a newer one replaced, and unchecked
+  ones that are older than a day. `--repository <owner>/<name>` takes every image of one repository, and `--all` takes
+  every one. It removes nothing without `--yes`, and never an image that isn't TestMap 4's.
+- **When the recipe or the tools change,** a repository with a saved image fails with `image_changed`, because results
+  from two images don't belong in one study. Set
+  [`Docker.RepositoryImages.RebuildChanged`](CONFIG.md#runtimeconfig) to build a new one.
+- **Size limit:** when the saved images reach `Docker.RepositoryImages.SizeLimitGb`, a new image is still built, checked
+  and used, and then removed. The log says so, and `image-check.json` has `"saved": false`.
+- **`docker system prune -a` would remove them all.** Docker's build cache is separate and also grows:
+  `docker builder prune` empties it, and Docker Desktop's disk file on Windows doesn't shrink by itself.
+- **For another machine or an archive:** `images export --repository <owner>/<name> --output <file>.tar` writes the image,
+  and its entry as `<file>.tar.yaml`. `images import --input <file>.tar` loads it there, and refuses a file that holds
+  anything else.
 
 ### Fixed versions
 

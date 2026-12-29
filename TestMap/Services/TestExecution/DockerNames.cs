@@ -20,6 +20,9 @@ internal static class DockerNames
     /// <summary>On every image that holds a repository. Such an image is never pushed anywhere.</summary>
     public const string RepositoryImageLabel = "testmap.role=repository-image";
 
+    /// <summary>On the shared validation image: the versions of the tools that a repository's image takes from it.</summary>
+    public const string ToolsLabel = "testmap.tools";
+
     private const string ContainerPrefix = "testmap4-";
     private const string RoleLabel = "testmap.role";
     private const string WorkspaceLabel = "testmap.workspace";
