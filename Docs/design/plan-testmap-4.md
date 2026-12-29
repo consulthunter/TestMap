@@ -144,8 +144,18 @@ machine, `collect-tests` made and kept images of
 A project without a coverage package runs its tests twice. The check counts each test once, and the database still
 gets both results ([#90](https://github.com/consulthunter/testmap/issues/90)).
 
-**Not tried:** Docker Desktop on Windows, and downloading .NET with Microsoft's script. That address was blocked on the
-machine, so the script took the same archives from Microsoft's images instead.
+**On Docker Desktop for Windows,** the example gives the same, also with .NET downloaded by Microsoft's script:
+
+- Coverage and the mutation score are the same as with the shared image. The tests now run on .NET 8, their own version,
+  where the shared image runs them on .NET 10.
+- Docker Desktop reports 2.98 GB for the image. Building it took 85 seconds the first time, and 4 seconds in a later
+  run.
+- That later run first restored and built again. The source archive held the number of TestMap's process, so it was
+  never the same twice. Now it is.
+- One mutant that never ends counts as killed in one run and as timed out in another. That depends on how many
+  processors the container has, not on the image, and the score counts both the same.
+
+**Not tried:** a repository with a CI workflow.
 
 To build one yourself, start with a config of its own, whose target file is `TestMap/Data/example.yaml` and whose log, temp
 and output folders are new and empty. No other experiment may be running. Then:
