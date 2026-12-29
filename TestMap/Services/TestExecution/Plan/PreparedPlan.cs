@@ -150,7 +150,10 @@ public static class PlanWriter
             [$"{CoverageFolder}/*.trx", $"{CoverageFolder}/**/*.cobertura.xml"]);
     }
 
-    /// <summary>Always the same two commands. The second only tidies up: without its file, TestMap reads the first one's.</summary>
+    /// <summary>
+    /// Always the same two commands. The second makes one class out of two when the coverage tools write its path in different
+    /// ways. Without its file, TestMap reads the first one's.
+    /// </summary>
     private static IReadOnlyList<PlanCommand> Merge(string runId, string root, StepLimitConfig limits)
     {
         var merged = $"{CoverageFolder}/merged_{runId}_raw.cobertura.xml";

@@ -74,7 +74,7 @@ public sealed record TestsRun(PreparedPlan Prepared, StepRecord First, StepRecor
             schemaVersion = SchemaVersion,
             runId = Prepared.RunId,
             status,
-            reason = Reason(status, tries),
+            reason = Reason(status, tries, directory),
             testReturnCode = last.FirstOrDefault(x => x.ExitCode != 0)?.ExitCode ?? 0,
             successfulCollector = string.Join(" + ", tries.Where(x => Coverage(x.Record).Count > 0)
                 .Select(x => PlanRules.Collector(x.Tool)).Distinct()),
@@ -114,7 +114,7 @@ public sealed record TestsRun(PreparedPlan Prepared, StepRecord First, StepRecor
         return tries.Any(x => x.ExitCode != 0) ? "CollectionFailed" : "NoArtifact";
     }
 
-    private string Reason(string status, IReadOnlyList<(PlannedTest Test, Models.Code.CoverageCollectorType Tool, CommandRecord Record)> tries)
+    private string Reason(string status, IReadOnlyList<(PlannedTest Test, Models.Code.CoverageCollectorType Tool, CommandRecord Record)> tries, string directory)
     {
         var reasons = new List<string>();
         if (status == "MergeFailed") reasons.Add("Current-run coverage artifacts could not be merged.");
@@ -124,6 +124,9 @@ public sealed record TestsRun(PreparedPlan Prepared, StepRecord First, StepRecor
             reasons.AddRange(Prepared.Tests
                 .Where(x => tries.Where(y => y.Test == x).All(y => Coverage(y.Record).Count == 0))
                 .Select(x => $"{x.Path} left no coverage."));
+        reasons.AddRange(tries
+            .Where(x => Coverage(x.Record) is { Count: > 0 } files && files.All(y => IsEmpty(directory, y)))
+            .Select(x => $"The coverage file of {x.Test.Path} is empty."));
         reasons.AddRange(tries.Where(x => x.Record.TimedOut).Select(x => $"The time limit ended the tests of {x.Test.Path}."));
         return string.Join(' ', reasons);
     }
@@ -136,6 +139,13 @@ public sealed record TestsRun(PreparedPlan Prepared, StepRecord First, StepRecor
     private static IReadOnlyList<string> Results(CommandRecord record)
     {
         return record.Results.Where(x => x.EndsWith(ResultEnding, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    /// <summary>Whether it is there and names no assembly. A tool that couldn't start its profiler leaves such a file.</summary>
+    private static bool IsEmpty(string directory, string path)
+    {
+        var file = Path.Combine(directory, path);
+        return File.Exists(file) && !File.ReadLines(file).Any(x => x.Contains("<package ", StringComparison.OrdinalIgnoreCase));
     }
 
     private static string Hash(string directory, string path)

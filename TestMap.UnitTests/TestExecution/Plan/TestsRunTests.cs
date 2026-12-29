@@ -79,6 +79,7 @@ public sealed class TestsRunTests : IDisposable
                 $"{x.GetProperty("order")} {x.GetProperty("collector")} {x.GetProperty("target")} {x.GetProperty("returnCode")}"));
         Assert.Matches("^[0-9a-f]{64}$",
             text.GetProperty("providerAttempts")[1].GetProperty("coverageArtifacts")[0].GetProperty("sha256").GetString());
+        Assert.Equal("The coverage file of a.csproj is empty.", text.GetProperty("reason").GetString());
         Assert.Equal("coverage/y/b.cobertura.xml", text.GetProperty("merge").GetProperty("duplicateArtifacts")[0].GetString());
     }
 

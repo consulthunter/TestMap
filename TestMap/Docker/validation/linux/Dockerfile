@@ -34,5 +34,6 @@ LABEL testmap.tools="dotnet-stryker 5.2.0, dotnet-coverage 18.12.0, dotnet-repor
 ENV PATH="${PATH}:/root/.dotnet/tools"
 
 # Python runs the steps of a plan. TestMap puts the script and the plan into each container.
-RUN apt-get update && apt-get install -y python3 \
+# Older versions of Microsoft's coverage tool leave an empty file without libxml2.
+RUN apt-get update && apt-get install -y python3 libxml2 \
     && rm -rf /var/lib/apt/lists/*

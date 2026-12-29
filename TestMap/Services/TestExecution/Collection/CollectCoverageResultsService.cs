@@ -48,7 +48,7 @@ public class CollectCoverageResultsService(ProjectContext context)
 
             var effectiveNormalizedFile = File.Exists(normalizedFile)
                 ? normalizedFile
-                // ReportGenerator only tidies up. Without its file, the merged one has the same numbers.
+                // Without ReportGenerator's file, the merged one has the same numbers, unless two coverage tools were used.
                 : rawReport.Length > 0
                     ? rawFile
                     : null;

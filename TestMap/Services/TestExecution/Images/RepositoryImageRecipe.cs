@@ -98,7 +98,8 @@ internal static partial class RepositoryImageRecipe
             Line("ENV EnableSourceControlManagerQueries=false");
         }
 
-        Line("RUN apt-get update && apt-get install -y python3 && rm -rf /var/lib/apt/lists/*");
+        Line("# Older versions of Microsoft's coverage tool leave an empty file without libxml2.");
+        Line("RUN apt-get update && apt-get install -y python3 libxml2 && rm -rf /var/lib/apt/lists/*");
         AddDotNet(dotnet, Line);
 
         Line();

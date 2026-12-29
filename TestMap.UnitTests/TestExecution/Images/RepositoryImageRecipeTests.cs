@@ -31,7 +31,8 @@ public sealed class RepositoryImageRecipeTests
             ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 MSBUILDDISABLENODEREUSE=1
             # There is no .git here, so nothing should look for one.
             ENV EnableSourceControlManagerQueries=false
-            RUN apt-get update && apt-get install -y python3 && rm -rf /var/lib/apt/lists/*
+            # Older versions of Microsoft's coverage tool leave an empty file without libxml2.
+            RUN apt-get update && apt-get install -y python3 libxml2 && rm -rf /var/lib/apt/lists/*
             RUN wget -q https://dot.net/v1/dotnet-install.sh -O /tmp/dotnet-install.sh \
                 && chmod +x /tmp/dotnet-install.sh \
                 && /tmp/dotnet-install.sh --version 8.0.428 --install-dir /usr/share/dotnet --skip-non-versioned-files \
@@ -161,7 +162,7 @@ public sealed class RepositoryImageRecipeTests
     [Trait("Category", "Unit")]
     public void Fingerprint_OfTheSameRecipe_StaysTheSame()
     {
-        Assert.Equal("243c9e81913c", RepositoryImageRecipe.Fingerprint(Newest, ["A.sln"], null, false));
+        Assert.Equal("51736d6f481a", RepositoryImageRecipe.Fingerprint(Newest, ["A.sln"], null, false));
     }
 
     [Fact]
