@@ -1,6 +1,6 @@
 # Plan: TestMap 4
 
-Status: live plan · last checked 2026-12-27 at 5fe7828 · left: step 4 after the CI reading, and steps 5 to 8
+Status: live plan · last checked 2026-12-29 at 90f4ced · left: step 4 after the CI reading, and steps 5 to 8
 
 Approved on December 27, 2026. The steps are the sub-issues of
 [#35](https://github.com/consulthunter/testmap/issues/35), which says how far each one is. This page has the
@@ -125,25 +125,38 @@ decides what goes into a repository's own image.
   `7a528d1d2b1adb825b9f6dfa328eb02ba9fe54da`, its step for running .NET offline is empty.
 - Windows-only repositories keep the present way at first.
 
-**The code is written, but no real image has been built with it yet.** The unit tests use a stand-in for Docker. For the
-first real run, start with a config of its own, whose target file is `TestMap/Data/example.yaml` and whose log, temp and
-output folders are new and empty. No other experiment may be running. Then:
+**Real images have been built, but not from the five repositories of the trial yet.** On December 29, 2026, on a Linux
+machine, `collect-tests` made and kept images of
+[the example repository](https://github.com/consulthunter/TestMap-Example) and of three made-up projects:
+
+| Project | What it tries | Result |
+|---|---|---|
+| the example | SDK 8, no package for coverage | 6 tests, coverage 85 %, mutation score 22.2 % |
+| four .NET versions | SDK 9.0.100 from `global.json`, tests for .NET 6, 8 and 9 | installed side by side, the SDK of the base image is gone, and each test runs on its own .NET |
+| NUnit with `[Random]`, MinVer | names that change, a version from the git history | kept by its methods, version right |
+| failing tests | tests that need a network, fail always, or fail now and then | kept; Stryker refuses when half of the tests fail |
+
+- **No restore, build, test, coverage or mutation run asked for the network again.**
+- Docker's cache kept the finished stages. The example took 2 min 18 s the first time, 28 s of that for Stryker.
+- The example's image adds 1.1 GB to Microsoft's: 0.6 GB for the second SDK, 0.3 GB for Stryker and the tools, and
+  0.2 GB for packages, source and output. Docker shares the layers with an SDK between images that have the same ones.
+
+What it showed was fixed with it: a project without a coverage package ran its tests twice, and both results counted.
+
+**Not tried:** Docker Desktop on Windows, and downloading .NET with Microsoft's script. That address was blocked on the
+machine, so the script took the same archives from Microsoft's images instead.
+
+To build one yourself, start with a config of its own, whose target file is `TestMap/Data/example.yaml` and whose log, temp
+and output folders are new and empty. No other experiment may be running. Then:
 
 ```powershell
 docker build --label testmap.version=4 -t testmap4/validation-sdk-all:latest -f .\TestMap\Docker\validation\linux\Dockerfile .\TestMap\Docker\validation
 dotnet run --project .\TestMap\TestMap.csproj -- collect-tests --config .\TestMap\Config\first-image.json
 docker images --filter label=testmap.role=repository-image
-docker run --rm --network none testmap4/repo/consulthunter/testmap-example:867ab17d3141bc0e6d696486bd8edb67546c00d1 dotnet --list-sdks
-docker run --rm --network none testmap4/repo/consulthunter/testmap-example:867ab17d3141bc0e6d696486bd8edb67546c00d1 dotnet --list-runtimes
 ```
 
 It worked when `image-check.json` in the output folder says `"kept": true` with three runs, and the database has test
-results, coverage and a mutation score. Only a real run can show:
-
-- that each .NET version installs next to the others, and that the newer SDK is really gone where it should be,
-- that a build finds everything it needs in the image: no restore, build or test asks for the network again,
-- that Stryker and the coverage tools work when copied, with an older SDK, and without a network,
-- that Docker's cache keeps the finished stages, and how large an image is and how long it takes.
+results, coverage and a mutation score.
 
 **It changes what is measured:** tests run on another .NET version, and other repositories may qualify. That is why
 [a trial with five different repositories](https://github.com/consulthunter/testmap/issues/47) comes before
