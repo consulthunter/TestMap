@@ -14,7 +14,6 @@ public sealed class GenerationRequestModelTests
     {
         var request = CreateGenerationRequest();
 
-        Assert.Equal(TestGenerationObjective.TestSuiteExpansion, request.Objective);
         Assert.Equal(TestGenerationApproach.MetricsDriven, request.Approach);
         Assert.Null(request.MetricsPath);
         Assert.Equal(GenerationContextMode.ChainedHistory, request.ContextMode);
@@ -42,7 +41,6 @@ public sealed class GenerationRequestModelTests
             Provider = AiProvider.OpenAi
         };
 
-        Assert.Equal(TestGenerationObjective.TestSuiteExpansion, request.Objective);
         Assert.Equal(TestGenerationApproach.MetricsDriven, request.Approach);
         Assert.Null(request.MetricsPath);
         Assert.Equal(GenerationContextMode.ChainedHistory, request.ContextMode);

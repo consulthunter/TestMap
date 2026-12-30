@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
@@ -9,7 +10,14 @@ namespace TestMap.Models.Configuration;
 /// </summary>
 public class ExperimentConfig
 {
-    public TestGenerationObjective Objective { get; set; } = TestGenerationObjective.TestSuiteExpansion;
+    private double? _minCoverageThreshold;
+    private double? _maxCoverageThreshold;
+
+    /// <summary>
+    /// What the models and agents are asked to do, by the name of a task (Docs/CONFIG.md#tasks). An experiment has one, and
+    /// can't go on with another.
+    /// </summary>
+    public string Task { get; set; } = TaskNames.AddTests;
     public TargetSelectionStrategy? CandidateSelectionStrategy { get; set; }
     public List<TestGenerationApproach> Approaches { get; set; } =
     [
@@ -42,8 +50,19 @@ public class ExperimentConfig
     /// </summary>
     public List<ExperimentLlmArmConfig> LlmArms { get; set; } = new();
     public int CandidateLimit { get; set; } = 3;
-    public double MinCoverageThreshold { get; set; } = 0.0;
-    public double MaxCoverageThreshold { get; set; } = 0.99;
+
+    public double MinCoverageThreshold
+    {
+        get => _minCoverageThreshold ?? 0.0;
+        set => _minCoverageThreshold = value;
+    }
+
+    public double MaxCoverageThreshold
+    {
+        get => _maxCoverageThreshold ?? 0.99;
+        set => _maxCoverageThreshold = value;
+    }
+
     public string? OutputPath { get; set; }
     public bool IncludeDetailedErrors { get; set; } = true;
     public int StepErrorRetries { get; set; } = 0;
@@ -53,4 +72,19 @@ public class ExperimentConfig
     public ExperimentResumeConfig Resume { get; set; } = new();
     public ExperimentEvaluationConfig Evaluation { get; set; } = new();
     public List<ExperimentToolConfig> Tools { get; set; } = new();
+
+    /// <summary>The settings for choosing candidates that the config sets, as opposed to those that have their default.</summary>
+    [JsonIgnore]
+    public IEnumerable<NamedCandidateSetting> NamedCandidateSettings
+    {
+        get
+        {
+            if (CandidateSelectionStrategy != null)
+                yield return new(CandidateSetting.SelectionStrategy, nameof(CandidateSelectionStrategy));
+            if (_minCoverageThreshold != null)
+                yield return new(CandidateSetting.CoverageThreshold, nameof(MinCoverageThreshold));
+            if (_maxCoverageThreshold != null)
+                yield return new(CandidateSetting.CoverageThreshold, nameof(MaxCoverageThreshold));
+        }
+    }
 }

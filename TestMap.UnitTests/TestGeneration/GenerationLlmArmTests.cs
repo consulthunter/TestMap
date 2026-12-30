@@ -118,7 +118,7 @@ public sealed class GenerationLlmArmTests
             "run",
             "owner/repo",
             "abc",
-            TestGenerationObjective.TestSuiteExpansion,
+            TaskNames.AddTests,
             candidate,
             new GenerationExperimentMatrixItem
             {
@@ -162,7 +162,7 @@ public sealed class GenerationLlmArmTests
         };
 
         string Key(GenerationExperimentMatrixItem item) => service.BuildStableKey(
-            "run", "owner/repo", "abc", TestGenerationObjective.TestSuiteExpansion, candidate, item);
+            "run", "owner/repo", "abc", TaskNames.AddTests, candidate, item);
 
         Assert.Equal(Key(Item(string.Empty)), Key(Item("OpenAi")));
         Assert.NotEqual(Key(Item("OpenAi")), Key(Item("openai-alt")));

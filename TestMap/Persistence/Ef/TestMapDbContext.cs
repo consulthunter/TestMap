@@ -54,6 +54,7 @@ public class TestMapDbContext : DbContext
     public DbSet<ExperimentRunEntity> ExperimentRuns => Set<ExperimentRunEntity>();
     public DbSet<ExperimentMatrixWorkItemEntity> ExperimentMatrixWorkItems => Set<ExperimentMatrixWorkItemEntity>();
     public DbSet<CandidateInventoryEntity> CandidateInventory => Set<CandidateInventoryEntity>();
+    public DbSet<CandidateTestEntity> CandidateTests => Set<CandidateTestEntity>();
     public DbSet<SourceTestMappingEntity> SourceTestMappings => Set<SourceTestMappingEntity>();
     public DbSet<SourceTestMappingTraceStepEntity> SourceTestMappingTraceSteps => Set<SourceTestMappingTraceStepEntity>();
     public DbSet<CandidateMethodEntity> CandidateMethods => Set<CandidateMethodEntity>();

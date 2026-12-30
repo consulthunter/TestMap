@@ -14,6 +14,7 @@ using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Services.AgentTools;
 using TestMap.Services.Experiment.Execution;
+using TestMap.Services.Tasks;
 using TestMap.Services.TestGeneration.TargetSelection;
 using TestMap.Services.TestGeneration.Workspace;
 using TestMap.Models.Targets;
@@ -116,16 +117,6 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
 
         Assert.Null(attempt.ModifiedFilePath);
         Assert.Null(attempt.ModifiedFileContents);
-    }
-
-    [Fact]
-    [Trait("Category", "Unit")]
-    public void ShouldRequirePassingExistingTest_ForTestSuiteExpansion_ReturnsTrue()
-    {
-        var result = ExperimentOrchestrationService.ShouldRequirePassingExistingTest(
-            TestGenerationObjective.TestSuiteExpansion);
-
-        Assert.True(result);
     }
 
     [Fact]
@@ -338,7 +329,7 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             ExperimentRunId = run.Id,
             CandidateMethodId = firstId,
             MemberId = 11,
-            StableKey = $"{ResumeGroupId}|{RepositoryIdentity}|{CommitHash}|TestSuiteExpansion|source-member:11|x",
+            StableKey = $"{ResumeGroupId}|{RepositoryIdentity}|{CommitHash}|add-tests|source-member:11|x",
             CreatedAt = DateTime.UtcNow
         });
         await db.SaveChangesAsync();
@@ -350,7 +341,7 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
         var candidates = await service.LoadResumedCandidatesAsync(
             new ExperimentConfig
             {
-                Objective = TestGenerationObjective.TestSuiteExpansion,
+                Task = TaskNames.AddTests,
                 CandidateLimit = candidateLimit,
                 Resume = new ExperimentResumeConfig { Enabled = resumeEnabled },
                 CandidateCohort = new CandidateCohortConfig { Mode = cohortMode }
@@ -400,7 +391,7 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             workItemRepository: new ExperimentMatrixWorkItemRepository(db));
 
         var check = () => service.RequireSameMeasurementAsync(
-            ResumeGroupId, RepositoryIdentity, CommitHash, TestGenerationObjective.TestSuiteExpansion, MeasuredWith,
+            ResumeGroupId, RepositoryIdentity, CommitHash, new AddTestsTask(), MeasuredWith,
             CancellationToken.None);
 
         if (expected == null) await check();
@@ -434,7 +425,7 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
                 ExperimentRunId = run.Id,
                 CandidateMethodId = await TestDatabase.AddCandidateAsync(db, run.Id, 11, "Start"),
                 MemberId = 11,
-                StableKey = $"{ResumeGroupId}|{RepositoryIdentity}|{CommitHash}|TestSuiteExpansion|source-member:11|x",
+                StableKey = $"{ResumeGroupId}|{RepositoryIdentity}|{CommitHash}|add-tests|source-member:11|x",
                 CreatedAt = DateTime.UtcNow
             });
             await db.SaveChangesAsync();
@@ -445,10 +436,56 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             new CandidateBaselineRepository(db), workItemRepository: new ExperimentMatrixWorkItemRepository(db));
 
         var error = await Record.ExceptionAsync(() => service.RequireSameMeasurementAsync(
-            ResumeGroupId, RepositoryIdentity, CommitHash, TestGenerationObjective.TestSuiteExpansion, MeasuredWith,
+            ResumeGroupId, RepositoryIdentity, CommitHash, new AddTestsTask(), MeasuredWith,
             CancellationToken.None));
 
         Assert.Equal(hasAttempts, error is InvalidOperationException);
+    }
+
+    /// <summary>The attempts that are done were asked for something else, or judged in another way.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("add-tests", "outcome-1 add-tests-1", CommitHash, null)]
+    [InlineData("other-task", "outcome-1 other-task-1", CommitHash, "the task 'other-task', and the config now has 'add-tests'")]
+    [InlineData("add-tests", "outcome-1 add-tests-0", CommitHash, "it is now version 1")]
+    [InlineData("other-task", "outcome-1 other-task-1", "1111111111111111111111111111111111111111", null)]
+    public async Task RequireSameTaskAsync_StopsAnExperimentThatWasStartedWithAnotherTask(
+        string startedWith, string rules, string commit, string? expected)
+    {
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
+        await connection.OpenAsync();
+        await using var db = new TestMapDbContext(
+            new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).Options);
+        await db.Database.EnsureCreatedAsync();
+        var run = new ExperimentRunEntity
+        {
+            StartTime = DateTime.UtcNow, Status = "Failed", Task = startedWith, RulesVersion = rules
+        };
+        db.ExperimentRuns.Add(run);
+        await db.SaveChangesAsync();
+        db.ExperimentMatrixWorkItems.Add(new ExperimentMatrixWorkItemEntity
+        {
+            ExperimentRunId = run.Id,
+            CandidateMethodId = await TestDatabase.AddCandidateAsync(db, run.Id, 11, "Start"),
+            MemberId = 11,
+            StableKey = $"{ResumeGroupId}|{RepositoryIdentity}|{commit}|{startedWith}|source-member:11|x",
+            CreatedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+        var service = MakeService(
+            Path.GetTempPath(), new WritingTargetedBaselineService(Path.GetTempPath(), testRunId: 1),
+            experimentRunRepository: new ExperimentRunRepository(db));
+
+        var check = () => service.RequireSameTaskAsync(
+            ResumeGroupId, RepositoryIdentity, CommitHash, new AddTestsTask(), CancellationToken.None);
+
+        if (expected == null) await check();
+        else
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(check);
+            Assert.Contains(expected, error.Message);
+            Assert.Contains("ExperimentSeriesId", error.Message);
+        }
     }
 
     private const string ResumeGroupId = "series-a";
@@ -471,7 +508,7 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             RepositoryIdentity,
             CommitHash,
             [candidate],
-            new Dictionary<int, CandidateMethodContext> { [candidate.MemberId] = MakeContext(candidate, repoPath) },
+            new Dictionary<int, CandidateMethodContext> { [candidate.Id] = MakeContext(candidate, repoPath) },
             anyLaneEnabled,
             MeasuredWith,
             CancellationToken.None);
@@ -481,7 +518,8 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
         ITargetedBaselineService targetedBaselineService,
         ICandidateBaselineStore? candidateBaselineStore = null,
         CandidateMethodRepository? candidateMethodRepository = null,
-        ExperimentMatrixWorkItemRepository? workItemRepository = null)
+        ExperimentMatrixWorkItemRepository? workItemRepository = null,
+        ExperimentRunRepository? experimentRunRepository = null)
     {
         var project = new ProjectModel(directoryPath: repoPath);
         var context = new ProjectContext(project);
@@ -491,14 +529,13 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             new TestMapConfig(),
             methodSelection: null!,
             pipeline: null!,
-            experimentRunRepo: null!,
+            experimentRunRepo: experimentRunRepository!,
             workItemRepo: workItemRepository!,
             candidateMethodRepo: candidateMethodRepository!,
             candidateLists: null!,
             attemptRepo: null!,
             generatedTestExecutionService: null!,
             generationValidationService: null!,
-            generationClassificationService: null!,
             matrixGenerator: null!,
             budgetExecutor: null!,
             buildTestService: null!,

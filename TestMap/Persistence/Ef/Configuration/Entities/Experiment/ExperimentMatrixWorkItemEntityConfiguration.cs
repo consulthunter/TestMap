@@ -16,12 +16,12 @@ public sealed class ExperimentMatrixWorkItemEntityConfiguration : IEntityTypeCon
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.ExperimentRunId).HasColumnName("experiment_run_id").IsRequired();
         builder.Property(x => x.CandidateMethodId).HasColumnName("candidate_method_id").IsRequired();
-        builder.Property(x => x.MemberId).HasColumnName("member_id").IsRequired();
+        builder.Property(x => x.MemberId).HasColumnName("member_id");
         builder.Property(x => x.StableKey).HasColumnName("stable_key").IsRequired();
         builder.Property(x => x.Status).HasColumnName("status").IsRequired();
         builder.Property(x => x.ProviderName).HasColumnName("provider_name").IsRequired();
         builder.Property(x => x.ModelName).HasColumnName("model_name").IsRequired();
-        builder.Property(x => x.Objective).HasColumnName("objective").IsRequired();
+        builder.Property(x => x.Task).HasColumnName("task").IsRequired();
         builder.Property(x => x.Approach).HasColumnName("approach").IsRequired();
         builder.Property(x => x.MetricsPath).HasColumnName("metrics_path").IsRequired();
         builder.Property(x => x.ContextMode).HasColumnName("context_mode").IsRequired();

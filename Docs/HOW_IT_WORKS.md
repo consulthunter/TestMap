@@ -105,7 +105,7 @@ database and stops if one doesn't fit. This keeps attempt ownership and reportin
 run while ensuring every compared model receives the same methods in the same order.
 
 An experiment series groups those execution runs and provides their default resume namespace.
-Compatibility checks bind a list to its repository, commit, objective, selection settings,
+Compatibility checks bind a list to its repository, commit, task, selection settings,
 candidate limit, and coverage thresholds.
 
 ## 6. Built-In LLM Generation Lane

@@ -8,7 +8,7 @@ namespace TestMap.Models.Configuration.Testing.Generation;
 
 public sealed class GenerationProfile
 {
-    public TestGenerationObjective Objective { get; set; } = TestGenerationObjective.TestSuiteExpansion;
+    public string Task { get; set; } = TaskNames.AddTests;
     public AiProvider Provider { get; set; } = AiProvider.OpenAi;
     public string ModelName { get; set; } = string.Empty;
     public TestGenerationApproach Approach { get; set; } = TestGenerationApproach.MetricsDriven;

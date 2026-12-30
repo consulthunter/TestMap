@@ -1,8 +1,7 @@
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Rules;
-using TestMap.Services.TestGeneration.Acceptance;
-using TestMap.Services.TestGeneration.Classification;
+using TestMap.Services.Tasks;
 using TestMap.Services.TestGeneration.Execution;
 using TestMap.Services.TestGeneration.TargetSelection;
 using TestMap.Services.TestGeneration.Validation;
@@ -35,7 +34,6 @@ public sealed class GenerationDecisionServicesTests
         Assert.True(result.CompilationSucceeded);
         Assert.True(result.AllTestsPassed);
         Assert.True(result.CoverageImproved);
-        Assert.True(result.HasUsefulMetricSignal);
         Assert.Equal(GenerationValidationOutcome.Passed, result.Outcome);
         Assert.Null(result.FailureClass);
     }
@@ -152,17 +150,14 @@ public sealed class GenerationDecisionServicesTests
         Assert.Equal(GenerationValidationOutcome.Passed, result.Outcome);
         Assert.Null(result.FailureClass);
 
-        var classification = new GenerationClassificationService().Classify(result);
-        Assert.Equal(GeneratedTestClassification.ValidatedEvidencePositive, classification.Classification);
+        Assert.True(new AddTestsTask().Judge(result.ToEvidence()).Succeeded);
     }
 
     [Fact]
     [Trait("Category", "Unit")]
     public void Acceptance_RejectsWhenRequiredCoverageDeltaIsMissing()
     {
-        var service = new GenerationAcceptanceService();
-
-        var result = service.Evaluate(
+        var reason = new AddTestsTask().RejectionReason(
             new GenerationValidationResult
             {
                 CompilationSucceeded = true,
@@ -170,7 +165,7 @@ public sealed class GenerationDecisionServicesTests
                 AllTestsPassed = true,
                 CoverageImproved = true,
                 CoverageImprovement = 0.01
-            },
+            }.ToEvidence(),
             new TestAcceptanceConfig
             {
                 RequireCompilationSuccess = true,
@@ -180,8 +175,7 @@ public sealed class GenerationDecisionServicesTests
                 MinCoverageImprovement = 0.05
             });
 
-        Assert.False(result.Accepted);
-        Assert.Equal("Coverage did not improve enough.", result.Reason);
+        Assert.Equal("Coverage did not improve enough.", reason);
     }
 
     private static CandidateMethodContext CreateContextWithAccessPath(
@@ -249,9 +243,7 @@ public sealed class GenerationDecisionServicesTests
     [Trait("Category", "Unit")]
     public void Acceptance_AcceptsWhenConfiguredRequirementsPass()
     {
-        var service = new GenerationAcceptanceService();
-
-        var result = service.Evaluate(
+        var reason = new AddTestsTask().RejectionReason(
             new GenerationValidationResult
             {
                 CompilationSucceeded = true,
@@ -259,7 +251,7 @@ public sealed class GenerationDecisionServicesTests
                 AllTestsPassed = true,
                 CoverageImproved = true,
                 CoverageImprovement = 0.06
-            },
+            }.ToEvidence(),
             new TestAcceptanceConfig
             {
                 RequireCompilationSuccess = true,
@@ -269,8 +261,7 @@ public sealed class GenerationDecisionServicesTests
                 MinCoverageImprovement = 0.05
             });
 
-        Assert.True(result.Accepted);
-        Assert.Equal("Accepted.", result.Reason);
+        Assert.Null(reason);
     }
 
     [Theory]
@@ -287,32 +278,31 @@ public sealed class GenerationDecisionServicesTests
         bool metricSignal,
         GeneratedTestClassification expected)
     {
-        var service = new GenerationClassificationService();
-
-        var result = service.Classify(new GenerationValidationResult
+        var verdict = new AddTestsTask().Judge(new GenerationValidationResult
         {
             CompilationSucceeded = compiled,
             TestsExecuted = testsExecuted,
             AllTestsPassed = passed,
-            HasUsefulMetricSignal = metricSignal,
+            MutationScoreImproved = metricSignal,
             ImpactEvaluable = true
-        });
+        }.ToEvidence());
 
-        Assert.Equal(expected, result.Classification);
+        Assert.Equal(expected, verdict.Outcome);
+        Assert.Equal(passed && metricSignal, verdict.Succeeded);
     }
 
     [Fact]
     [Trait("Category", "Unit")]
     public void Classification_PassingWithoutComparableMetrics_IsImpactUnknown()
     {
-        var result = new GenerationClassificationService().Classify(new GenerationValidationResult
+        var verdict = new AddTestsTask().Judge(new GenerationValidationResult
         {
             CompilationSucceeded = true,
             TestsExecuted = true,
             AllTestsPassed = true,
             ImpactEvaluable = false
-        });
+        }.ToEvidence());
 
-        Assert.Equal(GeneratedTestClassification.ValidatedImpactUnknown, result.Classification);
+        Assert.Equal(GeneratedTestClassification.ValidatedImpactUnknown, verdict.Outcome);
     }
 }

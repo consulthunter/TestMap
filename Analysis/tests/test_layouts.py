@@ -165,16 +165,17 @@ SELECTIONS_OF_VERSION_4 = f"""
 """
 
 
-@pytest.mark.parametrize("layout", [SELECTIONS_OF_VERSION_3, SELECTIONS_OF_VERSION_4], ids=["version 3", "version 4"])
-def test_selections_of_both_layouts_read_the_same(layout):
+@pytest.mark.parametrize(("layout", "task"), [(SELECTIONS_OF_VERSION_3, "objective"), (SELECTIONS_OF_VERSION_4, "task")],
+                         ids=["version 3", "version 4"])
+def test_selections_of_both_layouts_read_the_same(layout, task):
     """Version 4 keeps the selection of each experiment. A link is still one row, with what the newest one says.
 
     A method without a test of its own can borrow the example of another method, which says nothing about that link.
     """
     connection = sqlite3.connect(":memory:")
-    connection.executescript(layout + """
+    connection.executescript(layout + f"""
         CREATE TABLE projects (id, owner, repo_name, last_analyzed_commit);
-        CREATE TABLE experiment_runs (id, objective);
+        CREATE TABLE experiment_runs (id, {task});
         CREATE TABLE files (id, file_path);
         CREATE TABLE objects (id, file_id, full_string);
         CREATE TABLE members (id, object_id, name, full_string, start_line_number, modifiers);
@@ -195,7 +196,7 @@ def test_selections_of_both_layouts_read_the_same(layout):
     assert get_existing_tests_by_source_member(connection).values.tolist()[0] == [10, "class T", "T.cs"]
     chosen = build_candidate_rows(connection)
     columns = ["repo_name", "source_method_name", "initial_coverage", "metric_driven_score", "test_state",
-               "source_complexity", "objective", "has_mapped_test"]
+               "source_complexity", "task", "has_mapped_test"]
     assert chosen[columns].values.tolist() == [["repo", "Run", 0.5, 9, "Tested", 3, "Expand", 1]]
     links = build_mapping_rows(connection)
     assert links[["mapping_id", "metric_driven_score", "test_state"]].values.tolist() == [[1, 9, "Tested"]]

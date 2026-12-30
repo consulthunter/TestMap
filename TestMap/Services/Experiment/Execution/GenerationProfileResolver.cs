@@ -1,21 +1,23 @@
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Testing.Generation;
-using TestMap.Services.TestGeneration;
+using TestMap.Services.Tasks;
 
 namespace TestMap.Services.Experiment.Execution;
 
 public static class GenerationProfileResolver
 {
-    public static GenerationProfile ResolveBaseProfile(GenerationConfig config, string modelName = "")
+    public static GenerationProfile ResolveBaseProfile(
+        GenerationConfig config, string modelName = "", TaskCatalog? tasks = null)
     {
+        var task = (tasks ?? TaskCatalog.BuiltIn).Get(config.Task);
         return new GenerationProfile
         {
-            Objective = config.Objective,
+            Task = task.Name,
             Provider = config.Provider,
             ModelName = modelName,
             Approach = config.Strategy,
             MetricsPath = config.Strategy == TestGenerationApproach.Naive ? null : config.MetricsPath,
-            Executor = GenerationObjectivePolicy.ResolveExecutor(config.Objective),
+            Executor = task.MayChange.Executor,
             BudgetMode = config.BudgetMode,
             ContextMode = config.ContextMode,
             Steps = Clone(config.Steps, config.Steps.VariantId),
@@ -28,16 +30,18 @@ public static class GenerationProfileResolver
     public static GenerationProfile ResolveEffectiveProfile(
         GenerationConfig generationConfig,
         ExperimentConfig experimentConfig,
-        GenerationExperimentMatrixItem matrixItem)
+        GenerationExperimentMatrixItem matrixItem,
+        TaskCatalog? tasks = null)
     {
-        var profile = ResolveBaseProfile(generationConfig, matrixItem.ModelName);
+        var task = (tasks ?? TaskCatalog.BuiltIn).Get(experimentConfig.Task);
+        var profile = ResolveBaseProfile(generationConfig, matrixItem.ModelName, tasks);
 
-        profile.Objective = experimentConfig.Objective;
+        profile.Task = task.Name;
         profile.Provider = matrixItem.Provider;
         profile.ModelName = matrixItem.ModelName;
         profile.Approach = matrixItem.Approach;
         profile.MetricsPath = matrixItem.MetricsPath;
-        profile.Executor = GenerationObjectivePolicy.ResolveExecutor(experimentConfig.Objective);
+        profile.Executor = task.MayChange.Executor;
         profile.BudgetMode = matrixItem.BudgetMode;
         profile.ContextMode = matrixItem.ContextMode;
         profile.Steps = Clone(matrixItem.Steps, matrixItem.Steps.VariantId);

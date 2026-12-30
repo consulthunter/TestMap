@@ -13,6 +13,7 @@ which writes it again.
 - **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [what-to-test](#what-to-test), [coverage-tool](#coverage-tool), [what-to-mutate](#what-to-mutate), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [what-to-mutate-for-a-method](#what-to-mutate-for-a-method), [time-limit](#time-limit), [collection](#collection)
 - **Choosing methods:** [candidate-method](#candidate-method), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test)
 - **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test)
+- **[Tasks](#tasks):** [add-tests](#add-tests)
 - [Known failure messages](#known-failure-messages)
 - [Versions](#versions)
 
@@ -433,7 +434,7 @@ Saved in: `attempts`: `failure_stage` is `roslyn-pre-build`, with the category. 
 
 ### outcome
 
-**What does an attempt count as?**
+**What does an attempt to add tests count as?**
 
 1. `ValidationFailed`: the test didn't compile.
 2. `ValidatedEvidencePositive`: every test of its project passes, and coverage or the mutation score got better.
@@ -444,7 +445,8 @@ Saved in: `attempts`: `failure_stage` is `roslyn-pre-build`, with the category. 
 
 - The rule [impact](#impact) says what better means.
 - All tests of the test project run, not only the new one.
-- An agent's attempt gets the same labels from `ToolPostAttemptMeasurementService.Classify`, with one difference in what passing means: there a skipped test is fine, and for a model's test it counts as not passed.
+- The same rule judges models and agents, with one difference in what passing means: for an agent a skipped test is fine, and for a model's test it counts as not passed.
+- This is the rule of the task `add-tests`. Another [task](#tasks) has its own, with the same labels: there "evidence positive" means that the attempt did what that task asks for.
 
 Saved in: `attempts.outcome`. Decided by: `OutcomeRules.Outcome`.
 
@@ -509,6 +511,28 @@ Saved in: `image/<run>/image-check.json` in the output folder; `images.yaml` bes
 
 Saved in: `flakyTests` in `image/<run>/image-check.json`; `flaky` in `images.yaml` beside the targets. Decided by: `ImageRules.Flaky`.
 
+## Tasks
+
+A task is what models and agents are asked to do. It says what it works on, what makes one of those eligible,
+what an attempt may change, and when it succeeded. Each is defined once, in `Services/Tasks`, and a config only
+[picks it by its name](../CONFIG.md#tasks). So success means the same in every study, and for models and agents.
+
+The name is saved with each experiment, each item of it, each thing that was looked at, each saved list and each
+row of the results, always as `task`.
+
+### add-tests
+
+**Write a test for a method that its existing tests don't check completely.**
+
+- **Works on:** a method.
+- **Can be chosen:** A method that [candidate-method](#candidate-method) looks at and [eligible-method](#eligible-method) lets through.
+- **An attempt may change:** Tests: new ones, or more in an existing test class. A model's answer can only add. An agent is told not to remove tests or change unrelated production code, and nothing stops it: the results count the production files it changed.
+- **It succeeded when:** Every test passes, and coverage or the mutation score got better: [outcome](#outcome) in an experiment, and [acceptance](#acceptance) in `generate-tests`.
+- **Settings for choosing that it uses:** `CandidateSelectionStrategy`, `MinCoverageThreshold`, `MaxCoverageThreshold`.
+- **In:** experiments and `generate-tests`.
+
+Decided by: `AddTestsTask`.
+
 ## Known failure messages
 
 Read from top to bottom. The first row with a message in the log wins, in any letter case.
@@ -528,7 +552,7 @@ Read from top to bottom. The first row with a message in the log wins, in any le
 
 ## Versions
 
-Each group has a version, which goes up when one of its rules decides differently. Every run and every experiment is saved with all of them, as `rules_version` in `test_runs`, `experiment_runs` and the manifest beside the results.
+Each group has a version, which goes up when one of its rules decides differently. Every run and every experiment is saved with all of them, as `rules_version` in `test_runs`, `experiment_runs` and the manifest beside the results. An experiment has the version of its task too, and can't go on when that has changed. A run of tests doesn't, because a task changes nothing about it.
 
 | Rules | Version |
 |---|---|
@@ -537,3 +561,4 @@ Each group has a version, which goes up when one of its rules decides differentl
 | Choosing methods | `selection-5` |
 | Results | `outcome-2` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |
+| The task [add-tests](#add-tests) | `add-tests-1` |

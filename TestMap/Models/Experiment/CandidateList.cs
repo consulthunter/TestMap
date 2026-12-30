@@ -1,6 +1,6 @@
 namespace TestMap.Models.Experiment;
 
-/// <summary>A saved list of methods of one repository, for several runs that should work on the same ones.</summary>
+/// <summary>A saved list of methods, tests or other things of one repository, for several runs that should work on the same ones.</summary>
 public sealed class CandidateList
 {
     public int SchemaVersion { get; set; }
@@ -13,12 +13,12 @@ public sealed class CandidateList
     public CandidateListSelection Selection { get; set; } = new();
 
     /// <summary>In the order in which a run works on them.</summary>
-    public List<ListedMethod> Methods { get; set; } = [];
+    public List<ListedCandidate> Candidates { get; set; } = [];
 }
 
 public sealed class CandidateListSelection
 {
-    public string Objective { get; set; } = string.Empty;
+    public string Task { get; set; } = string.Empty;
     public string Strategy { get; set; } = string.Empty;
     public int CandidateLimit { get; set; }
     public double MinCoverage { get; set; }
@@ -31,12 +31,14 @@ public sealed class CandidateListSelection
     public string Rules { get; set; } = string.Empty;
 }
 
-/// <summary>A method, named in a way that means the same in every database of the commit.</summary>
-public sealed class ListedMethod
+/// <summary>What was chosen, named in a way that means the same in every database of the commit.</summary>
+public sealed class ListedCandidate
 {
-    /// <summary>Its file, from the top of the repository, with <c>/</c> between folders.</summary>
+    /// <summary>For a method or a test, its file from the top of the repository, with <c>/</c> between folders.</summary>
     public string Path { get; set; } = string.Empty;
 
-    /// <summary>The compiler's id, such as <c>M:App.Runner.Run(System.Int32)</c>.</summary>
+    /// <summary>
+    /// The compiler's id, such as <c>M:App.Runner.Run(System.Int32)</c>. A group of tests or a bug has its name here, and no path.
+    /// </summary>
     public string Id { get; set; } = string.Empty;
 }

@@ -1,9 +1,11 @@
 using System.ComponentModel.DataAnnotations;
+using TestMap.Models.Configuration;
 
 namespace TestMap.Persistence.Ef.Entities.Experiment;
 
 /// <summary>
-/// A method that a selection looked at, and what it found out. No selection of an experiment replaces another one.
+/// Something that a selection looked at for its task, and what it found out. It is a method, a test, a group of tests or a
+/// bug: <see cref="SubjectKind"/> says which. No selection of an experiment replaces another one.
 /// </summary>
 public class CandidateInventoryEntity
 {
@@ -12,8 +14,17 @@ public class CandidateInventoryEntity
     /// <summary>The experiment that looked at the method. Null when no experiment did, but a collection.</summary>
     public int? ExperimentRunId { get; set; }
 
-    public int SourceMemberId { get; set; }
+    [MaxLength(100)] public string Task { get; set; } = TaskNames.AddTests;
+    [MaxLength(20)] public string SubjectKind { get; set; } = nameof(Models.Experiment.SubjectKind.Method);
+
+    /// <summary>What a group of tests or a bug is called. Null for a method and a test, whose id is in one of the next columns.</summary>
+    [MaxLength(500)] public string? SubjectName { get; set; }
+
+    /// <summary>The method under test. For a method it is the one that was looked at, and for a bug it can be null.</summary>
+    public int? SourceMemberId { get; set; }
     public int? SourceTestMappingId { get; set; }
+
+    /// <summary>The example test of a method, or the test that was looked at.</summary>
     public int? ExistingTestMemberId { get; set; }
     [MaxLength(500)] public string SourceMethodName { get; set; } = string.Empty;
     [MaxLength(2000)] public string SourceMethodSignature { get; set; } = string.Empty;
@@ -37,4 +48,5 @@ public class CandidateInventoryEntity
     [MaxLength(100)] public string AccessPathStrategy { get; set; } = string.Empty;
     public string TraceJson { get; set; } = "{}";
     public virtual SourceTestMappingEntity? SourceTestMapping { get; set; }
+    public virtual ICollection<CandidateTestEntity> Tests { get; set; } = new List<CandidateTestEntity>();
 }

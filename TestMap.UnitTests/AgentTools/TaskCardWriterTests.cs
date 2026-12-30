@@ -1,4 +1,5 @@
 using System.Text.Json;
+using TestMap.Models.Configuration;
 using TestMap.Services.Configuration;
 using TestMap.Services.Experiment.TaskCards;
 
@@ -81,7 +82,7 @@ public sealed class TaskCardWriterTests
             var writer = new TaskCardWriter();
             var card = new TaskCard
             {
-                Objective = "TestSuiteExpansion",
+                Task = TaskNames.AddTests,
                 TargetMemberName = "Calculate",
                 TargetMemberSignature = "public int Calculate(int x)",
                 TargetMemberWeakness = "no branch coverage",
@@ -105,7 +106,7 @@ public sealed class TaskCardWriterTests
             var deserialized = JsonSerializer.Deserialize<TaskCard>(json, options);
 
             Assert.NotNull(deserialized);
-            Assert.Equal(card.Objective, deserialized!.Objective);
+            Assert.Equal(card.Task, deserialized!.Task);
             Assert.Equal(card.TargetMemberName, deserialized.TargetMemberName);
             Assert.Equal(card.TargetMemberSignature, deserialized.TargetMemberSignature);
             Assert.Equal(card.TargetMemberWeakness, deserialized.TargetMemberWeakness);

@@ -8,7 +8,7 @@ public class ExperimentRunEntity
     [MaxLength(32)] public string RunUid { get; set; } = Guid.NewGuid().ToString("N");
     public DateTime StartTime { get; set; }
     public DateTime? EndTime { get; set; }
-    [MaxLength(100)] public string Objective { get; set; } = string.Empty;
+    [MaxLength(100)] public string Task { get; set; } = string.Empty;
     [MaxLength(100)] public string CandidateSelectionStrategy { get; set; } = string.Empty;
     [MaxLength(4000)] public string Configuration { get; set; } = string.Empty;
     public string ResultsFilePath { get; set; } = string.Empty;

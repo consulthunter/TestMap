@@ -471,7 +471,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         var run = new ExperimentRunEntity
         {
             StartTime = DateTime.UtcNow,
-            Objective = "TestSuiteExpansion",
+            Task = "add-tests",
             CandidateSelectionStrategy = "Existing",
             Configuration = "{}",
             ResultsFilePath = string.Empty,
@@ -530,7 +530,6 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
             attemptRepo: null!,
             generatedTestExecutionService: null!,
             generationValidationService: null!,
-            generationClassificationService: null!,
             matrixGenerator: null!,
             budgetExecutor: null!,
             buildTestService: null!,

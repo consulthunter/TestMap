@@ -45,7 +45,7 @@ public sealed class ConfigurationDefaultsTests
         var provider = config.Provider;
         var mode = config.Mode;
         var strategy = config.Strategy;
-        var objective = config.Objective;
+        var task = config.Task;
         var metricsPath = config.MetricsPath;
         var executor = config.Executor;
         var budgetMode = config.BudgetMode;
@@ -59,7 +59,7 @@ public sealed class ConfigurationDefaultsTests
         var acceptance = config.Acceptance;
 
         // Assert
-        Assert.Equal(TestGenerationObjective.TestSuiteExpansion, objective);
+        Assert.Equal(TaskNames.AddTests, task);
         Assert.Equal(AiProvider.OpenAi, provider);
         Assert.Equal(AiProviderMode.Chat, mode);
         Assert.Equal(TestGenerationApproach.MetricsDriven, strategy);
@@ -99,7 +99,7 @@ public sealed class ConfigurationDefaultsTests
         var config = new ExperimentConfig();
 
         // Act
-        var objective = config.Objective;
+        var task = config.Task;
         var approaches = config.Approaches;
         var metricsPaths = config.MetricsPaths;
         var budgetModes = config.BudgetModes;
@@ -116,7 +116,7 @@ public sealed class ConfigurationDefaultsTests
         var resume = config.Resume;
 
         // Assert
-        Assert.Equal(TestGenerationObjective.TestSuiteExpansion, objective);
+        Assert.Equal(TaskNames.AddTests, task);
         Assert.Equal([TestGenerationApproach.MetricsDriven], approaches);
         Assert.Equal([MetricsDrivenPath.CoverageAndMutation], metricsPaths);
         Assert.Equal([GenerationBudgetMode.PassAt1], budgetModes);

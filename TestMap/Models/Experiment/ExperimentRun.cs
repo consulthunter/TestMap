@@ -10,7 +10,9 @@ public class ExperimentRun
     public string Name { get; set; } = string.Empty;
     public DateTime StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
-    public string Objective { get; set; } = string.Empty;
+
+    /// <summary>The name of the task.</summary>
+    public string Task { get; set; } = string.Empty;
     public string CandidateSelectionStrategy { get; set; } = string.Empty;
     public string ConfigurationJson { get; set; } = string.Empty;
     public string ResultsFilePath { get; set; } = string.Empty;

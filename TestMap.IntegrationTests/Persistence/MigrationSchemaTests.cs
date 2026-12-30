@@ -93,7 +93,7 @@ public sealed class MigrationSchemaTests
     [InlineData("members", "name = 'A'", "IX_members_name")]
     [InlineData("objects", "file_id = 1", "IX_objects_file_id")]
     [InlineData("files", "csharp_project_id = 1", "IX_files_csharp_project_id")]
-    [InlineData("candidate_inventory", "experiment_run_id = 1", "IX_candidate_inventory_experiment_run_id_")]
+    [InlineData("candidate_inventory", "experiment_run_id = 1", "IX_candidate_inventory_experiment_run_id")]
     [InlineData("source_test_mappings", "source_member_id = 1", "IX_source_test_mappings_source_member_id_")]
     [InlineData("source_test_mapping_trace_steps", "source_test_mapping_id = 1", "IX_source_test_mapping_trace_steps_source_test_mapping_id_step_index")]
     [InlineData("test_smells", "member_id = 1", "IX_test_smells_member_id_")]

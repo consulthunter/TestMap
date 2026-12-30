@@ -14,7 +14,7 @@ public interface IGeneratedTestExecutionService
         CandidateMethodContext context,
         string generatedTest,
         string testMethodName,
-        TestActionExecutorMode? mode = null,
+        TestActionExecutorMode mode,
         int? experimentRunId = null,
         int? baselineTestRunId = null,
         int? attemptId = null,

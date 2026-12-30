@@ -5,19 +5,14 @@ namespace TestMap.Services.Experiment.TaskCards;
 
 public sealed class TaskCard
 {
-    public string Objective { get; init; } = "TestSuiteExpansion";
+    /// <summary>The name of the task.</summary>
+    public string Task { get; init; } = string.Empty;
     public string TargetMemberName { get; init; } = string.Empty;
     public string TargetMemberSignature { get; init; } = string.Empty;
     public string TargetMemberWeakness { get; init; } = string.Empty;
     public string AccessStrategy { get; init; } = string.Empty;
     public IReadOnlyList<string> MappedTests { get; init; } = [];
-    public IReadOnlyList<string> Constraints { get; init; } =
-    [
-        "Add or extend tests only.",
-        "Do not remove or modify existing tests.",
-        "Do not change production code unless necessary to fix a clear defect.",
-        "Avoid unrelated formatting or project-file churn."
-    ];
+    public IReadOnlyList<string> Constraints { get; init; } = [];
 }
 
 public sealed class TaskCardContent

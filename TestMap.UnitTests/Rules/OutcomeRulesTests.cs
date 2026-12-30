@@ -1,7 +1,7 @@
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Rules;
-using TestMap.Services.TestGeneration.Validation;
+using TestMap.Services.Tasks;
 
 namespace TestMap.UnitTests.Rules;
 
@@ -29,14 +29,13 @@ public sealed class OutcomeRulesTests
         string expected,
         string reason)
     {
-        var (classification, actualReason) = OutcomeRules.Outcome(new GenerationValidationResult
+        var (classification, actualReason) = OutcomeRules.Outcome(new AttemptEvidence
         {
-            CompilationSucceeded = compiled,
-            TestsExecuted = ran,
+            Compiled = compiled,
+            TestsRan = ran,
             AllTestsPassed = passed,
-            ImpactEvaluable = measured,
-            CoverageImproved = better,
-            HasUsefulMetricSignal = better
+            Measured = measured,
+            CoverageImproved = better
         });
 
         Assert.Equal(expected, classification.ToString());
@@ -59,17 +58,17 @@ public sealed class OutcomeRulesTests
         double improvement,
         string? expected)
     {
-        var validation = new GenerationValidationResult
+        var attempt = new AttemptEvidence
         {
-            CompilationSucceeded = compiled,
-            TestsExecuted = ran,
+            Compiled = compiled,
+            TestsRan = ran,
             AllTestsPassed = passed,
             CoverageImproved = improved,
-            CoverageImprovement = improvement
+            CoverageChange = improvement
         };
 
         Assert.Equal(expected, OutcomeRules.RejectionReason(
-            validation, new TestAcceptanceConfig { MinCoverageImprovement = 0.1 }));
+            attempt, new TestAcceptanceConfig { MinCoverageImprovement = 0.1 }));
     }
 
     [Theory]

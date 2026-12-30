@@ -1,4 +1,7 @@
 using System.Text;
+using TestMap.Models.Configuration;
+using TestMap.Models.Experiment;
+using TestMap.Services.Tasks;
 
 namespace TestMap.Rules;
 
@@ -46,6 +49,15 @@ public static class RulesPage
 
     private const string Outcome = "These read the log and the measurements of a run.";
 
+    private const string Tasks = """
+                                 A task is what models and agents are asked to do. It says what it works on, what makes one of those eligible,
+                                 what an attempt may change, and when it succeeded. Each is defined once, in `Services/Tasks`, and a config only
+                                 [picks it by its name](../CONFIG.md#tasks). So success means the same in every study, and for models and agents.
+
+                                 The name is saved with each experiment, each item of it, each thing that was looked at, each saved list and each
+                                 row of the results, always as `task`.
+                                 """;
+
     public static string Write()
     {
         var page = new StringBuilder();
@@ -54,6 +66,9 @@ public static class RulesPage
             page.Append($"- **{TitleOf(group.Key)}:** ")
                 .AppendJoin(", ", group.Select(x => $"[{x.Rule.Id}](#{x.Rule.Id})"))
                 .Append('\n');
+        page.Append("- **[Tasks](#tasks):** ")
+            .AppendJoin(", ", TaskCatalog.BuiltIn.All.Select(x => $"[{x.Name}](#{x.Name})"))
+            .Append('\n');
         page.Append("- [Known failure messages](#known-failure-messages)\n- [Versions](#versions)\n");
 
         foreach (var group in RuleCatalog.All.GroupBy(x => x.Rule.Group))
@@ -62,6 +77,7 @@ public static class RulesPage
             foreach (var entry in group) WriteRule(page, entry);
         }
 
+        WriteTasks(page);
         WriteKnownFailures(page);
         WriteVersions(page);
         return page.ToString().Replace("\r\n", "\n");
@@ -75,6 +91,47 @@ public static class RulesPage
         if (entry.Rule.Notes.Length > 0) page.Append('\n');
         foreach (var note in entry.Rule.Notes) page.Append($"- {note}\n");
         page.Append($"\nSaved in: {entry.Rule.Recorded}. Decided by: `{entry.Function}`.\n");
+    }
+
+    private static void WriteTasks(StringBuilder page)
+    {
+        page.Append($"\n## Tasks\n\n{Tasks}\n");
+        foreach (var task in TaskCatalog.BuiltIn.All)
+        {
+            page.Append($"\n### {task.Name}\n\n**{task.Description.Summary}**\n\n");
+            page.Append($"- **Works on:** {NameOf(task.WorksOn)}.\n");
+            page.Append($"- **Can be chosen:** {task.Description.Candidates}\n");
+            page.Append($"- **An attempt may change:** {task.Description.Changes}\n");
+            page.Append($"- **It succeeded when:** {task.Description.Success}\n");
+            page.Append("- **Settings for choosing that it uses:** ")
+                .AppendJoin(", ", task.CandidateSettings.Order().SelectMany(NamesOf).Select(x => $"`{x}`"))
+                .Append(".\n");
+            page.Append($"- **In:** {(task.OnlyInExperiments ? "experiments only" : "experiments and `generate-tests`")}.\n");
+            page.Append($"\nDecided by: `{task.GetType().Name}`.\n");
+        }
+    }
+
+    private static string NameOf(SubjectKind subject)
+    {
+        return subject switch
+        {
+            SubjectKind.Method => "a method",
+            SubjectKind.Test => "a test",
+            SubjectKind.TestGroup => "a group of tests",
+            SubjectKind.Bug => "a known bug",
+            _ => throw new ArgumentOutOfRangeException(nameof(subject), subject, null)
+        };
+    }
+
+    private static string[] NamesOf(CandidateSetting setting)
+    {
+        return setting switch
+        {
+            CandidateSetting.SelectionStrategy => [nameof(ExperimentConfig.CandidateSelectionStrategy)],
+            CandidateSetting.CoverageThreshold =>
+                [nameof(ExperimentConfig.MinCoverageThreshold), nameof(ExperimentConfig.MaxCoverageThreshold)],
+            _ => throw new ArgumentOutOfRangeException(nameof(setting), setting, null)
+        };
     }
 
     private static void WriteKnownFailures(StringBuilder page)
@@ -93,11 +150,14 @@ public static class RulesPage
         page.Append("\n## Versions\n\n");
         page.Append("Each group has a version, which goes up when one of its rules decides differently. Every run and ");
         page.Append("every experiment is saved with all of them, as `rules_version` in `test_runs`, ");
-        page.Append("`experiment_runs` and the manifest beside the results.\n\n");
+        page.Append("`experiment_runs` and the manifest beside the results. An experiment has the version of its task too, and ");
+        page.Append("can't go on when that has changed. A run of tests doesn't, because a task changes nothing about it.\n\n");
         page.Append("| Rules | Version |\n|---|---|\n");
         foreach (var group in Enum.GetValues<RuleGroup>())
             page.Append($"| {TitleOf(group)} | `{RuleVersions.For(group)}` |\n");
         page.Append($"| [Assertions and how strong they are](../ASSERTIONS.md) | `{Models.Testing.AssertionCounts.RulesVersion}` |\n");
+        foreach (var task in TaskCatalog.BuiltIn.All)
+            page.Append($"| The task [{task.Name}](#{task.Name}) | `{RuleVersions.NameOf(task)}` |\n");
     }
 
     private static string TitleOf(RuleGroup group)

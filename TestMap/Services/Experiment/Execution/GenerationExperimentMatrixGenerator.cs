@@ -1,6 +1,7 @@
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.Testing.Generation;
+using TestMap.Services.Tasks;
 
 namespace TestMap.Services.Experiment.Execution;
 
@@ -8,13 +9,16 @@ public sealed class GenerationExperimentMatrixGenerator : IGenerationExperimentM
 {
     private readonly TestMapConfig _testMapConfig;
     private readonly IStepAblationVariantGenerator _stepAblationVariantGenerator;
+    private readonly TaskCatalog? _tasks;
 
     public GenerationExperimentMatrixGenerator(
         TestMapConfig testMapConfig,
-        IStepAblationVariantGenerator stepAblationVariantGenerator)
+        IStepAblationVariantGenerator stepAblationVariantGenerator,
+        TaskCatalog? tasks = null)
     {
         _testMapConfig = testMapConfig;
         _stepAblationVariantGenerator = stepAblationVariantGenerator;
+        _tasks = tasks;
     }
 
     public GenerationExperimentMatrix Generate(
@@ -94,7 +98,8 @@ public sealed class GenerationExperimentMatrixGenerator : IGenerationExperimentM
                         BudgetMode = budgetMode,
                         Steps = steps,
                         Temperature = config.Temperature
-                    })
+                    },
+                    _tasks)
             });
         }
 

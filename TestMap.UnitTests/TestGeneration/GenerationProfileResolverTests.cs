@@ -14,7 +14,7 @@ public sealed class GenerationProfileResolverTests
     {
         var generationConfig = new GenerationConfig
         {
-            Objective = TestGenerationObjective.TestSuiteExpansion,
+            Task = TaskNames.AddTests,
             Provider = AiProvider.OpenAi,
             Strategy = TestGenerationApproach.MetricsDriven,
             MetricsPath = MetricsDrivenPath.Mutation,
@@ -27,7 +27,7 @@ public sealed class GenerationProfileResolverTests
 
         var profile = GenerationProfileResolver.ResolveBaseProfile(generationConfig, "gpt-profile");
 
-        Assert.Equal(TestGenerationObjective.TestSuiteExpansion, profile.Objective);
+        Assert.Equal(TaskNames.AddTests, profile.Task);
         Assert.Equal(AiProvider.OpenAi, profile.Provider);
         Assert.Equal("gpt-profile", profile.ModelName);
         Assert.Equal(TestGenerationApproach.MetricsDriven, profile.Approach);
@@ -57,7 +57,7 @@ public sealed class GenerationProfileResolverTests
         };
         var experimentConfig = new ExperimentConfig
         {
-            Objective = TestGenerationObjective.TestSuiteExpansion,
+            Task = TaskNames.AddTests,
             StepErrorRetries = 3,
             StepRetryDelayMs = 750
         };

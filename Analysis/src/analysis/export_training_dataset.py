@@ -19,7 +19,7 @@ import pandas as pd
 
 from analysis.db import (
     chosen_methods, connect, _has_table, _has_column, _optional_table, get_coverage_gaps, link_columns, metric_entity,
-    mutant_rows, newest_selection, project_join, usable_member_line_coverage,
+    mutant_rows, newest_selection, project_join, task_column, usable_member_line_coverage,
 )
 from analysis.files import ensure_output_dir
 from analysis.schema import TRAINING_LABELS, TRAINING_MAPPING_FIELDS
@@ -249,7 +249,7 @@ def build_candidate_rows(conn) -> pd.DataFrame:
             ci.complexity_score AS source_complexity,
             ci.access_path_strategy,
             ci.context_evidence_kind,
-            er.objective,
+            {task_column(conn, "er")},
             CASE WHEN ci.source_test_mapping_id IS NOT NULL THEN 1 ELSE 0 END AS has_mapped_test
         FROM {chosen_methods(conn)} cm
         LEFT JOIN candidate_inventory ci ON ci.id = cm.candidate_inventory_id

@@ -6,13 +6,18 @@ namespace TestMap.Persistence.Ef.Mapping.Experiment;
 
 public static class CandidateInventoryMappingExtensions
 {
+    /// <summary>The row, with the tests of a group. The query has to include those.</summary>
     public static CandidateInventoryItem ToDomain(this CandidateInventoryEntity entity)
     {
         return new CandidateInventoryItem
         {
             Id = entity.Id,
             ExperimentRunId = entity.ExperimentRunId,
-            SourceMemberId = entity.SourceMemberId,
+            Task = entity.Task,
+            SubjectKind = Enum.Parse<SubjectKind>(entity.SubjectKind),
+            SubjectName = entity.SubjectName,
+            SubjectTestMemberIds = entity.Tests.Select(x => x.TestMemberId).Order().ToList(),
+            SourceMemberId = entity.SourceMemberId ?? 0,
             SourceTestMappingId = entity.SourceTestMappingId,
             ExistingTestMemberId = entity.ExistingTestMemberId,
             SourceMethodName = entity.SourceMethodName,
@@ -51,7 +56,11 @@ public static class CandidateInventoryMappingExtensions
         {
             Id = item.Id,
             ExperimentRunId = item.ExperimentRunId,
-            SourceMemberId = item.SourceMemberId,
+            Task = item.Task,
+            SubjectKind = item.SubjectKind.ToString(),
+            SubjectName = item.SubjectName,
+            Tests = item.SubjectTestMemberIds.Select(x => new CandidateTestEntity { TestMemberId = x }).ToList(),
+            SourceMemberId = item.SourceMemberId > 0 ? item.SourceMemberId : null,
             SourceTestMappingId = item.SourceTestMappingId,
             ExistingTestMemberId = item.ExistingTestMemberId,
             SourceMethodName = item.SourceMethodName,
