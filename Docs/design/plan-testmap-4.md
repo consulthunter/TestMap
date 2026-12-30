@@ -1,6 +1,6 @@
 # Plan: TestMap 4
 
-Status: live plan · last checked 2026-12-29 at 80b8c00 · left: the second part of step 2, step 4 after the CI reading, and steps 5 to 8
+Status: live plan · last checked 2026-12-30 at 194c28e · left: in step 4 the candidates and tasks, one database for each repository and the rest of the images, and steps 5 to 8
 
 Approved on December 27, 2026. The steps are the sub-issues of
 [#35](https://github.com/consulthunter/testmap/issues/35), which says how far each one is. This page has the
@@ -18,6 +18,8 @@ TestMap 4 makes a study cheaper to run and easier to check.
 4. **Runs that pause,** by hand or in an outage, and go on later without losing results.
 5. **Fewer settings, and pages written from the code.**
 6. **TestMap as an image,** so that a new user needs only Docker.
+7. **More than adding tests:** other methods to start from, and tasks such as removing a test smell or showing a known
+   bug.
 
 Stopping after step 3 already leaves a smaller TestMap that is easier to install. Stopping after step 5 leaves one
 that no longer builds everything twice.
@@ -27,7 +29,8 @@ that no longer builds everything twice.
 Twelve parts of TestMap were compared with what they are for: how tests and methods are labelled, traced and shown in
 prompts, how agents run, what runs share, and where the analysis lives. Five go, and the others change. That adds
 issues to steps 2, 4, 5 and 6. A second review looked at the tables of the database, and adds issues to step 4. The
-order, with the plan's own #99, #100 and #101 in it:
+order, with the plan's own #99, #100 and #101 in it. Rows 6, 11, and 14 to 17 came on December 30, for more kinds of
+methods and tasks:
 
 | | What | Issue |
 |---|---|---|
@@ -36,16 +39,25 @@ order, with the plan's own #99, #100 and #101 in it:
 | 3 | test frameworks and test projects from the project itself, beside the small runner | [#107](https://github.com/consulthunter/testmap/issues/107), [#99](https://github.com/consulthunter/testmap/issues/99) |
 | 4 | right links from tests to methods, and types told apart | [#108](https://github.com/consulthunter/testmap/issues/108), [#115](https://github.com/consulthunter/testmap/issues/115) |
 | 5 | the tables: links that are checked, rows that stay, mutants, attempts and selections | [#116](https://github.com/consulthunter/testmap/issues/116) to [#120](https://github.com/consulthunter/testmap/issues/120) |
-| 6 | one database for each repository | [#100](https://github.com/consulthunter/testmap/issues/100) |
-| 7 | close the gaps with shared files, and then repositories side by side | [#109](https://github.com/consulthunter/testmap/issues/109), [#101](https://github.com/consulthunter/testmap/issues/101) |
-| 8 | one function that measures a patch | first part of [#27](https://github.com/consulthunter/testmap/issues/27) |
-| 9 | agents in the repository's own image | [#59](https://github.com/consulthunter/testmap/issues/59) |
-| 10 | the generator and the experiments as projects of their own | second part of [#27](https://github.com/consulthunter/testmap/issues/27) |
-| 11 | the export for the analysis, and then the analysis in its own repository | [#110](https://github.com/consulthunter/testmap/issues/110) |
+| 6 | every test that kills a mutant, one definition for each task, and mutation gaps | [#139](https://github.com/consulthunter/testmap/issues/139), [#140](https://github.com/consulthunter/testmap/issues/140), [#141](https://github.com/consulthunter/testmap/issues/141) |
+| 7 | one database for each repository | [#100](https://github.com/consulthunter/testmap/issues/100) |
+| 8 | close the gaps with shared files, and then repositories side by side | [#109](https://github.com/consulthunter/testmap/issues/109), [#101](https://github.com/consulthunter/testmap/issues/101) |
+| 9 | one function that measures a patch | first part of [#27](https://github.com/consulthunter/testmap/issues/27) |
+| 10 | agents in the repository's own image | [#59](https://github.com/consulthunter/testmap/issues/59) |
+| 11 | methods that no test reaches yet | [#142](https://github.com/consulthunter/testmap/issues/142) |
+| 12 | the generator and the experiments as projects of their own | second part of [#27](https://github.com/consulthunter/testmap/issues/27) |
+| 13 | the export for the analysis, and then the analysis in its own repository | [#110](https://github.com/consulthunter/testmap/issues/110) |
+| 14 | removing test smells | [#143](https://github.com/consulthunter/testmap/issues/143) |
+| 15 | redundant tests: find them, and then merge or remove them | [#144](https://github.com/consulthunter/testmap/issues/144), [#145](https://github.com/consulthunter/testmap/issues/145) |
+| 16 | known bugs, and tests that show them | [#146](https://github.com/consulthunter/testmap/issues/146), [#147](https://github.com/consulthunter/testmap/issues/147) |
+| 17 | tests prepared for a pull request to the original repository | [#148](https://github.com/consulthunter/testmap/issues/148) |
 
-Rows 1 to 5 change prompts, examples, which methods can be chosen or what is saved, so they come before any study with
-version 4. Rows 2 to 5 also come before #100: a saved database is used again only while its layout is the same, so
+Rows 1 to 6 change prompts, examples, which methods can be chosen or what is saved, so they come before any study with
+version 4. Rows 2 to 6 also come before #100: a saved database is used again only while its layout is the same, so
 each later change of the layout means collecting every repository again.
+
+Rows 11 and 14 to 16 aren't needed for a study that adds tests to methods that have some. They can move: finding
+redundant tests (#144) needs only row 6. The tasks need rows 6 and 9, and known bugs also row 7.
 
 ## Version 3 and version 4
 
@@ -338,9 +350,25 @@ rows, and another 53 columns hold an id that nothing checks.** Of the 34 tables,
 A database that an earlier build of version 4 made is refused and not converted, since no study has run with
 version 4.
 
+### Candidates and tasks, before a collection is kept
+
+After the tables and before #100. **Today** there is one task, adding tests, and it is spread over the code that chooses,
+edits and judges. A method qualifies by its line coverage, and mutants only change the order.
+
+- **Every test that kills a mutant** ([#139](https://github.com/consulthunter/testmap/issues/139)). TestMap starts Stryker without
+  `--disable-bail`, and [Stryker then stops at the first failing
+  test](https://github.com/stryker-mutator/stryker-net/blob/master/docs/configuration.md). So the saved list of killing tests
+  can be incomplete, and redundant tests can't be found from it. How much longer a run takes is measured first.
+- **One definition for each task** ([#140](https://github.com/consulthunter/testmap/issues/140)): what it works on, what makes one
+  eligible, what an attempt may change, and when it succeeded. Adding tests is the first one and stays as it is. The layout
+  gets room for a test, a group of tests or a bug, where only a method fits now.
+- **Mutation gaps** ([#141](https://github.com/consulthunter/testmap/issues/141)). A method whose lines are all covered, but whose
+  mutants survive, can be chosen too. Methods are drawn from each kind of gap by itself, with a fixed seed, and every
+  experiment saves its list.
+
 ### One database for each repository ([#100](https://github.com/consulthunter/testmap/issues/100))
 
-After #99, #107, #108 and the tables above. The database of a repository holds what was collected from it and what an experiment did with it, in the output
+After #99, #107, #108, the tables and the candidates and tasks above. The database of a repository holds what was collected from it and what an experiment did with it, in the output
 folder of the run. So a study with a new output folder collects everything again, also after #49.
 
 - What is collected goes into a database of its own, kept with the saved image. **Once it is complete, nothing writes to
@@ -483,6 +511,36 @@ study. TestMap gets a command that writes plain tables with a version, and the a
 - The page about the result columns stays here, with a small command that sums up a run.
 - The files stay in this repository's public history.
 
+### More tasks
+
+After the definition of a task (#140), and all but the search for redundant tests after the one function that measures a
+patch. Each task has its own rule for success, because a number that goes up fits only the first one.
+
+| Task | Works on | It succeeds when | Issue |
+|---|---|---|---|
+| add tests | a method | coverage or the mutation score goes up, and all tests pass | as today |
+| the same, without tests to start from | a method that no test reaches | the same, reported by itself | [#142](https://github.com/consulthunter/testmap/issues/142) |
+| remove a test smell | a test | the smell is gone, none is new, and no covered line and no killed mutant is lost | [#143](https://github.com/consulthunter/testmap/issues/143) |
+| merge or remove redundant tests | a group of tests | the group is smaller, and nothing is lost | [#145](https://github.com/consulthunter/testmap/issues/145) |
+| show a known bug | an issue and the code before its fix | a test fails before the fix and passes with it | [#147](https://github.com/consulthunter/testmap/issues/147) |
+
+- **Methods without tests** start with those that have a test project. Gains from nothing are easier, so they are never mixed
+  with the others in a result.
+- **Redundant tests** are first found without a model ([#144](https://github.com/consulthunter/testmap/issues/144)), from the tests that
+  reached and killed each mutant. Coverage alone isn't enough: in [a study of 18 Java
+  projects](https://mir.cs.illinois.edu/gyori/pubs/fse14reduction.pdf), making suites smaller by statement coverage lost up to
+  20.5 % of the killed mutants. Being redundant belongs to a set: of two equal tests, only one can go.
+- **Test smells** need the guard in the table. [A study with Python and Java](https://arxiv.org/pdf/2506.07594) saw models add
+  other smells, and often lose coverage.
+- **Known bugs** ([#146](https://github.com/consulthunter/testmap/issues/146)) come from
+  [SWE-Sharp-Bench](https://arxiv.org/html/2511.02352v3): 150 tasks from 17 C# repositories, where agents write the fix. Here
+  they write the test. [Multi-SWT-Bench](https://arxiv.org/pdf/2609.34752) does that for eight languages without C#. A bug
+  counts only when its known tests fail before the fix and pass with it in TestMap's own image.
+
+**Tests for the original repositories** ([#148](https://github.com/consulthunter/testmap/issues/148)). TestMap prepares a branch and a
+text, and a person reads them and opens the pull request. TestMap never sends anything itself. That this is what "tests in the
+upstream" means is an assumption.
+
 ## Step 7: Install
 
 **TestMap as an image that uses the Docker of the machine**
@@ -522,6 +580,10 @@ repositories fail and why: a few common causes are cheaper to fix in the recipe.
 | Which tests killed a mutant | saved for every attempt, not only for the baseline |
 | Saved lists of methods | a file of the study, not tables |
 
+| Decided on December 30, 2026 | |
+|---|---|
+| More kinds of methods and tasks | part of this plan, in the order of the table at the top |
+
 **Not planned:** languages other than C#, and scores for choosing repositories.
 
 ## Not checked
@@ -531,4 +593,6 @@ repositories fail and why: a few common causes are cheaper to fix in the recipe.
 - How many repositories build with the recipe of step 4. The trial will say.
 - How tests behave on their own .NET version compared with .NET 10.
 - An agent with a real model, a Python tool, and Docker Desktop with the image of the tools.
+- How much longer Stryker runs with `--disable-bail`, and whether every mutant keeps its status.
+- How many of the bugs of SWE-Sharp-Bench replay in TestMap's images, and the license of its data.
 - TestMap itself in a container. The design comes from its code and Docker's documentation.
