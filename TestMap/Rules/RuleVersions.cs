@@ -11,10 +11,11 @@ public static class RuleVersions
     public const string Tests = "tests-2";
     public const string Environment = "environment-7";
     public const string Selection = "selection-5";
+    public const string Tasks = "tasks-1";
     public const string Outcome = "outcome-2";
 
     /// <summary>Every version in one text, as it is saved with a run.</summary>
-    public const string All = $"{Tests} {Environment} {Selection} {Outcome} {AssertionCounts.RulesVersion}";
+    public const string All = $"{Tests} {Environment} {Selection} {Tasks} {Outcome} {AssertionCounts.RulesVersion}";
 
     public static string For(RuleGroup group)
     {
@@ -23,6 +24,7 @@ public static class RuleVersions
             RuleGroup.Tests => Tests,
             RuleGroup.Environment => Environment,
             RuleGroup.Selection => Selection,
+            RuleGroup.Tasks => Tasks,
             RuleGroup.Outcome => Outcome,
             _ => throw new ArgumentOutOfRangeException(nameof(group), group, null)
         };

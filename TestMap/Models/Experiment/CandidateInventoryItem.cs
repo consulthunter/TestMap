@@ -8,7 +8,15 @@ public class CandidateInventoryItem
 
     /// <summary>The experiment that looked at the method. Null when no experiment did, but a collection.</summary>
     public int? ExperimentRunId { get; set; }
-    public int SourceMemberId { get; set; }
+
+    /// <summary>The name of the task that it was looked at for.</summary>
+    public string Objective { get; set; } = TestGenerationObjective.TestSuiteExpansion;
+    public TaskTargetKind TargetKind { get; set; } = TaskTargetKind.Method;
+    public string TargetName { get; set; } = string.Empty;
+    public List<int> TargetTestMemberIds { get; set; } = [];
+
+    /// <summary>Null when the target isn't a method.</summary>
+    public int? SourceMemberId { get; set; }
     public int? SourceTestMappingId { get; set; }
     public int? ExistingTestMemberId { get; set; }
     public string SourceMethodName { get; set; } = string.Empty;

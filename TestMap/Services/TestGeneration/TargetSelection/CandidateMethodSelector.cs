@@ -34,16 +34,16 @@ public sealed class CandidateMethodSelector
     {
         _context.Project.Logger?.Information(
             "Selecting candidate methods with coverage between {MinCoverage:P} and {MaxCoverage:P}",
-            config.MinCoverageThreshold,
-            config.MaxCoverageThreshold);
+            config.CoverageRange().Min,
+            config.CoverageRange().Max);
 
         var targetSelection = ResolveTargetSelectionConfig(config);
         var candidateRows = await LoadCoverageCandidatePoolAsync(
-            config.MinCoverageThreshold,
-            config.MaxCoverageThreshold,
+            config.CoverageRange().Min,
+            config.CoverageRange().Max,
             cancellationToken);
 
-        if (!_strategies.TryGetValue(targetSelection.Strategy, out var strategy))
+        if (!_strategies.TryGetValue(targetSelection.Strategy!.Value, out var strategy))
             throw new InvalidOperationException(
                 $"No candidate selection strategy is registered for '{targetSelection.Strategy}'.");
 
@@ -67,7 +67,7 @@ public sealed class CandidateMethodSelector
     private TargetSelectionConfig ResolveTargetSelectionConfig(ExperimentConfig config)
     {
         var configuredSelection = _config.TestingConfig.GenerationConfig.TargetSelection;
-        var strategy = config.CandidateSelectionStrategy ?? configuredSelection.Strategy;
+        var strategy = config.CandidateSelectionStrategy ?? configuredSelection.Strategy ?? TargetSelectionStrategy.Existing;
 
         return new TargetSelectionConfig
         {

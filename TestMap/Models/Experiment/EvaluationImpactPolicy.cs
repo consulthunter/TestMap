@@ -26,25 +26,39 @@ public static class EvaluationImpactPolicy
         double? coverageDelta,
         double? mutationScoreDelta)
     {
+        return Evaluate(
+            validatedSuccess, coverageDelta, mutationScoreDelta,
+            coverageDelta.HasValue || mutationScoreDelta.HasValue
+                ? coverageDelta is >= CoverageNoiseFloor || mutationScoreDelta is >= MutationNoiseFloor
+                : null);
+    }
+
+    /// <param name="reached">Whether the attempt did what its task is for. Null when the measurements can't tell.</param>
+    public static EvaluationImpactDecision Evaluate(
+        bool validatedSuccess,
+        double? coverageDelta,
+        double? mutationScoreDelta,
+        bool? reached)
+    {
         var coverageEvaluable = coverageDelta.HasValue;
         var mutationEvaluable = mutationScoreDelta.HasValue;
-        var impactEvaluable = coverageEvaluable || mutationEvaluable;
         var coverageImproved = coverageDelta is >= CoverageNoiseFloor;
         var mutationImproved = mutationScoreDelta is >= MutationNoiseFloor;
         var metricImproved = coverageImproved || mutationImproved;
-        var evidencePositive = validatedSuccess && metricImproved;
+        var evidencePositive = validatedSuccess && reached == true;
 
         return new EvaluationImpactDecision(
             validatedSuccess,
             coverageEvaluable,
             mutationEvaluable,
-            impactEvaluable,
+            reached.HasValue,
             coverageImproved,
             mutationImproved,
             metricImproved,
             evidencePositive,
-            validatedSuccess && impactEvaluable && !metricImproved,
-            evidencePositive ? true : impactEvaluable ? false : null);
+            validatedSuccess && reached == false,
+            evidencePositive ? true : reached.HasValue ? false : null,
+            reached);
     }
 }
 
@@ -58,4 +72,5 @@ public sealed record EvaluationImpactDecision(
     bool MetricImproved,
     bool ValidatedEvidencePositive,
     bool ValidatedLowImpact,
-    bool? PositiveImpact);
+    bool? PositiveImpact,
+    bool? Reached);

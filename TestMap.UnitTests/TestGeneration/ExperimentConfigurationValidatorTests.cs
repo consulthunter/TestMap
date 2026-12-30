@@ -2,6 +2,7 @@ using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Services.Experiment.Execution;
+using TestMap.Services.TestGeneration.Tasks;
 
 namespace TestMap.UnitTests.TestGeneration;
 
@@ -15,7 +16,7 @@ public sealed class ExperimentConfigurationValidatorTests
         config.Approaches = [];
 
         var ex = Assert.Throws<InvalidOperationException>(
-            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config));
+            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config, TaskCatalog.BuiltIn));
 
         Assert.Contains("Approaches", ex.Message, StringComparison.Ordinal);
     }
@@ -28,7 +29,7 @@ public sealed class ExperimentConfigurationValidatorTests
         config.Resume.RewriteResultsFileOnResume = true;
 
         var ex = Assert.Throws<InvalidOperationException>(
-            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config));
+            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config, TaskCatalog.BuiltIn));
 
         Assert.Contains("append-only", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -41,7 +42,9 @@ public sealed class ExperimentConfigurationValidatorTests
             () => ExperimentConfigurationValidator.ValidateGenerationConfig(
                 TestGenerationObjective.TestSuiteExpansion,
                 TestGenerationApproach.ActionAware,
-                TestActionExecutorMode.BasicExtension));
+                TestActionExecutorMode.BasicExtension,
+                new ExperimentConfig(),
+                TaskCatalog.BuiltIn));
 
         Assert.Contains("not supported", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -54,7 +57,9 @@ public sealed class ExperimentConfigurationValidatorTests
             () => ExperimentConfigurationValidator.ValidateGenerationConfig(
                 TestGenerationObjective.TestSuiteExpansion,
                 TestGenerationApproach.MetricsDriven,
-                TestActionExecutorMode.ActionAware));
+                TestActionExecutorMode.ActionAware,
+                new ExperimentConfig(),
+                TaskCatalog.BuiltIn));
 
         Assert.Contains("requires executor", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -66,7 +71,9 @@ public sealed class ExperimentConfigurationValidatorTests
         ExperimentConfigurationValidator.ValidateGenerationConfig(
             TestGenerationObjective.TestSuiteExpansion,
             TestGenerationApproach.MetricsDriven,
-            TestActionExecutorMode.BasicExtension);
+            TestActionExecutorMode.BasicExtension,
+                new ExperimentConfig(),
+                TaskCatalog.BuiltIn);
     }
 
     [Fact]
@@ -77,7 +84,7 @@ public sealed class ExperimentConfigurationValidatorTests
         config.CandidateCohort.Mode = CandidateCohortMode.Create;
 
         var exception = Assert.Throws<InvalidOperationException>(
-            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config));
+            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config, TaskCatalog.BuiltIn));
 
         Assert.Contains("CandidateCohort.Id", exception.Message, StringComparison.Ordinal);
     }
@@ -94,7 +101,7 @@ public sealed class ExperimentConfigurationValidatorTests
         var config = ValidExperimentConfig();
         config.CandidateCohort = new CandidateCohortConfig { Id = id, Mode = CandidateCohortMode.Create };
 
-        var validate = () => ExperimentConfigurationValidator.ValidateMatrixSettings(config);
+        var validate = () => ExperimentConfigurationValidator.ValidateMatrixSettings(config, TaskCatalog.BuiltIn);
 
         if (allowed) validate();
         else Assert.Contains("name of a folder", Assert.Throws<InvalidOperationException>(validate).Message);
@@ -113,7 +120,7 @@ public sealed class ExperimentConfigurationValidatorTests
         };
 
         var exception = Assert.Throws<InvalidOperationException>(
-            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config));
+            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config, TaskCatalog.BuiltIn));
 
         Assert.Contains("the saved list has the order", exception.Message, StringComparison.OrdinalIgnoreCase);
     }

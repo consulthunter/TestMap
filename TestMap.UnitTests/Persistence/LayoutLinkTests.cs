@@ -1,12 +1,14 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TestMap.Models.Code;
+using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
 using TestMap.Persistence.Ef.Entities.Testing;
+using TestMap.Persistence.Ef.Repositories.Experiment;
 
 namespace TestMap.UnitTests.Persistence;
 
@@ -168,6 +170,35 @@ public sealed class LayoutLinkTests : IAsyncLifetime
             """);
 
         Assert.Equal(["M:A.M|0.5|4|Passed|tests/T.csproj"], rows);
+    }
+
+    /// <summary>A task can choose something else than a method. The selection, the choice and the attempts know what it was.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(TaskTargetKind.Test, new[] { Test })]
+    [InlineData(TaskTargetKind.TestGroup, new[] { Test, Method })]
+    [InlineData(TaskTargetKind.Bug, new int[0])]
+    public async Task ATarget_CanBeATestAGroupOfTestsOrABug(TaskTargetKind kind, int[] tests)
+    {
+        _db.Add(new ExperimentRunEntity { Id = 2 });
+        await _db.SaveChangesAsync();
+        var selected = Assert.Single(await new CandidateInventoryRepository(_db).SaveSelectionAsync(2,
+            [new CandidateInventoryItem { Objective = "Other", TargetKind = kind, TargetName = "one", TargetTestMemberIds = [.. tests] }]));
+        var candidates = new CandidateMethodRepository(_db);
+        var id = await candidates.InsertAsync(new CandidateMethod { ExperimentRunId = 2, CandidateInventoryId = selected.Id });
+        _db.Add(new ExperimentMatrixWorkItemEntity
+        {
+            ExperimentRunId = 2, CandidateMethodId = id, MemberId = tests.Length == 0 ? null : tests[0], Objective = "Other",
+            StableKey = "g|r|c|Other|x"
+        });
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        var read = Assert.Single(await candidates.GetForResumeGroupAsync(["g|r|c|Other|"]));
+
+        Assert.Equal(("Other", kind, "one"), (read.Objective, read.TargetKind, read.TargetName));
+        Assert.Equal(tests, read.TargetTestMemberIds);
+        Assert.Equal(tests.FirstOrDefault(), read.MemberId);
     }
 
     private async Task SeedAsync()

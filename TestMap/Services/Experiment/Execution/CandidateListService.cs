@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Experiment;
+using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
 using TestMap.Rules;
@@ -68,7 +69,10 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
         if (methods.Count == 0)
             throw new InvalidOperationException(
                 $"The list '{name}' can't be saved, because no method was chosen.");
-        if (methods.FirstOrDefault(x => !x.ExistingTestMemberId.HasValue) is { } without)
+        if (methods.FirstOrDefault(x => x.TargetKind is TaskTargetKind.TestGroup or TaskTargetKind.Bug) is { } other)
+            throw new InvalidOperationException(
+                $"The list '{name}' can't have '{other.TargetName}'. A list holds methods and tests.");
+        if (methods.FirstOrDefault(x => x.TargetKind == TaskTargetKind.Method && !x.ExistingTestMemberId.HasValue) is { } without)
             throw new InvalidOperationException(
                 $"The list '{name}' can't have '{without.MethodName}', because it has no link to a test. " +
                 "An experiment needs one to compare with.");
@@ -166,12 +170,13 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
     {
         return new CandidateListSelection
         {
-            Objective = config.Objective.ToString(),
+            Objective = config.Objective,
             Strategy = (config.CandidateSelectionStrategy ??
-                        rootConfig.TestingConfig.GenerationConfig.TargetSelection.Strategy).ToString(),
+                        rootConfig.TestingConfig.GenerationConfig.TargetSelection.Strategy ??
+                        TargetSelectionStrategy.Existing).ToString(),
             CandidateLimit = config.CandidateLimit,
-            MinCoverage = config.MinCoverageThreshold,
-            MaxCoverage = config.MaxCoverageThreshold,
+            MinCoverage = config.CoverageRange().Min,
+            MaxCoverage = config.CoverageRange().Max,
             RandomSeed = config.CandidateCohort.Randomize ? config.CandidateCohort.RandomSeed : null,
             Rules = RuleVersions.Selection
         };

@@ -1,19 +1,16 @@
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Testing.Generation;
-using TestMap.Services.TestGeneration;
+using TestMap.Services.TestGeneration.Tasks;
 
 namespace TestMap.Services.Experiment.Execution;
 
 public static class ExperimentConfigurationValidator
 {
-    public static void ValidateMatrixSettings(ExperimentConfig config)
+    public static void ValidateMatrixSettings(ExperimentConfig config, TaskCatalog tasks)
     {
         ArgumentNullException.ThrowIfNull(config);
-        GenerationObjectivePolicy.Validate(
-            config.Objective,
-            config.Approaches ?? [],
-            GenerationObjectivePolicy.ResolveExecutor(config.Objective));
+        tasks.Require(config.Objective, TaskUse.Experiments, config.Approaches ?? [], config);
 
         if (config.Approaches == null || config.Approaches.Count == 0)
             throw new InvalidOperationException("ExperimentConfig.Approaches must contain at least one approach.");
@@ -102,10 +99,17 @@ public static class ExperimentConfigurationValidator
     }
 
     public static void ValidateGenerationConfig(
-        TestGenerationObjective objective,
+        string objective,
         TestGenerationApproach approach,
-        TestActionExecutorMode configuredExecutor)
+        TestActionExecutorMode configuredExecutor,
+        ExperimentConfig selection,
+        TaskCatalog tasks)
     {
-        GenerationObjectivePolicy.Validate(objective, [approach], configuredExecutor);
+        var task = tasks.Require(
+            objective, TaskUse.GenerateTests, [approach], selection);
+        if (configuredExecutor != task.Executor)
+            throw new InvalidOperationException(
+                $"The task '{task.Name}' requires executor '{task.Executor}'. Configured executor " +
+                $"'{configuredExecutor}' is reserved for another task.");
     }
 }

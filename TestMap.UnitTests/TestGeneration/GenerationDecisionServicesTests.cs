@@ -1,3 +1,4 @@
+using TestMap.Services.TestGeneration.Tasks;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Rules;
@@ -29,7 +30,8 @@ public sealed class GenerationDecisionServicesTests
                 CoverageImprovement = 0.12
             },
             null!,
-            MetricsDrivenPath.Coverage);
+            MetricsDrivenPath.Coverage,
+            AddTestsTask.Definition);
 
         Assert.True(result.CodeExtracted);
         Assert.True(result.CompilationSucceeded);
@@ -70,7 +72,8 @@ public sealed class GenerationDecisionServicesTests
                 FailureKind = TestFailureKind.Compilation
             },
             null!,
-            MetricsDrivenPath.Coverage);
+            MetricsDrivenPath.Coverage,
+            AddTestsTask.Definition);
 
         Assert.Equal(GenerationValidationOutcome.Failed, result.Outcome);
         Assert.Equal(GenerationValidationFailureClass.Infrastructure, result.FailureClass);
@@ -95,7 +98,8 @@ public sealed class GenerationDecisionServicesTests
                 FailureKind = TestFailureKind.Generation
             },
             null!,
-            MetricsDrivenPath.Coverage);
+            MetricsDrivenPath.Coverage,
+            AddTestsTask.Definition);
 
         Assert.Equal(GenerationValidationOutcome.Failed, result.Outcome);
         Assert.Equal(GenerationValidationFailureClass.BadInsertion, result.FailureClass);
@@ -122,7 +126,8 @@ public sealed class GenerationDecisionServicesTests
                 FailureCategory = GenerationValidationFailureClass.MalformedGeneratedCode.ToString()
             },
             null!,
-            MetricsDrivenPath.Coverage);
+            MetricsDrivenPath.Coverage,
+            AddTestsTask.Definition);
 
         Assert.Equal(GenerationValidationOutcome.Failed, result.Outcome);
         Assert.Equal(GenerationValidationFailureClass.MalformedGeneratedCode, result.FailureClass);
@@ -147,7 +152,8 @@ public sealed class GenerationDecisionServicesTests
                 CoverageImprovement = 0.12
             },
             CreateContextWithAccessPath(MemberVisibility.Private, TestAccessStrategy.PublicCallerPath),
-            MetricsDrivenPath.Coverage);
+            MetricsDrivenPath.Coverage,
+            AddTestsTask.Definition);
 
         Assert.Equal(GenerationValidationOutcome.Passed, result.Outcome);
         Assert.Null(result.FailureClass);
@@ -178,7 +184,8 @@ public sealed class GenerationDecisionServicesTests
                 RequireAllTestsPass = true,
                 RequireCoverageImprovement = true,
                 MinCoverageImprovement = 0.05
-            });
+            },
+            AddTestsTask.Definition);
 
         Assert.False(result.Accepted);
         Assert.Equal("Coverage did not improve enough.", result.Reason);
@@ -267,7 +274,8 @@ public sealed class GenerationDecisionServicesTests
                 RequireAllTestsPass = true,
                 RequireCoverageImprovement = true,
                 MinCoverageImprovement = 0.05
-            });
+            },
+            AddTestsTask.Definition);
 
         Assert.True(result.Accepted);
         Assert.Equal("Accepted.", result.Reason);

@@ -12,6 +12,10 @@ public static class CandidateInventoryMappingExtensions
         {
             Id = entity.Id,
             ExperimentRunId = entity.ExperimentRunId,
+            Objective = entity.Objective,
+            TargetKind = Enum.Parse<TaskTargetKind>(entity.TargetKind),
+            TargetName = entity.TargetName,
+            TargetTestMemberIds = entity.TargetTests.OrderBy(x => x.Id).Select(x => x.TestMemberId).ToList(),
             SourceMemberId = entity.SourceMemberId,
             SourceTestMappingId = entity.SourceTestMappingId,
             ExistingTestMemberId = entity.ExistingTestMemberId,
@@ -51,6 +55,10 @@ public static class CandidateInventoryMappingExtensions
         {
             Id = item.Id,
             ExperimentRunId = item.ExperimentRunId,
+            Objective = item.Objective,
+            TargetKind = item.TargetKind.ToString(),
+            TargetName = item.TargetName,
+            TargetTests = item.TargetTestMemberIds.Select(x => new CandidateTargetTestEntity { TestMemberId = x }).ToList(),
             SourceMemberId = item.SourceMemberId,
             SourceTestMappingId = item.SourceTestMappingId,
             ExistingTestMemberId = item.ExistingTestMemberId,

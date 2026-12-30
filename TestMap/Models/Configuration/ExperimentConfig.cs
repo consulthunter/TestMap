@@ -9,7 +9,8 @@ namespace TestMap.Models.Configuration;
 /// </summary>
 public class ExperimentConfig
 {
-    public TestGenerationObjective Objective { get; set; } = TestGenerationObjective.TestSuiteExpansion;
+    /// <summary>The name of the task that all models and agents of the experiment get.</summary>
+    public string Objective { get; set; } = TestGenerationObjective.TestSuiteExpansion;
     public TargetSelectionStrategy? CandidateSelectionStrategy { get; set; }
     public List<TestGenerationApproach> Approaches { get; set; } =
     [
@@ -42,8 +43,18 @@ public class ExperimentConfig
     /// </summary>
     public List<ExperimentLlmArmConfig> LlmArms { get; set; } = new();
     public int CandidateLimit { get; set; } = 3;
-    public double MinCoverageThreshold { get; set; } = 0.0;
-    public double MaxCoverageThreshold { get; set; } = 0.99;
+
+    /// <summary>The lowest line coverage of a method that can be chosen. 0 when it isn't set.</summary>
+    public double? MinCoverageThreshold { get; set; }
+
+    /// <summary>The highest line coverage of a method that can be chosen. 0.99 when it isn't set.</summary>
+    public double? MaxCoverageThreshold { get; set; }
+
+    public (double Min, double Max) CoverageRange()
+    {
+        return (MinCoverageThreshold ?? 0.0, MaxCoverageThreshold ?? 0.99);
+    }
+
     public string? OutputPath { get; set; }
     public bool IncludeDetailedErrors { get; set; } = true;
     public int StepErrorRetries { get; set; } = 0;

@@ -16,7 +16,10 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
 
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.ExperimentRunId).HasColumnName("experiment_run_id");
-        builder.Property(x => x.SourceMemberId).HasColumnName("source_member_id").IsRequired();
+        builder.Property(x => x.Objective).HasColumnName("objective").IsRequired();
+        builder.Property(x => x.TargetKind).HasColumnName("target_kind").IsRequired();
+        builder.Property(x => x.TargetName).HasColumnName("target_name").IsRequired();
+        builder.Property(x => x.SourceMemberId).HasColumnName("source_member_id");
         builder.Property(x => x.SourceTestMappingId).HasColumnName("source_test_mapping_id");
         builder.Property(x => x.ExistingTestMemberId).HasColumnName("existing_test_member_id");
         builder.Property(x => x.SourceMethodName).HasColumnName("source_method_name").IsRequired();
@@ -44,6 +47,10 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
         builder.HasIndex(x => new { x.ExperimentRunId, x.SourceMemberId }).IsUnique();
         builder.HasIndex(x => x.SourceTestMappingId);
 
+        builder.HasMany(x => x.TargetTests)
+            .WithOne()
+            .HasForeignKey(x => x.CandidateInventoryId)
+            .OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(x => x.SourceTestMapping)
             .WithMany()
             .HasForeignKey(x => x.SourceTestMappingId)

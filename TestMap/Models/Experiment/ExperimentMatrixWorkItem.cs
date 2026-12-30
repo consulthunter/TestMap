@@ -13,7 +13,7 @@ public class ExperimentMatrixWorkItem
     public string Status { get; set; } = ExperimentMatrixWorkItemStatus.Pending;
     public AiProvider Provider { get; set; }
     public string ModelName { get; set; } = string.Empty;
-    public TestGenerationObjective Objective { get; set; } = TestGenerationObjective.TestSuiteExpansion;
+    public string Objective { get; set; } = TestGenerationObjective.TestSuiteExpansion;
     public TestGenerationApproach Approach { get; set; }
     public MetricsDrivenPath? MetricsPath { get; set; }
     public GenerationContextMode ContextMode { get; set; }

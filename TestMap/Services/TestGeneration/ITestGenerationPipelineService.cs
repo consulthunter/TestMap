@@ -36,7 +36,7 @@ public interface ITestGenerationPipelineService
 /// </summary>
 public class TestGenerationRequest
 {
-    public TestGenerationObjective Objective { get; init; } = TestGenerationObjective.TestSuiteExpansion;
+    public string Objective { get; init; } = TestGenerationObjective.TestSuiteExpansion;
     public TestGenerationApproach Approach { get; init; } = TestGenerationApproach.MetricsDriven;
     public MetricsDrivenPath? MetricsPath { get; init; }
     public GenerationContextMode ContextMode { get; init; } = GenerationContextMode.ChainedHistory;
@@ -98,7 +98,7 @@ public class TestGenerationRequest
 /// </summary>
 public class TestRepairRequest
 {
-    public TestGenerationObjective Objective { get; init; } = TestGenerationObjective.TestSuiteExpansion;
+    public string Objective { get; init; } = TestGenerationObjective.TestSuiteExpansion;
     public TestGenerationApproach Approach { get; init; } = TestGenerationApproach.MetricsDriven;
     public MetricsDrivenPath? MetricsPath { get; init; }
     public GenerationContextMode ContextMode { get; init; } = GenerationContextMode.ChainedHistory;

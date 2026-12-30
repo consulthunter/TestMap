@@ -81,6 +81,7 @@ public static class OutcomeRules
         Notes =
         [
             "The rule [impact](#impact) says what better means.",
+            "Getting better is what adding tests is for. Another task has its own rule in this place: see [Tasks](#tasks).",
             "All tests of the test project run, not only the new one.",
             "An agent's attempt gets the same labels from `ToolPostAttemptMeasurementService.Classify`, with one " +
             "difference in what passing means: there a skipped test is fine, and for a model's test it counts as " +

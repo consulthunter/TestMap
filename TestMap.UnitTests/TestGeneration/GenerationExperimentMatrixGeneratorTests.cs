@@ -3,6 +3,7 @@ using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Services.Experiment.Execution;
+using TestMap.Services.TestGeneration.Tasks;
 
 namespace TestMap.UnitTests.TestGeneration;
 
@@ -15,7 +16,7 @@ public sealed class GenerationExperimentMatrixGeneratorTests
         var config = new TestMapConfig();
         config.AiProviderConfig.OpenAi.Model = "gpt-test";
         config.TestingConfig.GenerationConfig.Steps.EnableScenario = false;
-        var generator = new GenerationExperimentMatrixGenerator(config, new StepAblationVariantGenerator());
+        var generator = new GenerationExperimentMatrixGenerator(config, new StepAblationVariantGenerator(), TaskCatalog.BuiltIn);
 
         var matrix = generator.Generate(
             new ExperimentConfig

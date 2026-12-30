@@ -93,6 +93,11 @@ construction.
 
 ## 5. Candidate Selection
 
+Each experiment has one task, and the config names it. A task says what it works on (a method, a test, a group of tests or
+a bug), what can be chosen, what an attempt may change, and when it succeeded. All of that is in one place in the code, in
+`Services/TestGeneration/Tasks`, and what runs the attempts asks the task. So a model and an agent get the same task and
+are judged by the same rule. Adding tests for a method is the only one so far, and the rest of this page is about it.
+
 Candidate methods are selected from stored analysis data. Strategies can focus on existing mapped
 tests, low coverage, mutation weakness, or metric-driven improvement. Candidate selection is
 intentionally data-driven so experiment rows can be traced back to the same method and evidence.
@@ -105,7 +110,7 @@ database and stops if one doesn't fit. This keeps attempt ownership and reportin
 run while ensuring every compared model receives the same methods in the same order.
 
 An experiment series groups those execution runs and provides their default resume namespace.
-Compatibility checks bind a list to its repository, commit, objective, selection settings,
+Compatibility checks bind a list to its repository, commit, task, selection settings,
 candidate limit, and coverage thresholds.
 
 ## 6. Built-In LLM Generation Lane

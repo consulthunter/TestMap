@@ -12,6 +12,7 @@ which writes it again.
 - **Finding tests:** [test](#test), [test-projects](#test-projects), [found-tests](#found-tests)
 - **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [what-to-test](#what-to-test), [coverage-tool](#coverage-tool), [what-to-mutate](#what-to-mutate), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [what-to-mutate-for-a-method](#what-to-mutate-for-a-method), [time-limit](#time-limit), [collection](#collection)
 - **Choosing methods:** [candidate-method](#candidate-method), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test)
+- **Tasks:** [add-tests](#add-tests)
 - **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test)
 - [Known failure messages](#known-failure-messages)
 - [Versions](#versions)
@@ -385,6 +386,25 @@ Saved in: `candidate_methods`. Decided by: `MethodSelectionService.OrderCandidat
 
 Saved in: `candidate_inventory.context_evidence_kind`, `candidate_inventory.trace_json`. Decided by: `MethodSelectionService.FindBestTestContextAsync`.
 
+## Tasks
+
+A task says what is worked on, what may be changed, and what success is. It is defined once, in the code, and a
+config only picks it by name. A model and an agent get the same task and are judged by the same rule.
+
+### add-tests
+
+**`TestSuiteExpansion`: what is adding tests, and when did it succeed?**
+
+1. **It works on** a method.
+2. **A method can be chosen** by the rules [eligible-method](#eligible-method) and [method-order](#method-order).
+3. **An attempt may** add or extend tests. A model's answer is added to the test class, so it can't change anything else. An agent is told not to change existing tests, and the files that it changed are counted.
+4. **It succeeded** when every test passes, and coverage or the mutation score got better, as [impact](#impact) says.
+
+- A config names it as `Objective`, in `ExperimentConfig` and in `GenerationConfig`. It is the default in both.
+- It can use `CandidateSelectionStrategy`, `MinCoverageThreshold` and `MaxCoverageThreshold`.
+
+Saved in: `experiment_runs.objective`, `candidate_inventory.objective` and `experiment_matrix_work_items.objective`. Decided by: `AddTestsTask.Reached`.
+
 ## Results
 
 These read the log and the measurements of a run.
@@ -443,6 +463,7 @@ Saved in: `attempts`: `failure_stage` is `roslyn-pre-build`, with the category. 
 6. `ValidationFailed`: everything else, such as a failing test without a gain, or no test that ran.
 
 - The rule [impact](#impact) says what better means.
+- Getting better is what adding tests is for. Another task has its own rule in this place: see [Tasks](#tasks).
 - All tests of the test project run, not only the new one.
 - An agent's attempt gets the same labels from `ToolPostAttemptMeasurementService.Classify`, with one difference in what passing means: there a skipped test is fine, and for a model's test it counts as not passed.
 
@@ -535,5 +556,6 @@ Each group has a version, which goes up when one of its rules decides differentl
 | Finding tests | `tests-2` |
 | Environment | `environment-7` |
 | Choosing methods | `selection-5` |
+| Tasks | `tasks-1` |
 | Results | `outcome-2` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |

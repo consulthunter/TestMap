@@ -1,3 +1,4 @@
+using TestMap.Services.TestGeneration.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TestMap.Models;
@@ -521,7 +522,8 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         new(
             context: new TestMap.App.ProjectContext(new ProjectModel()),
             config: new TestMapConfig(),
-            methodSelection: null!,
+            tasks: TaskCatalog.BuiltIn,
+            taskTargets: [],
             pipeline: null!,
             experimentRunRepo: null!,
             workItemRepo: null!,

@@ -13,6 +13,7 @@ using TestMap.Services.TestGeneration.Bootstrap;
 using TestMap.Services.TestGeneration.Execution;
 using TestMap.Services.TestGeneration.Strategies;
 using TestMap.Services.TestGeneration.TargetSelection;
+using TestMap.Services.TestGeneration.Tasks;
 using TestMap.Services.TestGeneration.Validation;
 using TestMap.Services.TestGeneration.Workspace;
 
@@ -29,7 +30,8 @@ public class GenerateTestService : IGenerateTestService
     private readonly BuildTestService _buildTestService;
     private readonly ITestGenerationPipelineService _pipelineService;
     private readonly ITestBootstrapService _testBootstrapService;
-    private readonly IMethodSelectionService _methodSelectionService;
+    private readonly TaskCatalog _tasks;
+    private readonly IReadOnlyDictionary<string, ITaskTargets> _taskTargets;
     private readonly IAnalyzeProjectService _analyzeProjectService;
 
     private readonly
@@ -47,7 +49,8 @@ public class GenerateTestService : IGenerateTestService
         BuildTestService buildTestService,
         ITestGenerationPipelineService pipelineService,
         ITestBootstrapService testBootstrapService,
-        IMethodSelectionService methodSelectionService,
+        TaskCatalog tasks,
+        IEnumerable<ITaskTargets> taskTargets,
         IAnalyzeProjectService analyzeProjectService,
         IEnumerable<ITestGenerationApproach> generationApproaches,
         IGeneratedTestExecutionService generatedTestExecutionService,
@@ -60,7 +63,8 @@ public class GenerateTestService : IGenerateTestService
         _buildTestService = buildTestService;
         _pipelineService = pipelineService;
         _testBootstrapService = testBootstrapService;
-        _methodSelectionService = methodSelectionService;
+        _tasks = tasks;
+        _taskTargets = taskTargets.ToDictionary(x => x.Task);
         _analyzeProjectService = analyzeProjectService;
         _generationApproaches = generationApproaches.ToDictionary(x => x.Strategy);
         _generatedTestExecutionService = generatedTestExecutionService;
@@ -80,7 +84,8 @@ public class GenerateTestService : IGenerateTestService
         var stepErrorRetries = generationConfig.StepErrorRetries;
         var stepRetryDelayMs = generationConfig.StepRetryDelayMs;
         var generationApproach = ResolveGenerationApproach(generationConfig.Strategy);
-        var actionExecutorMode = GenerationObjectivePolicy.ResolveExecutor(generationConfig.Objective);
+        var task = _tasks.Get(generationConfig.Objective);
+        var targets = _taskTargets[task.Name];
 
         ValidateGenerationConfiguration(
             provider,
@@ -94,7 +99,7 @@ public class GenerateTestService : IGenerateTestService
         await _workspace.EnsureWorkspaceReadyAsync();
 
         var selectionConfig = CreateSelectionConfiguration();
-        var candidateMethods = await _methodSelectionService.SelectCandidateMethodsAsync(selectionConfig);
+        var candidateMethods = await targets.ChooseAsync(new TargetChoice(selectionConfig));
 
         if (candidateMethods.Count == 0)
         {
@@ -106,7 +111,7 @@ public class GenerateTestService : IGenerateTestService
 
         foreach (var candidateMethod in candidateMethods)
         {
-            var methodContext = await _methodSelectionService.GetMethodContextAsync(candidateMethod.MemberId);
+            var methodContext = await targets.DescribeAsync(candidateMethod);
             if (methodContext == null)
             {
                 _context.Project.Logger?.Warning(
@@ -134,7 +139,7 @@ public class GenerateTestService : IGenerateTestService
                 stepErrorRetries,
                 stepRetryDelayMs,
                 generationApproach,
-                actionExecutorMode);
+                task);
             if (succeeded) successCount++;
         }
 
@@ -156,7 +161,7 @@ public class GenerateTestService : IGenerateTestService
         int stepErrorRetries,
         int stepRetryDelayMs,
         ITestGenerationApproach generationApproach,
-        Models.Configuration.Testing.Generation.TestActionExecutorMode actionExecutorMode,
+        TaskDefinition task,
         CancellationToken cancellationToken = default)
     {
         string? candidateTest = null;
@@ -242,7 +247,7 @@ public class GenerateTestService : IGenerateTestService
                 methodContext,
                 candidateTest,
                 testMethodName,
-                actionExecutorMode,
+                task.Executor,
                 cancellationToken: cancellationToken);
 
             if (!executionResult.ApplicationSucceeded || !File.Exists(method.TestFilePath))
@@ -264,10 +269,12 @@ public class GenerateTestService : IGenerateTestService
                 methodContext,
                 generationConfig.Strategy == Models.Configuration.Testing.Generation.TestGenerationApproach.Naive
                     ? null
-                    : generationConfig.MetricsPath);
+                    : generationConfig.MetricsPath,
+                task);
             var acceptance = _generationAcceptanceService.Evaluate(
                 validation,
-                _config.TestingConfig.GenerationConfig.Acceptance);
+                _config.TestingConfig.GenerationConfig.Acceptance,
+                task);
 
             if (acceptance.Accepted)
             {
@@ -318,6 +325,7 @@ public class GenerateTestService : IGenerateTestService
 
         return new ExperimentConfig
         {
+            Objective = _tasks.Get(generationConfig.Objective).Name,
             CandidateLimit = candidateLimit,
             MinCoverageThreshold = experimentConfig.MinCoverageThreshold,
             MaxCoverageThreshold = experimentConfig.MaxCoverageThreshold,
@@ -343,7 +351,8 @@ public class GenerateTestService : IGenerateTestService
         int stepErrorRetries,
         int stepRetryDelayMs)
     {
-        ExperimentConfigurationValidator.ValidateGenerationConfig(_config.TestingConfig.GenerationConfig.Objective, approach, executor);
+        ExperimentConfigurationValidator.ValidateGenerationConfig(
+            _config.TestingConfig.GenerationConfig.Objective, approach, executor, CreateSelectionConfiguration(), _tasks);
 
         _ = GenerationBudgetPlanner.Plan(budgetMode);
 
@@ -432,13 +441,13 @@ public class GenerateTestService : IGenerateTestService
             context.Method.BaselineCoverage);
     }
 
-    private static TestGenerationRequest ApplyGenerationConfiguration(
+    private TestGenerationRequest ApplyGenerationConfiguration(
         TestGenerationRequest request,
         Models.Configuration.Testing.Generation.GenerationConfig generationConfig)
     {
         return new TestGenerationRequest
         {
-            Objective = generationConfig.Objective,
+            Objective = _tasks.Get(generationConfig.Objective).Name,
             Approach = generationConfig.Strategy,
             MetricsPath = generationConfig.Strategy == Models.Configuration.Testing.Generation.TestGenerationApproach.Naive
                 ? null
@@ -478,13 +487,13 @@ public class GenerateTestService : IGenerateTestService
         };
     }
 
-    private static TestRepairRequest ApplyGenerationConfiguration(
+    private TestRepairRequest ApplyGenerationConfiguration(
         TestRepairRequest request,
         Models.Configuration.Testing.Generation.GenerationConfig generationConfig)
     {
         return new TestRepairRequest
         {
-            Objective = generationConfig.Objective,
+            Objective = _tasks.Get(generationConfig.Objective).Name,
             Approach = generationConfig.Strategy,
             MetricsPath = generationConfig.Strategy == Models.Configuration.Testing.Generation.TestGenerationApproach.Naive
                 ? null

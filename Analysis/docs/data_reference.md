@@ -6,14 +6,16 @@ Column and semantics reference for the datasets in `data/`. For the operational 
 ## Lanes and grain
 
 - `lane`: `llm` (direct LLM generation) or `agentic` (external tool).
-- Result schema 5.2 writes separate attempt, generated-test, and test-result CSVs with pinned target,
+- Result schema 5.3 writes separate attempt, generated-test, and test-result CSVs with pinned target,
   revision, manifest, and workspace-integrity provenance. Agentic attempts
   remain one row at attempt grain even when one tool invocation creates several tests.
 - `attempt_id` is a deterministic SHA-256 key over repository, experiment series/run, lane, stable
   work-item key, and attempt number. Local `generation_attempt_id` and `tool_attempt_id` values are
   retained for database joins but are not globally unique.
+- `objective` is the task, and `target_kind` and `target_name` say what it worked on: `Method`, `Test`, `TestGroup` or
+  `Bug`, and the compiler's id of the method or test or the name of the bug. Schema 5.3 added the last two.
 - `candidate_key` = `repository_identity|resolved_commit|target_id|source_member_id`
-  (lane-independent). `repository_key` = `repository_identity|resolved_commit`, where
+  (lane-independent). A target that isn't a method has no `source_member_id`, and `target_kind:target_name` in its place. `repository_key` = `repository_identity|resolved_commit`, where
   `repository_identity` is the canonical `owner/repo`.
 - Chains group by candidate, lane, producer, budget arm, and available run/work-item identity:
   `experiment_run_uid` (legacy fallback `experiment_run_id`) and `resume_stable_key`

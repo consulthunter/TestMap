@@ -29,6 +29,7 @@ using TestMap.Services.TestGeneration.Classification;
 using TestMap.Services.TestGeneration.Execution;
 using TestMap.Services.TestGeneration.Strategies;
 using TestMap.Services.TestGeneration.TargetSelection;
+using TestMap.Services.TestGeneration.Tasks;
 using TestMap.Services.TestGeneration.Validation;
 using TestMap.Services.StaticAnalysis.Assertions;
 using TestMap.Services.TestGeneration.Workspace;
@@ -41,7 +42,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
 {
     private readonly ProjectContext _context;
     private readonly TestMap.Models.Configuration.TestMapConfig _config;
-    private readonly IMethodSelectionService _methodSelection;
+    private readonly TaskCatalog _tasks;
+    private readonly IReadOnlyDictionary<string, ITaskTargets> _taskTargets;
     private readonly ITestGenerationPipelineService _pipeline;
     private readonly ExperimentRunRepository _experimentRunRepo;
     private readonly ExperimentMatrixWorkItemRepository _workItemRepo;
@@ -90,7 +92,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     public ExperimentOrchestrationService(
         ProjectContext context,
         TestMap.Models.Configuration.TestMapConfig config,
-        IMethodSelectionService methodSelection,
+        TaskCatalog tasks,
+        IEnumerable<ITaskTargets> taskTargets,
         ITestGenerationPipelineService pipeline,
         ExperimentRunRepository experimentRunRepo,
         ExperimentMatrixWorkItemRepository workItemRepo,
@@ -124,7 +127,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         _context = context;
         _candidateBaselineStore = candidateBaselineStore ?? new InMemoryCandidateBaselineStore();
         _config = config;
-        _methodSelection = methodSelection;
+        _tasks = tasks;
+        _taskTargets = taskTargets.ToDictionary(x => x.Task);
         _pipeline = pipeline;
         _experimentRunRepo = experimentRunRepo;
         _workItemRepo = workItemRepo;
@@ -189,7 +193,9 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     private async Task<ExperimentRun> RunWithImageAsync(ExperimentConfig config, CancellationToken cancellationToken)
     {
         _activeExperimentConfig = config;
-        ExperimentConfigurationValidator.ValidateMatrixSettings(config);
+        ExperimentConfigurationValidator.ValidateMatrixSettings(config, _tasks);
+        // The name as the task writes it, because it becomes part of the keys that a resumed run looks for.
+        config.Objective = _tasks.Get(config.Objective).Name;
         ExperimentResultsWriter.RequireCurrentColumns(ResolveResultsFilePath(config));
         CandidateListService.PrepareConfiguration(config);
         // Held for the whole run. If the process dies mid-attempt, the next start finds the marker
@@ -209,8 +215,13 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             IntegrityCheckpoint.ExperimentStart, false, null, null, null, cancellationToken);
         var measuredWith = await _buildTestService.DescribeMeasurementAsync();
         if (config.Resume.Enabled && ConfiguredResumeGroup is { } resumeGroup)
+        {
+            await RequireSameTaskAsync(
+                resumeGroup, GetRepositoryIdentity(), GetCommitHash(), config.Objective, cancellationToken);
             await RequireSameMeasurementAsync(
                 resumeGroup, GetRepositoryIdentity(), GetCommitHash(), config.Objective, measuredWith, cancellationToken);
+        }
+
         _artifactCleanupService.CleanupProjectDirectory(false);
         var experimentStopwatch = Stopwatch.StartNew();
 
@@ -228,7 +239,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             ConfigurationJson = JsonSerializer.Serialize(config),
             StartedAt = DateTime.UtcNow,
             RulesVersion = RuleVersions.All,
-            Objective = config.Objective.ToString(),
+            Objective = config.Objective,
             CandidateSelectionStrategy = config.CandidateSelectionStrategy?.ToString()
                                          ?? string.Empty,
             CandidateLimit = config.CandidateLimit,
@@ -267,12 +278,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 baselineRecordedBefore = (await _experimentRunRepo.GetByIdAsync(
                     candidateMethods[0].ExperimentRunId, cancellationToken))?.StartedAt;
             else
-                candidateMethods = await _methodSelection.SelectCandidateMethodsAsync(
-                    config,
-                    ShouldRequirePassingExistingTest(config.Objective),
-                    experimentRun.Id,
-                    savedList?.List.Methods,
-                    cancellationToken);
+                candidateMethods = await ActiveTargets.ChooseAsync(
+                    new TargetChoice(config, experimentRun.Id, savedList?.List.Methods), cancellationToken);
 
             if (config.CandidateCohort.Mode == CandidateCohortMode.Create)
                 savedList = await _candidateLists.CreateAsync(
@@ -309,9 +316,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             if (config.Evaluation.Tools.Enabled)
                 toolAvailabilityPlan = await EnsureToolAvailabilityAsync(config, configuredTools, cancellationToken);
 
-            var methodContextsByMemberId = await ResolveCandidateContextsAsync(
+            var methodContextsByCandidateId = await ResolveCandidateContextsAsync(
                 candidateMethods,
-                config,
                 baselineRecordedBefore,
                 cancellationToken);
             var targetedBaselinesByCandidateId = await PrepareCandidateBaselinesAsync(
@@ -320,7 +326,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 repositoryIdentity,
                 commitHash,
                 candidateMethods,
-                methodContextsByMemberId,
+                methodContextsByCandidateId,
                 config.Evaluation.TestMap.Enabled || toolAvailabilityPlan.ExecutableTools.Count > 0,
                 measuredWith,
                 cancellationToken);
@@ -329,7 +335,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             {
                 _context.Project.Logger?.Information($"\n--- Method: {candidateMethod.MethodName} ---");
 
-                if (!methodContextsByMemberId.TryGetValue(candidateMethod.MemberId, out var methodContext))
+                if (!methodContextsByCandidateId.TryGetValue(candidateMethod.Id, out var methodContext))
                 {
                     _context.Project.Logger?.Warning($"Could not get context for method {candidateMethod.MethodName}");
                     continue;
@@ -456,7 +462,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
 
     private async Task<Dictionary<int, CandidateMethodContext>> ResolveCandidateContextsAsync(
         IReadOnlyCollection<CandidateMethod> candidateMethods,
-        ExperimentConfig config,
         DateTime? baselineRecordedBefore,
         CancellationToken cancellationToken)
     {
@@ -464,13 +469,13 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
 
         foreach (var candidateMethod in candidateMethods)
         {
-            var context = await _methodSelection.GetMethodContextAsync(
-                candidateMethod.MemberId,
+            var context = await ActiveTargets.DescribeAsync(
+                candidateMethod,
                 baselineRecordedBefore,
                 cancellationToken);
 
             if (context != null)
-                contexts[candidateMethod.MemberId] = context;
+                contexts[candidateMethod.Id] = context;
         }
 
         return contexts;
@@ -489,6 +494,32 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 ? _activeExperimentConfig.ExperimentSeriesId
                 : null;
 
+    private TaskDefinition ActiveTask => _tasks.Get(_activeExperimentConfig?.Objective ?? TestGenerationObjective.TestSuiteExpansion);
+
+    private ITaskTargets ActiveTargets =>
+        _taskTargets.GetValueOrDefault(ActiveTask.Name)
+        ?? throw new InvalidOperationException($"Nothing finds what the task '{ActiveTask.Name}' works on.");
+
+    /// <summary>Stops an experiment that began with another task, since it would mix attempts that can't be compared.</summary>
+    internal async Task RequireSameTaskAsync(
+        string resumeGroupId,
+        string repositoryIdentity,
+        string commitHash,
+        string objective,
+        CancellationToken cancellationToken)
+    {
+        var earlier = await _workItemRepo.FindOtherObjectiveAsync(
+            ExperimentResumeService.BuildResumeGroupKeyPrefixes(resumeGroupId, repositoryIdentity, commitHash),
+            objective, cancellationToken);
+        if (earlier == null) return;
+
+        var problem =
+            $"The experiment '{resumeGroupId}' began with the task '{earlier}', and the config now has '{objective}'. An " +
+            "experiment has one task. To start another one, set another ExperimentSeriesId or ResumeRunId.";
+        _context.Project.Logger?.Error("{Problem}", problem);
+        throw new InvalidOperationException(problem);
+    }
+
     /// <summary>
     /// Stops an experiment whose earlier attempts were measured with another image, other tools or other settings. They
     /// would be skipped as done, and the rest would then not be comparable with them.
@@ -497,7 +528,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         string resumeGroupId,
         string repositoryIdentity,
         string commitHash,
-        TestGenerationObjective objective,
+        string objective,
         string measuredWith,
         CancellationToken cancellationToken)
     {
@@ -545,7 +576,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         string repositoryIdentity,
         string commitHash,
         IReadOnlyCollection<CandidateMethod> candidateMethods,
-        IReadOnlyDictionary<int, CandidateMethodContext> methodContextsByMemberId,
+        IReadOnlyDictionary<int, CandidateMethodContext> methodContextsByCandidateId,
         bool anyLaneEnabled,
         string measuredWith,
         CancellationToken cancellationToken)
@@ -558,7 +589,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (!methodContextsByMemberId.TryGetValue(candidateMethod.MemberId, out var methodContext))
+            if (!methodContextsByCandidateId.TryGetValue(candidateMethod.Id, out var methodContext))
                 continue;
 
             var stableKey = ExperimentResumeService.BuildCandidateBaselineKey(
@@ -641,7 +672,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             resumeGroupId,
             repositoryIdentity,
             commitHash,
-            GetActiveObjective(),
+            ActiveTask.Name,
             candidateMethod,
             matrixItem);
         var existing = await _workItemRepo.GetByStableKeyAsync(candidateWorkItem.StableKey, cancellationToken);
@@ -851,7 +882,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             tools,
             _context,
             _config,
-            _taskCardWriter);
+            _taskCardWriter,
+            ActiveTask);
 
         foreach (var skipped in availabilityPlan.SkippedTools)
         {
@@ -980,6 +1012,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                                     result.ToolAttempt,
                                     candidateMethod,
                                     methodContext,
+                                    ActiveTask,
                                     cancellationToken);
                                 if (!measurement.Measured)
                                     _context.Project.Logger?.Warning(
@@ -1147,8 +1180,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             Status = ExperimentMatrixWorkItemStatus.Pending,
             Provider = provider,
             ModelName = modelName,
-            Objective = _activeExperimentConfig?.Objective
-                        ?? TestMap.Models.Configuration.Testing.Generation.TestGenerationObjective.TestSuiteExpansion,
+            Objective = ActiveTask.Name,
             Approach = TestMap.Models.Configuration.Testing.Generation.TestGenerationApproach.MetricsDriven,
             MetricsPath = _activeExperimentConfig?.MetricsPaths.FirstOrDefault(),
             ContextMode = _activeExperimentConfig?.ContextModes.FirstOrDefault()
@@ -1188,7 +1220,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             cancellationToken);
         var accessPath = AttemptAccessPath.FromJson(attempt.AccessPathJson);
         var classificationValidated = IsValidatedClassification(execution?.Classification);
-        var impact = EvaluationImpactPolicy.Evaluate(
+        var impact = ActiveTask.Judge(
             generatedTestPassed && classificationValidated,
             execution?.CoverageImprovement,
             execution?.MutationScoreImprovement);
@@ -1271,7 +1303,9 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             SetupBindingCount = accessPath.SetupBindingCount,
             AttemptNumber = attempt.AttemptNumber,
             RepairAttemptNumber = attempt.IsRepairAttempt ? attempt.AttemptNumber : null,
-            SourceMemberId = candidateMethod.MemberId,
+            SourceMemberId = candidateMethod.TargetKind == TaskTargetKind.Method ? candidateMethod.MemberId : null,
+            TargetKind = candidateMethod.TargetKind,
+            TargetName = candidateMethod.TargetName,
             SourceMethodName = candidateMethod.MethodName,
             SourceMethodSignature = candidateMethod.Signature,
             SourceMethodBaselineCoverage = candidateMethod.BaselineCoverage,
@@ -1374,7 +1408,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         var testability = methodContext.Testability;
         var selectedAccessPath = testability?.AccessPaths.FirstOrDefault();
 
-        var impact = EvaluationImpactPolicy.Evaluate(
+        var impact = ActiveTask.Judge(
             attempt.ValidationOutcome == ToolValidationOutcome.Passed,
             attempt.CoverageDelta,
             attempt.MutationScoreDelta);
@@ -1511,7 +1545,9 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 TestMappingCount = testability?.TestMappings.Count ?? 0,
                 SetupBindingCount = testability?.SetupBindings.Count ?? 0,
                 AttemptNumber = attemptNumber,
-                SourceMemberId = candidateMethod.MemberId,
+                SourceMemberId = candidateMethod.TargetKind == TaskTargetKind.Method ? candidateMethod.MemberId : null,
+                TargetKind = candidateMethod.TargetKind,
+                TargetName = candidateMethod.TargetName,
                 SourceMethodName = candidateMethod.MethodName,
                 SourceMethodSignature = candidateMethod.Signature,
                 SourceMethodBaselineCoverage = candidateMethod.BaselineCoverage,
@@ -1998,7 +2034,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 EffectiveProfile = GenerationProfileResolver.ResolveEffectiveProfile(
                     _config.TestingConfig.GenerationConfig,
                     _activeExperimentConfig ?? new ExperimentConfig(),
-                    item)
+                    item,
+                    _tasks)
             };
 
             return await ExecuteBudgetAsync(candidateMethod.Id, null, context, item, cancellationToken);
@@ -2055,8 +2092,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                     if (attempt.TestExecution is not { TestPassed: true } execution)
                         return false;
 
-                    return EvaluationImpactPolicy.Evaluate(
-                            validatedSuccess: true,
+                    return ActiveTask.Judge(
+                            everyTestPasses: true,
                             execution.CoverageImprovement,
                             execution.MutationScoreImprovement)
                         .ValidatedEvidencePositive;
@@ -2410,7 +2447,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             context,
             generatedTest,
             testMethodName,
-            GenerationObjectivePolicy.ResolveExecutor(GetActiveObjective()),
+            ActiveTask.Executor,
             _activeExperimentRunId,
             _activeBaselineTestRunId,
             attemptId,
@@ -2418,7 +2455,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         var validation = _generationValidationService.Validate(
             execution,
             context,
-            matrixItem.MetricsPath);
+            matrixItem.MetricsPath,
+            ActiveTask);
         var classification = _generationClassificationService.Classify(validation);
 
         return new ExperimentTestExecution
@@ -2487,13 +2525,13 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 $"{x.Id} {x.Severity} {x.FilePath ?? string.Empty}({x.StartLine + 1},{x.StartColumn + 1}): {x.Message}"));
     }
 
-    private static TestGenerationRequest ApplyMatrixItem(
+    private TestGenerationRequest ApplyMatrixItem(
         TestGenerationRequest request,
         GenerationExperimentMatrixItem matrixItem)
     {
         return new TestGenerationRequest
         {
-            Objective = request.Objective,
+            Objective = ActiveTask.Name,
             Approach = matrixItem.Approach,
             MetricsPath = matrixItem.MetricsPath,
             ContextMode = matrixItem.ContextMode,
@@ -2534,13 +2572,13 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         };
     }
 
-    private static TestRepairRequest ApplyMatrixItem(
+    private TestRepairRequest ApplyMatrixItem(
         TestRepairRequest request,
         GenerationExperimentMatrixItem matrixItem)
     {
         return new TestRepairRequest
         {
-            Objective = request.Objective,
+            Objective = ActiveTask.Name,
             Approach = matrixItem.Approach,
             MetricsPath = matrixItem.MetricsPath,
             ContextMode = matrixItem.ContextMode,
@@ -2711,8 +2749,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             CandidateMethodId = candidateMethodId,
             Provider = provider,
             ModelName = matrixItem?.ModelName ?? ResolveModelName(provider),
-            Objective = _activeExperimentConfig?.Objective
-                        ?? TestMap.Models.Configuration.Testing.Generation.TestGenerationObjective.TestSuiteExpansion,
+            Objective = ActiveTask.Name,
             GenerationApproach = matrixItem?.Approach
                                  ?? TestMap.Models.Configuration.Testing.Generation.TestGenerationApproach.MetricsDriven,
             MetricsPath = matrixItem?.MetricsPath,
@@ -2755,8 +2792,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         {
             CandidateMethodId = candidateMethodId,
             Provider = provider,
-            Objective = _activeExperimentConfig?.Objective
-                        ?? TestMap.Models.Configuration.Testing.Generation.TestGenerationObjective.TestSuiteExpansion,
+            Objective = ActiveTask.Name,
             GenerationApproach = TestMap.Models.Configuration.Testing.Generation.TestGenerationApproach.MetricsDriven,
             BudgetMode = budgetMode,
             AblationVariantId = "baseline",
@@ -2902,18 +2938,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         if (_generationApproaches.TryGetValue(strategy, out var approach)) return approach;
 
         throw new InvalidOperationException($"No generation approach is registered for '{strategy}'.");
-    }
-
-    private TestMap.Models.Configuration.Testing.Generation.TestGenerationObjective GetActiveObjective()
-    {
-        return _activeExperimentConfig?.Objective
-               ?? TestMap.Models.Configuration.Testing.Generation.TestGenerationObjective.TestSuiteExpansion;
-    }
-
-    internal static bool ShouldRequirePassingExistingTest(
-        TestMap.Models.Configuration.Testing.Generation.TestGenerationObjective objective)
-    {
-        return true;
     }
 
     internal static TestAccessStrategy ResolveReportedAccessStrategy(SourceMemberTestability testability)

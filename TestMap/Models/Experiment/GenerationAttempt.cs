@@ -14,7 +14,7 @@ public class GenerationAttempt
     public int? ExperimentMatrixWorkItemId { get; set; }
     public AiProvider Provider { get; set; }
     public string? ModelName { get; set; }
-    public TestGenerationObjective Objective { get; set; } = TestGenerationObjective.TestSuiteExpansion;
+    public string Objective { get; set; } = TestGenerationObjective.TestSuiteExpansion;
     public TestGenerationApproach GenerationApproach { get; set; } = TestGenerationApproach.MetricsDriven;
     public MetricsDrivenPath? MetricsPath { get; set; }
     public GenerationContextMode ContextMode { get; set; } = GenerationContextMode.ChainedHistory;

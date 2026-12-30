@@ -1,3 +1,4 @@
+using TestMap.Services.TestGeneration.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TestMap.App;
@@ -319,7 +320,7 @@ public sealed class AgentToolEvaluationLaneTests
                 [new ExperimentToolConfig { Id = "copilot", TimeoutMinutes = 45 }],
                 new ProjectContext(project),
                 new TestMapConfig(),
-                new TaskCardWriter());
+                new TaskCardWriter(), AddTestsTask.Definition);
 
             var result = await lane.ExecuteAsync(context, default);
 

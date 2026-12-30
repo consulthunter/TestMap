@@ -3,6 +3,8 @@ using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Services.TestGeneration.Execution;
 using TestMap.Services.TestGeneration.TargetSelection;
 
+using TestMap.Services.TestGeneration.Tasks;
+
 namespace TestMap.Services.TestGeneration.Validation;
 
 public sealed class GenerationValidationService : IGenerationValidationService
@@ -10,16 +12,16 @@ public sealed class GenerationValidationService : IGenerationValidationService
     public GenerationValidationResult Validate(
         GeneratedTestExecutionResult execution,
         CandidateMethodContext context,
-        MetricsDrivenPath? metricsPath)
+        MetricsDrivenPath? metricsPath,
+        TaskDefinition task)
     {
-        var impact = EvaluationImpactPolicy.Evaluate(
+        var impact = task.Judge(
             execution.AllTestsPassed,
             execution.CoverageImprovement,
             execution.MutationScoreImprovement);
         var coverageImproved = impact.CoverageImproved;
         var mutationImproved = impact.MutationImproved;
         var mutantKilled = mutationImproved;
-        var usefulMetricSignal = coverageImproved || mutationImproved || mutantKilled;
 
         return new GenerationValidationResult
         {
@@ -34,7 +36,7 @@ public sealed class GenerationValidationService : IGenerationValidationService
             CoverageImproved = coverageImproved,
             MutationScoreImproved = mutationImproved,
             MutantKilled = mutantKilled,
-            HasUsefulMetricSignal = usefulMetricSignal,
+            HasUsefulMetricSignal = impact.Reached == true,
             ImpactEvaluable = impact.ImpactEvaluable,
             CoverageImprovement = execution.CoverageImprovement,
             MutationScoreImprovement = execution.MutationScoreImprovement,

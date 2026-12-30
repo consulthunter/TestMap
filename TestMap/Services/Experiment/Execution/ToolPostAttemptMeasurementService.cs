@@ -4,6 +4,7 @@ using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef.Repositories.AgentTools;
 using TestMap.Services.TestExecution;
 using TestMap.Services.TestGeneration.TargetSelection;
+using TestMap.Services.TestGeneration.Tasks;
 
 namespace TestMap.Services.Experiment.Execution;
 
@@ -38,6 +39,7 @@ public interface IToolPostAttemptMeasurementService
         ToolAttempt attempt,
         CandidateMethod candidate,
         CandidateMethodContext methodContext,
+        TaskDefinition task,
         CancellationToken cancellationToken = default);
 }
 
@@ -66,6 +68,7 @@ public sealed class ToolPostAttemptMeasurementService : IToolPostAttemptMeasurem
         ToolAttempt attempt,
         CandidateMethod candidate,
         CandidateMethodContext methodContext,
+        TaskDefinition task,
         CancellationToken cancellationToken = default)
     {
         // Only measure when the tool produced changes. Other statuses keep their
@@ -95,7 +98,7 @@ public sealed class ToolPostAttemptMeasurementService : IToolPostAttemptMeasurem
             attempt.TargetedBaselineId,
             testRunId,
             cancellationToken);
-        var (validationOutcome, observedOutcome) = Classify(run, comparison);
+        var (validationOutcome, observedOutcome) = Classify(run, comparison, task);
 
         attempt.PostAttemptTestRunId = testRunId;
         attempt.CoverageBefore = comparison.CoverageBefore;
@@ -127,9 +130,10 @@ public sealed class ToolPostAttemptMeasurementService : IToolPostAttemptMeasurem
     internal static (ToolValidationOutcome Validation, ToolObservedOutcome Observed)
         Classify(
             TestMap.Models.Testing.TestRunModel run,
-            AttemptMetricComparison comparison)
+            AttemptMetricComparison comparison,
+            TaskDefinition task)
     {
-        var impact = EvaluationImpactPolicy.Evaluate(
+        var impact = task.Judge(
             run.Success,
             comparison.CoverageDelta,
             comparison.MutationScoreDelta);
@@ -141,7 +145,7 @@ public sealed class ToolPostAttemptMeasurementService : IToolPostAttemptMeasurem
                     !string.Equals(r.Outcome, "Passed", StringComparison.OrdinalIgnoreCase))
                 ? ToolValidationOutcome.TestsFailed
                 : ToolValidationOutcome.BuildFailed;
-            return (validationOutcome, impact.MetricImproved
+            return (validationOutcome, impact.Reached == true
                 ? ToolObservedOutcome.FailedEvidencePositive
                 : ToolObservedOutcome.ValidationFailed);
         }

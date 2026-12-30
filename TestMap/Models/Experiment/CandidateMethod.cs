@@ -3,7 +3,7 @@ using TestMap.Models.Configuration.Testing.Generation;
 namespace TestMap.Models.Experiment;
 
 /// <summary>
-/// Represents a source method selected as a candidate for test generation.
+/// What an experiment works on: a method for most tasks, and for others a test, a group of tests or a bug.
 /// </summary>
 public class CandidateMethod
 {
@@ -12,6 +12,18 @@ public class CandidateMethod
 
     /// <summary>What the selection found out about it. Known once the selection is saved.</summary>
     public int? CandidateInventoryId { get; set; }
+
+    /// <summary>The name of the task that chose it.</summary>
+    public string Objective { get; set; } = TestGenerationObjective.TestSuiteExpansion;
+    public TaskTargetKind TargetKind { get; set; } = TaskTargetKind.Method;
+
+    /// <summary>A name that means the same in every database: the compiler's id of the method or test, or the name of the bug.</summary>
+    public string TargetName { get; set; } = string.Empty;
+
+    /// <summary>The test, or the tests of the group. Empty for a method and for a bug.</summary>
+    public List<int> TargetTestMemberIds { get; set; } = [];
+
+    /// <summary>The method, or the first test. 0 for a bug.</summary>
     public int MemberId { get; set; }
     public int? ExistingTestMemberId { get; set; }
     public string MethodName { get; set; } = string.Empty;

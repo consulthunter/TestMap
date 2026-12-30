@@ -68,8 +68,13 @@ def rename_raw_columns(df: pd.DataFrame) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 def make_candidate_key(row: pd.Series) -> str:
-    """Build a stable pipe-delimited key for a candidate (repo + source member)."""
+    """Build a stable pipe-delimited key for a candidate (repo + source member).
+
+    A task can work on something else than a method. Such a target has no source member, so its name stands there.
+    """
     parts = [str(row.get(f, "")) for f in CANDIDATE_KEY_FIELDS]
+    if row.get("target_kind", "Method") in ("Test", "TestGroup", "Bug"):
+        parts[CANDIDATE_KEY_FIELDS.index("source_member_id")] = f"{row['target_kind']}:{row['target_name']}"
     return "|".join(parts)
 
 

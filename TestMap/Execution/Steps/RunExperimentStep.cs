@@ -5,6 +5,7 @@ using TestMap.Models.Configuration.AiProviders;
 using TestMap.Services.Configuration;
 using TestMap.Services.Experiment.Execution;
 using TestMap.Services.Experiment.Reporting;
+using TestMap.Services.TestGeneration.Tasks;
 
 namespace TestMap.Execution.Steps;
 
@@ -15,13 +16,16 @@ public class RunExperimentStep : IPipelineStep
 {
     private readonly IExperimentOrchestrationService _orchestrationService;
     private readonly IConfigurationService _configurationService;
+    private readonly TaskCatalog _tasks;
 
     public RunExperimentStep(
         IExperimentOrchestrationService orchestrationService,
-        IConfigurationService configurationService)
+        IConfigurationService configurationService,
+        TaskCatalog tasks)
     {
         _orchestrationService = orchestrationService;
         _configurationService = configurationService;
+        _tasks = tasks;
     }
 
     public async Task ExecuteAsync(ProjectContext? context = null)
@@ -35,7 +39,7 @@ public class RunExperimentStep : IPipelineStep
 
     private void ValidateExperimentConfiguration(ExperimentConfig experimentConfig)
     {
-        ExperimentConfigurationValidator.ValidateMatrixSettings(experimentConfig);
+        ExperimentConfigurationValidator.ValidateMatrixSettings(experimentConfig, _tasks);
 
         if (experimentConfig.CandidateLimit <= 0)
             throw new InvalidOperationException("ExperimentConfig.CandidateLimit must be greater than 0.");

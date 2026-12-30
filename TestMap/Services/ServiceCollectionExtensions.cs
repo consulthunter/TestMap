@@ -45,6 +45,7 @@ using TestMap.Services.Experiment.Execution;
 using TestMap.Services.Experiment.Reporting;
 using TestMap.Services.Experiment.TaskCards;
 using TestMap.Services.TestGeneration.TargetSelection;
+using TestMap.Services.TestGeneration.Tasks;
 using TestMap.Services.TestGeneration.TargetSelection.Strategies;
 using TestMap.Services.TestGeneration.Validation;
 using TestMap.Services.Targets;
@@ -246,6 +247,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CandidateMethodSelector>();
         services.AddScoped<IConstructorSignatureService, ConstructorSignatureService>();
         services.AddScoped<IMethodSelectionService, MethodSelectionService>();
+        services.AddSingleton(TaskCatalog.BuiltIn);
+        services.AddScoped<ITaskTargets, AddTestsTargets>();
         services.AddScoped<CandidateListService>();
         services.AddScoped<IExperimentOrchestrationService, ExperimentOrchestrationService>();
         services.AddScoped<IExperimentResultsWriter, ExperimentResultsWriter>();

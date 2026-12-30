@@ -131,7 +131,8 @@ mutant that lies in no known method.
 |---|---|---|
 | `experiment_runs` | an experiment on this repository | resuming, `Analysis/` |
 | `experiment_matrix_work_items` | a method with one model or tool and its settings | resuming, `Analysis/` |
-| `candidate_inventory` | a method that an experiment looked at when it [chose](#selections) its methods, and why it can or can't be chosen | choosing methods, `Analysis/` |
+| `candidate_inventory` | a method that an experiment looked at when it [chose](#selections) its methods, and why it can or can't be chosen. For a task that doesn't work on methods, a test, a group of tests or a bug | choosing methods, `Analysis/` |
+| `candidate_target_tests` | a test of such a target. Empty for a method and for a bug | resuming |
 | `candidate_methods` | a method that a run works on. It points to its row in `candidate_inventory` | resuming, results, `Analysis/` |
 | `candidate_baselines` | the measurements of a method before any attempt. `stable_key` ends in what it was measured with | resuming, results, `Analysis/` |
 | `attempts` | an [attempt](#attempts) of a model or an agent | resuming, `Analysis/` |
@@ -155,6 +156,11 @@ ORDER BY id;
 ```
 
 `Analysis/` reads the newest selection where it wants one row for a method.
+
+`objective` is the task that chose, and `target_kind` what it works on: `Method`, `Test`, `TestGroup` or `Bug`. Only a
+method has a `source_member_id`. The others have their `target_name`, which means the same in every database, and their tests
+in `candidate_target_tests`. `member_id` in `experiment_matrix_work_items` and `candidate_baselines` is then the first of
+these tests, and empty for a bug.
 
 A saved list of methods is [a file](../CONFIG.md#candidate-cohorts-and-chained-runs). `experiment_runs` has its name and
 its checksum, and both are empty without one.

@@ -2,7 +2,8 @@ namespace TestMap.Models.Configuration.Testing.Generation;
 
 public class TargetSelectionConfig
 {
-    public TargetSelectionStrategy Strategy { get; set; } = TargetSelectionStrategy.Existing;
+    /// <summary><c>Existing</c> when it isn't set.</summary>
+    public TargetSelectionStrategy? Strategy { get; set; }
     public int CandidateLimit { get; set; } = 20;
     public MetricDrivenImprovementConfig MetricDrivenImprovement { get; set; } = new();
     /// <summary>Max hops through test-support code before the BFS must reach a production member.</summary>

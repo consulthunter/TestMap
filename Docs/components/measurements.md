@@ -308,13 +308,14 @@ Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and 
 
 | Results from | With these | |
 |---|---|---|
-| version 3 | version 4 | no. Read version 3's results with version 3's `Analysis`. Version 4 stops at a result file with another schema than its own, 5.2 |
+| version 3 | version 4 | no. Read version 3's results with version 3's `Analysis`. Version 4 stops at a result file with another schema than its own, 5.3 |
 | one `prompt_version` | another | no, for what models or agents did with the prompt. `generation-pipeline-v4` and `agent-tool-task-card-v3` name the tests that ran a mutant, where the versions before had ids that Stryker made up. From `generation-pipeline-v3` and `agent-tool-task-card-v2` on, prompts give the constructors of the types involved, and no labels or hints |
 | before `coverage-integrity-v1` | later coverage | no. Collect again. Old rows aren't filled in, since the files they came from can't show what went wrong |
 | before `token-accounting-v1` | later token counts | no. The counts covered other parts |
 | one `strength-` version | another | no |
 | one version of a group in `rules_version` | another | no, for what that group decides |
 | `tests-2` | `tests-1` | yes, for which methods are tests. No for `found-tests`: inner test classes with one name in different outer classes counted as one |
+| any version 4 database without `candidate_inventory.target_kind`, or a result file with schema 5.2 | one with it, or schema 5.3 | not opened. Every number is the same. The new columns say what a task worked on, which was always a method |
 | any version 4 database without `mutation_testing_reports.ran_all_tests` | one with it | not opened. Stryker stopped at the first failing test, so `mutant_tests` had less than half of the tests that kill a mutant, and other ones in each run |
 | any version 4 database with `candidate_cohorts` | one without it | not opened. A later experiment replaced the reasons of an earlier one. The result files have `candidate_list` and `candidate_list_sha256` instead of the ids of a cohort |
 | any version 4 database with `attempts` | one without it | not opened. The result files have the same values, but `generation_attempt_id` and `tool_attempt_id` count together now. `mapping_id` in `tool_generated_test_links.csv` is the link to the method that the attempt was about, and empty without one. Before, it could be a link to another method |

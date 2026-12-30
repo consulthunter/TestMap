@@ -94,9 +94,13 @@ public class MethodSelectionService : IMethodSelectionService
                 index));
         }
 
+        var ids = await LoadStableIdentitiesAsync(enrichedCandidates.Select(x => x.Candidate), cancellationToken);
+        foreach (var enriched in enrichedCandidates)
+            enriched.InventoryItem.TargetName = enriched.Candidate.TargetName = ids[enriched.Candidate.MemberId];
+
         var persistedInventory = await _candidateInventoryRepository.SaveSelectionAsync(
             experimentRunId, inventory, cancellationToken);
-        var inventoryIdsBySourceMemberId = persistedInventory.ToDictionary(x => x.SourceMemberId, x => x.Id);
+        var inventoryIdsBySourceMemberId = persistedInventory.ToDictionary(x => x.SourceMemberId!.Value, x => x.Id);
         foreach (var enrichedCandidate in enrichedCandidates)
             enrichedCandidate.Candidate.CandidateInventoryId =
                 inventoryIdsBySourceMemberId[enrichedCandidate.Candidate.MemberId];
@@ -331,7 +335,8 @@ public class MethodSelectionService : IMethodSelectionService
             InitialCoverage = candidate.BaselineCoverage,
             ComplexityScore = candidate.ComplexityScore,
             SelectionStrategy = config.CandidateSelectionStrategy ??
-                                _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection.Strategy,
+                                _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection.Strategy ??
+                                TargetSelectionStrategy.Existing,
             IsExperimentEligible = ineligibility.Length == 0,
             IneligibilityReason = ineligibility,
             MetricDrivenScore = candidate.MetricDrivenScore,

@@ -10,8 +10,9 @@ public sealed class ExperimentResultFileRow
     /// <summary>
     /// 5.0 has the count and strength of the assertions in place of 4.0's tracing of them. 5.1 leaves out what prompts
     /// said about the branches of the method and how to build its inputs. 5.2 names the saved list of methods and its checksum, in place of ids in one database.
+    /// 5.3 says what a row is about, because a task can work on something else than a method.
     /// </summary>
-    public const string CurrentSchemaVersion = "5.2";
+    public const string CurrentSchemaVersion = "5.3";
 
     public string ResultsSchemaVersion { get; init; } = CurrentSchemaVersion;
     public string RowKind { get; init; } = "attempt";
@@ -48,6 +49,8 @@ public sealed class ExperimentResultFileRow
     public string WorkspaceIntegrityStatus { get; init; } = string.Empty;
     public DateTime RunDate { get; init; }
     public string Objective { get; init; } = string.Empty;
+    public TaskTargetKind TargetKind { get; init; } = TaskTargetKind.Method;
+    public string TargetName { get; init; } = string.Empty;
     public string TargetSelectionStrategy { get; init; } = string.Empty;
     public TestGenerationApproach GenerationApproach { get; init; }
     public MetricsDrivenPath? MetricsPath { get; init; }
@@ -84,7 +87,9 @@ public sealed class ExperimentResultFileRow
     public int SetupBindingCount { get; init; }
     public int AttemptNumber { get; init; }
     public int? RepairAttemptNumber { get; init; }
-    public int SourceMemberId { get; init; }
+
+    /// <summary>Null when the task works on something else than a method.</summary>
+    public int? SourceMemberId { get; init; }
     public string SourceMethodName { get; init; } = string.Empty;
     public string SourceMethodSignature { get; init; } = string.Empty;
     public double SourceMethodBaselineCoverage { get; init; }

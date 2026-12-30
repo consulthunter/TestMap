@@ -130,8 +130,9 @@ public sealed class ConfigurationDefaultsTests
         Assert.Empty(stepAblation.Steps);
         Assert.Equal(0.0, temperature);
         Assert.Equal(3, candidateLimit);
-        Assert.Equal(0.0, minCoverageThreshold);
-        Assert.Equal(0.99, maxCoverageThreshold);
+        Assert.Null(minCoverageThreshold);
+        Assert.Null(maxCoverageThreshold);
+        Assert.Equal((0.0, 0.99), config.CoverageRange());
         Assert.True(includeDetailedErrors);
         Assert.Equal(0, stepErrorRetries);
         Assert.Equal(1000, stepRetryDelayMs);

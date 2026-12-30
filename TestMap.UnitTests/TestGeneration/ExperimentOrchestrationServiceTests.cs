@@ -1,3 +1,4 @@
+using TestMap.Services.TestGeneration.Tasks;
 using LibGit2Sharp;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -116,16 +117,6 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
 
         Assert.Null(attempt.ModifiedFilePath);
         Assert.Null(attempt.ModifiedFileContents);
-    }
-
-    [Fact]
-    [Trait("Category", "Unit")]
-    public void ShouldRequirePassingExistingTest_ForTestSuiteExpansion_ReturnsTrue()
-    {
-        var result = ExperimentOrchestrationService.ShouldRequirePassingExistingTest(
-            TestGenerationObjective.TestSuiteExpansion);
-
-        Assert.True(result);
     }
 
     [Fact]
@@ -471,7 +462,7 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             RepositoryIdentity,
             CommitHash,
             [candidate],
-            new Dictionary<int, CandidateMethodContext> { [candidate.MemberId] = MakeContext(candidate, repoPath) },
+            new Dictionary<int, CandidateMethodContext> { [candidate.Id] = MakeContext(candidate, repoPath) },
             anyLaneEnabled,
             MeasuredWith,
             CancellationToken.None);
@@ -489,7 +480,8 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
         return new ExperimentOrchestrationService(
             context,
             new TestMapConfig(),
-            methodSelection: null!,
+            TaskCatalog.BuiltIn,
+            taskTargets: [],
             pipeline: null!,
             experimentRunRepo: null!,
             workItemRepo: workItemRepository!,

@@ -3,6 +3,7 @@ using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Services.Configuration;
 using TestMap.Services.Experiment.Execution;
+using TestMap.Services.TestGeneration.Tasks;
 
 namespace TestMap.UnitTests.Configuration;
 
@@ -99,7 +100,7 @@ public sealed class ExperimentLlmArmConfigBindingTests
             Assert.True(string.IsNullOrWhiteSpace(experiment.PreferredProvider));
         }
 
-        ExperimentConfigurationValidator.ValidateMatrixSettings(experiment);
+        ExperimentConfigurationValidator.ValidateMatrixSettings(experiment, TaskCatalog.BuiltIn);
     }
 
     /// <summary>
@@ -131,7 +132,7 @@ public sealed class ExperimentLlmArmConfigBindingTests
             experiment.LlmArms.Where(x => x.Provider != AiProvider.CustomOpenAi),
             x => Assert.True(string.IsNullOrWhiteSpace(x.Model)));
 
-        ExperimentConfigurationValidator.ValidateMatrixSettings(experiment);
+        ExperimentConfigurationValidator.ValidateMatrixSettings(experiment, TaskCatalog.BuiltIn);
     }
 
     private static TestMapConfig LoadConfig(string fileName)

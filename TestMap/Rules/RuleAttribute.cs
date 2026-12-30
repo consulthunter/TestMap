@@ -35,5 +35,6 @@ public enum RuleGroup
     Tests,
     Environment,
     Selection,
+    Tasks,
     Outcome
 }

@@ -161,6 +161,44 @@ public sealed class CandidateListServiceTests : IDisposable
         Assert.False(Directory.Exists(_folder));
     }
 
+    /// <summary>A test needs no other test to compare with, and is named like a method.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task CreateAsync_ForATaskThatWorksOnATest_SavesTheTaskAndTheTest()
+    {
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
+        await using var db = await CreateDbAsync(connection, "/work/one", memberId: 10);
+        var config = Config(CandidateCohortMode.Create);
+        config.Objective = "ShortenTest";
+
+        var saved = await Service(db).CreateAsync(config, Repository, Commit,
+            [new CandidateMethod { TargetKind = TaskTargetKind.Test, TargetName = Id, TargetTestMemberIds = [10], MemberId = 10 }]);
+
+        Assert.Equal("ShortenTest", saved.List.Selection.Objective);
+        Assert.Equal(("src/App/Runner.cs", Id), (saved.List.Methods.Single().Path, saved.List.Methods.Single().Id));
+        // A run with another task can't use it.
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => Service(db).ReadAsync(Config(CandidateCohortMode.Reuse), Repository, Commit));
+        Assert.Contains("Objective is 'ShortenTest' in the list and 'TestSuiteExpansion' in this run", error.Message);
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(TaskTargetKind.TestGroup)]
+    [InlineData(TaskTargetKind.Bug)]
+    public async Task CreateAsync_TargetThatAListCannotName_IsRefused(TaskTargetKind kind)
+    {
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
+        await using var db = await CreateDbAsync(connection, "/work/one", memberId: 10);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Service(db).CreateAsync(
+            Config(CandidateCohortMode.Create), Repository, Commit,
+            [new CandidateMethod { TargetKind = kind, TargetName = "one" }]));
+
+        Assert.Contains("can't have 'one'. A list holds methods and tests.", error.Message);
+        Assert.False(Directory.Exists(_folder));
+    }
+
     private CandidateListService Service(TestMapDbContext db)
     {
         var config = new TestMapConfig();

@@ -5,7 +5,8 @@ namespace TestMap.Models.Configuration.Testing.Generation;
 
 public class GenerationConfig
 {
-    public TestGenerationObjective Objective { get; set; } = TestGenerationObjective.TestSuiteExpansion;
+    /// <summary>The name of the task of a <c>generate-tests</c> run.</summary>
+    public string Objective { get; set; } = TestGenerationObjective.TestSuiteExpansion;
     public AiProvider Provider { get; set; } = AiProvider.OpenAi;
     public AiProviderMode Mode { get; set; } = AiProviderMode.Chat;
     public TestGenerationApproach Strategy { get; set; } = TestGenerationApproach.MetricsDriven;

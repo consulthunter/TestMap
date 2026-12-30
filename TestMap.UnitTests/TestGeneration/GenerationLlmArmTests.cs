@@ -6,6 +6,7 @@ using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Services.Configuration;
 using TestMap.Services.Experiment.Execution;
+using TestMap.Services.TestGeneration.Tasks;
 
 namespace TestMap.UnitTests.TestGeneration;
 
@@ -38,7 +39,7 @@ public sealed class GenerationLlmArmTests
         };
 
     private static GenerationExperimentMatrixGenerator MakeGenerator(TestMapConfig config) =>
-        new(config, new StepAblationVariantGenerator());
+        new(config, new StepAblationVariantGenerator(), TaskCatalog.BuiltIn);
 
     /// <summary>
     /// The case this exists for: three open models behind one custom endpoint, expanded into one
@@ -246,7 +247,7 @@ public sealed class GenerationLlmArmTests
         config.IncludeProviders = ["OpenAi"];
 
         var exception = Assert.Throws<InvalidOperationException>(
-            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config));
+            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config, TaskCatalog.BuiltIn));
 
         Assert.Contains("replaces IncludeProviders", exception.Message);
     }
@@ -259,7 +260,7 @@ public sealed class GenerationLlmArmTests
         config.PreferredProvider = "OpenAi";
 
         Assert.Throws<InvalidOperationException>(
-            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config));
+            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config, TaskCatalog.BuiltIn));
     }
 
     [Fact]
@@ -271,7 +272,7 @@ public sealed class GenerationLlmArmTests
             new ExperimentLlmArmConfig { Id = "custom", Provider = AiProvider.CustomOpenAi, Model = "b" });
 
         var exception = Assert.Throws<InvalidOperationException>(
-            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config));
+            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config, TaskCatalog.BuiltIn));
 
         Assert.Contains("must be unique", exception.Message);
     }
@@ -285,7 +286,7 @@ public sealed class GenerationLlmArmTests
             new ExperimentLlmArmConfig { Id = "two", Provider = AiProvider.CustomOpenAi, Model = "GLM-5.3" });
 
         var exception = Assert.Throws<InvalidOperationException>(
-            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config));
+            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config, TaskCatalog.BuiltIn));
 
         Assert.Contains("same provider, model and endpoint", exception.Message);
     }
@@ -297,7 +298,7 @@ public sealed class GenerationLlmArmTests
         var config = MakeExperimentConfig(new ExperimentLlmArmConfig { Id = "  ", Model = "m" });
 
         Assert.Throws<InvalidOperationException>(
-            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config));
+            () => ExperimentConfigurationValidator.ValidateMatrixSettings(config, TaskCatalog.BuiltIn));
     }
 
     /// <summary>
@@ -312,6 +313,6 @@ public sealed class GenerationLlmArmTests
         config.IncludeProviders = ["OpenAi"];
         config.PreferredProvider = "OpenAi";
 
-        ExperimentConfigurationValidator.ValidateMatrixSettings(config);
+        ExperimentConfigurationValidator.ValidateMatrixSettings(config, TaskCatalog.BuiltIn);
     }
 }

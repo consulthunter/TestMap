@@ -19,6 +19,8 @@ using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Persistence.Ef.Repositories.MutationTesting;
 using TestMap.Persistence.Ef.Repositories.Code;
 
+using TestMap.Services.TestGeneration.Tasks;
+
 namespace TestMap.Services.TestGeneration.Execution;
 
 public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionService
@@ -71,15 +73,12 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
         CandidateMethodContext context,
         string generatedTest,
         string testMethodName,
-        TestActionExecutorMode? mode = null,
+        TestActionExecutorMode mode,
         int? experimentRunId = null,
         int? baselineTestRunId = null,
         int? attemptId = null,
         CancellationToken cancellationToken = default)
     {
-        var executionMode = mode ??
-                            GenerationObjectivePolicy.ResolveExecutor(_config.TestingConfig.GenerationConfig.Objective);
-
         if (string.IsNullOrWhiteSpace(generatedTest) || string.IsNullOrWhiteSpace(testMethodName))
         {
             return new GeneratedTestExecutionResult
@@ -160,7 +159,7 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
                 context,
                 generatedTest,
                 testMethodName,
-                executionMode,
+                mode,
                 cancellationToken);
 
             if (!actionResult.Success)

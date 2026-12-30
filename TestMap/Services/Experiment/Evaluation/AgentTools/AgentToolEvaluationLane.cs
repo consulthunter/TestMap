@@ -11,6 +11,7 @@ using TestMap.Persistence.Ef.Repositories.AgentTools;
 using TestMap.Services.AgentTools;
 using TestMap.Services.Configuration;
 using TestMap.Services.Experiment.TaskCards;
+using TestMap.Services.TestGeneration.Tasks;
 
 namespace TestMap.Services.Experiment.Evaluation.AgentTools;
 
@@ -28,6 +29,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
     private readonly ProjectContext? _projectContext;
     private readonly TestMapConfig? _config;
     private readonly TaskCardWriter? _taskCardWriter;
+    private readonly TaskDefinition _task = AddTestsTask.Definition;
 
     public AgentToolEvaluationLane(
         IAgentToolRunner runner,
@@ -48,7 +50,8 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         IReadOnlyList<ExperimentToolConfig> tools,
         ProjectContext projectContext,
         TestMapConfig config,
-        TaskCardWriter taskCardWriter)
+        TaskCardWriter taskCardWriter,
+        TaskDefinition task)
         : this(
             runner,
             envResolver,
@@ -60,6 +63,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         _projectContext = projectContext;
         _config = config;
         _taskCardWriter = taskCardWriter;
+        _task = task;
     }
 
     public string LaneId => "agent-tools";
@@ -107,7 +111,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         attempt.Id = await _attemptRepo.InsertAsync(attempt, cancellationToken);
         attempt.WorkspacePath = ResolveWorkspacePath();
         attempt.ArtifactPath = ResolveArtifactPath(attempt);
-        var taskCardContent = CreateTaskCardContent(context, attempt.WorkspacePath);
+        var taskCardContent = CreateTaskCardContent(_task, context, attempt.WorkspacePath);
 
         if (_taskCardWriter != null && !string.IsNullOrWhiteSpace(attempt.WorkspacePath))
             await _taskCardWriter.WriteAsync(
@@ -242,6 +246,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
     }
 
     private static TaskCardContent CreateTaskCardContent(
+        TaskDefinition task,
         ExperimentEvaluationWorkItemContext context,
         string? workspacePath = null)
     {
@@ -261,18 +266,19 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
 
         var card = new TaskCard
         {
-            Objective = context.WorkItem.Objective.ToString(),
+            Objective = context.WorkItem.Objective,
             TargetMemberName = targetName,
             TargetMemberSignature = signature,
             TargetMemberWeakness = methodContext?.CoverageGapSummary ?? string.Empty,
             AccessStrategy = methodContext?.AccessPathSummary ?? string.Empty,
-            MappedTests = mappedTests
+            MappedTests = mappedTests,
+            Constraints = task.Constraints
         };
 
         return new TaskCardContent
         {
             Card = card,
-            Prompt = BuildPrompt(methodContext, method, workspacePath),
+            Prompt = BuildPrompt(task, methodContext, method, workspacePath),
             EvidenceSummary = BuildEvidenceSummary(methodContext)
         };
     }
@@ -1342,6 +1348,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         string Source);
 
     private static string BuildPrompt(
+        TaskDefinition task,
         TestMap.Services.TestGeneration.TargetSelection.CandidateMethodContext? context,
         CandidateMethod method,
         string? workspacePath = null)
@@ -1351,11 +1358,10 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         var builder = new StringBuilder();
         builder.AppendLine("You are running inside a TestMap agentic tool evaluation.");
         builder.AppendLine();
-        builder.AppendLine("Task: add or extend tests for the target method. Keep changes focused.");
-        builder.AppendLine("Do not remove existing tests. Avoid unrelated production changes.");
+        foreach (var line in task.Instructions) builder.AppendLine(line);
         builder.AppendLine("Leave your changes uncommitted in the working tree; do not run git commit.");
         builder.AppendLine();
-        builder.AppendLine($"Target method: {targetName}");
+        builder.AppendLine($"Target {NameOf(task.Target)}: {targetName}");
         builder.AppendLine($"Signature: {signature}");
 
         if (context == null)
@@ -1384,6 +1390,18 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         builder.AppendLine(context.ExampleTest);
 
         return builder.ToString();
+    }
+
+    private static string NameOf(TaskTargetKind target)
+    {
+        return target switch
+        {
+            TaskTargetKind.Method => "method",
+            TaskTargetKind.Test => "test",
+            TaskTargetKind.TestGroup => "group of tests",
+            TaskTargetKind.Bug => "bug",
+            _ => throw new ArgumentOutOfRangeException(nameof(target), target, null)
+        };
     }
 
     private static string ToContainerWorkspacePath(string? path, string? workspacePath)

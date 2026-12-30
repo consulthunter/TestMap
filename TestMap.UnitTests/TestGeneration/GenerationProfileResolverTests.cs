@@ -3,6 +3,7 @@ using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Services.Experiment.Execution;
+using TestMap.Services.TestGeneration.Tasks;
 
 namespace TestMap.UnitTests.TestGeneration;
 
@@ -25,7 +26,7 @@ public sealed class GenerationProfileResolverTests
         };
         generationConfig.Steps.EnableScenario = false;
 
-        var profile = GenerationProfileResolver.ResolveBaseProfile(generationConfig, "gpt-profile");
+        var profile = GenerationProfileResolver.ResolveBaseProfile(generationConfig, "gpt-profile", TaskCatalog.BuiltIn);
 
         Assert.Equal(TestGenerationObjective.TestSuiteExpansion, profile.Objective);
         Assert.Equal(AiProvider.OpenAi, profile.Provider);
@@ -82,7 +83,8 @@ public sealed class GenerationProfileResolverTests
         var profile = GenerationProfileResolver.ResolveEffectiveProfile(
             generationConfig,
             experimentConfig,
-            matrixItem);
+            matrixItem,
+            TaskCatalog.BuiltIn);
 
         Assert.Equal(AiProvider.GoogleGemini, profile.Provider);
         Assert.Equal("gemini-profile", profile.ModelName);
@@ -124,7 +126,8 @@ public sealed class GenerationProfileResolverTests
         var profile = GenerationProfileResolver.ResolveEffectiveProfile(
             generationConfig,
             experimentConfig,
-            matrixItem);
+            matrixItem,
+            TaskCatalog.BuiltIn);
 
         profile.Steps.EnableScenario = false;
 
@@ -135,7 +138,7 @@ public sealed class GenerationProfileResolverTests
     [Trait("Category", "Unit")]
     public void StableHash_ChangesWhenProfileChanges()
     {
-        var profile = GenerationProfileResolver.ResolveBaseProfile(new GenerationConfig(), "gpt-profile");
+        var profile = GenerationProfileResolver.ResolveBaseProfile(new GenerationConfig(), "gpt-profile", TaskCatalog.BuiltIn);
         var originalHash = profile.ToStableHash();
 
         profile.Temperature = 0.2;

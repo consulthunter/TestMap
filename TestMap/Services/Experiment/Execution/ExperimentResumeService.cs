@@ -11,7 +11,7 @@ public sealed class ExperimentResumeService : IExperimentResumeService
         string resumeGroupId,
         string repositoryIdentity,
         string commitHash,
-        TestGenerationObjective objective,
+        string objective,
         CandidateMethod candidateMethod,
         GenerationExperimentMatrixItem matrixItem)
     {
@@ -46,7 +46,7 @@ public sealed class ExperimentResumeService : IExperimentResumeService
         string resumeGroupId,
         string repositoryIdentity,
         string commitHash,
-        TestGenerationObjective objective,
+        string objective,
         CandidateMethod candidateMethod,
         GenerationExperimentMatrixItem matrixItem)
     {
@@ -150,7 +150,7 @@ public sealed class ExperimentResumeService : IExperimentResumeService
         string resumeGroupId,
         string repositoryIdentity,
         string commitHash,
-        TestGenerationObjective objective)
+        string objective)
     {
         var prefix = string.Join(
             "|",
@@ -158,6 +158,14 @@ public sealed class ExperimentResumeService : IExperimentResumeService
             Normalize(repositoryIdentity),
             Normalize(commitHash),
             objective) + "|";
+        return [prefix, $"tool|{prefix}"];
+    }
+
+    /// <summary>The same for every task that the group had. Only the objective comes between it and the candidate.</summary>
+    public static IReadOnlyList<string> BuildResumeGroupKeyPrefixes(
+        string resumeGroupId, string repositoryIdentity, string commitHash)
+    {
+        var prefix = BuildCandidateBaselineKeyPrefix(resumeGroupId, repositoryIdentity, commitHash);
         return [prefix, $"tool|{prefix}"];
     }
 
@@ -193,6 +201,8 @@ public sealed class ExperimentResumeService : IExperimentResumeService
 
     internal static string BuildCandidateIdentity(CandidateMethod candidateMethod)
     {
-        return $"source-member:{candidateMethod.MemberId}";
+        return candidateMethod.TargetKind == TaskTargetKind.Method
+            ? $"source-member:{candidateMethod.MemberId}"
+            : $"{candidateMethod.TargetKind}:{candidateMethod.TargetName}";
     }
 }

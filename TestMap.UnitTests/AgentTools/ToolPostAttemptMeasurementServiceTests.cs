@@ -1,3 +1,4 @@
+using TestMap.Services.TestGeneration.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TestMap.Models.AgentTools;
@@ -31,7 +32,8 @@ public sealed class ToolPostAttemptMeasurementServiceTests
 
         var (validation, observed) = ToolPostAttemptMeasurementService.Classify(
             run,
-            Comparison(mutationDelta: 1.01));
+            Comparison(mutationDelta: 1.01),
+            AddTestsTask.Definition);
 
         Assert.Equal(ToolValidationOutcome.Passed, validation);
         Assert.Equal(ToolObservedOutcome.ValidatedEvidencePositive, observed);
@@ -48,7 +50,8 @@ public sealed class ToolPostAttemptMeasurementServiceTests
 
         var (validation, observed) = ToolPostAttemptMeasurementService.Classify(
             run,
-            Comparison(coverageDelta: 0.0101));
+            Comparison(coverageDelta: 0.0101),
+            AddTestsTask.Definition);
 
         Assert.Equal(ToolValidationOutcome.Passed, validation);
         Assert.Equal(ToolObservedOutcome.ValidatedEvidencePositive, observed);
@@ -63,7 +66,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
     {
         var run = new TestRunModel { Success = true, MutationScore = 0, Coverage = 0 };
 
-        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(run, Comparison());
+        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(run, Comparison(), AddTestsTask.Definition);
 
         Assert.Equal(ToolValidationOutcome.Passed, validation);
         Assert.Equal(ToolObservedOutcome.ValidatedLowImpact, observed);
@@ -77,7 +80,8 @@ public sealed class ToolPostAttemptMeasurementServiceTests
 
         var (validation, observed) = ToolPostAttemptMeasurementService.Classify(
             run,
-            Comparison(coverageDelta: null, mutationDelta: null));
+            Comparison(coverageDelta: null, mutationDelta: null),
+            AddTestsTask.Definition);
 
         Assert.Equal(ToolValidationOutcome.Passed, validation);
         Assert.Equal(ToolObservedOutcome.ValidatedImpactUnknown, observed);
@@ -96,7 +100,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
             Results = [new TestResultModel { Outcome = "Failed" }]
         };
 
-        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(run, Comparison());
+        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(run, Comparison(), AddTestsTask.Definition);
 
         Assert.Equal(ToolValidationOutcome.TestsFailed, validation);
         Assert.Equal(ToolObservedOutcome.ValidationFailed, observed);
@@ -111,7 +115,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
     {
         var run = new TestRunModel { Success = false, Results = [] };
 
-        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(run, Comparison());
+        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(run, Comparison(), AddTestsTask.Definition);
 
         Assert.Equal(ToolValidationOutcome.BuildFailed, validation);
         Assert.Equal(ToolObservedOutcome.ValidationFailed, observed);
@@ -135,7 +139,8 @@ public sealed class ToolPostAttemptMeasurementServiceTests
         var result = await service.MeasureAsync(
             attempt,
             new CandidateMethod { MethodName = "Foo" },
-            MakeMethodContext());
+            MakeMethodContext(),
+            AddTestsTask.Definition);
 
         Assert.False(result.Measured);
         Assert.Equal(0, mock.CallCount);
@@ -159,7 +164,8 @@ public sealed class ToolPostAttemptMeasurementServiceTests
         var result = await service.MeasureAsync(
             attempt,
             new CandidateMethod { MethodName = "Foo" },
-            MakeMethodContext(testProjectPath: string.Empty));
+            MakeMethodContext(testProjectPath: string.Empty),
+            AddTestsTask.Definition);
 
         Assert.False(result.Measured);
         Assert.Equal(0, mock.CallCount);
@@ -202,7 +208,8 @@ public sealed class ToolPostAttemptMeasurementServiceTests
         var result = await service.MeasureAsync(
             attempt,
             new CandidateMethod { MethodName = "Calculate" },
-            MakeMethodContext());
+            MakeMethodContext(),
+            AddTestsTask.Definition);
 
         // Assert
         Assert.True(result.Measured);

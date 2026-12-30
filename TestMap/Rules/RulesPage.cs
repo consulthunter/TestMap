@@ -44,6 +44,11 @@ public static class RulesPage
 
     private const string Selection = "An experiment asks these for every repository, after its own tests have run.";
 
+    private const string Tasks = """
+                                 A task says what is worked on, what may be changed, and what success is. It is defined once, in the code, and a
+                                 config only picks it by name. A model and an agent get the same task and are judged by the same rule.
+                                 """;
+
     private const string Outcome = "These read the log and the measurements of a run.";
 
     public static string Write()
@@ -107,6 +112,7 @@ public static class RulesPage
             RuleGroup.Tests => "Finding tests",
             RuleGroup.Environment => "Environment",
             RuleGroup.Selection => "Choosing methods",
+            RuleGroup.Tasks => "Tasks",
             RuleGroup.Outcome => "Results",
             _ => throw new ArgumentOutOfRangeException(nameof(group), group, null)
         };
@@ -119,6 +125,7 @@ public static class RulesPage
             RuleGroup.Tests => Tests,
             RuleGroup.Environment => Environment,
             RuleGroup.Selection => Selection,
+            RuleGroup.Tasks => Tasks,
             RuleGroup.Outcome => Outcome,
             _ => throw new ArgumentOutOfRangeException(nameof(group), group, null)
         };

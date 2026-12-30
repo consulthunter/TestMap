@@ -31,6 +31,20 @@ public sealed class ExperimentMatrixWorkItemRepository
         return false;
     }
 
+    /// <returns>The task of an item under one of these keys that isn't this one. Null when all have the same.</returns>
+    public async Task<string?> FindOtherObjectiveAsync(
+        IReadOnlyList<string> stableKeyPrefixes, string objective, CancellationToken cancellationToken = default)
+    {
+        foreach (var prefix in stableKeyPrefixes)
+            if (await _context.ExperimentMatrixWorkItems.AsNoTracking()
+                    .Where(x => x.StableKey.StartsWith(prefix) && x.Objective != objective)
+                    .OrderBy(x => x.Id)
+                    .Select(x => x.Objective)
+                    .FirstOrDefaultAsync(cancellationToken) is { } other)
+                return other;
+        return null;
+    }
+
     public async Task<int> UpsertAsync(
         ExperimentMatrixWorkItem item,
         CancellationToken cancellationToken = default)

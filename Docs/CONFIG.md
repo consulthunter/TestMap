@@ -173,7 +173,12 @@ Config values win over environment values. If the JSON field is non-empty, TestM
 
 Core fields:
 
-- `Objective`: usually `test-suite-expansion`.
+- `Objective`: the name of the task that every model and agent of the experiment gets. There is one so far,
+  `test-suite-expansion` (or `TestSuiteExpansion`), which adds tests for a method and is the default.
+  [The rules](reference/rules.md#tasks) say what it works on and when it succeeded. That is part of the code and can't be
+  set here. TestMap stops before it measures anything when there is no such task, when the task isn't for experiments,
+  when the config has a setting that the task can't use, or when the experiment that it would go on with began with
+  another task. `TestingConfig.GenerationConfig.Objective` is the same for `generate-tests`.
 - `CandidateSelectionStrategy`: how candidate methods are ordered: `existing` (as they are read from the database) or
   `metric-driven-improvement`. `risk-weighted` was removed in version 4, and a config that names it stops
   with a message.
@@ -182,6 +187,8 @@ Core fields:
 - `BudgetModes`: `pass-at1`, `pass-at5`, or `pass-at1-repair-at5`.
 - `ContextModes`: conversation history modes.
 - `CandidateLimit`: number of candidate methods.
+- `MinCoverageThreshold`, `MaxCoverageThreshold`: the line coverage that a method can have to be chosen. Without them it is
+  0 to 0.99.
 - `ExperimentSeriesId`: groups separately invoked runs into one logical experiment and becomes the
   default resume group when `Resume.ResumeRunId` is not set.
 - `Resume`: re-running a configuration skips matrix items already `Completed` in the same resume
@@ -274,7 +281,7 @@ methods:
 ```
 
 The example leaves out some settings. A method is named by its file and the id that the compiler gives it, so the list
-fits any database of the same commit. To use it on another computer, copy the folder. The run saves the name of the file
+fits any database of the same commit. A task that works on tests names them in the same way. To use it on another computer, copy the folder. The run saves the name of the file
 and its checksum, `candidate_list` and `candidate_list_sha256`, in the database and in the result file. Runs with the
 same checksum worked from the same list.
 

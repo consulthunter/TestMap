@@ -10,7 +10,7 @@ public interface IExperimentResumeService
         string resumeGroupId,
         string repositoryIdentity,
         string commitHash,
-        TestGenerationObjective objective,
+        string objective,
         CandidateMethod candidateMethod,
         GenerationExperimentMatrixItem matrixItem);
 
@@ -19,7 +19,7 @@ public interface IExperimentResumeService
         string resumeGroupId,
         string repositoryIdentity,
         string commitHash,
-        TestGenerationObjective objective,
+        string objective,
         CandidateMethod candidateMethod,
         GenerationExperimentMatrixItem matrixItem);
 

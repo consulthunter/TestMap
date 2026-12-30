@@ -17,7 +17,7 @@ public sealed class CandidateBaselineRepository(TestMapDbContext context) : ICan
                 entity.StableKey,
                 entity.ExperimentRunId,
                 entity.CandidateMethodId,
-                entity.MemberId,
+                entity.MemberId ?? 0,
                 entity.TestRunId,
                 entity.Usable,
                 entity.FailureReason);
@@ -30,7 +30,7 @@ public sealed class CandidateBaselineRepository(TestMapDbContext context) : ICan
             StableKey = record.StableKey,
             ExperimentRunId = record.ExperimentRunId,
             CandidateMethodId = record.CandidateMethodId,
-            MemberId = record.MemberId,
+            MemberId = record.MemberId > 0 ? record.MemberId : null,
             TestRunId = record.TestRunId,
             Usable = record.Usable,
             FailureReason = record.FailureReason,

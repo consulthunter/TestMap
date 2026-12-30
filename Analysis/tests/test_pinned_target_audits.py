@@ -69,7 +69,7 @@ def test_child_rows_must_inherit_parent_provenance():
 def test_reader_rejects_other_schemas(tmp_path):
     path = tmp_path / "legacy.csv"
     pd.DataFrame([{"results_schema_version": "2.0", "row_kind": "attempt", "attempt_id": "a"}]).to_csv(path, index=False)
-    with pytest.raises(ValueError, match="reads only 5.2"):
+    with pytest.raises(ValueError, match="reads only 5.3"):
         read_result_grains([str(path)])
 
 
