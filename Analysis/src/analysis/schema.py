@@ -26,7 +26,7 @@ TOKEN_USAGE_STATUSES = frozenset({
 # Result file version, and the count and strength of assertions
 # ---------------------------------------------------------------------------
 
-RESULTS_SCHEMA_VERSION = "5.3"
+RESULTS_SCHEMA_VERSION = "5.4"
 
 # Rules that decide what counts as an assertion and which label it gets. Labels
 # made with different rules can't be compared.
@@ -95,6 +95,9 @@ SHARED_ATTEMPT_FIELDS: list[str] = [
     "task",
     "subject_kind",
     "subject_name",
+    "coverage_gap",
+    "mutation_gap",
+    "gap_group",
     "source_member_id",
     "source_method_name",
     "source_method_signature",

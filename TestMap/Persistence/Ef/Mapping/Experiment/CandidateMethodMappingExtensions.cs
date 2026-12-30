@@ -25,6 +25,8 @@ public static class CandidateMethodMappingExtensions
             Signature = selected.SourceMethodSignature,
             ExistingTestMethodName = selected.ExistingTestMethodName,
             BaselineCoverage = selected.InitialCoverage,
+            Gaps = selected.Gaps,
+            GapGroup = selected.GapGroup,
             ComplexityScore = selected.ComplexityScore,
             MetricDrivenScore = selected.MetricDrivenScore,
             ExpectedMetricDelta = selected.ExpectedMetricDelta,

@@ -130,6 +130,7 @@ public static class RulesPage
             CandidateSetting.SelectionStrategy => [nameof(ExperimentConfig.CandidateSelectionStrategy)],
             CandidateSetting.CoverageThreshold =>
                 [nameof(ExperimentConfig.MinCoverageThreshold), nameof(ExperimentConfig.MaxCoverageThreshold)],
+            CandidateSetting.Gaps => [nameof(ExperimentConfig.CandidateGaps)],
             _ => throw new ArgumentOutOfRangeException(nameof(setting), setting, null)
         };
     }

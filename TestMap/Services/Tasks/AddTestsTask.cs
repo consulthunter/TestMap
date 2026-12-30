@@ -9,11 +9,12 @@ namespace TestMap.Services.Tasks;
 public sealed class AddTestsTask : ITaskDefinition
 {
     public string Name => TaskNames.AddTests;
-    public int Version => 1;
+    public int Version => 2;
 
     public TaskDescription Description { get; } = new(
         "Write a test for a method that its existing tests don't check completely.",
-        "A method that [candidate-method](#candidate-method) looks at and [eligible-method](#eligible-method) lets through.",
+        "A method that [candidate-method](#candidate-method) looks at, that has a [gap](#gap), and that " +
+        "[eligible-method](#eligible-method) lets through.",
         "Tests: new ones, or more in an existing test class. A model's answer can only add. An agent is told not to remove " +
         "tests or change unrelated production code, and nothing stops it: the results count the production files it changed.",
         "Every test passes, and coverage or the mutation score got better: [outcome](#outcome) in an experiment, and " +
@@ -24,7 +25,7 @@ public sealed class AddTestsTask : ITaskDefinition
 
     public IReadOnlySet<CandidateSetting> CandidateSettings { get; } = new HashSet<CandidateSetting>
     {
-        CandidateSetting.SelectionStrategy, CandidateSetting.CoverageThreshold
+        CandidateSetting.SelectionStrategy, CandidateSetting.CoverageThreshold, CandidateSetting.Gaps
     };
 
     public TaskChanges MayChange { get; } = new(
@@ -39,7 +40,7 @@ public sealed class AddTestsTask : ITaskDefinition
             "Avoid unrelated formatting or project-file churn."
         ]);
 
-    public string NotFoundReason => "it has no measured coverage in the allowed range, or is test code.";
+    public string NotFoundReason => "neither its coverage nor its mutants were measured, or it is test code.";
 
     public async Task<IReadOnlyList<CandidateMethod>> FindCandidatesAsync(
         CandidateSearch search, CancellationToken cancellationToken = default)

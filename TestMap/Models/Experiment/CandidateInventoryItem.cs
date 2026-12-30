@@ -27,7 +27,9 @@ public class CandidateInventoryItem
     public string SourceMethodName { get; set; } = string.Empty;
     public string SourceMethodSignature { get; set; } = string.Empty;
     public string ExistingTestMethodName { get; set; } = string.Empty;
-    public double InitialCoverage { get; set; }
+    public double? InitialCoverage { get; set; }
+    public CandidateGaps? Gaps { get; set; }
+    public GapGroup? GapGroup { get; set; }
     public double ComplexityScore { get; set; }
     public TargetSelectionStrategy SelectionStrategy { get; set; } = TargetSelectionStrategy.Existing;
     public bool IsExperimentEligible { get; set; }

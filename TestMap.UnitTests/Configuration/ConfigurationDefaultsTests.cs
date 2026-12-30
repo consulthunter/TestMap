@@ -84,7 +84,7 @@ public sealed class ConfigurationDefaultsTests
         Assert.True(acceptance.RequireCompilationSuccess);
         Assert.True(acceptance.RequireTestsToRun);
         Assert.True(acceptance.RequireAllTestsPass);
-        Assert.True(acceptance.RequireCoverageImprovement);
+        Assert.Null(acceptance.RequireCoverageImprovement);
         Assert.Equal(0.0, acceptance.MinCoverageImprovement);
     }
 

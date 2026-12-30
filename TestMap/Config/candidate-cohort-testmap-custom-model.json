@@ -55,7 +55,6 @@
         "RequireCompilationSuccess": true,
         "RequireTestsToRun": true,
         "RequireAllTestsPass": true,
-        "RequireCoverageImprovement": true,
         "MinCoverageImprovement": 0.1
       }
     }

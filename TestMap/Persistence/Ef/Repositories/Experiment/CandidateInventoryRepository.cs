@@ -36,11 +36,14 @@ public class CandidateInventoryRepository
         return entities.Select(x => x.ToDomain()).ToList();
     }
 
+    /// <summary>Counts what the task could work on. A method that was only looked at, and has no gap, isn't one of these.</summary>
     /// <param name="experimentRunId">Null counts the selection that belongs to no experiment.</param>
     public Task<int> CountAsync(int? experimentRunId, CancellationToken cancellationToken = default)
     {
         return _context.CandidateInventory
-            .CountAsync(x => x.ExperimentRunId == experimentRunId, cancellationToken);
+            .CountAsync(
+                x => x.ExperimentRunId == experimentRunId && (x.GapGroup != null || x.GapReason == string.Empty),
+                cancellationToken);
     }
 
     /// <param name="experimentRunId">Null counts the selection that belongs to no experiment.</param>

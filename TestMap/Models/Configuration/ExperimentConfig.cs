@@ -49,8 +49,13 @@ public class ExperimentConfig
     /// arms may share a provider and differ only by model.
     /// </summary>
     public List<ExperimentLlmArmConfig> LlmArms { get; set; } = new();
+    /// <summary>How many to choose. With numbers in <see cref="CandidateGaps"/> it is their sum.</summary>
     public int CandidateLimit { get; set; } = 3;
 
+    /// <summary>Which gaps a method needs, and how many methods to take of each group.</summary>
+    public GapSelectionConfig CandidateGaps { get; set; } = new();
+
+    /// <summary>This and <see cref="MaxCoverageThreshold"/> say what a coverage gap is. They don't limit mutation gaps.</summary>
     public double MinCoverageThreshold
     {
         get => _minCoverageThreshold ?? 0.0;
@@ -85,6 +90,8 @@ public class ExperimentConfig
                 yield return new(CandidateSetting.CoverageThreshold, nameof(MinCoverageThreshold));
             if (_maxCoverageThreshold != null)
                 yield return new(CandidateSetting.CoverageThreshold, nameof(MaxCoverageThreshold));
+            if (CandidateGaps.IsNamed)
+                yield return new(CandidateSetting.Gaps, nameof(CandidateGaps));
         }
     }
 }

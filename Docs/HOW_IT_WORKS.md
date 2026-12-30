@@ -93,7 +93,8 @@ construction.
 
 ## 5. Candidate Selection
 
-Candidate methods are selected from stored analysis data. Strategies can focus on existing mapped
+Candidate methods are selected from stored analysis data. A method can be chosen when its tests leave a
+[gap](CONFIG.md#gaps): lines that they don't run, or a mutant that they reach and don't notice. Strategies can focus on existing mapped
 tests, low coverage, mutation weakness, or metric-driven improvement. Candidate selection is
 intentionally data-driven so experiment rows can be traced back to the same method and evidence.
 [The rules](reference/rules.md#choosing-methods) say which methods can be chosen, and in which order.
@@ -105,8 +106,9 @@ database and stops if one doesn't fit. This keeps attempt ownership and reportin
 run while ensuring every compared model receives the same methods in the same order.
 
 An experiment series groups those execution runs and provides their default resume namespace.
-Compatibility checks bind a list to its repository, commit, task, selection settings,
-candidate limit, and coverage thresholds.
+Compatibility checks bind a list to its repository, commit, task, gaps, selection settings,
+candidate limit, and coverage thresholds. Every experiment has such a list, and can go on only with
+the same one.
 
 ## 6. Built-In LLM Generation Lane
 

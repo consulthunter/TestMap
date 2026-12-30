@@ -17,6 +17,12 @@ public class TargetSelectionConfig
     public bool NamesStrategy => _strategy != null;
 
     public int CandidateLimit { get; set; } = 20;
+
+    /// <summary>As <see cref="ExperimentConfig.CandidateGaps"/>, for <c>generate-tests</c>.</summary>
+    public GapSelectionConfig CandidateGaps { get; set; } = new();
+
+    /// <summary>The seed of the order in which <c>generate-tests</c> takes the methods. Without one it is always the same.</summary>
+    public int? RandomSeed { get; set; }
     public MetricDrivenImprovementConfig MetricDrivenImprovement { get; set; } = new();
     /// <summary>Max hops through test-support code before the BFS must reach a production member.</summary>
     public int MaxTestCodeDepth { get; set; } = 3;

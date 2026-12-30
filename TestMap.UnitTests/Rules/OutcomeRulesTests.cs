@@ -47,7 +47,7 @@ public sealed class OutcomeRulesTests
     [InlineData(false, false, false, false, 0.0, "Compilation did not succeed.")]
     [InlineData(true, false, false, false, 0.0, "No tests were executed.")]
     [InlineData(true, true, false, false, 0.0, "One or more tests failed.")]
-    [InlineData(true, true, true, false, 0.0, "Coverage did not improve.")]
+    [InlineData(true, true, true, false, 0.0, "Neither coverage nor the mutation score improved.")]
     [InlineData(true, true, true, true, 0.05, "Coverage did not improve enough.")]
     [InlineData(true, true, true, true, 0.2, null)]
     public void RejectionReason_NamesTheFirstStepThatStopsATest(

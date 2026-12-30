@@ -143,6 +143,7 @@ public class CollectTestsResultWriter
             CandidateLimit = generationConfig.TargetSelection.CandidateLimit,
             MinCoverageThreshold = experimentConfig.MinCoverageThreshold,
             MaxCoverageThreshold = experimentConfig.MaxCoverageThreshold,
+            CandidateGaps = experimentConfig.CandidateGaps,
             CandidateSelectionStrategy = generationConfig.TargetSelection.Strategy,
             Approaches = [generationConfig.Strategy]
         };

@@ -29,7 +29,19 @@ public class CandidateInventoryEntity
     [MaxLength(500)] public string SourceMethodName { get; set; } = string.Empty;
     [MaxLength(2000)] public string SourceMethodSignature { get; set; } = string.Empty;
     [MaxLength(500)] public string ExistingTestMethodName { get; set; } = string.Empty;
-    public double InitialCoverage { get; set; }
+
+    /// <summary>Null when it wasn't measured.</summary>
+    public double? InitialCoverage { get; set; }
+
+    /// <summary>Null when the coverage wasn't measured, or when the task doesn't ask for gaps. The next one likewise.</summary>
+    public bool? HasCoverageGap { get; set; }
+    public bool? HasMutationGap { get; set; }
+
+    /// <summary>The group that the method counts in. Null when it has no gap that was asked for.</summary>
+    [MaxLength(20)] public string? GapGroup { get; set; }
+
+    /// <summary>Both gaps in words. Empty when the task doesn't ask for them.</summary>
+    [MaxLength(500)] public string GapReason { get; set; } = string.Empty;
     public double ComplexityScore { get; set; }
     [MaxLength(100)] public string SelectionStrategy { get; set; } = string.Empty;
     public bool IsExperimentEligible { get; set; }

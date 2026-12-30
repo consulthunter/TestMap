@@ -1395,12 +1395,31 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("experiment_run_id");
 
+                    b.Property<string>("GapGroup")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("gap_group");
+
+                    b.Property<string>("GapReason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("gap_reason");
+
+                    b.Property<bool?>("HasCoverageGap")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("has_coverage_gap");
+
+                    b.Property<bool?>("HasMutationGap")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("has_mutation_gap");
+
                     b.Property<string>("IneligibilityReason")
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("ineligibility_reason");
 
-                    b.Property<double>("InitialCoverage")
+                    b.Property<double?>("InitialCoverage")
                         .HasColumnType("REAL")
                         .HasColumnName("initial_coverage");
 

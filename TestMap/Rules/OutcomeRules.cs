@@ -122,7 +122,8 @@ public static class OutcomeRules
             "It compiles (`RequireCompilationSuccess`).",
             "Tests ran (`RequireTestsToRun`).",
             "Every test passes (`RequireAllTestsPass`).",
-            "Coverage got better, and by more than `MinCoverageImprovement` (`RequireCoverageImprovement`)."
+            "Coverage got better by more than `MinCoverageImprovement`, or the mutation score got better. With " +
+            "`RequireCoverageImprovement` true only coverage counts, and with false this isn't asked."
         ],
         Notes =
         [
@@ -138,9 +139,12 @@ public static class OutcomeRules
             return "No tests were executed.";
         if (config.RequireAllTestsPass && !attempt.AllTestsPassed)
             return "One or more tests failed.";
-        if (!config.RequireCoverageImprovement) return null;
+        if (config.RequireCoverageImprovement == false) return null;
+        if (config.RequireCoverageImprovement == null && attempt.MutationScoreImproved) return null;
         if (!attempt.CoverageImproved)
-            return "Coverage did not improve.";
+            return config.RequireCoverageImprovement == true
+                ? "Coverage did not improve."
+                : "Neither coverage nor the mutation score improved.";
 
         return attempt.CoverageChange > config.MinCoverageImprovement
             ? null

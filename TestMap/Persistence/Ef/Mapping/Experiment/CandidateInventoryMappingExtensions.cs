@@ -24,6 +24,10 @@ public static class CandidateInventoryMappingExtensions
             SourceMethodSignature = entity.SourceMethodSignature,
             ExistingTestMethodName = entity.ExistingTestMethodName,
             InitialCoverage = entity.InitialCoverage,
+            Gaps = entity.GapReason.Length > 0
+                ? new CandidateGaps(entity.HasCoverageGap, entity.HasMutationGap, entity.GapReason)
+                : null,
+            GapGroup = entity.GapGroup == null ? null : Enum.Parse<GapGroup>(entity.GapGroup),
             ComplexityScore = entity.ComplexityScore,
             SelectionStrategy = Enum.TryParse<TargetSelectionStrategy>(entity.SelectionStrategy, true, out var strategy)
                 ? strategy
@@ -67,6 +71,10 @@ public static class CandidateInventoryMappingExtensions
             SourceMethodSignature = item.SourceMethodSignature,
             ExistingTestMethodName = item.ExistingTestMethodName,
             InitialCoverage = item.InitialCoverage,
+            HasCoverageGap = item.Gaps?.Coverage,
+            HasMutationGap = item.Gaps?.Mutation,
+            GapGroup = item.GapGroup?.ToString(),
+            GapReason = item.Gaps?.Reason ?? string.Empty,
             ComplexityScore = item.ComplexityScore,
             SelectionStrategy = item.SelectionStrategy.ToString(),
             IsExperimentEligible = item.IsExperimentEligible,

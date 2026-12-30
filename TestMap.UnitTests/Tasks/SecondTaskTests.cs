@@ -67,6 +67,8 @@ public sealed class SecondTaskTests : IAsyncLifetime
         Assert.Equal((_task.Name, nameof(SubjectKind.Test)), (row.Task, row.SubjectKind));
         Assert.Equal((Test, Method), (row.ExistingTestMemberId!.Value, row.SourceMemberId!.Value));
         Assert.Equal(eligible ? "" : "The test doesn't pass.", row.IneligibilityReason);
+        // Gaps don't matter for it, so nothing is said about them.
+        Assert.Equal((null, null, null, ""), (row.HasCoverageGap, row.HasMutationGap, row.GapGroup, row.GapReason));
         Assert.Equal(eligible ? [Test] : Array.Empty<int?>(), chosen.Select(x => x.SubjectMemberId));
     }
 
@@ -74,12 +76,13 @@ public sealed class SecondTaskTests : IAsyncLifetime
     public async Task SavedList_NamesTheTestAndFindsItAgain()
     {
         var chosen = await SelectAsync("Passed");
-        var lists = new CandidateListService(_db, RootConfig());
+        var lists = new CandidateListService(_db, RootConfig(), _tasks);
         var config = Config(CandidateCohortMode.Create);
 
-        var saved = await lists.CreateAsync(config, Repository, Commit, chosen);
+        var saved = await lists.CreateAsync(config, Repository, Commit, chosen, "run");
 
         Assert.Equal(_task.Name, saved.List.Selection.Task);
+        Assert.Null(saved.List.Selection.Gaps);
         var listed = Assert.Single(saved.List.Candidates);
         Assert.Equal("DirectTarget_InvokesProductionMethod", listed.Id);
         Assert.EndsWith("TargetServiceTests.cs", listed.Path);

@@ -30,7 +30,7 @@ public sealed class MetricDrivenCandidateSelectionStrategy : ICandidateSelection
         return candidatePool
             .OrderByDescending(x => scoresByMemberId.TryGetValue(x.Id, out var score) ? score.Score : 0.0)
             .ThenByDescending(x => scoresByMemberId.TryGetValue(x.Id, out var score) ? score.ExpectedMetricDelta : 0.0)
-            .ThenBy(x => x.LineRate)
+            .ThenBy(x => x.LineRate ?? double.MaxValue)
             .Select(row => CandidateMethodFactory.Create(
                 row,
                 context.SelectionTime,
@@ -61,7 +61,8 @@ public sealed class MetricDrivenCandidateSelectionStrategy : ICandidateSelection
             .GroupBy(x => x.MemberId!.Value)
             .ToDictionary(x => x.Key, x => x.First());
 
-        var mutantsByMemberId = await LoadBaselineMutantsAsync(cancellationToken);
+        var mutantsByMemberId = (await BaselineMutant.LoadByMethodAsync(_dbContext, cancellationToken))
+            .ToDictionary(x => x.Key, x => x.Value.Select(mutant => mutant.Status).ToList());
 
         // The gaps in the newest baseline that measured the method, also for methods outside the pool, which count in the
         // total. The get and the set of a property each have their own gaps. One on the same line counts once.
@@ -158,34 +159,6 @@ public sealed class MetricDrivenCandidateSelectionStrategy : ICandidateSelection
         }
 
         return results;
-    }
-
-    /// <returns>For each method, the status of its mutants in the newest baseline that has any for it.</returns>
-    private async Task<Dictionary<int, List<string>>> LoadBaselineMutantsAsync(CancellationToken cancellationToken)
-    {
-        var rows = await (
-                from result in _dbContext.MutantResults.AsNoTracking()
-                join mutant in _dbContext.Mutants.AsNoTracking() on result.MutantId equals mutant.Id
-                join report in _dbContext.MutationTestingReports.AsNoTracking()
-                    on result.MutationTestingReportId equals report.Id
-                where mutant.MemberId != null && report.ReportRole == TestReportRole.RepositoryBaseline
-                select new { MemberId = mutant.MemberId!.Value, ReportId = report.Id, report.TestRunId, result.Status })
-            .ToListAsync(cancellationToken);
-
-        return rows
-            .GroupBy(x => x.MemberId)
-            .ToDictionary(
-                x => x.Key,
-                x =>
-                {
-                    // One baseline can write several reports, for example one for each solution.
-                    var newest = x.MaxBy(row => row.ReportId)!;
-                    return x
-                        .Where(row => row.ReportId == newest.ReportId ||
-                                      (row.TestRunId != null && row.TestRunId == newest.TestRunId))
-                        .Select(row => row.Status)
-                        .ToList();
-                });
     }
 
     private async Task<Dictionary<int, int>> GetDirectTestSignalsAsync(

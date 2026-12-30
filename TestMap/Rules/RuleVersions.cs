@@ -11,8 +11,8 @@ public static class RuleVersions
 {
     public const string Tests = "tests-2";
     public const string Environment = "environment-7";
-    public const string Selection = "selection-5";
-    public const string Outcome = "outcome-2";
+    public const string Selection = "selection-6";
+    public const string Outcome = "outcome-3";
 
     /// <summary>Every version in one text, as it is saved with a run.</summary>
     public const string All = $"{Tests} {Environment} {Selection} {Outcome} {AssertionCounts.RulesVersion}";
