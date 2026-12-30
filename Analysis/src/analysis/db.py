@@ -73,6 +73,29 @@ def metric_entity(conn: sqlite3.Connection, alias: str) -> tuple[str, str]:
     return f"lower({alias}.entity_type)", f"{alias}.entity_id"
 
 
+def mutant_rows(conn: sqlite3.Connection) -> str:
+    """Return what to select mutants from, as SQL: one row for each mutant of each report.
+
+    Version 4 has each mutant once in ``mutants`` and what a report says about it in
+    ``mutant_results``. This joins them under the names that version 3 has in one table. The
+    location is the one in the repository's code, or for a method that an attempt changed, in
+    the attempt's. ``mutant_id`` is the mutant itself, which is the same in every report.
+    """
+    if not _has_table(conn, "mutant_results"):
+        return "mutants"
+    return """(
+        SELECT r.id, r.mutation_testing_report_id, r.mutant_id, m.member_id, r.stryker_mutant_id,
+               m.file_path, m.mutator_name, m.original_code, m.replacement,
+               r.status, r.status_reason, r.is_static,
+               json_object('StartLineNumber', m.start_line + COALESCE(o.start_line_number, 0),
+                           'EndLineNumber', m.end_line + COALESCE(o.start_line_number, 0),
+                           'BodyStartPosition', m.start_column, 'BodyEndPosition', m.end_column) AS location
+        FROM mutant_results r
+        JOIN mutants m ON m.id = r.mutant_id
+        LEFT JOIN members o ON o.id = m.member_id
+    )"""
+
+
 def _has_table(conn: sqlite3.Connection, table: str) -> bool:
     row = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -131,7 +154,8 @@ def get_mutation_reports(conn: sqlite3.Connection) -> pd.DataFrame:
 
 
 def get_mutants(conn: sqlite3.Connection) -> pd.DataFrame:
-    return _query(conn, "SELECT * FROM mutants")
+    """Return one row for each mutant of each report, see :func:`mutant_rows`."""
+    return _query(conn, f"SELECT * FROM {mutant_rows(conn)}")
 
 
 def get_test_smells(conn: sqlite3.Connection) -> pd.DataFrame:
@@ -152,14 +176,42 @@ def get_invocations(conn: sqlite3.Connection) -> pd.DataFrame:
 
 
 def get_coverage_gaps(conn: sqlite3.Connection) -> pd.DataFrame:
-    """Uncovered lines per (coverage_report, source member)."""
+    """Uncovered lines per (coverage_report, source member).
+
+    ``line_in_method`` counts from the method's first line in the same report. Code that an attempt
+    adds above a method moves its lines, but not this. Version 3 doesn't save that first line,
+    so there it is the line of the file.
+    """
     if _has_column(conn, "coverage_gaps", "member_id"):
-        return _query(conn, "SELECT id, coverage_report_id, member_id, line_number FROM coverage_gaps")
+        return _query(conn, "SELECT id, coverage_report_id, member_id, line_number, "
+                            "line_number AS line_in_method FROM coverage_gaps")
     # Since version 4 a gap knows only the coverage of its method.
     return _query(conn, """
-        SELECT g.id, mc.coverage_report_id, mc.member_id, g.line_number
+        SELECT g.id, mc.coverage_report_id, mc.member_id, g.line_number,
+               g.line_number - COALESCE(method.first_line, 0) AS line_in_method
         FROM coverage_gaps g
         JOIN member_coverages mc ON mc.id = g.member_coverage_id
+        LEFT JOIN (
+            SELECT coverage_report_id, member_id, MIN(first_line) AS first_line
+            FROM member_coverages
+            GROUP BY coverage_report_id, member_id
+        ) method ON method.coverage_report_id = mc.coverage_report_id AND method.member_id = mc.member_id
+    """)
+
+
+def get_changed_members(conn: sqlite3.Connection) -> pd.DataFrame:
+    """The repository's methods that an attempt changed, and the row of the attempt's version.
+
+    ``origin_kind`` is ``LlmAttempt`` or ``ToolAttempt``, and ``origin_attempt_id`` the row of that lane's table.
+    """
+    columns = ["member_id", "changed_member_id", "origin_kind", "origin_attempt_id"]
+    if not (_has_column(conn, "members", "origin_attempt_id") and _has_column(conn, "members", "signature")):
+        return pd.DataFrame(columns=columns)
+    return _query(conn, """
+        SELECT o.id AS member_id, c.id AS changed_member_id, c.origin_kind, c.origin_attempt_id
+        FROM members c
+        JOIN members o ON o.object_id = c.object_id AND o.signature = c.signature AND o.origin_kind = 'Baseline'
+        WHERE c.origin_kind <> 'Baseline'
     """)
 
 

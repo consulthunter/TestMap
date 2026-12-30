@@ -18,5 +18,5 @@ public class MutationTestingReportEntity
     public DateTime? CreatedAt { get; set; }
 
     public virtual TestMap.Persistence.Ef.Entities.Testing.TestRunEntity? TestRun { get; set; }
-    public virtual ICollection<MutantEntity> Mutants { get; set; } = new List<MutantEntity>();
+    public virtual ICollection<MutantResultEntity> Results { get; set; } = new List<MutantResultEntity>();
 }

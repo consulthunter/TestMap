@@ -7,9 +7,12 @@ import sqlite3
 import pytest
 
 from analysis.candidate_paths import _load_member_metrics
-from analysis.db import get_coverage_gaps, get_generation_attempts
+from analysis.db import get_coverage_gaps, get_generation_attempts, get_mutants
 from analysis.msr_checks import check_test_results
-from analysis.msr_frames import load_code_metrics, load_entities, load_files, load_test_results, load_test_smells
+from analysis.msr_frames import (
+    load_code_metrics, load_entities, load_files, load_mutant_operators, load_mutants, load_raw_mutant_locations,
+    load_test_results, load_test_smells,
+)
 
 SHARED = """
     CREATE TABLE objects (id, file_id, name, kind, is_test_object, start_line_number, end_line_number, full_string,
@@ -40,13 +43,13 @@ VERSION_3 = f"""
 VERSION_4 = f"""
     CREATE TABLE files (id, csharp_project_id, file_path);
     CREATE TABLE code_metrics (id, object_id, member_id, {METRICS});
-    CREATE TABLE member_coverages (id, coverage_report_id, member_id);
+    CREATE TABLE member_coverages (id, coverage_report_id, member_id, first_line);
     CREATE TABLE coverage_gaps (id, member_coverage_id, line_number);
     CREATE TABLE test_smells (id, member_id, object_id, {SMELL});
     CREATE TABLE test_results (id, test_run_id, method_id, outcome, duration, error_message);
     INSERT INTO files VALUES (5, 1, 'tests/T.cs');
     INSERT INTO code_metrics VALUES (1, 1, NULL, 80, 3, 1, 1, 9, 4), (2, NULL, 10, 90, 2, 1, 0, 3, 1);
-    INSERT INTO member_coverages VALUES (4, 3, 10);
+    INSERT INTO member_coverages VALUES (4, 3, 10, 5);
     INSERT INTO coverage_gaps VALUES (1, 4, 7);
     INSERT INTO test_smells VALUES (1, 10, 1, 's', 'S', 3, 1, 'T', 'X', 'm'), (2, NULL, 1, 's', 'S', 3, 1, 'T', NULL, 'm');
     INSERT INTO test_results VALUES (1, 1, 10, 'Passed', '00:00:01', NULL), (2, 1, NULL, 'Passed', '00:00:01', NULL);
@@ -69,7 +72,9 @@ def test_code_metrics_know_what_they_are_about(conn):
 
 
 def test_gaps_know_their_method_and_report(conn):
-    assert get_coverage_gaps(conn).to_dict("records") == [
+    gaps = get_coverage_gaps(conn)
+
+    assert gaps.drop(columns="line_in_method").to_dict("records") == [
         {"id": 1, "coverage_report_id": 3, "member_id": 10, "line_number": 7}]
 
 
@@ -97,3 +102,36 @@ def test_attempt_that_never_ended_is_left_out():
     """)
 
     assert get_generation_attempts(connection)["id"].tolist() == [1]
+
+
+MUTANT = "mutator_name, original_code, replacement"
+MUTANTS_OF_VERSION_3 = f"""
+    CREATE TABLE mutants (id, mutation_testing_report_id, member_id, stryker_mutant_id, {MUTANT}, status, status_reason,
+        is_static, location);
+    INSERT INTO mutants VALUES
+        (1, 1, 10, '0', 'Boolean', 'a', 'b', 'Survived', '', 0, '{{"StartLineNumber":3,"EndLineNumber":3}}'),
+        (2, 2, 10, '4', 'Boolean', 'a', 'b', 'Killed', '', 0, '{{"StartLineNumber":3,"EndLineNumber":3}}');
+"""
+MUTANTS_OF_VERSION_4 = f"""
+    CREATE TABLE mutants (id, member_id, file_path, start_line, start_column, end_line, end_column, {MUTANT});
+    CREATE TABLE mutant_results (id, mutation_testing_report_id, mutant_id, stryker_mutant_id, status, status_reason,
+        is_static);
+    INSERT INTO mutants VALUES (1, 10, '', 1, 4, 1, 5, 'Boolean', 'a', 'b');
+    INSERT INTO mutant_results VALUES (1, 1, 1, '0', 'Survived', '', 0), (2, 2, 1, '4', 'Killed', '', 0);
+"""
+
+
+@pytest.mark.parametrize("mutants", [MUTANTS_OF_VERSION_3, MUTANTS_OF_VERSION_4], ids=["version 3", "version 4"])
+def test_a_mutant_has_a_row_for_each_report(mutants):
+    connection = sqlite3.connect(":memory:")
+    connection.executescript(SHARED + mutants)
+
+    rows = get_mutants(connection)
+    counts = load_mutants(connection).set_index("mutation_testing_report_id")
+    places = load_raw_mutant_locations(connection)
+
+    assert rows[["member_id", "stryker_mutant_id", "status"]].values.tolist() == [
+        [10, "0", "Survived"], [10, "4", "Killed"]]
+    assert counts["survived"].to_dict() == {1: 1, 2: 0}
+    assert places["claimed_start_line"].tolist() == [3, 3]
+    assert load_mutant_operators(connection)["mutants"].tolist() == [1, 1]

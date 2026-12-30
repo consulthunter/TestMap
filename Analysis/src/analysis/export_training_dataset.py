@@ -18,8 +18,8 @@ from pathlib import Path
 import pandas as pd
 
 from analysis.db import (
-    connect, _has_table, _has_column, _optional_table, get_coverage_gaps, link_columns, metric_entity, project_join,
-    usable_member_line_coverage,
+    connect, _has_table, _has_column, _optional_table, get_coverage_gaps, link_columns, metric_entity, mutant_rows,
+    project_join, usable_member_line_coverage,
 )
 from analysis.files import ensure_output_dir
 from analysis.schema import TRAINING_LABELS, TRAINING_MAPPING_FIELDS
@@ -139,11 +139,13 @@ def _attach_initial_measurements(conn, rows: pd.DataFrame) -> pd.DataFrame:
     # Aggregate in SQL: the pilot can contain hundreds of thousands of mutants.
     mutant_condition = "0"
     params = []
-    if not mutation_reports.empty and _has_column(conn, "mutants", "mutation_testing_report_id"):
+    mutants = mutant_rows(conn)
+    has_reports = mutants != "mutants" or _has_column(conn, "mutants", "mutation_testing_report_id")
+    if not mutation_reports.empty and has_reports:
         params = [int(x) for x in mutation_reports["id"]]
         mutant_condition = "mutation_testing_report_id IN (" + ",".join("?" for _ in params) + ")"
     elif not _has_table(conn, "mutation_testing_reports"):
-        if _has_column(conn, "mutants", "mutation_testing_report_id"):
+        if has_reports:
             ids = [r[0] for r in conn.execute("SELECT DISTINCT mutation_testing_report_id FROM mutants")]
             if len(ids) == 1 and ids[0] is not None:
                 mutant_condition, params = "mutation_testing_report_id = ?", ids
@@ -153,7 +155,7 @@ def _attach_initial_measurements(conn, rows: pd.DataFrame) -> pd.DataFrame:
         SELECT member_id AS source_member_id,
                SUM(lower(status) = 'killed') AS killed_mutant_count,
                SUM(lower(status) = 'survived') AS survived_mutant_count
-        FROM mutants WHERE member_id IS NOT NULL AND {mutant_condition}
+        FROM {mutants} WHERE member_id IS NOT NULL AND {mutant_condition}
         GROUP BY member_id
     """, conn, params=params)
     mutation["mutation_score"] = 100 * mutation["killed_mutant_count"] / (

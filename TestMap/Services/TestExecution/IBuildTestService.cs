@@ -97,7 +97,7 @@ public sealed class BuildTestRunRequest
             ExperimentRunId,
             MutationSourceProjectPath,
             TargetProjectPath,
-            TargetFramework);
+            TargetFramework) with { Attempt = Attempt };
     }
 
     public CoverageReportScope CreateCoverageReportScope()

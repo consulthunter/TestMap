@@ -1605,7 +1605,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 ValidationDurationSeconds = attempt.ValidationDurationSeconds,
                 TotalAttemptDurationSeconds = attempt.TotalAttemptDurationSeconds,
                 GeneratedTestExecutionTimeMs = executionTimeMs,
-                PromptVersion = "agent-tool-task-card-v2",
+                PromptVersion = "agent-tool-task-card-v3",
                 GenerationAttemptId = 0,
                 TestExecutionId = null,
                 GeneratedTestMemberId = memberId,

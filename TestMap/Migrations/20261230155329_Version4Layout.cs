@@ -578,21 +578,18 @@ namespace TestMap.Migrations
                 {
                     id = table.Column<int>(type: "INTEGER", nullable: false)
                         .Annotation("Sqlite:Autoincrement", true),
-                    mutation_testing_report_id = table.Column<int>(type: "INTEGER", nullable: false),
                     member_id = table.Column<int>(type: "INTEGER", nullable: true),
-                    stryker_mutant_id = table.Column<string>(type: "TEXT", nullable: false),
                     file_path = table.Column<string>(type: "TEXT", nullable: false),
+                    start_line = table.Column<int>(type: "INTEGER", nullable: false),
+                    start_column = table.Column<int>(type: "INTEGER", nullable: false),
+                    end_line = table.Column<int>(type: "INTEGER", nullable: false),
+                    end_column = table.Column<int>(type: "INTEGER", nullable: false),
                     mutator_name = table.Column<string>(type: "TEXT", nullable: false),
                     original_code = table.Column<string>(type: "TEXT", nullable: false),
                     replacement = table.Column<string>(type: "TEXT", nullable: false),
-                    status = table.Column<string>(type: "TEXT", nullable: false),
-                    status_reason = table.Column<string>(type: "TEXT", nullable: false),
-                    is_static = table.Column<bool>(type: "INTEGER", nullable: false),
-                    location = table.Column<string>(type: "TEXT", nullable: false),
-                    covered_by = table.Column<string>(type: "TEXT", nullable: false),
-                    killed_by = table.Column<string>(type: "TEXT", nullable: false),
                     content_hash = table.Column<string>(type: "TEXT", nullable: false),
-                    created_at = table.Column<DateTime>(type: "TEXT", nullable: false)
+                    origin_kind = table.Column<string>(type: "TEXT", nullable: false, defaultValue: "Baseline"),
+                    origin_attempt_id = table.Column<int>(type: "INTEGER", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -603,12 +600,6 @@ namespace TestMap.Migrations
                         principalTable: "members",
                         principalColumn: "id",
                         onDelete: ReferentialAction.SetNull);
-                    table.ForeignKey(
-                        name: "FK_mutants_mutation_testing_reports_mutation_testing_report_id",
-                        column: x => x.mutation_testing_report_id,
-                        principalTable: "mutation_testing_reports",
-                        principalColumn: "id",
-                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateTable(
@@ -779,6 +770,7 @@ namespace TestMap.Migrations
                     branch_rate = table.Column<double>(type: "REAL", nullable: false),
                     lines_covered = table.Column<int>(type: "INTEGER", nullable: false),
                     lines_valid = table.Column<int>(type: "INTEGER", nullable: false),
+                    first_line = table.Column<int>(type: "INTEGER", nullable: true),
                     branches_covered = table.Column<int>(type: "INTEGER", nullable: false),
                     branches_valid = table.Column<int>(type: "INTEGER", nullable: false),
                     complexity = table.Column<double>(type: "REAL", nullable: false)
@@ -802,6 +794,38 @@ namespace TestMap.Migrations
                         name: "FK_member_coverages_object_coverages_object_coverage_id",
                         column: x => x.object_coverage_id,
                         principalTable: "object_coverages",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "mutant_results",
+                columns: table => new
+                {
+                    id = table.Column<int>(type: "INTEGER", nullable: false)
+                        .Annotation("Sqlite:Autoincrement", true),
+                    mutation_testing_report_id = table.Column<int>(type: "INTEGER", nullable: false),
+                    mutant_id = table.Column<int>(type: "INTEGER", nullable: false),
+                    stryker_mutant_id = table.Column<string>(type: "TEXT", nullable: false),
+                    status = table.Column<string>(type: "TEXT", nullable: false),
+                    status_reason = table.Column<string>(type: "TEXT", nullable: false),
+                    is_static = table.Column<bool>(type: "INTEGER", nullable: false),
+                    other_tests_reached = table.Column<int>(type: "INTEGER", nullable: true),
+                    other_tests_killed = table.Column<int>(type: "INTEGER", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_mutant_results", x => x.id);
+                    table.ForeignKey(
+                        name: "FK_mutant_results_mutants_mutant_id",
+                        column: x => x.mutant_id,
+                        principalTable: "mutants",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_mutant_results_mutation_testing_reports_mutation_testing_report_id",
+                        column: x => x.mutation_testing_report_id,
+                        principalTable: "mutation_testing_reports",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Cascade);
                 });
@@ -921,6 +945,31 @@ namespace TestMap.Migrations
                         name: "FK_coverage_gaps_member_coverages_member_coverage_id",
                         column: x => x.member_coverage_id,
                         principalTable: "member_coverages",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "mutant_tests",
+                columns: table => new
+                {
+                    mutant_result_id = table.Column<int>(type: "INTEGER", nullable: false),
+                    test_member_id = table.Column<int>(type: "INTEGER", nullable: false),
+                    killed = table.Column<bool>(type: "INTEGER", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_mutant_tests", x => new { x.mutant_result_id, x.test_member_id });
+                    table.ForeignKey(
+                        name: "FK_mutant_tests_members_test_member_id",
+                        column: x => x.test_member_id,
+                        principalTable: "members",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_mutant_tests_mutant_results_mutant_result_id",
+                        column: x => x.mutant_result_id,
+                        principalTable: "mutant_results",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Cascade);
                 });
@@ -1739,15 +1788,31 @@ namespace TestMap.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_mutants_member_id_mutation_testing_report_id",
-                table: "mutants",
-                columns: new[] { "member_id", "mutation_testing_report_id" });
+                name: "IX_mutant_results_mutant_id_mutation_testing_report_id",
+                table: "mutant_results",
+                columns: new[] { "mutant_id", "mutation_testing_report_id" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_mutants_mutation_testing_report_id_stryker_mutant_id_file_path_mutator_name_content_hash",
+                name: "IX_mutant_results_mutation_testing_report_id",
+                table: "mutant_results",
+                column: "mutation_testing_report_id");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_mutant_tests_test_member_id",
+                table: "mutant_tests",
+                column: "test_member_id");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_mutants_content_hash",
                 table: "mutants",
-                columns: new[] { "mutation_testing_report_id", "stryker_mutant_id", "file_path", "mutator_name", "content_hash" },
+                column: "content_hash",
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_mutants_member_id",
+                table: "mutants",
+                column: "member_id");
 
             migrationBuilder.CreateIndex(
                 name: "IX_mutation_testing_reports_experiment_run_id_scope_kind_report_role_source_project_id_test_project_id_target_framework",
@@ -1982,7 +2047,7 @@ namespace TestMap.Migrations
                 name: "invocations");
 
             migrationBuilder.DropTable(
-                name: "mutants");
+                name: "mutant_tests");
 
             migrationBuilder.DropTable(
                 name: "project_references");
@@ -2015,7 +2080,7 @@ namespace TestMap.Migrations
                 name: "member_coverages");
 
             migrationBuilder.DropTable(
-                name: "mutation_testing_reports");
+                name: "mutant_results");
 
             migrationBuilder.DropTable(
                 name: "generated_test_executions");
@@ -2025,6 +2090,12 @@ namespace TestMap.Migrations
 
             migrationBuilder.DropTable(
                 name: "object_coverages");
+
+            migrationBuilder.DropTable(
+                name: "mutants");
+
+            migrationBuilder.DropTable(
+                name: "mutation_testing_reports");
 
             migrationBuilder.DropTable(
                 name: "generation_attempts");

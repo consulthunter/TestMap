@@ -59,6 +59,7 @@ public class MemberCoverageRepository
                entity.AttributionReason != model.AttributionReason ||
                entity.LinesCovered != model.LinesCovered ||
                entity.LinesValid != model.LinesValid ||
+               entity.FirstLine != model.FirstLine ||
                entity.BranchesCovered != model.BranchesCovered ||
                entity.BranchesValid != model.BranchesValid ||
                entity.LineCountsAvailable != model.LineCountsAvailable ||
@@ -78,6 +79,7 @@ public class MemberCoverageRepository
         entity.AttributionReason = model.AttributionReason;
         entity.LinesCovered = model.LinesCovered;
         entity.LinesValid = model.LinesValid;
+        entity.FirstLine = model.FirstLine;
         entity.BranchesCovered = model.BranchesCovered;
         entity.BranchesValid = model.BranchesValid;
         entity.LineCountsAvailable = model.LineCountsAvailable;

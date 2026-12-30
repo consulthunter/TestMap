@@ -13,6 +13,7 @@ using TestMap.Models.Coverage;
 using TestMap.Models.Experiment;
 using TestMap.Models.Testing;
 using TestMap.Persistence.Ef;
+using TestMap.Persistence.Ef.Entities.MutationTesting;
 using TestMap.Persistence.Ef.Mapping.Code;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Rules;
@@ -723,29 +724,27 @@ public class MethodSelectionService : IMethodSelectionService
         return "Coverage gaps to target:\n" + string.Join("\n", gapLines);
     }
 
-    private static string BuildMutationSummary(
-        IReadOnlyCollection<Persistence.Ef.Entities.MutationTesting.MutantEntity> mutants)
+    private static string BuildMutationSummary(IReadOnlyCollection<UndetectedMutant> mutants)
     {
         if (mutants.Count == 0) return "No surviving or no-coverage mutants are available for this method.";
 
         var mutantLines = mutants
-            .OrderBy(x => x.Location.StartLineNumber)
-            .ThenBy(x => x.StrykerMutantId)
-            .Select(mutant =>
+            .Select(found =>
             {
-                var id = string.IsNullOrWhiteSpace(mutant.StrykerMutantId)
+                var (result, mutant, firstLine, tests) = found;
+                var id = string.IsNullOrWhiteSpace(result.StrykerMutantId)
                     ? mutant.Id.ToString()
-                    : mutant.StrykerMutantId;
+                    : result.StrykerMutantId;
 
                 // Location: show single line or range (1-based for readability).
-                var startLine = mutant.Location.StartLineNumber + 1;
-                var endLine   = mutant.Location.EndLineNumber + 1;
+                var startLine = firstLine + mutant.StartLine + 1;
+                var endLine   = firstLine + mutant.EndLine + 1;
                 var location  = startLine == endLine
                     ? $"line {startLine}"
                     : $"lines {startLine}-{endLine}";
 
                 var sb = new StringBuilder();
-                sb.Append($"- Mutant {id}: {mutant.Status}, {mutant.MutatorName}, {location}");
+                sb.Append($"- Mutant {id}: {result.Status}, {mutant.MutatorName}, {location}");
 
                 if (!string.IsNullOrWhiteSpace(mutant.OriginalCode))
                     sb.Append($"\n  before: `{mutant.OriginalCode}`");
@@ -753,11 +752,12 @@ public class MethodSelectionService : IMethodSelectionService
                 if (!string.IsNullOrWhiteSpace(mutant.Replacement))
                     sb.Append($"\n  after:  `{mutant.Replacement}`");
 
-                if (!string.IsNullOrWhiteSpace(mutant.StatusReason))
-                    sb.Append($"\n  reason: {mutant.StatusReason}");
+                if (!string.IsNullOrWhiteSpace(result.StatusReason))
+                    sb.Append($"\n  reason: {result.StatusReason}");
 
-                if (mutant.CoveredBy.Count > 0)
-                    sb.Append($"\n  coveredBy: {string.Join(", ", mutant.CoveredBy.Take(3))}");
+                if (tests.Count > 0)
+                    sb.Append($"\n  run by: {string.Join(", ", tests.Take(3))}" +
+                              (tests.Count > 3 ? $" and {tests.Count - 3} more" : string.Empty));
 
                 return sb.ToString();
             })
@@ -807,7 +807,7 @@ public class MethodSelectionService : IMethodSelectionService
     /// Attempts and targeted baselines record mutants for the same member, so mixing them in would
     /// show one arm the outcome of another.
     /// </summary>
-    private async Task<List<Persistence.Ef.Entities.MutationTesting.MutantEntity>> GetUndetectedMutantsAsync(
+    private async Task<List<UndetectedMutant>> GetUndetectedMutantsAsync(
         int memberId,
         DateTime? baselineRecordedBefore,
         CancellationToken cancellationToken)
@@ -816,8 +816,8 @@ public class MethodSelectionService : IMethodSelectionService
             .AsNoTracking()
             .Where(x => x.ReportRole == TestReportRole.RepositoryBaseline)
             .Where(x => baselineRecordedBefore == null || x.CreatedAt <= baselineRecordedBefore)
-            .Where(x => _dbContext.Mutants.Any(mutant =>
-                mutant.MutationTestingReportId == x.Id && mutant.MemberId == memberId))
+            .Where(x => _dbContext.MutantResults.Any(result =>
+                result.MutationTestingReportId == x.Id && result.Mutant!.MemberId == memberId))
             .OrderByDescending(x => x.Id)
             .Select(x => new { x.Id, x.TestRunId })
             .FirstOrDefaultAsync(cancellationToken);
@@ -830,17 +830,40 @@ public class MethodSelectionService : IMethodSelectionService
                          x.TestRunId == baseline.TestRunId &&
                          x.ReportRole == TestReportRole.RepositoryBaseline))
             .Select(x => x.Id);
-        var mutants = await _dbContext.Mutants
+        var results = await _dbContext.MutantResults
             .AsNoTracking()
-            .Where(x => x.MemberId == memberId && reportIds.Contains(x.MutationTestingReportId))
+            .Include(x => x.Mutant)
+            .Where(x => x.Mutant!.MemberId == memberId && reportIds.Contains(x.MutationTestingReportId))
             .Where(x => x.Status == "Survived" || x.Status == "NoCoverage")
             .ToListAsync(cancellationToken);
+        if (results.Count == 0) return [];
 
-        return mutants
-            .OrderBy(x => x.Location.StartLineNumber)
+        var resultIds = results.Select(x => x.Id).ToList();
+        var testsByResult = (await (
+                from test in _dbContext.MutantTests
+                join member in _dbContext.Members on test.TestMemberId equals member.Id
+                join type in _dbContext.Objects on member.ObjectEntityId equals type.Id
+                where resultIds.Contains(test.MutantResultId)
+                select new { test.MutantResultId, member.Id, Name = type.Name + "." + member.Name })
+            .ToListAsync(cancellationToken))
+            .OrderBy(x => x.Id)
+            .ToLookup(x => x.MutantResultId, x => x.Name);
+        var firstLine = await _dbContext.Members
+            .Where(x => x.Id == memberId)
+            .Select(x => x.Location.StartLineNumber)
+            .SingleAsync(cancellationToken);
+
+        return results
+            .OrderBy(x => x.Mutant!.StartLine)
             .ThenBy(x => x.StrykerMutantId)
+            .Select(x => new UndetectedMutant(x, x.Mutant!, firstLine, testsByResult[x.Id].ToList()))
             .ToList();
     }
+
+    /// <param name="FirstLine">The method's first line in the file, counted from 0.</param>
+    /// <param name="Tests">The tests that ran the mutant and didn't notice it.</param>
+    private sealed record UndetectedMutant(
+        MutantResultEntity Result, MutantEntity Mutant, int FirstLine, IReadOnlyList<string> Tests);
 
     private Task<int> GetTestSmellCountAsync(int testMemberId, CancellationToken cancellationToken)
     {

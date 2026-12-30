@@ -811,6 +811,29 @@ public sealed class MethodSelectionServiceContextMappingTests
         Assert.DoesNotContain("Mutant 3:", context.MutationSummary);
     }
 
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task GetMethodContextAsync_AMutantThatTestsRan_NamesTheTestsAndTheLineInTheFile()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDatabaseAsync(connection);
+        await SeedProjectAsync(db, includeDirectInvocation: true);
+        await SeedEvidenceAsync(db, 1, TestReportRole.RepositoryBaseline, lineRate: 0.25);
+        db.MutantTests.Add(new MutantTestEntity { MutantResultId = 1, TestMemberId = 20 });
+        await db.SaveChangesAsync();
+        var test = await db.Members.SingleAsync(x => x.Id == 20);
+        var type = await db.Objects.SingleAsync(x => x.Id == test.ObjectEntityId);
+        var method = await db.Members.SingleAsync(x => x.Id == 10);
+        var service = await CreateServiceAsync(db);
+
+        var context = await service.GetMethodContextAsync(10);
+
+        Assert.Contains($"run by: {type.Name}.{test.Name}", context!.MutationSummary);
+        // The mutant is on the method's second line, and lines in a prompt count from 1.
+        Assert.Contains($", line {method.Location.StartLineNumber + 2}", context.MutationSummary);
+    }
+
     [Theory]
     [InlineData(false, 0.75, "Mutant 2:", "Mutant 1:")]
     [InlineData(true, 0.25, "Mutant 1:", "Mutant 2:")]
@@ -875,14 +898,13 @@ public sealed class MethodSelectionServiceContextMappingTests
             ReportRole = role,
             CreatedAt = EvidenceTime(id)
         });
-        db.Mutants.Add(new MutantEntity
+        db.MutantResults.Add(new MutantResultEntity
         {
             Id = id,
             MutationTestingReportId = id,
-            MemberId = 10,
             StrykerMutantId = id.ToString(),
             Status = "Survived",
-            Location = new Location(1, 1, 1, 1)
+            Mutant = new MutantEntity { Id = id, MemberId = 10, StartLine = 1, EndLine = 1, ContentHash = id.ToString() }
         });
         await db.SaveChangesAsync();
     }
