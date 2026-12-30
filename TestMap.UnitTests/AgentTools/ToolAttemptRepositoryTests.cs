@@ -178,7 +178,6 @@ public sealed class ToolAttemptRepositoryTests
     {
         var run = new ExperimentRunEntity
         {
-            ProjectId = 1,
             StartTime = DateTime.UtcNow,
             Objective = "TestSuiteExpansion",
             CandidateSelectionStrategy = "Existing",

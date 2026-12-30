@@ -5,11 +5,10 @@ namespace TestMap.Persistence.Ef.Mappings;
 
 public static class CoverageReportMappingExtensions
 {
-    public static CoverageReportEntity ToEntity(this CoverageReportModel model, int projectId)
+    public static CoverageReportEntity ToEntity(this CoverageReportModel model)
     {
         return new CoverageReportEntity
         {
-            ProjectId = projectId,
             LineRate = SanitizeDouble(model.LineRate),
             BranchRate = SanitizeDouble(model.BranchRate),
             Complexity = SanitizeDouble(model.ComplexityValue),

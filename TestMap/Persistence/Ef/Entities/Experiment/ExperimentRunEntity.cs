@@ -8,7 +8,6 @@ public class ExperimentRunEntity
     [MaxLength(32)] public string RunUid { get; set; } = Guid.NewGuid().ToString("N");
     public DateTime StartTime { get; set; }
     public DateTime? EndTime { get; set; }
-    public int ProjectId { get; set; }
     [MaxLength(100)] public string Objective { get; set; } = string.Empty;
     [MaxLength(100)] public string CandidateSelectionStrategy { get; set; } = string.Empty;
     [MaxLength(4000)] public string Configuration { get; set; } = string.Empty;
@@ -17,10 +16,6 @@ public class ExperimentRunEntity
     [MaxLength(50)] public string Status { get; set; } = string.Empty;
     [MaxLength(200)] public string ExperimentSeriesId { get; set; } = string.Empty;
     public int? CandidateCohortId { get; set; }
-    [MaxLength(64)] public string TargetId { get; set; } = string.Empty;
-    [MaxLength(511)] public string RepositoryIdentity { get; set; } = string.Empty;
-    [MaxLength(40)] public string RequestedCommit { get; set; } = string.Empty;
-    [MaxLength(40)] public string ResolvedCommit { get; set; } = string.Empty;
     [MaxLength(64)] public string TargetManifestSha256 { get; set; } = string.Empty;
     [MaxLength(64)] public string TargetSourceSha256 { get; set; } = string.Empty;
     public DateTime? MaterializedAtUtc { get; set; }

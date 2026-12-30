@@ -56,13 +56,12 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
 
-        var testRun = new TestRunEntity { ProjectId = 1, RunId = "run1", RunDate = "2026-06-04", Success = true };
+        var testRun = new TestRunEntity { RunId = "run1", RunDate = "2026-06-04", Success = true };
         db.TestRuns.Add(testRun);
         await db.SaveChangesAsync();
 
         db.CoverageReports.Add(new CoverageReportEntity
         {
-            ProjectId = 1,
             TestRunId = testRun.Id,
             LineRate = 0.82,
             BranchRate = 0.7,
@@ -74,7 +73,6 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         });
         db.MutationTestingReports.Add(new MutationTestingReportEntity
         {
-            ProjectId = 1,
             TestRunId = testRun.Id,
             MutationScore = 0.55,
             SourceProjectPath = "/src",
@@ -98,13 +96,12 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
 
-        var testRun = new TestRunEntity { ProjectId = 1, RunId = "run2", RunDate = "2026-06-04", Success = true };
+        var testRun = new TestRunEntity { RunId = "run2", RunDate = "2026-06-04", Success = true };
         db.TestRuns.Add(testRun);
         await db.SaveChangesAsync();
 
         db.CoverageReports.Add(new CoverageReportEntity
         {
-            ProjectId = 1,
             TestRunId = testRun.Id,
             LineRate = 0.60,
             BranchRate = 0.5,
@@ -129,13 +126,12 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
 
-        var testRun = new TestRunEntity { ProjectId = 1, RunId = "run-member", RunDate = "2026-06-04", Success = true };
+        var testRun = new TestRunEntity { RunId = "run-member", RunDate = "2026-06-04", Success = true };
         db.TestRuns.Add(testRun);
         await db.SaveChangesAsync();
 
         var report = new CoverageReportEntity
         {
-            ProjectId = 1,
             TestRunId = testRun.Id,
             LineRate = 0.90,
             BranchRate = 0.7,
@@ -200,7 +196,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
 
-        var testRun = new TestRunEntity { ProjectId = 1, RunId = "run3", RunDate = "2026-06-04", Success = true };
+        var testRun = new TestRunEntity { RunId = "run3", RunDate = "2026-06-04", Success = true };
         db.TestRuns.Add(testRun);
         await db.SaveChangesAsync();
 
@@ -230,7 +226,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
 
-        var testRun = new TestRunEntity { ProjectId = 1, RunId = "run4", RunDate = "2026-06-04", Success = true };
+        var testRun = new TestRunEntity { RunId = "run4", RunDate = "2026-06-04", Success = true };
         db.TestRuns.Add(testRun);
         await db.SaveChangesAsync();
 
@@ -262,7 +258,6 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
 
         var testRun = new TestRunEntity
         {
-            ProjectId = 1,
             RunId = "run-duration",
             RunDate = "2026-06-06",
             Success = true
@@ -482,7 +477,6 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
     {
         var run = new ExperimentRunEntity
         {
-            ProjectId = 1,
             StartTime = DateTime.UtcNow,
             Objective = "TestSuiteExpansion",
             CandidateSelectionStrategy = "Existing",

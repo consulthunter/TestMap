@@ -36,7 +36,7 @@ public class MapCoverageService(
         var collectionFailedBeforeAttribution = IsPreAttributionFailure(report.CollectionStatus);
         if (!collectionFailedBeforeAttribution) report.CollectionStatus = "PendingAttribution";
         var existingReport = await FindReportAsync(report);
-        var reportId = await coverageReportRepository.InsertOrUpdateAsync(report, context.Project.DbId, existingReport);
+        var reportId = await coverageReportRepository.InsertOrUpdateAsync(report, existingReport);
         if (collectionFailedBeforeAttribution) return;
         var objects = await objectRepository.GetAllAsync();
         var members = await memberRepository.GetAllAsync();
@@ -233,9 +233,9 @@ public class MapCoverageService(
     {
         return string.IsNullOrWhiteSpace(report.RunId)
             ? dbContext.CoverageReports.FirstOrDefaultAsync(x =>
-                x.ProjectId == context.Project.DbId && x.RunId == string.Empty && x.Timestamp == report.Timestamp)
+                x.RunId == string.Empty && x.Timestamp == report.Timestamp)
             : dbContext.CoverageReports.FirstOrDefaultAsync(x =>
-                x.ProjectId == context.Project.DbId && x.RunId == report.RunId);
+                x.RunId == report.RunId);
     }
 
     private static bool IsPreAttributionFailure(string status)

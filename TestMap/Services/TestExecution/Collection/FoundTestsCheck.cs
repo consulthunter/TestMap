@@ -22,16 +22,14 @@ public sealed class FoundTestsCheck(
     /// <summary>The rows of an earlier run go, also when this one gave no results.</summary>
     public async Task SaveAsync(string runId, CancellationToken cancellationToken = default)
     {
-        var projectId = context.Project.DbId;
         var ran = ReadResults();
         var comparison = ran.Count == 0 ? null : FoundTestRules.Compare(ran, await ReadClassesAsync(cancellationToken));
 
         database.TestDetectionDifferences.RemoveRange(
-            await database.TestDetectionDifferences.Where(x => x.ProjectId == projectId).ToListAsync(cancellationToken));
+            await database.TestDetectionDifferences.ToListAsync(cancellationToken));
         database.TestDetectionDifferences.AddRange((comparison?.Differences ?? []).Select(x =>
             new TestDetectionDifferenceEntity
             {
-                ProjectId = projectId,
                 RunId = runId,
                 Kind = x.Kind,
                 Test = x.Test,
@@ -40,7 +38,6 @@ public sealed class FoundTestsCheck(
                 Reason = x.Reason
             }));
         await environmentRecords.AddAsync(
-            projectId,
             [
                 new EnvironmentAnswer(
                     FoundTestRules.RuleId,
@@ -69,13 +66,11 @@ public sealed class FoundTestsCheck(
 
     private async Task<IReadOnlyList<AnalyzedClass>> ReadClassesAsync(CancellationToken cancellationToken)
     {
-        var projectId = context.Project.DbId;
         var classes = await (
                 from type in database.Objects.AsNoTracking()
                 join file in database.Files.AsNoTracking() on type.FileId equals file.Id
                 join project in database.CSharpProjects.AsNoTracking() on file.CSharpProjectId equals project.Id
-                join solution in database.CSharpSolutions.AsNoTracking() on project.SolutionId equals solution.Id
-                where solution.ProjectId == projectId && (type.Kind == "class" || type.Kind == "record")
+                where type.Kind == "class" || type.Kind == "record"
                 select new { type.Id, type.Namespace, type.Name, type.Modifiers, type.FullString, project.FilePath, project.BuildMetadata })
             .ToListAsync(cancellationToken);
         var methods = (await (

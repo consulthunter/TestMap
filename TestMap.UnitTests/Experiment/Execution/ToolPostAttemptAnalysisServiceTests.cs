@@ -115,8 +115,7 @@ public sealed class ToolPostAttemptAnalysisServiceTests
         /// Assert: smell collection called with the exact path and project DB id.
         Assert.True(result.Analyzed);
         var call = Assert.Single(smells.Calls);
-        Assert.Equal(testProjectPath, call.Path);
-        Assert.Equal(42, call.ProjectId);
+        Assert.Equal(testProjectPath, call);
     }
 
     [Fact]
@@ -259,14 +258,13 @@ public sealed class ToolPostAttemptAnalysisServiceTests
 
     private sealed class CapturingTestSmellService : ITestSmellService
     {
-        public List<(string Path, int ProjectId)> Calls { get; } = [];
+        public List<string> Calls { get; } = [];
 
         public Task CollectAsync(
             string solutionOrProjectPath,
-            int projectId,
             CancellationToken cancellationToken = default)
         {
-            Calls.Add((solutionOrProjectPath, projectId));
+            Calls.Add(solutionOrProjectPath);
             return Task.CompletedTask;
         }
     }

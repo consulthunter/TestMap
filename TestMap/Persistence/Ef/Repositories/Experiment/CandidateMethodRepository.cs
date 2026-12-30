@@ -38,7 +38,6 @@ public class CandidateMethodRepository
     /// or selected their own by mistake.
     /// </remarks>
     public async Task<List<CandidateMethod>> GetForResumeGroupAsync(
-        int projectId,
         IReadOnlyList<string> stableKeyPrefixes,
         CancellationToken cancellationToken = default)
     {
@@ -48,8 +47,7 @@ public class CandidateMethodRepository
             var runId = await _context.ExperimentMatrixWorkItems
                 .AsNoTracking()
                 .Where(x => x.StableKey.StartsWith(prefix) &&
-                            x.ExperimentRun != null &&
-                            x.ExperimentRun.ProjectId == projectId)
+                            x.ExperimentRun != null)
                 .MinAsync(x => (int?)x.ExperimentRunId, cancellationToken);
             if (runId.HasValue && (!firstRunId.HasValue || runId < firstRunId)) firstRunId = runId;
         }

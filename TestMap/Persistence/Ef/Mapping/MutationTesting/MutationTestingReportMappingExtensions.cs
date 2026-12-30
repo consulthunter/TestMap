@@ -6,7 +6,7 @@ namespace TestMap.Persistence.Ef.Mappings;
 
 public static class MutationTestingReportMappingExtensions
 {
-    public static MutationTestingReportEntity ToEntity(this StrykerMutationResults model, int projectId,
+    public static MutationTestingReportEntity ToEntity(this StrykerMutationResults model,
         int? testRunId,
         double mutationScore,
         MutationTestingReportScope? scope)
@@ -14,7 +14,6 @@ public static class MutationTestingReportMappingExtensions
         scope ??= MutationTestingReportScope.SolutionBaseline();
         return new MutationTestingReportEntity
         {
-            ProjectId = projectId,
             TestRunId = testRunId,
             ExperimentRunId = scope.ExperimentRunId,
             ScopeKind = scope.ScopeKind,

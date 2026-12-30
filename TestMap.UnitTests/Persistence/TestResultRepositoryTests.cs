@@ -25,7 +25,7 @@ public sealed class TestResultRepositoryTests
         await using var db = await CreateDbAsync(connection);
         var repo = new TestResultRepository(db);
 
-        var runId = await InsertTestRunAsync(db, projectId: 1);
+        var runId = await InsertTestRunAsync(db);
         var results = new[]
         {
             new TestResultModel { TestName = "Test_A", Outcome = "Passed", RunId = "r1" },
@@ -49,12 +49,10 @@ public sealed class TestResultRepositoryTests
 
     private static async Task<int> InsertTestRunAsync(
         TestMapDbContext db,
-        int projectId,
         DateTime? createdAt = null)
     {
         var entity = new TestRunEntity
         {
-            ProjectId = projectId,
             RunId = $"run_{Guid.NewGuid():N}",
             RunDate = "2026-06-01",
             Success = true,

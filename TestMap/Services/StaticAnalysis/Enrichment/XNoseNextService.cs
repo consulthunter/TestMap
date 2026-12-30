@@ -15,8 +15,7 @@ public class XNoseNextService
 
     public async Task Analyze(string solutionOrProjectPath, CancellationToken cancellationToken = default)
     {
-        var projectId = _context.Project.DbId;
-        if (projectId <= 0)
+        if (_context.Project.DbId <= 0)
         {
             _context.Logger?.Warning(
                 "Skipping test smell collection because project {ProjectName} has not been persisted.",
@@ -24,6 +23,6 @@ public class XNoseNextService
             return;
         }
 
-        await _testSmellService.CollectAsync(solutionOrProjectPath, projectId, cancellationToken);
+        await _testSmellService.CollectAsync(solutionOrProjectPath, cancellationToken);
     }
 }

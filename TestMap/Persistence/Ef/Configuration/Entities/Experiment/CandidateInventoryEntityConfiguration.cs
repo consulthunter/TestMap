@@ -13,7 +13,6 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Id).HasColumnName("id");
-        builder.Property(x => x.ProjectId).HasColumnName("project_id").IsRequired();
         builder.Property(x => x.SourceMemberId).HasColumnName("source_member_id").IsRequired();
         builder.Property(x => x.SourceTestMappingId).HasColumnName("source_test_mapping_id");
         builder.Property(x => x.ExistingTestMemberId).HasColumnName("existing_test_member_id");
@@ -41,8 +40,8 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(x => x.TraceJson).HasColumnName("trace_json");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
 
-        builder.HasIndex(x => new { x.ProjectId, x.SelectionStrategy, x.IsExperimentEligible });
-        builder.HasIndex(x => new { x.ProjectId, x.SelectionStrategy, x.ContextEvidenceKind });
+        builder.HasIndex(x => new { x.SelectionStrategy, x.IsExperimentEligible });
+        builder.HasIndex(x => new { x.SelectionStrategy, x.ContextEvidenceKind });
         builder.HasIndex(x => x.SourceTestMappingId);
 
         builder.HasOne(x => x.SourceTestMapping)

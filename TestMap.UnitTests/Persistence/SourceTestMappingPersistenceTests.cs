@@ -35,7 +35,6 @@ public sealed class SourceTestMappingPersistenceTests
         var now = new DateTime(2026, 1, 15, 10, 0, 0, DateTimeKind.Utc);
         var entity = new SourceTestMappingEntity
         {
-            ProjectId = 1,
             SourceMemberId = 100,
             TestMemberId = 200,
             EvidenceKind = "DirectMethodCall",
@@ -53,7 +52,6 @@ public sealed class SourceTestMappingPersistenceTests
 
         var domain = await db.SourceTestMappings.SingleAsync();
 
-        Assert.Equal(1, domain.ProjectId);
         Assert.Equal(100, domain.SourceMemberId);
         Assert.Equal(200, domain.TestMemberId);
         Assert.Equal("DirectMethodCall", domain.EvidenceKind);
@@ -79,7 +77,6 @@ public sealed class SourceTestMappingPersistenceTests
 
         var mapping = new SourceTestMappingEntity
         {
-            ProjectId = 1,
             SourceMemberId = 100,
             TestMemberId = 200,
             EvidenceKind = "HelperMediatedPath",
@@ -136,9 +133,9 @@ public sealed class SourceTestMappingPersistenceTests
         await connection.OpenAsync();
         var db = await CreateDbAsync(connection);
         await SeedTestMembersAsync(db, (200, MemberOrigin.Baseline, null));
-        var service = CreateService(db, new FixedTraceService([Mapping(1, 100, 200, "DirectMethodCall")]));
+        var service = CreateService(db, new FixedTraceService([Mapping(100, 200, "DirectMethodCall")]));
 
-        await service.RefreshAsync(1, [1], new HashSet<int> { 200 }, MemberAnalysisOrigin.Baseline());
+        await service.RefreshAsync([1], new HashSet<int> { 200 }, MemberAnalysisOrigin.Baseline());
 
         var saved = await db.SourceTestMappings.SingleAsync();
         Assert.Equal(100, saved.SourceMemberId);
@@ -159,38 +156,17 @@ public sealed class SourceTestMappingPersistenceTests
         var db = await CreateDbAsync(connection);
         await SeedTestMembersAsync(db, (200, MemberOrigin.Baseline, null), (300, MemberOrigin.ToolAttempt, 9));
         db.SourceTestMappings.AddRange(
-            Mapping(1, 50, 200, "OldEvidence"),
-            Mapping(1, 50, 300, "OtherAttempt"));
+            Mapping(50, 200, "OldEvidence"),
+            Mapping(50, 300, "OtherAttempt"));
         await db.SaveChangesAsync();
-        var service = CreateService(db, new FixedTraceService([Mapping(1, 100, 200, "DirectMethodCall")]));
+        var service = CreateService(db, new FixedTraceService([Mapping(100, 200, "DirectMethodCall")]));
 
-        await service.RefreshAsync(1, [1], new HashSet<int> { 200 }, MemberAnalysisOrigin.Baseline());
+        await service.RefreshAsync([1], new HashSet<int> { 200 }, MemberAnalysisOrigin.Baseline());
 
         var rows = await db.SourceTestMappings.AsNoTracking().OrderBy(x => x.TestMemberId).ToListAsync();
         Assert.Equal(2, rows.Count);
         Assert.Equal((100, 200, "DirectMethodCall"), (rows[0].SourceMemberId, rows[0].TestMemberId, rows[0].EvidenceKind));
         Assert.Equal((50, 300, "OtherAttempt"), (rows[1].SourceMemberId, rows[1].TestMemberId, rows[1].EvidenceKind));
-    }
-
-    /// <summary>
-    /// Refreshing project 1 does not remove mappings belonging to project 2.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task RefreshAsync_DoesNotRemoveMappingsForOtherProjects()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        var db = await CreateDbAsync(connection);
-        await SeedTestMembersAsync(db, (200, MemberOrigin.Baseline, null));
-        db.SourceTestMappings.Add(Mapping(2, 50, 200, "DirectMethodCall"));
-        await db.SaveChangesAsync();
-        var service = CreateService(db, new FixedTraceService([Mapping(1, 100, 200, "DirectMethodCall")]));
-
-        await service.RefreshAsync(1, [1], new HashSet<int> { 200 }, MemberAnalysisOrigin.Baseline());
-
-        Assert.Equal(1, await db.SourceTestMappings.CountAsync(x => x.ProjectId == 1));
-        Assert.Equal(1, await db.SourceTestMappings.CountAsync(x => x.ProjectId == 2));
     }
 
     /// <summary>
@@ -211,7 +187,7 @@ public sealed class SourceTestMappingPersistenceTests
         var tracer = new FixedTraceService([]);
         var service = CreateService(db, tracer);
 
-        await service.RefreshAsync(1, [1], new HashSet<int> { 200, 201 }, MemberAnalysisOrigin.ToolAttempt(7));
+        await service.RefreshAsync([1], new HashSet<int> { 200, 201 }, MemberAnalysisOrigin.ToolAttempt(7));
 
         Assert.Equal([201], tracer.TracedTestMemberIds.Order());
         Assert.Equal([200, 201], tracer.IndexMemberIds.Order());
@@ -230,17 +206,17 @@ public sealed class SourceTestMappingPersistenceTests
         var db = await CreateDbAsync(connection);
         await SeedTestMembersAsync(db, (200, MemberOrigin.Baseline, null));
         var created = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var original = Mapping(1, 100, 200, "HelperMediatedPath", Step(0, 200, 300));
+        var original = Mapping(100, 200, "HelperMediatedPath", Step(0, 200, 300));
         original.TraceSteps.Add(Step(1, 300, 100));
         original.CreatedAt = created;
         db.SourceTestMappings.Add(original);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        var retraced = Mapping(1, 100, 200, "HelperMediatedPath", Step(0, 200, 400));
+        var retraced = Mapping(100, 200, "HelperMediatedPath", Step(0, 200, 400));
         retraced.Confidence = 0.42;
         var service = CreateService(db, new FixedTraceService([retraced]));
-        await service.RefreshAsync(1, [1], new HashSet<int> { 200 }, MemberAnalysisOrigin.Baseline());
+        await service.RefreshAsync([1], new HashSet<int> { 200 }, MemberAnalysisOrigin.Baseline());
 
         db.ChangeTracker.Clear();
         var saved = await db.SourceTestMappings.Include(x => x.TraceSteps).SingleAsync();
@@ -278,7 +254,7 @@ public sealed class SourceTestMappingPersistenceTests
         params (int Id, string OriginKind, int? OriginAttemptId)[] members)
     {
         db.Projects.Add(new ProjectEntity { Id = 1, Owner = "owner", RepoName = "repo", DirectoryPath = ".", ContentHash = "p" });
-        db.CSharpSolutions.Add(new CSharpSolutionEntity { Id = 1, ProjectId = 1, FilePath = "repo.sln", ContentHash = "s" });
+        db.CSharpSolutions.Add(new CSharpSolutionEntity { Id = 1, FilePath = "repo.sln", ContentHash = "s" });
         db.CSharpProjects.Add(new CSharpProjectEntity
         {
             Id = 1,
@@ -311,7 +287,6 @@ public sealed class SourceTestMappingPersistenceTests
     }
 
     private static SourceTestMappingEntity Mapping(
-        int projectId,
         int sourceMemberId,
         int testMemberId,
         string evidenceKind,
@@ -319,7 +294,6 @@ public sealed class SourceTestMappingPersistenceTests
     {
         var mapping = new SourceTestMappingEntity
         {
-            ProjectId = projectId,
             SourceMemberId = sourceMemberId,
             TestMemberId = testMemberId,
             EvidenceKind = evidenceKind,
@@ -359,7 +333,6 @@ public sealed class SourceTestMappingPersistenceTests
         public IReadOnlySet<int> TracedTestMemberIds { get; private set; } = new HashSet<int>();
 
         public Task<List<SourceTestMappingEntity>?> TraceAsync(
-            int projectId,
             int solutionId,
             IReadOnlySet<int> indexMemberIds,
             IReadOnlySet<int> testMemberIds,

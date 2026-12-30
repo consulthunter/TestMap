@@ -19,14 +19,12 @@ public class MutationTestingReportRepository
 
     public async Task<int> InsertOrUpdateAsync(
         StrykerMutationResults model,
-        int projectId,
         int? testRunId,
         double mutationScore,
         MutationTestingReportScope? scope = null)
     {
         scope ??= MutationTestingReportScope.SolutionBaseline();
         var existing = await _context.MutationTestingReports.FirstOrDefaultAsync(x =>
-            x.ProjectId == projectId &&
             x.TestRunId == testRunId &&
             x.ExperimentRunId == scope.ExperimentRunId &&
             x.ScopeKind == scope.ScopeKind &&
@@ -58,7 +56,7 @@ public class MutationTestingReportRepository
             return existing.Id;
         }
 
-        var entity = model.ToEntity(projectId, testRunId, mutationScore, scope);
+        var entity = model.ToEntity(testRunId, mutationScore, scope);
         _context.MutationTestingReports.Add(entity);
         await _context.SaveChangesAsync();
         await PersistMutantsAsync(entity.Id, model);

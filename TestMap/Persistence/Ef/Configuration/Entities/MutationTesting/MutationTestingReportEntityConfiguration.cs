@@ -13,7 +13,6 @@ public class MutationTestingReportEntityConfiguration : IEntityTypeConfiguration
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Id).HasColumnName("id");
-        builder.Property(x => x.ProjectId).HasColumnName("project_id").IsRequired();
         builder.Property(x => x.TestRunId).HasColumnName("test_run_id");
         builder.Property(x => x.ExperimentRunId).HasColumnName("experiment_run_id");
         builder.Property(x => x.ScopeKind).HasColumnName("scope_kind").IsRequired();
@@ -42,7 +41,6 @@ public class MutationTestingReportEntityConfiguration : IEntityTypeConfiguration
         builder.HasIndex(x => x.TestRunId);
         builder.HasIndex(x => new
         {
-            x.ProjectId,
             x.ExperimentRunId,
             x.ScopeKind,
             x.ReportRole,

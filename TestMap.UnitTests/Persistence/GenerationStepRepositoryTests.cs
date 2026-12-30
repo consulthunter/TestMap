@@ -110,7 +110,6 @@ public sealed class GenerationStepRepositoryTests
     {
         var run = new ExperimentRunEntity
         {
-            ProjectId = 1,
             StartTime = DateTime.UtcNow,
             Objective = "TestSuiteExpansion",
             CandidateSelectionStrategy = "Existing",

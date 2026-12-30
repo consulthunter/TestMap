@@ -58,7 +58,7 @@ public sealed class MapCoverageServiceTests
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var seeded = await SeedWidgetAsync(db);
-        var service = CreateService(db, projectId: 7);
+        var service = CreateService(db);
         var report = CreateCoverageReport("raw-first-run");
 
         await service.MapAsync(report);
@@ -146,7 +146,7 @@ public sealed class MapCoverageServiceTests
             ]
         };
 
-        await CreateService(db, projectId: 7).MapAsync(report);
+        await CreateService(db).MapAsync(report);
 
         var member = await db.MemberCoverages.SingleAsync();
         Assert.Equal("Ambiguous", member.AttributionStatus);
@@ -192,7 +192,7 @@ public sealed class MapCoverageServiceTests
             ]
         };
 
-        await Assert.ThrowsAsync<NullReferenceException>(() => CreateService(db, 7).MapAsync(report));
+        await Assert.ThrowsAsync<NullReferenceException>(() => CreateService(db).MapAsync(report));
         db.ChangeTracker.Clear();
 
         Assert.Equal("Pending", (await db.ObjectCoverages.SingleAsync()).AttributionStatus);
@@ -243,7 +243,7 @@ public sealed class MapCoverageServiceTests
             ]
         };
 
-        await CreateService(db, 7).MapAsync(report);
+        await CreateService(db).MapAsync(report);
 
         var outcomes = await db.ObjectCoverages.OrderBy(x => x.SourceOrdinal)
             .Select(x => x.AttributionStatus)
@@ -275,7 +275,7 @@ public sealed class MapCoverageServiceTests
             }
         ];
 
-        await CreateService(db, 7).MapAsync(report);
+        await CreateService(db).MapAsync(report);
 
         var persistedObject = await db.ObjectCoverages.OrderBy(x => x.SourceOrdinal).FirstAsync();
         Assert.Equal("Unsupported", persistedObject.AttributionStatus);
@@ -294,9 +294,9 @@ public sealed class MapCoverageServiceTests
         return db;
     }
 
-    private static MapCoverageService CreateService(TestMapDbContext db, int projectId)
+    private static MapCoverageService CreateService(TestMapDbContext db)
     {
-        var context = new ProjectContext(new ProjectModel { DbId = projectId });
+        var context = new ProjectContext(new ProjectModel { DbId = 7 });
         return new MapCoverageService(
             context,
             db,

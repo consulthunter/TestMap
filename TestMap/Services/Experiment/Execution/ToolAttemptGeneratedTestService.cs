@@ -29,7 +29,6 @@ public interface IToolAttemptGeneratedTestService
     Task<ToolAttemptGeneratedTestLinkResult> LinkAsync(
         ToolAttempt attempt,
         IReadOnlyList<string> changedFiles,
-        int projectId,
         IReadOnlySet<int>? observedMemberIds = null,
         CancellationToken cancellationToken = default);
 }
@@ -54,7 +53,6 @@ public sealed class ToolAttemptGeneratedTestService : IToolAttemptGeneratedTestS
     public async Task<ToolAttemptGeneratedTestLinkResult> LinkAsync(
         ToolAttempt attempt,
         IReadOnlyList<string> changedFiles,
-        int projectId,
         IReadOnlySet<int>? observedMemberIds = null,
         CancellationToken cancellationToken = default)
     {
@@ -123,8 +121,7 @@ public sealed class ToolAttemptGeneratedTestService : IToolAttemptGeneratedTestS
         // optionally record which candidate they map to.
         var mappingRows = await (
             from mapping in _dbContext.SourceTestMappings
-            where mapping.ProjectId == projectId
-                  && memberIds.Contains(mapping.TestMemberId)
+            where memberIds.Contains(mapping.TestMemberId)
             orderby mapping.Confidence descending, mapping.Id descending
             select new { mapping.TestMemberId, MappingId = mapping.Id }
         ).ToListAsync(cancellationToken);

@@ -374,10 +374,6 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("file_path");
 
-                    b.Property<int>("ProjectId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("project_id");
-
                     b.HasKey("Id");
 
                     b.ToTable("csharp_solutions", (string)null);
@@ -809,10 +805,6 @@ namespace TestMap.Migrations
                         .HasDefaultValue("")
                         .HasColumnName("measurement_policy_version");
 
-                    b.Property<int>("ProjectId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("project_id");
-
                     b.Property<int>("RawMemberCount")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")
@@ -889,13 +881,13 @@ namespace TestMap.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TestRunId");
-
-                    b.HasIndex("ProjectId", "RunId")
+                    b.HasIndex("RunId")
                         .IsUnique()
                         .HasFilter("run_id <> ''");
 
-                    b.HasIndex("ProjectId", "ReportRole", "ScopeKind");
+                    b.HasIndex("TestRunId");
+
+                    b.HasIndex("ReportRole", "ScopeKind");
 
                     b.ToTable("coverage_reports", (string)null);
                 });
@@ -1192,10 +1184,6 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("objective");
 
-                    b.Property<int>("ProjectId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("project_id");
-
                     b.Property<int?>("RandomSeed")
                         .HasColumnType("INTEGER")
                         .HasColumnName("random_seed");
@@ -1220,7 +1208,7 @@ namespace TestMap.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProjectId", "CohortKey")
+                    b.HasIndex("CohortKey")
                         .IsUnique();
 
                     b.ToTable("candidate_cohorts", (string)null);
@@ -1374,10 +1362,6 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("metric_selection_reason");
 
-                    b.Property<int>("ProjectId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("project_id");
-
                     b.Property<string>("RecommendedAction")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -1434,9 +1418,9 @@ namespace TestMap.Migrations
 
                     b.HasIndex("SourceTestMappingId");
 
-                    b.HasIndex("ProjectId", "SelectionStrategy", "ContextEvidenceKind");
+                    b.HasIndex("SelectionStrategy", "ContextEvidenceKind");
 
-                    b.HasIndex("ProjectId", "SelectionStrategy", "IsExperimentEligible");
+                    b.HasIndex("SelectionStrategy", "IsExperimentEligible");
 
                     b.ToTable("candidate_inventory", (string)null);
                 });
@@ -1705,33 +1689,11 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("objective");
 
-                    b.Property<int>("ProjectId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("project_id");
-
                     b.Property<string>("ProvenancePolicyVersion")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("TEXT")
                         .HasColumnName("provenance_policy_version");
-
-                    b.Property<string>("RepositoryIdentity")
-                        .IsRequired()
-                        .HasMaxLength(511)
-                        .HasColumnType("TEXT")
-                        .HasColumnName("repository_identity");
-
-                    b.Property<string>("RequestedCommit")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("TEXT")
-                        .HasColumnName("requested_commit");
-
-                    b.Property<string>("ResolvedCommit")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("TEXT")
-                        .HasColumnName("resolved_commit");
 
                     b.Property<string>("ResultsFilePath")
                         .IsRequired()
@@ -1760,12 +1722,6 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("status");
 
-                    b.Property<string>("TargetId")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("TEXT")
-                        .HasColumnName("target_id");
-
                     b.Property<string>("TargetManifestSha256")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -1792,8 +1748,6 @@ namespace TestMap.Migrations
 
                     b.HasIndex("RunUid")
                         .IsUnique();
-
-                    b.HasIndex("TargetId", "ResolvedCommit");
 
                     b.ToTable("experiment_runs", (string)null);
                 });
@@ -2256,10 +2210,6 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("path_length");
 
-                    b.Property<int>("ProjectId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("project_id");
-
                     b.Property<string>("ResolverVersion")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -2281,11 +2231,9 @@ namespace TestMap.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SourceMemberId");
-
                     b.HasIndex("TestMemberId");
 
-                    b.HasIndex("ProjectId", "SourceMemberId", "TestMemberId", "EvidenceKind")
+                    b.HasIndex("SourceMemberId", "TestMemberId", "EvidenceKind")
                         .IsUnique();
 
                     b.ToTable("source_test_mappings", (string)null);
@@ -2435,10 +2383,6 @@ namespace TestMap.Migrations
                         .HasColumnType("REAL")
                         .HasColumnName("mutation_score");
 
-                    b.Property<int>("ProjectId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("project_id");
-
                     b.Property<string>("ProjectRoot")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -2488,7 +2432,7 @@ namespace TestMap.Migrations
 
                     b.HasIndex("TestRunId");
 
-                    b.HasIndex("ProjectId", "ExperimentRunId", "ScopeKind", "ReportRole", "SourceProjectPath", "TestProjectPath", "TargetFramework");
+                    b.HasIndex("ExperimentRunId", "ScopeKind", "ReportRole", "SourceProjectPath", "TestProjectPath", "TargetFramework");
 
                     b.ToTable("mutation_testing_reports", (string)null);
                 });
@@ -2613,10 +2557,6 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("line");
 
-                    b.Property<int>("ProjectId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("project_id");
-
                     b.Property<string>("Question")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -2647,7 +2587,7 @@ namespace TestMap.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProjectId", "Question")
+                    b.HasIndex("Question")
                         .IsUnique();
 
                     b.ToTable("environment_records", (string)null);
@@ -2765,10 +2705,6 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("member_id");
 
-                    b.Property<int>("ProjectId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("project_id");
-
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -2792,8 +2728,6 @@ namespace TestMap.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("MemberId");
-
-                    b.HasIndex("ProjectId");
 
                     b.ToTable("test_detection_differences", (string)null);
                 });
@@ -2878,10 +2812,6 @@ namespace TestMap.Migrations
                         .HasColumnType("REAL")
                         .HasColumnName("mutation_score");
 
-                    b.Property<int>("ProjectId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("project_id");
-
                     b.Property<string>("ReportRole")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -2962,10 +2892,6 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("object_id");
 
-                    b.Property<int>("ProjectId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("project_id");
-
                     b.Property<string>("SmellId")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -2983,13 +2909,11 @@ namespace TestMap.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("MemberId");
-
                     b.HasIndex("ObjectId");
 
                     b.HasIndex("SmellId");
 
-                    b.HasIndex("ProjectId", "MemberId", "SmellId", "FilePath", "Line", "Column");
+                    b.HasIndex("MemberId", "SmellId", "FilePath", "Line", "Column");
 
                     b.ToTable("test_smells", (string)null);
                 });
@@ -3275,17 +3199,6 @@ namespace TestMap.Migrations
                     b.Navigation("TestRun");
                 });
 
-            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Testing.EnvironmentRecordEntity", b =>
-                {
-                    b.HasOne("TestMap.Persistence.Ef.Entities.ProjectEntity", "Project")
-                        .WithMany()
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Project");
-                });
-
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Testing.TestAssertionStrengthEntity", b =>
                 {
                     b.HasOne("TestMap.Persistence.Ef.Entities.Experiment.GeneratedTestExecutionEntity", "GeneratedTestExecution")
@@ -3309,14 +3222,6 @@ namespace TestMap.Migrations
                         .WithMany()
                         .HasForeignKey("MemberId")
                         .OnDelete(DeleteBehavior.Cascade);
-
-                    b.HasOne("TestMap.Persistence.Ef.Entities.ProjectEntity", "Project")
-                        .WithMany()
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Project");
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Testing.TestResultEntity", b =>

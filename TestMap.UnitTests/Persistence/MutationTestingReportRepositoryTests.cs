@@ -23,9 +23,9 @@ public sealed class MutationTestingReportRepositoryTests
         await db.Database.EnsureCreatedAsync();
         var repository = new MutationTestingReportRepository(db);
 
-        var one = await repository.InsertOrUpdateAsync(Report("/app/project/One", "first.json.gz"), 1, null, 50);
-        var two = await repository.InsertOrUpdateAsync(Report("/app/project/Two", "second.json.gz"), 1, null, 60);
-        var again = await repository.InsertOrUpdateAsync(Report("/app/project/One", "third.json.gz"), 1, null, 70);
+        var one = await repository.InsertOrUpdateAsync(Report("/app/project/One", "first.json.gz"), null, 50);
+        var two = await repository.InsertOrUpdateAsync(Report("/app/project/Two", "second.json.gz"), null, 60);
+        var again = await repository.InsertOrUpdateAsync(Report("/app/project/One", "third.json.gz"), null, 70);
 
         Assert.NotEqual(one, two);
         Assert.Equal(one, again);

@@ -227,7 +227,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             Name = $"Experiment_{DateTime.UtcNow:yyyyMMdd_HHmmss}",
             ConfigurationJson = JsonSerializer.Serialize(config),
             StartedAt = DateTime.UtcNow,
-            ProjectId = _context.Project.DbId,
             RulesVersion = RuleVersions.All,
             Objective = config.Objective.ToString(),
             CandidateSelectionStrategy = config.CandidateSelectionStrategy?.ToString()
@@ -263,7 +262,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 cohortResolution = await _candidateCohortService.ReuseAsync(
                     config,
                     _config,
-                    _context.Project.DbId,
                     repositoryIdentity,
                     commitHash,
                     cancellationToken);
@@ -293,7 +291,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                     cohortResolution = await _candidateCohortService.CreateAsync(
                         config,
                         _config,
-                        _context.Project.DbId,
                         repositoryIdentity,
                         commitHash,
                         candidateMethods,
@@ -453,7 +450,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         if (!config.Resume.Enabled || config.CandidateCohort.Mode != CandidateCohortMode.Disabled) return [];
 
         var recorded = await _candidateMethodRepo.GetForResumeGroupAsync(
-            _context.Project.DbId,
             ExperimentResumeService.BuildResumeGroupKeyPrefixes(
                 resumeGroupId, repositoryIdentity, commitHash, config.Objective),
             cancellationToken);
@@ -1004,7 +1000,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                                 var linkResult = await _toolAttemptGeneratedTestService.LinkAsync(
                                     result.ToolAttempt,
                                     result.ChangedFiles,
-                                    _context.Project.DbId,
                                     analysis.Analyzed ? analysis.ObservedMemberIds : null,
                                     cancellationToken);
                                 if (linkResult.LinkedCount > 0)
@@ -1883,8 +1878,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             var byMemberId =
                 from testResult in _dbContext.TestResults
                 join testRun in _dbContext.TestRuns on testResult.TestRunId equals testRun.Id
-                where testRun.ProjectId == _context.Project.DbId
-                      && testResult.MethodId == memberId.Value
+                where testResult.MethodId == memberId.Value
                 orderby testRun.Id descending, testResult.Id descending
                 select (double?)testResult.Duration.TotalMilliseconds;
 
@@ -1897,11 +1891,9 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         return await (
                 from testResult in _dbContext.TestResults
                 join testRun in _dbContext.TestRuns on testResult.TestRunId equals testRun.Id
-                where testRun.ProjectId == _context.Project.DbId
-                      && (
-                          testResult.TestName == testMethodName ||
-                          EF.Functions.Like(testResult.TestName, "%." + testMethodName) ||
-                          EF.Functions.Like(testResult.TestName, "%+" + testMethodName))
+                where testResult.TestName == testMethodName ||
+                      EF.Functions.Like(testResult.TestName, "%." + testMethodName) ||
+                      EF.Functions.Like(testResult.TestName, "%+" + testMethodName)
                 orderby testRun.Id descending, testResult.Id descending
                 select (double?)testResult.Duration.TotalMilliseconds)
             .FirstOrDefaultAsync(cancellationToken);
@@ -2003,7 +1995,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             return string.Empty;
 
         var smells = await query
-            .Where(x => _context.Project.DbId == 0 || x.ProjectId == _context.Project.DbId)
             .GroupBy(x => x.SmellName)
             .Select(x => new { Name = x.Key, Count = x.Count() })
             .OrderByDescending(x => x.Count)

@@ -29,7 +29,6 @@ public sealed class RoslynSourceTestTraceService : IRoslynSourceTestTraceService
     }
 
     public async Task<List<SourceTestMappingEntity>?> TraceAsync(
-        int projectId,
         int solutionId,
         IReadOnlySet<int> indexMemberIds,
         IReadOnlySet<int> testMemberIds,
@@ -79,7 +78,7 @@ public sealed class RoslynSourceTestTraceService : IRoslynSourceTestTraceService
                          config.MaxTestCodeDepth,
                          cancellationToken))
             {
-                mappings.Add(CreateMapping(projectId, testMember.MemberId, path, index));
+                mappings.Add(CreateMapping(testMember.MemberId, path, index));
             }
         }
 
@@ -166,7 +165,6 @@ public sealed class RoslynSourceTestTraceService : IRoslynSourceTestTraceService
     }
 
     private static SourceTestMappingEntity CreateMapping(
-        int projectId,
         int testMemberId,
         IReadOnlyList<int> path,
         RoslynMemberSymbolIndex index)
@@ -175,7 +173,6 @@ public sealed class RoslynSourceTestTraceService : IRoslynSourceTestTraceService
         var evidenceKind = ResolveEvidenceKind(path, index);
         return new SourceTestMappingEntity
         {
-            ProjectId = projectId,
             SourceMemberId = sourceMemberId,
             TestMemberId = testMemberId,
             EvidenceKind = evidenceKind,

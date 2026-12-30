@@ -32,6 +32,16 @@ def _has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
     return any(r[1] == column for r in rows)
 
 
+def project_join(conn: sqlite3.Connection, table: str, alias: str) -> str:
+    """Return the condition that joins ``projects p`` to a row of ``table``.
+
+    A database holds one project. Since version 4 the other tables don't repeat its id, so
+    every row belongs to it. A row that an outer join didn't find still gets no project.
+    """
+    return (f"p.id = {alias}.project_id" if _has_column(conn, table, "project_id")
+            else f"{alias}.id IS NOT NULL")
+
+
 def _has_table(conn: sqlite3.Connection, table: str) -> bool:
     row = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -63,7 +73,7 @@ def get_tool_attempts(conn: sqlite3.Connection) -> pd.DataFrame:
 
 def get_candidates(conn: sqlite3.Connection) -> pd.DataFrame:
     """Return all candidate_methods rows joined with candidate_inventory."""
-    sql = """
+    sql = f"""
         SELECT
             cm.*,
             p.owner AS repo_owner,
@@ -72,7 +82,7 @@ def get_candidates(conn: sqlite3.Connection) -> pd.DataFrame:
             p.last_analyzed_commit AS commit_hash
         FROM candidate_methods cm
         LEFT JOIN candidate_inventory ci ON ci.id = cm.candidate_inventory_id
-        LEFT JOIN projects p ON p.id = ci.project_id
+        LEFT JOIN projects p ON {project_join(conn, "candidate_inventory", "ci")}
     """
     return _query(conn, sql)
 
@@ -150,10 +160,12 @@ def get_canonical_attempt_identities(conn: sqlite3.Connection) -> pd.DataFrame:
     """Return local-to-canonical attempt IDs for both evaluation lanes."""
     # Pinned-target databases record the resolved commit, and the producer's
     # AttemptKeyFactory hashes it; databases without the column predate it.
-    commit = (
-        "er.resolved_commit"
-        if _has_column(conn, "experiment_runs", "resolved_commit") else "NULL"
-    )
+    # Since version 4 it is saved once, with the project.
+    if _has_column(conn, "experiment_runs", "resolved_commit"):
+        commit = "er.resolved_commit"
+    else:
+        commit = "NULL" if _has_column(conn, "experiment_runs", "project_id") else "p.resolved_commit"
+    of_run = project_join(conn, "experiment_runs", "er")
     rows = _query(conn, f"""
         SELECT
             'llm' AS lane,
@@ -168,7 +180,7 @@ def get_canonical_attempt_identities(conn: sqlite3.Connection) -> pd.DataFrame:
         FROM generation_attempts ga
         JOIN candidate_methods cm ON cm.id = ga.candidate_method_id
         JOIN experiment_runs er ON er.id = cm.experiment_run_id
-        JOIN projects p ON p.id = er.project_id
+        JOIN projects p ON {of_run}
         JOIN experiment_matrix_work_items w ON w.id = ga.experiment_matrix_work_item_id
 
         UNION ALL
@@ -185,7 +197,7 @@ def get_canonical_attempt_identities(conn: sqlite3.Connection) -> pd.DataFrame:
             ta.attempt_number
         FROM tool_attempts ta
         JOIN experiment_runs er ON er.id = ta.experiment_run_id
-        JOIN projects p ON p.id = er.project_id
+        JOIN projects p ON {of_run}
         JOIN experiment_matrix_work_items w ON w.id = ta.matrix_work_item_id
     """)
     if rows.empty:
@@ -255,7 +267,7 @@ def get_tool_attempt_generated_tests(conn: sqlite3.Connection) -> pd.DataFrame:
 
 def build_llm_attempt_rows(conn: sqlite3.Connection) -> pd.DataFrame:
     """Return one row per LLM generation attempt enriched with candidate and repo metadata."""
-    sql = """
+    sql = f"""
         SELECT
             ga.*,
             cm.source_member_id,
@@ -268,14 +280,14 @@ def build_llm_attempt_rows(conn: sqlite3.Connection) -> pd.DataFrame:
         FROM generation_attempts ga
         LEFT JOIN candidate_methods cm ON cm.id = ga.candidate_method_id
         LEFT JOIN candidate_inventory ci ON ci.id = cm.candidate_inventory_id
-        LEFT JOIN projects p ON p.id = ci.project_id
+        LEFT JOIN projects p ON {project_join(conn, "candidate_inventory", "ci")}
     """
     return _query(conn, sql)
 
 
 def build_tool_attempt_rows(conn: sqlite3.Connection) -> pd.DataFrame:
     """Return one row per agentic tool attempt enriched with candidate and repo metadata."""
-    sql = """
+    sql = f"""
         SELECT
             ta.*,
             cm.source_member_id,
@@ -289,7 +301,7 @@ def build_tool_attempt_rows(conn: sqlite3.Connection) -> pd.DataFrame:
         LEFT JOIN candidate_methods cm ON cm.id = ta.candidate_method_id
         LEFT JOIN experiment_matrix_work_items w ON w.id = ta.matrix_work_item_id
         LEFT JOIN candidate_inventory ci ON ci.id = cm.candidate_inventory_id
-        LEFT JOIN projects p ON p.id = ci.project_id
+        LEFT JOIN projects p ON {project_join(conn, "candidate_inventory", "ci")}
     """
     return _query(conn, sql)
 

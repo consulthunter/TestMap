@@ -45,7 +45,7 @@ terminal, not from an IDE.
   per-attempt snapshot tables.
 - **Source/test mappings are traced once per analysis pass**, through
   `IAnalyzeProjectService.RefreshSourceTestMappingsAsync`, after every project is analyzed and before
-  rollback. Rows are upserted by `(project, source, test, evidence_kind)` so mapping ids stay stable.
+  rollback. Rows are upserted by `(source, test, evidence_kind)` so mapping ids stay stable.
   Readers that mean the repository's own tests filter to test members with `origin_kind = 'Baseline'`.
 - **Both lanes compare against one targeted baseline per candidate** (`candidate_baselines`).
 - **Workspaces are restored to the pinned commit** after every attempt; `core.autocrlf=false` and

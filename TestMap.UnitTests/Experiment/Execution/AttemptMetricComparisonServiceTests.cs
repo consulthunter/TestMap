@@ -99,8 +99,8 @@ public sealed class AttemptMetricComparisonServiceTests
     {
         db.Projects.Add(new ProjectEntity { Id = 1, Owner = "owner", RepoName = "repo" });
         db.TestRuns.AddRange(
-            new TestRunEntity { Id = 10, ProjectId = 1, RunId = "baseline" },
-            new TestRunEntity { Id = 20, ProjectId = 1, RunId = "post" });
+            new TestRunEntity { Id = 10, RunId = "baseline" },
+            new TestRunEntity { Id = 20, RunId = "post" });
         await db.SaveChangesAsync();
     }
 
@@ -114,7 +114,6 @@ public sealed class AttemptMetricComparisonServiceTests
     {
         var report = new CoverageReportEntity
         {
-            ProjectId = 1,
             TestRunId = testRunId,
             LineRate = aggregateRate,
             MeasurementPolicyVersion = "coverage-integrity-v1",
@@ -143,7 +142,6 @@ public sealed class AttemptMetricComparisonServiceTests
     {
         db.MutationTestingReports.Add(new MutationTestingReportEntity
         {
-            ProjectId = 1,
             TestRunId = testRunId,
             MutationScore = score,
             ScopeKind = scopeKind,

@@ -11,7 +11,6 @@ public static class CandidateInventoryMappingExtensions
         return new CandidateInventoryItem
         {
             Id = entity.Id,
-            ProjectId = entity.ProjectId,
             SourceMemberId = entity.SourceMemberId,
             SourceTestMappingId = entity.SourceTestMappingId,
             ExistingTestMemberId = entity.ExistingTestMemberId,
@@ -52,7 +51,6 @@ public static class CandidateInventoryMappingExtensions
         return new CandidateInventoryEntity
         {
             Id = item.Id,
-            ProjectId = item.ProjectId,
             SourceMemberId = item.SourceMemberId,
             SourceTestMappingId = item.SourceTestMappingId,
             ExistingTestMemberId = item.ExistingTestMemberId,

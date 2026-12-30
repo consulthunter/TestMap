@@ -73,7 +73,6 @@ public sealed class BuildTestResultCollectorTests : IDisposable
         Assert.Equal("Mapped", result.CoverageReport.CollectionStatus);
         var testRun = new TestRunEntity
         {
-            ProjectId = context.Project.DbId,
             RunId = "usable-run",
             RunDate = "2026-08-27"
         };

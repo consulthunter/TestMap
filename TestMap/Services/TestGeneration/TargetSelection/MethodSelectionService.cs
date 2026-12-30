@@ -97,7 +97,6 @@ public class MethodSelectionService : IMethodSelectionService
         }
 
         var persistedInventory = await _candidateInventoryRepository.ReplaceForProjectStrategyAsync(
-            _context.Project.DbId,
             config.CandidateSelectionStrategy ?? _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection.Strategy,
             inventory,
             cancellationToken);
@@ -235,7 +234,6 @@ public class MethodSelectionService : IMethodSelectionService
     {
         var latestRun = await _dbContext.TestRuns
             .AsNoTracking()
-            .Where(x => x.ProjectId == _context.Project.DbId)
             .OrderByDescending(x => x.CreatedAt)
             .ThenByDescending(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);
@@ -291,7 +289,6 @@ public class MethodSelectionService : IMethodSelectionService
 
         return new CandidateInventoryItem
         {
-            ProjectId = _context.Project.DbId,
             SourceMemberId = candidate.MemberId,
             SourceTestMappingId = context.SourceTestMappingId,
             ExistingTestMemberId = candidate.ExistingTestMemberId,
@@ -1089,7 +1086,7 @@ public class MethodSelectionService : IMethodSelectionService
         var mapping = await _dbContext.SourceTestMappings
             .AsNoTracking()
             .Include(x => x.TraceSteps)
-            .Where(x => x.SourceMemberId == sourceMemberId && x.ProjectId == _context.Project.DbId && x.IsGrounded)
+            .Where(x => x.SourceMemberId == sourceMemberId && x.IsGrounded)
             // Attempt-time mappings persist alongside the baseline ones. Context comes only from
             // the repository's own tests, never from a test an earlier attempt generated.
             .Where(x => _dbContext.Members.Any(member =>

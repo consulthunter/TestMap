@@ -143,8 +143,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
         // Act
         var result = await service.LinkAsync(
             attempt,
-            ["Tests/FooTests.cs"],
-            projectId: 1);
+            ["Tests/FooTests.cs"]);
 
         // Assert
         Assert.Equal(1, result.LinkedCount);
@@ -195,8 +194,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
                 WorkspacePath = workspace,
                 ArtifactPath = artifactPath
             },
-            ["Tests/FooTests.cs"],
-            projectId: 1);
+            ["Tests/FooTests.cs"]);
 
         Assert.Single(result.LinkedMemberIds);
         var linkedMember = await db.Members.SingleAsync(x => result.LinkedMemberIds.Contains(x.Id));
@@ -238,7 +236,6 @@ public sealed class ToolAttemptGeneratedTestServiceTests
         var result = await service.LinkAsync(
             new ToolAttempt { Id = attemptId, WorkspacePath = workspace, ArtifactPath = artifactPath },
             ["Tests/FooTests.cs"],
-            projectId: 1,
             observedMemberIds: new HashSet<int> { baselineMemberId });
 
         Assert.Equal(0, result.LinkedCount);
@@ -263,7 +260,6 @@ public sealed class ToolAttemptGeneratedTestServiceTests
             .SingleAsync();
         var lowerConfidence = new SourceTestMappingEntity
         {
-            ProjectId = 1,
             SourceMemberId = 100,
             TestMemberId = testMemberId,
             EvidenceKind = "Heuristic",
@@ -273,7 +269,6 @@ public sealed class ToolAttemptGeneratedTestServiceTests
         };
         var higherConfidence = new SourceTestMappingEntity
         {
-            ProjectId = 1,
             SourceMemberId = 101,
             TestMemberId = testMemberId,
             EvidenceKind = "DirectInvocation",
@@ -302,8 +297,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
                 WorkspacePath = workspace,
                 ArtifactPath = artifactPath
             },
-            ["Tests/FooTests.cs"],
-            projectId: 1);
+            ["Tests/FooTests.cs"]);
 
         Assert.Equal(1, result.LinkedCount);
         var link = await db.ToolAttemptGeneratedTests.SingleAsync();
@@ -339,7 +333,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
         };
 
         // Act
-        var result = await service.LinkAsync(attempt, ["Src/Calculator.cs"], projectId: 1);
+        var result = await service.LinkAsync(attempt, ["Src/Calculator.cs"]);
 
         // Assert
         Assert.Equal(0, result.LinkedCount);
@@ -365,8 +359,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
         // Act
         var result = await service.LinkAsync(
             new ToolAttempt { Id = attemptId, WorkspacePath = "/repo", ArtifactPath = string.Empty },
-            [],
-            projectId: 1);
+            []);
 
         // Assert
         Assert.Equal(0, result.LinkedCount);
@@ -388,7 +381,6 @@ public sealed class ToolAttemptGeneratedTestServiceTests
     {
         var run = new ExperimentRunEntity
         {
-            ProjectId = 1,
             StartTime = DateTime.UtcNow,
             Objective = "TestSuiteExpansion",
             CandidateSelectionStrategy = "Existing",
@@ -470,7 +462,6 @@ public sealed class ToolAttemptGeneratedTestServiceTests
         var unobserved = await service.LinkAsync(
             attempt,
             ["Tests/FooTests.cs"],
-            projectId: 1,
             observedMemberIds: new HashSet<int>());
 
         Assert.Equal(0, unobserved.LinkedCount);
@@ -480,7 +471,6 @@ public sealed class ToolAttemptGeneratedTestServiceTests
         var observed = await service.LinkAsync(
             attempt,
             ["Tests/FooTests.cs"],
-            projectId: 1,
             observedMemberIds: new HashSet<int> { staleMemberId });
 
         Assert.Equal(1, observed.LinkedCount);

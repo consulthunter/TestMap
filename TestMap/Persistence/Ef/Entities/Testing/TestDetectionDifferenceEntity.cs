@@ -8,7 +8,6 @@ namespace TestMap.Persistence.Ef.Entities.Testing;
 public class TestDetectionDifferenceEntity
 {
     public int Id { get; set; }
-    public int ProjectId { get; set; }
     public string RunId { get; set; } = string.Empty;
     [MaxLength(50)] public string Kind { get; set; } = string.Empty;
     public string Test { get; set; } = string.Empty;
@@ -19,5 +18,4 @@ public class TestDetectionDifferenceEntity
     public int? MemberId { get; set; }
     public string Reason { get; set; } = string.Empty;
 
-    public virtual ProjectEntity? Project { get; set; }
 }

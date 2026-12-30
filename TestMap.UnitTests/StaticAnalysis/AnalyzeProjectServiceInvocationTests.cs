@@ -681,7 +681,6 @@ public sealed class AnalyzeProjectServiceInvocationTests
             [
                 new CSharpSolutionModel(
                     projects: allProjPaths,
-                    projectId: 1,
                     filePath: "solution.sln")
             ]
         };

@@ -205,9 +205,8 @@ public class BuildTestService : IBuildTestService
             generated.MethodCoverageReason = resolution.Reason;
         }
 
-        var testRunId = await _testRunRepository.InsertOrUpdateAsync(result, _context.Project.DbId);
+        var testRunId = await _testRunRepository.InsertOrUpdateAsync(result);
         result.DbId = testRunId;
-        result.DbProjectId = _context.Project.DbId;
         await _resultCollector.LinkCoverageReportAsync(testRunId, LatestCoverageReport);
         if (LatestTestResults.Count > 0) await _testResultRepository.InsertAsync(LatestTestResults, testRunId);
         if (request.IsBaseline) await _resultCollector.CheckFoundTestsAsync(_runId);
@@ -225,7 +224,7 @@ public class BuildTestService : IBuildTestService
         }
 
         if (request.IsBaseline && _ownImage?.Image is { IsSaved: true } image && HasEveryResult())
-            await _collectedResults.SaveAsync(_context.Project.DbId, _runId, CollectionKey(image));
+            await _collectedResults.SaveAsync(_runId, CollectionKey(image));
 
         _artifactCleanupService.CleanupProjectDirectory(ShouldPreserveArtifactsAfterRun());
     }
@@ -446,7 +445,7 @@ public class BuildTestService : IBuildTestService
         if (environment.ImageDotNet == null) return null;
 
         var dockerContext = ResolveDockerContext(environment.RequiresWindows);
-        var earlier = await _collectedResults.FindAsync(_context.Project.DbId);
+        var earlier = await _collectedResults.FindAsync();
         if (earlier == null)
         {
             LogReuse(CollectionRules.Reuse(null, environment.Answers, string.Empty).Reason);
@@ -833,7 +832,7 @@ public class BuildTestService : IBuildTestService
     /// </summary>
     private async Task SaveEnvironmentAsync(IReadOnlyList<string> solutions, RepositoryEnvironment environment)
     {
-        await _environmentRecordRepository.ReplaceAsync(_context.Project.DbId, environment);
+        await _environmentRecordRepository.ReplaceAsync(environment);
         foreach (var answer in environment.Answers)
             _context.Project.Logger?.Information(
                 "Environment: {Question} is {Value}, from {Source}. {Reason}",

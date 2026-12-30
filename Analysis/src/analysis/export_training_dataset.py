@@ -17,9 +17,17 @@ from pathlib import Path
 
 import pandas as pd
 
-from analysis.db import connect, _has_table, _has_column, _optional_table, usable_member_line_coverage
+from analysis.db import connect, _has_table, _has_column, _optional_table, project_join, usable_member_line_coverage
 from analysis.files import ensure_output_dir
 from analysis.schema import TRAINING_LABELS, TRAINING_MAPPING_FIELDS
+
+
+def _with_project(conn, rows: pd.DataFrame) -> pd.DataFrame:
+    """Add the project's id to rows of a version 4 database, where only ``projects`` has it."""
+    if not rows.empty and "project_id" not in rows:
+        projects = _optional_table(conn, "projects")
+        rows["project_id"] = projects["id"].iloc[0] if len(projects) == 1 else pd.NA
+    return rows
 
 
 def _initial_reports(conn, table: str) -> pd.DataFrame:
@@ -31,9 +39,8 @@ def _initial_reports(conn, table: str) -> pd.DataFrame:
     reports = _optional_table(conn, table)
     if reports.empty:
         return reports
-    if "project_id" not in reports:
-        reports["project_id"] = pd.NA
-    runs = _optional_table(conn, "test_runs")
+    reports = _with_project(conn, reports)
+    runs = _with_project(conn, _optional_table(conn, "test_runs"))
     if not runs.empty and {"project_id", "test_run_id"} <= set(reports):
         first = runs.sort_values("id").drop_duplicates("project_id")
         reports = reports.merge(first[["project_id", "id"]].rename(
@@ -157,7 +164,7 @@ def _baseline_test_filter(conn) -> str:
 
 def build_mapping_rows(conn) -> pd.DataFrame:
     """Build one row per source-test mapping enriched with coverage, mutation, and candidate data."""
-    sql = """
+    sql = f"""
         WITH smell_summary AS (
             SELECT
                 member_id,
@@ -202,7 +209,7 @@ def build_mapping_rows(conn) -> pd.DataFrame:
         LEFT JOIN files f_src ON f_src.id = o_src.file_id
         LEFT JOIN objects o_tst ON o_tst.id = m_tst.object_id
         LEFT JOIN files f_tst ON f_tst.id = o_tst.file_id
-        LEFT JOIN projects p ON p.id = stm.project_id
+        LEFT JOIN projects p ON {project_join(conn, "source_test_mappings", "stm")}
         LEFT JOIN candidate_inventory ci ON ci.source_test_mapping_id = stm.id
         LEFT JOIN code_metrics cm2 ON cm2.entity_id = m_src.id AND lower(cm2.entity_type) = 'member'
         LEFT JOIN smell_summary ts ON ts.member_id = m_tst.id
@@ -215,7 +222,7 @@ def build_mapping_rows(conn) -> pd.DataFrame:
 
 def build_candidate_rows(conn) -> pd.DataFrame:
     """Build one row per candidate source method with all feature columns."""
-    sql = """
+    sql = f"""
         SELECT
             p.owner AS repo_owner,
             p.repo_name,
@@ -235,7 +242,7 @@ def build_candidate_rows(conn) -> pd.DataFrame:
             CASE WHEN ci.source_test_mapping_id IS NOT NULL THEN 1 ELSE 0 END AS has_mapped_test
         FROM candidate_methods cm
         LEFT JOIN candidate_inventory ci ON ci.id = cm.candidate_inventory_id
-        LEFT JOIN projects p ON p.id = ci.project_id
+        LEFT JOIN projects p ON {project_join(conn, "candidate_inventory", "ci")}
         LEFT JOIN experiment_runs er ON er.id = cm.experiment_run_id
     """
     return pd.read_sql_query(sql, conn)
@@ -243,7 +250,7 @@ def build_candidate_rows(conn) -> pd.DataFrame:
 
 def build_pair_rows(conn) -> pd.DataFrame:
     """Build one row per (source method, test method) pair candidate."""
-    sql = """
+    sql = f"""
         SELECT
             p.owner AS repo_owner,
             p.repo_name,
@@ -259,7 +266,7 @@ def build_pair_rows(conn) -> pd.DataFrame:
         FROM source_test_mappings stm
         JOIN members m_src ON m_src.id = stm.source_member_id
         JOIN members m_tst ON m_tst.id = stm.test_member_id
-        LEFT JOIN projects p ON p.id = stm.project_id
+        LEFT JOIN projects p ON {project_join(conn, "source_test_mappings", "stm")}
     """
     return pd.read_sql_query(sql + _baseline_test_filter(conn), conn)
 

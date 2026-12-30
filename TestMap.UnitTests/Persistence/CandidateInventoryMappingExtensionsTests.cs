@@ -23,7 +23,6 @@ public sealed class CandidateInventoryMappingExtensionsTests
         var entity = new CandidateInventoryEntity
         {
             Id = 7,
-            ProjectId = 2,
             SourceMemberId = 100,
             SourceMethodName = "Calculate",
             SourceMethodSignature = "public int Calculate(int x)",
@@ -41,7 +40,6 @@ public sealed class CandidateInventoryMappingExtensionsTests
         var item = entity.ToDomain();
 
         Assert.Equal(7, item.Id);
-        Assert.Equal(2, item.ProjectId);
         Assert.Equal(100, item.SourceMemberId);
         Assert.Equal("Calculate", item.SourceMethodName);
         Assert.Equal(TargetSelectionStrategy.Existing, item.SelectionStrategy);
@@ -120,7 +118,6 @@ public sealed class CandidateInventoryMappingExtensionsTests
         var original = new CandidateInventoryItem
         {
             Id = 1,
-            ProjectId = 1,
             SourceMemberId = 10,
             SourceMethodName = "Process",
             SourceMethodSignature = "public void Process()",
@@ -151,7 +148,6 @@ public sealed class CandidateInventoryMappingExtensionsTests
     private static CandidateInventoryItem MakeItem() => new()
     {
         Id = 1,
-        ProjectId = 1,
         SourceMemberId = 10,
         SourceMethodName = "Method",
         SourceMethodSignature = "public void Method()",

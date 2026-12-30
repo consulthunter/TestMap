@@ -10,7 +10,7 @@ namespace TestMap.UnitTests.Persistence;
 /// <summary>
 /// Tests for <see cref="TestRunRepository"/> using an in-memory SQLite database.
 /// Covers insert/update semantics, baseline querying, and the mapping fix that
-/// populates DbId and DbProjectId on domain objects read back from the store.
+/// populates DbId on domain objects read back from the store.
 /// </summary>
 public sealed class TestRunRepositoryTests
 {
@@ -26,7 +26,7 @@ public sealed class TestRunRepositoryTests
         await using var db = await CreateDbAsync(connection);
         var repo = new TestRunRepository(db);
 
-        var id = await repo.InsertOrUpdateAsync(MakeRun("run_001"), projectId: 1);
+        var id = await repo.InsertOrUpdateAsync(MakeRun("run_001"));
 
         Assert.True(id > 0);
         Assert.Equal(1, await db.TestRuns.CountAsync());
@@ -45,8 +45,8 @@ public sealed class TestRunRepositoryTests
         await using var db = await CreateDbAsync(connection);
         var repo = new TestRunRepository(db);
 
-        var firstId = await repo.InsertOrUpdateAsync(MakeRun("run_001"), projectId: 1);
-        var secondId = await repo.InsertOrUpdateAsync(MakeRun("run_001"), projectId: 1);
+        var firstId = await repo.InsertOrUpdateAsync(MakeRun("run_001"));
+        var secondId = await repo.InsertOrUpdateAsync(MakeRun("run_001"));
 
         Assert.Equal(firstId, secondId);
         Assert.Equal(1, await db.TestRuns.CountAsync());
@@ -65,10 +65,10 @@ public sealed class TestRunRepositoryTests
         await using var db = await CreateDbAsync(connection);
         var repo = new TestRunRepository(db);
         var run = MakeRun("run_001");
-        await repo.InsertOrUpdateAsync(run, projectId: 1);
+        await repo.InsertOrUpdateAsync(run);
 
         run.Coverage = 95;
-        await repo.InsertOrUpdateAsync(run, projectId: 1);
+        await repo.InsertOrUpdateAsync(run);
 
         var entity = await db.TestRuns.FirstAsync();
         Assert.Equal(95, entity.Coverage);
@@ -86,7 +86,7 @@ public sealed class TestRunRepositoryTests
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new TestRunRepository(db);
-        await repo.InsertOrUpdateAsync(MakeRun("target_run"), projectId: 3);
+        await repo.InsertOrUpdateAsync(MakeRun("target_run"));
 
         var found = await repo.GetByRunIdAsync("target_run");
 

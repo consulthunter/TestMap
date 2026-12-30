@@ -26,23 +26,21 @@ public sealed class TestRunMappingExtensionsTests
 
         var entity = project.ToEntity(success: true, coverage: 80, logPath);
 
-        Assert.Equal(42, entity.ProjectId);
         Assert.Equal("existing-run-identity", entity.RunId);
         Assert.Equal(logPath, entity.LogPath);
     }
 
     /// <summary>
-    /// ToDomain maps the database primary key to DbId and the foreign key to DbProjectId,
+    /// ToDomain maps the database primary key to DbId,
     /// ensuring callers can correlate a returned domain object with the underlying row.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public void ToDomain_MapsDbIdAndDbProjectId()
+    public void ToDomain_MapsDbId()
     {
         var entity = new TestRunEntity
         {
             Id = 17,
-            ProjectId = 5,
             RunId = "baseline_001",
             RunDate = "2026-06-01",
             Success = true,
@@ -53,7 +51,6 @@ public sealed class TestRunMappingExtensionsTests
         var model = entity.ToDomain();
 
         Assert.Equal(17, model.DbId);
-        Assert.Equal(5, model.DbProjectId);
     }
 
     /// <summary>
@@ -66,7 +63,6 @@ public sealed class TestRunMappingExtensionsTests
         var entity = new TestRunEntity
         {
             Id = 1,
-            ProjectId = 2,
             RunId = "run_abc",
             RunDate = "2026-05-01",
             Success = false,
@@ -90,12 +86,11 @@ public sealed class TestRunMappingExtensionsTests
     }
 
     /// <summary>
-    /// ToEntity(model, projectId) maps domain model fields to the entity and sets the
-    /// supplied projectId on the entity's ProjectId column.
+    /// ToEntity maps the domain model's fields to the entity.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public void ToEntity_WithProjectId_MapsAllFields()
+    public void ToEntity_MapsAllFields()
     {
         var model = new TestRunModel
         {
@@ -107,9 +102,8 @@ public sealed class TestRunMappingExtensionsTests
             LogPath = "/logs/baseline.log"
         };
 
-        var entity = model.ToEntity(projectId: 3);
+        var entity = model.ToEntity();
 
-        Assert.Equal(3, entity.ProjectId);
         Assert.Equal("baseline_002", entity.RunId);
         Assert.Equal("2026-06-01", entity.RunDate);
         Assert.True(entity.Success);
@@ -137,12 +131,11 @@ public sealed class TestRunMappingExtensionsTests
             LogPath = "/logs/xyz.log"
         };
 
-        var entity = original.ToEntity(projectId: 7);
+        var entity = original.ToEntity();
         entity.Id = 99; // simulate what EF sets after insert
         var restored = entity.ToDomain();
 
         Assert.Equal(99, restored.DbId);
-        Assert.Equal(7, restored.DbProjectId);
         Assert.Equal(original.RunId, restored.RunId);
         Assert.Equal(original.RunDate, restored.RunDate);
         Assert.Equal(original.Success, restored.Success);

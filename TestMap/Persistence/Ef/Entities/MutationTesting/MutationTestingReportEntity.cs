@@ -3,7 +3,6 @@ namespace TestMap.Persistence.Ef.Entities.MutationTesting;
 public class MutationTestingReportEntity
 {
     public int Id { get; set; }
-    public int ProjectId { get; set; }
     public int? TestRunId { get; set; }
     public int? ExperimentRunId { get; set; }
     public string ScopeKind { get; set; } = "Solution";

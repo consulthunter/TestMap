@@ -19,7 +19,16 @@ public class ExperimentRunRepository
         var entity = await _context.ExperimentRuns
             .AsNoTracking()
             .FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
-        return entity?.ToDomain();
+        var run = entity?.ToDomain();
+        if (run == null) return null;
+
+        // The target is saved once, with the project. A database holds one.
+        var project = await _context.Projects.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+        run.TargetId = project?.TargetId ?? string.Empty;
+        run.RepositoryIdentity = project?.RepositoryIdentity ?? string.Empty;
+        run.RequestedCommit = project?.RequestedCommit ?? string.Empty;
+        run.ResolvedCommit = project?.ResolvedCommit ?? string.Empty;
+        return run;
     }
 
     public async Task<int> InsertAsync(ExperimentRun run, CancellationToken cancellationToken = default)
@@ -43,7 +52,6 @@ public class ExperimentRunRepository
         trackedEntity.StartTime = run.StartedAt;
         trackedEntity.RunUid = run.RunUid;
         trackedEntity.EndTime = run.CompletedAt;
-        trackedEntity.ProjectId = run.ProjectId;
         trackedEntity.Objective = run.Objective;
         trackedEntity.CandidateSelectionStrategy = run.CandidateSelectionStrategy;
         trackedEntity.Configuration = run.ConfigurationJson;
@@ -52,10 +60,6 @@ public class ExperimentRunRepository
         trackedEntity.Status = string.IsNullOrWhiteSpace(run.Status) ? "Completed" : run.Status;
         trackedEntity.ExperimentSeriesId = run.ExperimentSeriesId;
         trackedEntity.CandidateCohortId = run.CandidateCohortId;
-        trackedEntity.TargetId = run.TargetId;
-        trackedEntity.RepositoryIdentity = run.RepositoryIdentity;
-        trackedEntity.RequestedCommit = run.RequestedCommit;
-        trackedEntity.ResolvedCommit = run.ResolvedCommit;
         trackedEntity.TargetManifestSha256 = run.TargetManifestSha256;
         trackedEntity.TargetSourceSha256 = run.TargetSourceSha256;
         trackedEntity.MaterializedAtUtc = run.MaterializedAtUtc;

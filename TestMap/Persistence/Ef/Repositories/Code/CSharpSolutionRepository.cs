@@ -21,7 +21,6 @@ public class CSharpSolutionRepository
         {
             if (HasChanged(existing, model))
             {
-                existing.ProjectId = model.ProjectId;
                 existing.FilePath = model.FilePath;
                 await _context.SaveChangesAsync();
             }
@@ -29,11 +28,7 @@ public class CSharpSolutionRepository
             return existing.Id;
         }
 
-        var project = await _context.Projects.FindAsync(model.ProjectId);
-
-        if (project == null) throw new InvalidOperationException("Project not found for the given ID");
-
-        var entity = model.ToEntity(project.Id);
+        var entity = model.ToEntity();
         _context.CSharpSolutions.Add(entity);
         await _context.SaveChangesAsync();
         return entity.Id;

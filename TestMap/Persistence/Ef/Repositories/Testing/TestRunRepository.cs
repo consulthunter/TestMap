@@ -20,10 +20,10 @@ public class TestRunRepository
         return entity?.ToDomain();
     }
 
-    public async Task<int> InsertOrUpdateAsync(TestRunModel model, int projectId)
+    public async Task<int> InsertOrUpdateAsync(TestRunModel model)
     {
         var existing = await _context.TestRuns.FirstOrDefaultAsync(x =>
-            x.ProjectId == projectId && x.RunId == model.RunId);
+            x.RunId == model.RunId);
 
         if (existing != null)
         {
@@ -42,7 +42,7 @@ public class TestRunRepository
             return existing.Id;
         }
 
-        var entity = model.ToEntity(projectId);
+        var entity = model.ToEntity();
         _context.TestRuns.Add(entity);
         await _context.SaveChangesAsync();
         return entity.Id;

@@ -310,7 +310,6 @@ public sealed class AnalyzeProjectServiceMemberDetectionTests
             [
                 new CSharpSolutionModel(
                     projects: projectFilePaths.ToList(),
-                    projectId: 1,
                     filePath: "solution.sln")
             ]
         };

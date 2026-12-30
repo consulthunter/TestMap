@@ -105,7 +105,6 @@ public sealed class ToolPostAttemptAnalysisService : IToolPostAttemptAnalysisSer
         if (_context.Project.DbId != 0)
             await _testSmellService.CollectAsync(
                 methodContext.TestProjectPath,
-                _context.Project.DbId,
                 cancellationToken);
 
         return new ToolPostAttemptAnalysisResult

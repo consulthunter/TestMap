@@ -21,7 +21,7 @@ public class MapMutationService(
         }
 
         var score = CalculateMutationScore(report);
-        await mutationTestingReportRepository.InsertOrUpdateAsync(report, context.Project.DbId, testRunId, score, scope);
+        await mutationTestingReportRepository.InsertOrUpdateAsync(report, testRunId, score, scope);
         return score;
     }
 

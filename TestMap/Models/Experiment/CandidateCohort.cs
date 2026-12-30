@@ -3,7 +3,6 @@ namespace TestMap.Models.Experiment;
 public sealed class CandidateCohort
 {
     public int Id { get; set; }
-    public int ProjectId { get; set; }
     public string CohortKey { get; set; } = string.Empty;
     public string RepositoryIdentity { get; set; } = string.Empty;
     public string CommitHash { get; set; } = string.Empty;

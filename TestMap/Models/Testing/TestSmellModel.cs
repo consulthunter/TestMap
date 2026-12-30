@@ -3,7 +3,6 @@ namespace TestMap.Models.Testing;
 public class TestSmellModel
 {
     public int Id { get; set; }
-    public int ProjectId { get; set; }
     public int? MemberId { get; set; }
     public int? ObjectId { get; set; }
     public string SmellId { get; set; } = string.Empty;

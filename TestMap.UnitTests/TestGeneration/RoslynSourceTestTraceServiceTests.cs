@@ -78,7 +78,7 @@ public sealed class RoslynSourceTestTraceServiceTests
         await db.SaveChangesAsync();
         var refresh = CreateRefresh(db);
 
-        await refresh.RefreshAsync(1, [1], new HashSet<int> { 10, 11, 20 }, MemberAnalysisOrigin.Baseline());
+        await refresh.RefreshAsync([1], new HashSet<int> { 10, 11, 20 }, MemberAnalysisOrigin.Baseline());
 
         var mapping = Assert.Single(await db.SourceTestMappings.ToListAsync());
         Assert.Equal(10, mapping.SourceMemberId);
@@ -105,7 +105,7 @@ public sealed class RoslynSourceTestTraceServiceTests
             "public void Entry_ReturnsValue() { Assert.Equal(2, new Source.Svc().Entry()); }",
             new Location(5, 4, 5, 4), isTestMember: true, MemberOrigin.ToolAttempt, 7));
         await db.SaveChangesAsync();
-        await refresh.RefreshAsync(1, [1], new HashSet<int> { 10, 11, 60 }, MemberAnalysisOrigin.ToolAttempt(7));
+        await refresh.RefreshAsync([1], new HashSet<int> { 10, 11, 60 }, MemberAnalysisOrigin.ToolAttempt(7));
 
         var mappings = await db.SourceTestMappings.AsNoTracking().OrderBy(x => x.Id).ToListAsync();
         Assert.Equal(2, mappings.Count);
@@ -132,7 +132,6 @@ public sealed class RoslynSourceTestTraceServiceTests
         var first = await db.SourceTestMappings.AsNoTracking().SingleAsync();
         db.CandidateInventory.Add(new CandidateInventoryEntity
         {
-            ProjectId = 1,
             SourceMemberId = 10,
             SourceTestMappingId = first.Id,
             SourceMethodName = "Entry",
@@ -167,9 +166,9 @@ public sealed class RoslynSourceTestTraceServiceTests
         var refresh = CreateRefresh(db);
         var observed = new HashSet<int> { 10, 11, 70 };
 
-        await refresh.RefreshAsync(1, [1], observed, MemberAnalysisOrigin.LlmAttempt(null));
+        await refresh.RefreshAsync([1], observed, MemberAnalysisOrigin.LlmAttempt(null));
         var first = await db.SourceTestMappings.AsNoTracking().SingleAsync();
-        await refresh.RefreshAsync(1, [1], observed, MemberAnalysisOrigin.LlmAttempt(null));
+        await refresh.RefreshAsync([1], observed, MemberAnalysisOrigin.LlmAttempt(null));
 
         var second = await db.SourceTestMappings.AsNoTracking().SingleAsync();
         Assert.Equal(first.Id, second.Id);
@@ -213,7 +212,7 @@ public sealed class RoslynSourceTestTraceServiceTests
     private static async Task RefreshBaselineAsync(TestMapDbContext db, SourceTestMappingRefreshService refresh)
     {
         var observed = (await db.Members.Select(x => x.Id).ToListAsync()).ToHashSet();
-        await refresh.RefreshAsync(1, [1], observed, MemberAnalysisOrigin.Baseline());
+        await refresh.RefreshAsync([1], observed, MemberAnalysisOrigin.Baseline());
     }
 
     private static async Task<TestMapDbContext> CreateDbAsync(SqliteConnection connection)
@@ -239,7 +238,6 @@ public sealed class RoslynSourceTestTraceServiceTests
         db.CSharpSolutions.Add(new CSharpSolutionEntity
         {
             Id = 1,
-            ProjectId = 1,
             FilePath = "repo.sln",
             ContentHash = "solution"
         });
@@ -657,7 +655,7 @@ public sealed class RoslynSourceTestTraceServiceTests
         });
         db.CSharpSolutions.Add(new CSharpSolutionEntity
         {
-            Id = 1, ProjectId = 1, FilePath = "repo.sln", ContentHash = "solution"
+            Id = 1, FilePath = "repo.sln", ContentHash = "solution"
         });
         db.CSharpProjects.AddRange(
             new CSharpProjectEntity
@@ -811,7 +809,7 @@ public sealed class RoslynSourceTestTraceServiceTests
         });
         db.CSharpSolutions.Add(new CSharpSolutionEntity
         {
-            Id = 1, ProjectId = 1, FilePath = "repo.sln", ContentHash = "solution"
+            Id = 1, FilePath = "repo.sln", ContentHash = "solution"
         });
         db.CSharpProjects.AddRange(
             new CSharpProjectEntity

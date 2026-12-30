@@ -118,7 +118,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             .Distinct()
             .ToList();
         return _sourceTestMappingRefreshService.RefreshAsync(
-            _context.Project.DbId,
             solutionIds,
             observedMemberIds.ToHashSet(),
             origin,
@@ -144,7 +143,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         if (solutionModel == null)
             throw new InvalidOperationException($"No solution mapping was found for {analysisProject.FilePath}.");
 
-        solutionModel.ProjectId = _context.Project.DbId;
         analysisProject.SolutionId = await _cSharpSolutionRepository.InsertOrUpdateAsync(solutionModel);
         solutionModel.Id = analysisProject.SolutionId;
 

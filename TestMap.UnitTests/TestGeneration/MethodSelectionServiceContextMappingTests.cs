@@ -510,7 +510,6 @@ public sealed class MethodSelectionServiceContextMappingTests
         db.CoverageReports.Add(new CoverageReportEntity
         {
             Id = 1,
-            ProjectId = 1,
             LineRate = 0.0,
             BranchRate = 0.0,
             Complexity = 1,
@@ -558,7 +557,6 @@ public sealed class MethodSelectionServiceContextMappingTests
         db.CoverageReports.Add(new CoverageReportEntity
         {
             Id = 1,
-            ProjectId = 1,
             LineRate = 0.0,
             BranchRate = 0.0,
             Complexity = 1,
@@ -612,7 +610,6 @@ public sealed class MethodSelectionServiceContextMappingTests
         db.CoverageReports.Add(new CoverageReportEntity
         {
             Id = 1,
-            ProjectId = 1,
             LineRate = 0.0,
             BranchRate = 0.0,
             Complexity = 1,
@@ -671,7 +668,6 @@ public sealed class MethodSelectionServiceContextMappingTests
         db.CoverageReports.Add(new CoverageReportEntity
         {
             Id = 1,
-            ProjectId = 1,
             LineRate = 0.0,
             BranchRate = 0.0,
             Complexity = 1,
@@ -725,7 +721,6 @@ public sealed class MethodSelectionServiceContextMappingTests
         db.CoverageReports.Add(new CoverageReportEntity
         {
             Id = 1,
-            ProjectId = 1,
             LineRate = 0.0,
             BranchRate = 0.0,
             Complexity = 1,
@@ -850,7 +845,6 @@ public sealed class MethodSelectionServiceContextMappingTests
         db.CoverageReports.Add(new CoverageReportEntity
         {
             Id = id,
-            ProjectId = 1,
             ReportRole = role,
             CreatedAt = EvidenceTime(id)
         });
@@ -872,7 +866,6 @@ public sealed class MethodSelectionServiceContextMappingTests
         db.MutationTestingReports.Add(new MutationTestingReportEntity
         {
             Id = id,
-            ProjectId = 1,
             ReportRole = role,
             CreatedAt = EvidenceTime(id)
         });
@@ -928,7 +921,7 @@ public sealed class MethodSelectionServiceContextMappingTests
             db,
             new TestTraceService(await BuildTestMappingsAsync(db)));
         var observed = (await db.Members.Select(x => x.Id).ToListAsync()).ToHashSet();
-        await service.RefreshAsync(1, [1], observed, MemberAnalysisOrigin.Baseline());
+        await service.RefreshAsync([1], observed, MemberAnalysisOrigin.Baseline());
     }
 
     private static async Task<List<SourceTestMappingEntity>> BuildTestMappingsAsync(TestMapDbContext db)
@@ -980,7 +973,6 @@ public sealed class MethodSelectionServiceContextMappingTests
                                 : "ProductionMethodPath";
                         mappings.Add(new SourceTestMappingEntity
                         {
-                            ProjectId = 1,
                             SourceMemberId = target,
                             TestMemberId = testMember.Id,
                             EvidenceKind = evidenceKind,
@@ -1149,7 +1141,6 @@ public sealed class MethodSelectionServiceContextMappingTests
         db.CSharpSolutions.Add(new CSharpSolutionEntity
         {
             Id = 1,
-            ProjectId = 1,
             FilePath = "repo.sln",
             ContentHash = "solution"
         });
@@ -1298,7 +1289,6 @@ public sealed class MethodSelectionServiceContextMappingTests
         db.CoverageReports.Add(new CoverageReportEntity
         {
             Id = 1,
-            ProjectId = 1,
             LineRate = 0.5,
             BranchRate = 0.0,
             Complexity = 1,
@@ -1671,7 +1661,6 @@ public sealed class MethodSelectionServiceContextMappingTests
         }
 
         public Task<List<SourceTestMappingEntity>?> TraceAsync(
-            int projectId,
             int solutionId,
             IReadOnlySet<int> indexMemberIds,
             IReadOnlySet<int> testMemberIds,

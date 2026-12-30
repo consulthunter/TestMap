@@ -346,7 +346,6 @@ public sealed class AnalyzeProjectServiceMemberIdentityTests
             [
                 new CSharpSolutionModel(
                     projects: [SourceProjPath, TestProjPath],
-                    projectId: 1,
                     filePath: "solution.sln")
             ]
         };

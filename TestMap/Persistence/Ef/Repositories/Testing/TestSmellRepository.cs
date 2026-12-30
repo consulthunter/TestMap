@@ -19,7 +19,6 @@ public class TestSmellRepository
         CancellationToken cancellationToken = default)
     {
         var existing = await _context.TestSmells.FirstOrDefaultAsync(x =>
-                x.ProjectId == model.ProjectId &&
                 x.MemberId == model.MemberId &&
                 x.ObjectId == model.ObjectId &&
                 x.SmellId == model.SmellId &&

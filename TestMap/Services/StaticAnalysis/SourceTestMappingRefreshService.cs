@@ -15,7 +15,6 @@ public interface ISourceTestMappingRefreshService
     /// were not traced are left untouched, so mapping ids stay stable across passes.
     /// </summary>
     Task RefreshAsync(
-        int projectId,
         IEnumerable<int> solutionIds,
         IReadOnlySet<int> observedMemberIds,
         MemberAnalysisOrigin origin,
@@ -39,7 +38,6 @@ public class SourceTestMappingRefreshService : ISourceTestMappingRefreshService
     }
 
     public async Task RefreshAsync(
-        int projectId,
         IEnumerable<int> solutionIds,
         IReadOnlySet<int> observedMemberIds,
         MemberAnalysisOrigin origin,
@@ -49,31 +47,27 @@ public class SourceTestMappingRefreshService : ISourceTestMappingRefreshService
         if (testMemberIds.Count == 0)
         {
             _context.Logger?.Information(
-                "No {Origin} test members to trace for project {ProjectId}; source-test mappings unchanged.",
-                origin.Kind,
-                projectId);
+                "No {Origin} test members to trace; source-test mappings unchanged.",
+                origin.Kind);
             return;
         }
 
         var mappings = new List<SourceTestMappingEntity>();
         foreach (var solutionId in solutionIds.Distinct())
             mappings.AddRange(await _roslynTraceService.TraceAsync(
-                projectId,
                 solutionId,
                 observedMemberIds,
                 testMemberIds,
                 cancellationToken) ?? []);
 
         var (updated, inserted, removed) = await UpsertMappingsAsync(
-            projectId,
             testMemberIds,
             mappings,
             cancellationToken);
         _context.Logger?.Information(
-            "Refreshed source-test mappings for {TestCount} {Origin} test member(s) in project {ProjectId} using roslyn-source-test-trace-v1: {Updated} updated, {Inserted} inserted, {Removed} removed.",
+            "Refreshed source-test mappings for {TestCount} {Origin} test member(s) using roslyn-source-test-trace-v1: {Updated} updated, {Inserted} inserted, {Removed} removed.",
             testMemberIds.Count,
             origin.Kind,
-            projectId,
             updated,
             inserted,
             removed);
@@ -103,14 +97,12 @@ public class SourceTestMappingRefreshService : ISourceTestMappingRefreshService
     }
 
     private async Task<(int Updated, int Inserted, int Removed)> UpsertMappingsAsync(
-        int projectId,
         IReadOnlySet<int> testMemberIds,
         IReadOnlyCollection<SourceTestMappingEntity> mappings,
         CancellationToken cancellationToken)
     {
         var existing = (await _dbContext.SourceTestMappings
                 .Include(x => x.TraceSteps)
-                .Where(x => x.ProjectId == projectId)
                 .ToListAsync(cancellationToken))
             .Where(x => testMemberIds.Contains(x.TestMemberId))
             .ToDictionary(x => (x.SourceMemberId, x.TestMemberId, x.EvidenceKind));

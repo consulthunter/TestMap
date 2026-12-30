@@ -9,7 +9,6 @@ namespace TestMap.Persistence.Ef.Entities.Testing;
 public class EnvironmentRecordEntity
 {
     public int Id { get; set; }
-    public int ProjectId { get; set; }
     [MaxLength(50)] public string Question { get; set; } = string.Empty;
     public string Value { get; set; } = string.Empty;
     [MaxLength(50)] public string Source { get; set; } = string.Empty;
@@ -18,5 +17,4 @@ public class EnvironmentRecordEntity
     public string Reason { get; set; } = string.Empty;
     [MaxLength(50)] public string RulesVersion { get; set; } = string.Empty;
 
-    public virtual ProjectEntity? Project { get; set; }
 }

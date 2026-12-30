@@ -104,7 +104,7 @@ public sealed class CollectTestsEndToEndTests : IDisposable
         Assert.NotEmpty(await db.CSharpProjects.ToListAsync());
         Assert.NotEmpty(await db.Objects.ToListAsync());
         Assert.NotEmpty(await db.Members.Where(x => x.IsTestMember).ToListAsync());
-        Assert.NotEmpty(await db.TestRuns.Where(x => x.ProjectId == project.DbId && x.Success).ToListAsync());
+        Assert.NotEmpty(await db.TestRuns.Where(x => x.Success).ToListAsync());
 
         var validationCsvPath = Path.Combine(outputPath, "project-validation.csv");
         Assert.True(File.Exists(validationCsvPath));
@@ -303,7 +303,6 @@ public sealed class CollectTestsEndToEndTests : IDisposable
 
             dbContext.TestRuns.Add(new TestRunEntity
             {
-                ProjectId = context.Project.DbId,
                 RunId = "e2e-seeded-baseline",
                 ReportRole = TestReportRole.RepositoryBaseline,
                 RunDate = DateTime.UtcNow.ToString("O"),

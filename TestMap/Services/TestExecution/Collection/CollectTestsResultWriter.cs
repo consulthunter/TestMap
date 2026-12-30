@@ -49,33 +49,28 @@ public class CollectTestsResultWriter
 
     public async Task WriteAsync(CancellationToken cancellationToken = default)
     {
-        var projectId = _context.Project.DbId;
         var selectionConfig = CreateSelectionConfiguration();
         await _methodSelectionService.SelectCandidateMethodsAsync(selectionConfig, cancellationToken: cancellationToken);
         var strategy = selectionConfig.CandidateSelectionStrategy ??
                        _config.TestingConfig.GenerationConfig.TargetSelection.Strategy;
-        var candidateCount = await _candidateInventoryRepository.CountAsync(projectId, strategy, cancellationToken);
+        var candidateCount = await _candidateInventoryRepository.CountAsync(strategy, cancellationToken);
         var eligibleCandidateCount = await _candidateInventoryRepository.CountEligibleAsync(
-            projectId,
             strategy,
             cancellationToken);
         var executionSupportSummary = CreateExecutionSupportSummary();
         var latestRun = await _dbContext.TestRuns
-            .Where(x => x.ProjectId == projectId &&
-                        x.ReportRole == TestMap.Models.Testing.TestReportRole.RepositoryBaseline)
+            .Where(x => x.ReportRole == TestMap.Models.Testing.TestReportRole.RepositoryBaseline)
             .OrderByDescending(x => x.CreatedAt)
             .ThenByDescending(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);
         var latestCoverage = await _dbContext.CoverageReports
-            .Where(x => x.ProjectId == projectId &&
-                        x.ReportRole == TestMap.Models.Testing.TestReportRole.RepositoryBaseline)
+            .Where(x => x.ReportRole == TestMap.Models.Testing.TestReportRole.RepositoryBaseline)
             .OrderByDescending(x => x.CreatedAt)
             .ThenByDescending(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);
         var coverageSummary = CreateCoverageSummary(latestCoverage);
         var repositoryMutationBaseline = await _dbContext.MutationTestingReports
-            .Where(x => x.ProjectId == projectId &&
-                        x.ReportRole == TestMap.Models.Testing.TestReportRole.RepositoryBaseline &&
+            .Where(x => x.ReportRole == TestMap.Models.Testing.TestReportRole.RepositoryBaseline &&
                         x.ScopeKind == "Solution")
             .OrderByDescending(x => x.CreatedAt)
             .ThenByDescending(x => x.Id)
@@ -117,7 +112,7 @@ public class CollectTestsResultWriter
             coverageSummary.MappedMemberCount,
             mutationStatus,
             mutationReason,
-            DescribeEnvironment(await _environmentRecordRepository.GetAsync(projectId, cancellationToken)));
+            DescribeEnvironment(await _environmentRecordRepository.GetAsync(cancellationToken)));
 
         await WriteCsvRowAsync(result, cancellationToken);
     }

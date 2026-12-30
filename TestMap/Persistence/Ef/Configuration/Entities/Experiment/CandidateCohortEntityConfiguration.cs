@@ -12,7 +12,6 @@ public sealed class CandidateCohortEntityConfiguration : IEntityTypeConfiguratio
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Id).HasColumnName("id");
-        builder.Property(x => x.ProjectId).HasColumnName("project_id").IsRequired();
         builder.Property(x => x.CohortKey).HasColumnName("cohort_key").HasMaxLength(200).IsRequired();
         builder.Property(x => x.RepositoryIdentity).HasColumnName("repository_identity").HasMaxLength(500).IsRequired();
         builder.Property(x => x.CommitHash).HasColumnName("commit_hash").HasMaxLength(100).IsRequired();
@@ -23,7 +22,7 @@ public sealed class CandidateCohortEntityConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.RandomSeed).HasColumnName("random_seed");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
 
-        builder.HasIndex(x => new { x.ProjectId, x.CohortKey }).IsUnique();
+        builder.HasIndex(x => x.CohortKey).IsUnique();
     }
 }
 

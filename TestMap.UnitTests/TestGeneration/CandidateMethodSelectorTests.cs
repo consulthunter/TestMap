@@ -204,7 +204,6 @@ public sealed class CandidateMethodSelectorTests
         db.CoverageReports.Add(new CoverageReportEntity
         {
             Id = 2,
-            ProjectId = 1,
             RunId = "corrected-unmatched",
             MeasurementPolicyVersion = "coverage-integrity-v1",
             CollectionStatus = "ParsedNoUsableCoverage",
@@ -284,7 +283,7 @@ public sealed class CandidateMethodSelectorTests
         {
             db.CSharpSolutions.Add(new CSharpSolutionEntity
             {
-                Id = 1, ProjectId = 1, FilePath = "repo.sln", ContentHash = "solution"
+                Id = 1, FilePath = "repo.sln", ContentHash = "solution"
             });
             db.Projects.Add(new ProjectEntity
             {
@@ -346,7 +345,7 @@ public sealed class CandidateMethodSelectorTests
         {
             db.CoverageReports.Add(new CoverageReportEntity
             {
-                Id = coverageId, ProjectId = 1, LineRate = lineRate,
+                Id = coverageId, LineRate = lineRate,
                 BranchRate = 0.0, Complexity = 1, Version = "test",
                 Timestamp = 1, LinesValid = 10,
                 MeasurementPolicyVersion = "coverage-integrity-v1",

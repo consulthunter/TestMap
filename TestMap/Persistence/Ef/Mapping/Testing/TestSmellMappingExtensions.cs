@@ -9,7 +9,6 @@ public static class TestSmellMappingExtensions
     {
         return new TestSmellEntity
         {
-            ProjectId = model.ProjectId,
             MemberId = model.MemberId,
             ObjectId = model.ObjectId,
             SmellId = model.SmellId,

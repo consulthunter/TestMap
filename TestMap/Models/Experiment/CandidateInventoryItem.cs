@@ -5,7 +5,6 @@ namespace TestMap.Models.Experiment;
 public class CandidateInventoryItem
 {
     public int Id { get; set; }
-    public int ProjectId { get; set; }
     public int SourceMemberId { get; set; }
     public int? SourceTestMappingId { get; set; }
     public int? ExistingTestMemberId { get; set; }

@@ -26,7 +26,7 @@ public sealed class CoverageReportRepositoryTests
         await using var db = await CreateDbAsync(connection);
         var repo = new CoverageReportRepository(db);
 
-        var id = await repo.InsertOrUpdateAsync(MakeReport(lineRate: 0.75, timestamp: 1_000_000), projectId: 1);
+        var id = await repo.InsertOrUpdateAsync(MakeReport(lineRate: 0.75, timestamp: 1_000_000));
 
         Assert.True(id > 0);
         Assert.Equal(1, await db.CoverageReports.CountAsync());
@@ -46,8 +46,8 @@ public sealed class CoverageReportRepositoryTests
         var repo = new CoverageReportRepository(db);
         var report = MakeReport(lineRate: 0.80, timestamp: 2_000_000);
 
-        var firstId  = await repo.InsertOrUpdateAsync(report, projectId: 2);
-        var secondId = await repo.InsertOrUpdateAsync(report, projectId: 2);
+        var firstId  = await repo.InsertOrUpdateAsync(report);
+        var secondId = await repo.InsertOrUpdateAsync(report);
 
         Assert.Equal(firstId, secondId);
         Assert.Equal(1, await db.CoverageReports.CountAsync());
@@ -66,8 +66,8 @@ public sealed class CoverageReportRepositoryTests
         await using var db = await CreateDbAsync(connection);
         var repo = new CoverageReportRepository(db);
 
-        var firstId = await repo.InsertOrUpdateAsync(MakeReport(lineRate: 0.60, timestamp: 3_000_000), projectId: 3);
-        await repo.InsertOrUpdateAsync(MakeReport(lineRate: 0.90, timestamp: 3_000_000), projectId: 3);
+        var firstId = await repo.InsertOrUpdateAsync(MakeReport(lineRate: 0.60, timestamp: 3_000_000));
+        await repo.InsertOrUpdateAsync(MakeReport(lineRate: 0.90, timestamp: 3_000_000));
 
         var entity = await db.CoverageReports.FindAsync(firstId);
         Assert.Equal(0.90, entity!.LineRate, precision: 5);
@@ -88,7 +88,7 @@ public sealed class CoverageReportRepositoryTests
         var repo = new CoverageReportRepository(db);
 
         var report = MakeReport(lineRate: double.NaN, timestamp: 4_000_000);
-        var id = await repo.InsertOrUpdateAsync(report, projectId: 4);
+        var id = await repo.InsertOrUpdateAsync(report);
 
         var entity = await db.CoverageReports.FindAsync(id);
         Assert.Equal(0.0, entity!.LineRate);
@@ -113,18 +113,18 @@ public sealed class CoverageReportRepositoryTests
         first.RawObjectCount = 2;
         first.RawMemberCount = 5;
 
-        var firstId = await repo.InsertOrUpdateAsync(first, projectId: 10);
+        var firstId = await repo.InsertOrUpdateAsync(first);
         var second = MakeReport(timestamp: 0);
         second.RunId = "run-b";
         second.MeasurementPolicyVersion = CoverageReportModel.CorrectedPolicyVersion;
-        var secondId = await repo.InsertOrUpdateAsync(second, projectId: 10);
+        var secondId = await repo.InsertOrUpdateAsync(second);
 
         Assert.NotEqual(firstId, secondId);
         first.CollectionStatus = "Mapped";
         first.HasUsableCoverage = true;
         first.MappedObjectCount = 1;
         first.MappedMemberCount = 4;
-        Assert.Equal(firstId, await repo.InsertOrUpdateAsync(first, projectId: 10));
+        Assert.Equal(firstId, await repo.InsertOrUpdateAsync(first));
 
         var stored = await db.CoverageReports.SingleAsync(x => x.Id == firstId);
         Assert.Equal("run-a", stored.RunId);

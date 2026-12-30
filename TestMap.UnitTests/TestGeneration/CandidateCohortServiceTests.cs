@@ -68,7 +68,6 @@ public sealed class CandidateCohortServiceTests
         var created = await service.CreateAsync(
             createConfig,
             new TestMapConfig(),
-            projectId: 1,
             repositoryIdentity: "owner/repo",
             commitHash: "abc123",
             [candidate]);
@@ -86,7 +85,6 @@ public sealed class CandidateCohortServiceTests
         var reused = await service.ReuseAsync(
             CreateConfig(CandidateCohortMode.Reuse),
             new TestMapConfig(),
-            projectId: 1,
             repositoryIdentity: "owner/repo",
             commitHash: "abc123");
 
@@ -110,10 +108,10 @@ public sealed class CandidateCohortServiceTests
         var config = CreateConfig(CandidateCohortMode.Create);
         config.CandidateCohort.RandomSeed = 1234;
         var candidate = Candidate(memberId: 10);
-        await service.CreateAsync(config, new TestMapConfig(), 1, "owner/repo", "abc123", [candidate]);
+        await service.CreateAsync(config, new TestMapConfig(), "owner/repo", "abc123", [candidate]);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.CreateAsync(config, new TestMapConfig(), 1, "owner/repo", "abc123", [candidate]));
+            service.CreateAsync(config, new TestMapConfig(), "owner/repo", "abc123", [candidate]));
 
         Assert.Contains("mode 'reuse'", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -132,7 +130,6 @@ public sealed class CandidateCohortServiceTests
         await service.CreateAsync(
             createConfig,
             new TestMapConfig(),
-            1,
             "owner/repo",
             "abc123",
             [Candidate(memberId: 10)]);
@@ -141,7 +138,6 @@ public sealed class CandidateCohortServiceTests
             service.ReuseAsync(
                 CreateConfig(CandidateCohortMode.Reuse),
                 new TestMapConfig(),
-                1,
                 "owner/repo",
                 "different"));
 
@@ -165,7 +161,6 @@ public sealed class CandidateCohortServiceTests
             service.CreateAsync(
                 CreateConfig(CandidateCohortMode.Create),
                 new TestMapConfig(),
-                1,
                 "owner/repo",
                 "abc123",
                 [candidate]));
@@ -225,7 +220,6 @@ public sealed class CandidateCohortServiceTests
         db.CSharpSolutions.Add(new CSharpSolutionEntity
         {
             Id = 1,
-            ProjectId = 1,
             FilePath = "repo.sln",
             ContentHash = "solution"
         });

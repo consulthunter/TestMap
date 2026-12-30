@@ -18,17 +18,14 @@ public sealed class EnvironmentRecordRepositoryTests
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repository = new EnvironmentRecordRepository(db);
-        await repository.ReplaceAsync(1, Environment(
+        await repository.ReplaceAsync(Environment(
             new EnvironmentAnswer("sdk", "8.0.100", EnvironmentSources.GlobalJson, "global.json", 3, "asked for"),
             new EnvironmentAnswer("gone", "x", EnvironmentSources.Default, "", null, "no longer asked")));
-        await repository.ReplaceAsync(2, Environment(
-            new EnvironmentAnswer("sdk", "newest", EnvironmentSources.Default, "", null, "another repository")));
 
         var changed = new EnvironmentAnswer("sdk", "9.0.x", EnvironmentSources.Ci, "build.yml", 12, "the CI says so");
-        await repository.ReplaceAsync(1, Environment(changed));
+        await repository.ReplaceAsync(Environment(changed));
 
-        Assert.Equal(changed, Assert.Single(await repository.GetAsync(1)).Value);
-        Assert.Equal("newest", (await repository.GetAsync(2))["sdk"].Value);
+        Assert.Equal(changed, Assert.Single(await repository.GetAsync()).Value);
         Assert.All(await db.EnvironmentRecords.ToListAsync(), x =>
             Assert.Equal(RuleVersions.Environment, x.RulesVersion));
     }
