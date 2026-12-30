@@ -140,6 +140,17 @@ public sealed class AttemptRowsTests : IAsyncLifetime
         Assert.All(Tables.Except(["projects"]), x => Assert.Contains(rows, row => row.Table == x));
     }
 
+    /// <summary>An experiment analyzes the repository once more before the first attempt.</summary>
+    [Fact]
+    public async Task ASecondCollection_ChangesNoRow()
+    {
+        var before = await ReadAsync();
+
+        await CollectAsync();
+
+        Assert.Equal(before, await ReadAsync());
+    }
+
     public static TheoryData<string> Attempts => ["one test above the others", "a test that is changed", "a new file",
         "production code", "a test taken away"];
 

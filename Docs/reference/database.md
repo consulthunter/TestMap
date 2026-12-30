@@ -167,6 +167,6 @@ changed before it is saved again doesn't count.
 | `members`: `test_detection`, `test_detection_reason` | why something counts as a test |
 | `test_detection_differences`: `test_assembly` | where a test ran that wasn't found |
 | `test_assertion_strengths`: `strength_rules`, `generated_test_execution_id` | which rules gave the label, and for which attempt |
-| `test_smells`: `analyzed_at_utc` | when the smells were looked for |
+| `test_smells`: `analyzed_at_utc` | when the smell was found |
 | `coverage_reports`: `collection_metadata_json` | how coverage was collected |
 | `mutants`: `killed_by` | becomes a table in [#118](https://github.com/consulthunter/testmap/issues/118) |
