@@ -93,9 +93,6 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
 
         Assert.Equal(Path.GetFullPath(filePath), attempt.ModifiedFilePath);
         Assert.Equal(contents, attempt.ModifiedFileContents);
-        Assert.Equal(
-            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(contents))).ToLowerInvariant(),
-            attempt.ModifiedFileSha256);
     }
 
     [Fact]
@@ -119,7 +116,6 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
 
         Assert.Null(attempt.ModifiedFilePath);
         Assert.Null(attempt.ModifiedFileContents);
-        Assert.Null(attempt.ModifiedFileSha256);
     }
 
     [Fact]

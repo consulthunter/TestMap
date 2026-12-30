@@ -106,7 +106,7 @@ def get_members(conn: sqlite3.Connection) -> pd.DataFrame:
 
 
 def get_invocations(conn: sqlite3.Connection) -> pd.DataFrame:
-    """Parsed call-site invocations (incl. ``is_assertion``) per member."""
+    """Parsed call-site invocations per member."""
     return _query(conn, "SELECT * FROM invocations")
 
 

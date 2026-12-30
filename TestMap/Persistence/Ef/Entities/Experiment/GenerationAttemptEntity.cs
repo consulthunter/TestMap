@@ -46,13 +46,11 @@ public class GenerationAttemptEntity
 
     // Basic Extension patch metadata (nullable; null for non-BE attempts)
     public string? PatchJson { get; set; }
-    public string? RepairPatchJson { get; set; }
     public string? PatchApplicationOutcome { get; set; }
     public int? AppliedUsingCount { get; set; }
     public int? AppliedHelperCount { get; set; }
     public string? ModifiedFilePath { get; set; }
     public string? ModifiedFileContents { get; set; }
-    [MaxLength(64)] public string? ModifiedFileSha256 { get; set; }
 
     public virtual CandidateMethodEntity? CandidateMethod { get; set; }
     public virtual ExperimentMatrixWorkItemEntity? ExperimentMatrixWorkItem { get; set; }

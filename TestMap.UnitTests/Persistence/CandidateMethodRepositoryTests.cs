@@ -8,6 +8,7 @@ using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Services.Experiment.Execution;
+using TestMap.Persistence.Ef.Mapping.Experiment;
 
 namespace TestMap.UnitTests.Persistence;
 
@@ -64,34 +65,6 @@ public sealed class CandidateMethodRepositoryTests
     }
 
     /// <summary>
-    /// GetUnprocessedAsync returns only methods that have no generation attempts,
-    /// filtering out methods that already have at least one attempt recorded.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetUnprocessedAsync_ExcludesMethodsWithAttempts()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new CandidateMethodRepository(db);
-        var expRunId = await InsertExperimentRunAsync(db);
-
-        var unprocessedId = await repo.InsertAsync(MakeMethod(experimentRunId: expRunId, name: "Unprocessed"));
-        var processedId   = await repo.InsertAsync(MakeMethod(experimentRunId: expRunId, name: "Processed"));
-
-        // Add an attempt only for the "processed" method
-        db.GenerationAttempts.Add(MakeAttempt(candidateMethodId: processedId));
-        await db.SaveChangesAsync();
-
-        var unprocessed = await repo.GetUnprocessedAsync(experimentRunId: expRunId);
-
-        var single = Assert.Single(unprocessed);
-        Assert.Equal(unprocessedId, single.Id);
-        Assert.Equal("Unprocessed", single.MethodName);
-    }
-
-    /// <summary>
     /// UpdateAsync reflects the changed domain object so subsequent reads return the
     /// updated field values.
     /// </summary>
@@ -110,7 +83,7 @@ public sealed class CandidateMethodRepositoryTests
         method.MethodName = "Renamed";
         await repo.UpdateAsync(method);
 
-        var updated = await repo.GetByIdAsync(method.Id);
+        var updated = (await db.CandidateMethods.AsNoTracking().SingleAsync(x => x.Id == method.Id)).ToDomain();
         Assert.NotNull(updated);
         Assert.Equal("Renamed", updated!.MethodName);
     }
@@ -131,7 +104,7 @@ public sealed class CandidateMethodRepositoryTests
 
         await repo.DeleteAsync(id);
 
-        Assert.Null(await repo.GetByIdAsync(id));
+        Assert.False(await db.CandidateMethods.AnyAsync(x => x.Id == id));
         Assert.Equal(0, await db.CandidateMethods.CountAsync());
     }
 

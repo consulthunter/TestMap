@@ -214,7 +214,6 @@ public class MethodSelectionService : IMethodSelectionService
     private static int GetContextSelectionPriority(string evidenceKind, bool isGrounded)
     {
         if (IsDirectMethodEvidence(evidenceKind)) return 0;
-        if (string.Equals(evidenceKind, "MemberRelationship", StringComparison.OrdinalIgnoreCase)) return 1;
         if (string.Equals(evidenceKind, "HelperMediatedPath", StringComparison.OrdinalIgnoreCase)) return 2;
         if (string.Equals(evidenceKind, "ProductionMethodPath", StringComparison.OrdinalIgnoreCase)) return 3;
         if (string.Equals(evidenceKind, "DeepProductionMethodPath", StringComparison.OrdinalIgnoreCase)) return 4;
@@ -303,7 +302,6 @@ public class MethodSelectionService : IMethodSelectionService
             ComplexityScore = candidate.ComplexityScore,
             SelectionStrategy = config.CandidateSelectionStrategy ??
                                 _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection.Strategy,
-            ExistingTestOutcome = existingTestOutcome,
             IsExperimentEligible = ineligibility.Length == 0,
             IneligibilityReason = ineligibility,
             MetricDrivenScore = candidate.MetricDrivenScore,
@@ -318,11 +316,7 @@ public class MethodSelectionService : IMethodSelectionService
             ContextEvidenceKind = context.ContextEvidenceKind,
             ContextEvidenceSummary = context.ContextEvidenceSummary,
             HasGroundedTestContext = context.HasGroundedTestContext,
-            MappedTestMemberId = context.HasGroundedTestContext ? context.Method.ExistingTestMemberId : null,
-            MappedTestMethodName = context.HasGroundedTestContext ? context.Method.ExistingTestMethodName ?? string.Empty : string.Empty,
             AccessPathStrategy = ResolveInventoryAccessPathStrategy(context),
-            AccessPathMemberIdsJson = SerializeAccessPathMemberIds(context),
-            TraceSummary = BuildInventoryTraceSummary(context),
             TraceJson = BuildInventoryTraceJson(context)
         };
     }
@@ -330,31 +324,6 @@ public class MethodSelectionService : IMethodSelectionService
     private static string ResolveInventoryAccessPathStrategy(CandidateMethodContext context)
     {
         return context.Testability?.AccessPaths.FirstOrDefault()?.Strategy.ToString() ?? string.Empty;
-    }
-
-    private static string SerializeAccessPathMemberIds(CandidateMethodContext context)
-    {
-        var memberIds = context.Testability?.AccessPaths.FirstOrDefault()?.PathMemberIds ?? [];
-        return JsonSerializer.Serialize(memberIds);
-    }
-
-    private static string BuildInventoryTraceSummary(CandidateMethodContext context)
-    {
-        if (!context.HasGroundedTestContext)
-            return string.Equals(context.ContextEvidenceKind, "WeakHeuristic", StringComparison.OrdinalIgnoreCase)
-                ? $"Ungrounded weak heuristic context selected. {context.ContextEvidenceSummary}"
-                : $"No grounded source-test trace selected. {context.ContextEvidenceSummary}";
-
-        var path = context.Testability?.AccessPaths.FirstOrDefault()?.PathMemberIds;
-        var pathText = path is { Count: > 0 }
-            ? string.Join(" -> ", path)
-            : context.Method.MemberId.ToString();
-        var testName = string.IsNullOrWhiteSpace(context.Method.ExistingTestMethodName)
-            ? context.Method.ExistingTestMemberId?.ToString() ?? "unknown test"
-            : context.Method.ExistingTestMethodName;
-
-        return
-            $"{context.ContextEvidenceKind}: test '{testName}' maps to source member {context.Method.MemberId} through path {pathText}. {context.ContextEvidenceSummary}";
     }
 
     private static string BuildInventoryTraceJson(CandidateMethodContext context)
@@ -841,14 +810,6 @@ public class MethodSelectionService : IMethodSelectionService
         BaselineCallers callers,
         CancellationToken cancellationToken)
     {
-        var relationshipSignals = await _dbContext.MemberRelationships
-            .AsNoTracking()
-            .Where(x => x.TargetId == memberId)
-            .Where(x => x.RelationshipType == "tests" || x.RelationshipType == "covers")
-            .Where(x => _dbContext.Members.Any(member =>
-                member.Id == x.SourceId && member.OriginKind == MemberOrigin.Baseline))
-            .CountAsync(cancellationToken);
-
         var invocationSignals = await (
                 from invocation in _dbContext.Invocations
                 join member in _dbContext.Members on invocation.MemberId equals member.Id
@@ -876,7 +837,7 @@ public class MethodSelectionService : IMethodSelectionService
                     select invocation)
                 .CountAsync(cancellationToken);
 
-        return relationshipSignals + invocationSignals + indirectInvocationSignals;
+        return invocationSignals + indirectInvocationSignals;
     }
 
     /// <summary>
@@ -1049,15 +1010,6 @@ public class MethodSelectionService : IMethodSelectionService
                 mappingMode);
             return null;
         }
-
-        var relationshipCandidate = await FindMemberRelationshipTestContextAsync(
-            sourceMemberId,
-            sourceMemberName,
-            sourceObject.Name,
-            sourceProject,
-            cancellationToken);
-
-        if (relationshipCandidate != null) return relationshipCandidate;
 
         var candidates = await (
                 from testObject in _dbContext.Objects
@@ -1677,48 +1629,6 @@ public class MethodSelectionService : IMethodSelectionService
     private static string NormalizeFilePath(string path)
     {
         return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-    }
-
-    private async Task<TestContextCandidate?> FindMemberRelationshipTestContextAsync(
-        int sourceMemberId,
-        string sourceMemberName,
-        string sourceObjectName,
-        CSharpProjectModel sourceProject,
-        CancellationToken cancellationToken)
-    {
-        var candidates = await (
-                from relationship in _dbContext.MemberRelationships.AsNoTracking()
-                join testMember in _dbContext.Members.AsNoTracking() on relationship.SourceId equals testMember.Id
-                join testObject in _dbContext.Objects.AsNoTracking() on testMember.ObjectEntityId equals testObject.Id
-                join testFile in _dbContext.Files.AsNoTracking() on testObject.FileId equals testFile.Id
-                join testProject in _dbContext.CSharpProjects.AsNoTracking() on testFile.CSharpProjectId equals testProject.Id
-                where relationship.TargetId == sourceMemberId
-                      && (relationship.RelationshipType == "tests" || relationship.RelationshipType == "covers")
-                      && testMember.IsTestMember
-                      && testMember.OriginKind == MemberOrigin.Baseline
-                      && testMember.Kind == "method"
-                      && testObject.IsTestObject
-                      && testProject.SolutionId == sourceProject.SolutionId
-                orderby testMember.IsGenerated,
-                    testFile.FilePath.Length,
-                    testMember.Name
-                select new TestContextEvidenceRow(
-                    testMember,
-                    testObject,
-                    testFile,
-                    testProject,
-                    "MemberRelationship",
-                    $"Test method '{testObject.Name}.{testMember.Name}' maps to source member '{sourceMemberName}' through member relationship '{relationship.RelationshipType}' ({testMember.Id} -> {sourceMemberId}).",
-                    true,
-                    null,
-                    Array.Empty<int>()))
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (candidates != null) candidates = candidates with { PathMemberIds = [sourceMemberId] };
-
-        return candidates == null
-            ? null
-            : await BuildGroundedTestContextAsync(candidates, sourceObjectName, cancellationToken);
     }
 
     private async Task<TestContextCandidate> BuildGroundedTestContextAsync(

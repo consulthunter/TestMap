@@ -349,22 +349,19 @@ public sealed class MethodSelectionServiceContextMappingTests
         var inventoryItem = await db.CandidateInventory.SingleAsync(x => x.SourceMemberId == 11);
         Assert.Equal("DirectMethodInvocation", inventoryItem.ContextEvidenceKind);
         Assert.True(inventoryItem.HasGroundedTestContext);
-        Assert.Equal(21, inventoryItem.MappedTestMemberId);
-        Assert.Equal("DirectTarget_InvokesProductionMethod", inventoryItem.MappedTestMethodName);
         Assert.Equal("DirectPublicCall", inventoryItem.AccessPathStrategy);
-        Assert.Equal("[11]", inventoryItem.AccessPathMemberIdsJson);
-        Assert.Contains("DirectMethodInvocation", inventoryItem.TraceSummary);
+        Assert.Equal([11], ReadAccessPath(inventoryItem));
         Assert.NotNull(inventoryItem.SourceTestMappingId);
         using var trace = JsonDocument.Parse(inventoryItem.TraceJson);
         Assert.Equal("DirectMethodInvocation", trace.RootElement.GetProperty("EvidenceKind").GetString());
         Assert.True(trace.RootElement.GetProperty("IsGrounded").GetBoolean());
+        Assert.Equal(21, trace.RootElement.GetProperty("TestMemberId").GetInt32());
+        Assert.Equal("DirectTarget_InvokesProductionMethod", trace.RootElement.GetProperty("TestMethodName").GetString());
         var traceStep = await db.SourceTestMappingTraceSteps.SingleAsync(x =>
             x.SourceTestMappingId == inventoryItem.SourceTestMappingId);
         Assert.Equal(0, traceStep.StepIndex);
         Assert.Equal(21, traceStep.FromMemberId);
         Assert.Equal(11, traceStep.ToMemberId);
-        Assert.Equal("calls", traceStep.RelationshipKind);
-        Assert.Equal("Roslyn", traceStep.EdgeSource);
     }
 
     /// <summary>
@@ -546,7 +543,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         Assert.Equal(1, await db.CandidateInventory.CountAsync());
         var inventoryItem = await db.CandidateInventory.SingleAsync();
         Assert.Equal("ProductionMethodPath", inventoryItem.ContextEvidenceKind);
-        Assert.Equal("[12,10]", inventoryItem.AccessPathMemberIdsJson);
+        Assert.Equal([12, 10], ReadAccessPath(inventoryItem));
         Assert.NotNull(inventoryItem.SourceTestMappingId);
     }
 
@@ -598,7 +595,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         Assert.Equal("RoslynSymbolFinder", inventoryItem.ContextEvidenceKind);
         Assert.True(inventoryItem.HasGroundedTestContext);
         Assert.Null(inventoryItem.SourceTestMappingId);
-        Assert.Equal("[10]", inventoryItem.AccessPathMemberIdsJson);
+        Assert.Equal([10], ReadAccessPath(inventoryItem));
         Assert.Empty(await db.SourceTestMappingTraceSteps.ToListAsync());
     }
 
@@ -658,7 +655,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         Assert.Equal(10, candidate.MemberId);
         var inventoryItem = await db.CandidateInventory.SingleAsync();
         Assert.Equal("HelperMediatedPath", inventoryItem.ContextEvidenceKind);
-        Assert.Equal("[30,12,10]", inventoryItem.AccessPathMemberIdsJson);
+        Assert.Equal([30, 12, 10], ReadAccessPath(inventoryItem));
         // After the BFS fix, the persisted mapping stops at member 12 (first production hit via helper 30).
         Assert.NotNull(inventoryItem.SourceTestMappingId);
     }
@@ -707,9 +704,11 @@ public sealed class MethodSelectionServiceContextMappingTests
         var inventoryItem = await db.CandidateInventory.SingleAsync();
         Assert.Equal("WeakHeuristic", inventoryItem.ContextEvidenceKind);
         Assert.False(inventoryItem.HasGroundedTestContext);
-        Assert.Null(inventoryItem.MappedTestMemberId);
-        Assert.Equal(string.Empty, inventoryItem.MappedTestMethodName);
-        Assert.Contains("Ungrounded weak heuristic", inventoryItem.TraceSummary);
+        using (var ungrounded = JsonDocument.Parse(inventoryItem.TraceJson))
+        {
+            Assert.Equal(JsonValueKind.Null, ungrounded.RootElement.GetProperty("TestMemberId").ValueKind);
+            Assert.Equal(JsonValueKind.Null, ungrounded.RootElement.GetProperty("TestMethodName").ValueKind);
+        }
 
         Assert.Null(inventoryItem.SourceTestMappingId);
         Assert.Empty(await db.SourceTestMappingTraceSteps.ToListAsync());
@@ -762,7 +761,6 @@ public sealed class MethodSelectionServiceContextMappingTests
     [Theory]
     [InlineData("direct")]
     [InlineData("indirect")]
-    [InlineData("relationship")]
     [InlineData("symbol-finder")]
     [Trait("Category", "Unit")]
     public async Task GetMethodContextAsync_NeverPairsWithAttemptGeneratedTest(string route)
@@ -772,22 +770,9 @@ public sealed class MethodSelectionServiceContextMappingTests
         var db = await CreateDatabaseAsync(connection);
         await SeedProjectAsync(db, includeDirectInvocation: route == "direct");
         if (route == "indirect") await SeedIndirectInvocationAsync(db);
-        if (route == "relationship")
-        {
-            db.MemberRelationships.Add(new MemberRelationshipEntity
-            {
-                SourceId = 20,
-                TargetId = 10,
-                RelationshipType = "tests"
-            });
-            await db.SaveChangesAsync();
-        }
 
-        var mode = route == "relationship"
-            ? TestContextMappingMode.HeuristicWithGroundedPreference
-            : TestContextMappingMode.DirectInvocationOnly;
         var workspace = route == "symbol-finder" ? CreateWorkspaceWithDirectReference() : null;
-        var service = CreateService(db, mode, workspace);
+        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly, workspace);
 
         var fromRepositoryTest = await service.GetMethodContextAsync(10);
         var test = await db.Members.SingleAsync(x => x.Id == 20);
@@ -928,6 +913,13 @@ public sealed class MethodSelectionServiceContextMappingTests
         return db;
     }
 
+    private static int[] ReadAccessPath(CandidateInventoryEntity item)
+    {
+        using var trace = JsonDocument.Parse(item.TraceJson);
+        return trace.RootElement.GetProperty("AccessPath").GetProperty("PathMemberIds")
+            .EnumerateArray().Select(x => x.GetInt32()).ToArray();
+    }
+
     private static async Task RefreshSourceTestMappingsAsync(TestMapDbContext db)
     {
         var projectContext = new ProjectContext(new ProjectModel { DbId = 1 });
@@ -1025,10 +1017,7 @@ public sealed class MethodSelectionServiceContextMappingTests
             {
                 StepIndex = index,
                 FromMemberId = path[index],
-                ToMemberId = path[index + 1],
-                RelationshipKind = "calls",
-                EdgeSource = "Roslyn",
-                Summary = $"Trace step {index}: member {path[index]} -> member {path[index + 1]}."
+                ToMemberId = path[index + 1]
             });
 
         return steps;

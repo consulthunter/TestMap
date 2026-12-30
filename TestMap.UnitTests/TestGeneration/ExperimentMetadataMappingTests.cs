@@ -78,14 +78,11 @@ public sealed class ExperimentMetadataMappingTests
             TestPassed = false,
             CoverageImprovement = 0.2,
             Classification = TestClassification.FailedEvidencePositive,
-            ValidationResultJson = "{\"CoverageImproved\":true}",
-            ExecutedAt = DateTime.UtcNow
         };
 
         var roundTrip = execution.ToEntity().ToDomain();
 
         Assert.Equal(TestClassification.FailedEvidencePositive, roundTrip.Classification);
-        Assert.Equal("{\"CoverageImproved\":true}", roundTrip.ValidationResultJson);
     }
 
     [Fact]
@@ -96,7 +93,6 @@ public sealed class ExperimentMetadataMappingTests
         {
             GenerationAttemptId = 1,
             TestClassification = "Approved",
-            ExecutionTime = DateTime.UtcNow
         };
 
         var ex = Assert.Throws<InvalidOperationException>(() => entity.ToDomain());
@@ -114,7 +110,6 @@ public sealed class ExperimentMetadataMappingTests
             CompilationSuccess = false,
             TestsExecuted = true,
             TestPassed = true,
-            ExecutedAt = DateTime.UtcNow
         };
 
         var roundTrip = execution.ToEntity().ToDomain();

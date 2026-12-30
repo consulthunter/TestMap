@@ -45,7 +45,7 @@ public sealed class MemberCoverageRepositoryTests
         };
 
         var id = await repository.InsertOrUpdateAsync(model, memberId: null, coverageReportId: 9);
-        var inserted = await repository.GetByIdAsync(id);
+        var inserted = await db.MemberCoverages.AsNoTracking().SingleAsync(x => x.Id == id);
 
         Assert.NotNull(inserted);
         Assert.Null(inserted!.MemberId);

@@ -5,41 +5,6 @@ namespace TestMap.Persistence.Ef.Mappings;
 
 public static class CoverageReportMappingExtensions
 {
-    public static CoverageReportModel ToDomain(this CoverageReportEntity entity)
-    {
-        return new CoverageReportModel
-        {
-            LineRate = entity.LineRate,
-            BranchRate = entity.BranchRate,
-            ComplexityRaw = entity.Complexity.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            Version = entity.Version,
-            Timestamp = entity.Timestamp,
-            RunId = entity.RunId,
-            CollectionStatus = entity.CollectionStatus,
-            CollectionReason = entity.CollectionReason,
-            SuccessfulCollector = entity.SuccessfulCollector,
-            CollectionMetadataJson = entity.CollectionMetadataJson,
-            HasUsableCoverage = entity.HasUsableCoverage,
-            LineCountsAvailable = entity.LineCountsAvailable,
-            BranchCountsAvailable = entity.BranchCountsAvailable,
-            MeasurementPolicyVersion = entity.MeasurementPolicyVersion,
-            RawObjectCount = entity.RawObjectCount,
-            MappedObjectCount = entity.MappedObjectCount,
-            RawMemberCount = entity.RawMemberCount,
-            MappedMemberCount = entity.MappedMemberCount,
-            LinesCovered = entity.LinesCovered,
-            LinesValid = entity.LinesValid,
-            BranchesCovered = entity.BranchesCovered,
-            BranchesValid = entity.BranchesValid,
-            ScopeKind = entity.ScopeKind,
-            ReportRole = entity.ReportRole,
-            ExperimentRunId = entity.ExperimentRunId,
-            SourceProjectPath = entity.SourceProjectPath,
-            TestProjectPath = entity.TestProjectPath,
-            TargetFramework = entity.TargetFramework
-        };
-    }
-
     public static CoverageReportEntity ToEntity(this CoverageReportModel model, int projectId)
     {
         return new CoverageReportEntity

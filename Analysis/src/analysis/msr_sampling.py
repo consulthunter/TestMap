@@ -260,8 +260,7 @@ class SourceReader:
             return []
         try:
             rows = conn.execute("""
-                SELECT step_index, from_member_id, to_member_id,
-                       relationship_kind, edge_source, summary
+                SELECT step_index, from_member_id, to_member_id
                 FROM source_test_mapping_trace_steps
                 WHERE source_test_mapping_id = ?
                 ORDER BY step_index
@@ -271,9 +270,11 @@ class SourceReader:
         finally:
             conn.close()
 
+        # Every step is a call that Roslyn found.
         steps = [
             {"step": r[0], "from_member_id": r[1], "to_member_id": r[2],
-             "relationship": r[3], "edge_source": r[4], "summary": r[5]}
+             "relationship": "calls", "edge_source": "Roslyn",
+             "summary": f"Roslyn trace step {r[0]}: member {r[1]} -> member {r[2]}."}
             for r in rows
         ]
         names = self.member_names(

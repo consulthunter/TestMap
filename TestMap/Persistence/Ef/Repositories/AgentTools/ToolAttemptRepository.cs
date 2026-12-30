@@ -40,39 +40,4 @@ public class ToolAttemptRepository
         _context.Entry(entity).CurrentValues.SetValues(attempt.ToEntity());
         await _context.SaveChangesAsync(ct);
     }
-
-    /// <summary>Returns a single attempt by id, or null if not found.</summary>
-    public async Task<ToolAttempt?> GetByIdAsync(int id, CancellationToken ct = default)
-    {
-        var entity = await _context.ToolAttempts
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == id, ct);
-        return entity?.ToDomain();
-    }
-
-    /// <summary>Returns all attempts for an experiment run, ordered by StartedAt.</summary>
-    public async Task<List<ToolAttempt>> GetByExperimentRunAsync(
-        int experimentRunId,
-        CancellationToken ct = default)
-    {
-        var entities = await _context.ToolAttempts
-            .AsNoTracking()
-            .Where(x => x.ExperimentRunId == experimentRunId)
-            .OrderBy(x => x.StartedAt)
-            .ToListAsync(ct);
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
-
-    /// <summary>Returns all attempts for a candidate method, ordered by StartedAt.</summary>
-    public async Task<List<ToolAttempt>> GetByCandidateAsync(
-        int candidateMethodId,
-        CancellationToken ct = default)
-    {
-        var entities = await _context.ToolAttempts
-            .AsNoTracking()
-            .Where(x => x.CandidateMethodId == candidateMethodId)
-            .OrderBy(x => x.StartedAt)
-            .ToListAsync(ct);
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
 }

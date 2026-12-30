@@ -9,7 +9,6 @@ public class ObjectModel(
     string @namespace = "",
     string name = "",
     string kind = "",
-    string docString = "",
     string fullString = "",
     bool isTestObject = false,
     string testFramework = "")
@@ -21,7 +20,6 @@ public class ObjectModel(
     public string Kind { get; set; } = kind;
     public List<string> Modifiers { get; set; } = modifiers;
     public List<string> Attributes { get; set; } = attributes;
-    public string DocString { get; set; } = docString;
     public string FullString { get; set; } = fullString;
     public bool IsTestObject { get; set; } = isTestObject;
     public string TestFramework { get; set; } = testFramework;

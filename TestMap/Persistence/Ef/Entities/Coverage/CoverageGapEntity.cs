@@ -7,9 +7,7 @@ public class CoverageGapEntity
     public int CoverageReportId { get; set; }
     public int LineNumber { get; set; }
     public int Hits { get; set; }
-    public bool IsBranch { get; set; }
     public string ConditionCoverage { get; set; } = string.Empty;
     public string GapKind { get; set; } = string.Empty;
     public string SourceText { get; set; } = string.Empty;
-    public string MemberContentHash { get; set; } = string.Empty;
 }

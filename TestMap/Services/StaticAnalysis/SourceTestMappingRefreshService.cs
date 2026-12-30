@@ -155,9 +155,6 @@ public class SourceTestMappingRefreshService : ISourceTestMappingRefreshService
             {
                 current.FromMemberId = step.FromMemberId;
                 current.ToMemberId = step.ToMemberId;
-                current.RelationshipKind = step.RelationshipKind;
-                current.EdgeSource = step.EdgeSource;
-                current.Summary = step.Summary;
             }
             else
             {

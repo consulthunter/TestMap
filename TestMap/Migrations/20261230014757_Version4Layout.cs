@@ -83,11 +83,9 @@ namespace TestMap.Migrations
                     coverage_report_id = table.Column<int>(type: "INTEGER", nullable: false),
                     line_number = table.Column<int>(type: "INTEGER", nullable: false),
                     hits = table.Column<int>(type: "INTEGER", nullable: false),
-                    is_branch = table.Column<bool>(type: "INTEGER", nullable: false),
                     condition_coverage = table.Column<string>(type: "TEXT", nullable: false),
                     gap_kind = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
-                    source_text = table.Column<string>(type: "TEXT", nullable: false),
-                    member_content_hash = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false)
+                    source_text = table.Column<string>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -151,34 +149,13 @@ namespace TestMap.Migrations
                         .Annotation("Sqlite:Autoincrement", true),
                     member_id = table.Column<int>(type: "INTEGER", nullable: false),
                     invoked_member_id = table.Column<int>(type: "INTEGER", nullable: true),
-                    is_assertion = table.Column<bool>(type: "INTEGER", nullable: false),
                     full_string = table.Column<string>(type: "TEXT", nullable: false),
                     location = table.Column<string>(type: "TEXT", nullable: false),
-                    resolution_status = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
-                    target_symbol = table.Column<string>(type: "TEXT", nullable: false),
-                    syntax_kind = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    caller_member_symbol = table.Column<string>(type: "TEXT", nullable: false),
-                    caller_file_path = table.Column<string>(type: "TEXT", nullable: false),
                     content_hash = table.Column<string>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_invocations", x => x.id);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "member_relationships",
-                columns: table => new
-                {
-                    id = table.Column<int>(type: "INTEGER", nullable: false)
-                        .Annotation("Sqlite:Autoincrement", true),
-                    source_id = table.Column<int>(type: "INTEGER", nullable: false),
-                    target_id = table.Column<int>(type: "INTEGER", nullable: false),
-                    relationship_type = table.Column<string>(type: "TEXT", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_member_relationships", x => x.id);
                 });
 
             migrationBuilder.CreateTable(
@@ -192,15 +169,12 @@ namespace TestMap.Migrations
                     kind = table.Column<string>(type: "TEXT", nullable: false),
                     modifiers = table.Column<string>(type: "TEXT", nullable: false),
                     attributes = table.Column<string>(type: "TEXT", nullable: false),
-                    doc_string = table.Column<string>(type: "TEXT", nullable: false),
                     full_string = table.Column<string>(type: "TEXT", nullable: false),
                     is_test_member = table.Column<bool>(type: "INTEGER", nullable: false),
+                    test_framework = table.Column<string>(type: "TEXT", nullable: false, defaultValue: ""),
+                    test_detection = table.Column<string>(type: "TEXT", nullable: false, defaultValue: ""),
+                    test_detection_reason = table.Column<string>(type: "TEXT", nullable: false, defaultValue: ""),
                     is_generated = table.Column<bool>(type: "INTEGER", nullable: false),
-                    test_categories = table.Column<string>(type: "TEXT", nullable: false),
-                    test_intent = table.Column<string>(type: "TEXT", nullable: false),
-                    test_metadata_source = table.Column<string>(type: "TEXT", nullable: false),
-                    test_metadata_confidence = table.Column<double>(type: "REAL", nullable: true),
-                    test_metadata_prompt_version = table.Column<string>(type: "TEXT", nullable: false),
                     start_line_number = table.Column<int>(type: "INTEGER", nullable: false),
                     end_line_number = table.Column<int>(type: "INTEGER", nullable: false),
                     body_start_position = table.Column<int>(type: "INTEGER", nullable: false),
@@ -256,7 +230,6 @@ namespace TestMap.Migrations
                     kind = table.Column<string>(type: "TEXT", nullable: false),
                     modifiers = table.Column<string>(type: "TEXT", nullable: false),
                     attributes = table.Column<string>(type: "TEXT", nullable: false),
-                    doc_string = table.Column<string>(type: "TEXT", nullable: false),
                     full_string = table.Column<string>(type: "TEXT", nullable: false),
                     is_test_object = table.Column<bool>(type: "INTEGER", nullable: false),
                     test_framework = table.Column<string>(type: "TEXT", nullable: false),
@@ -293,8 +266,7 @@ namespace TestMap.Migrations
                     target_source_sha256 = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true),
                     provenance_policy_version = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true),
                     materialized_at_utc = table.Column<DateTime>(type: "TEXT", nullable: true),
-                    created_at = table.Column<DateTime>(type: "TEXT", nullable: true),
-                    updated_at = table.Column<DateTime>(type: "TEXT", nullable: true)
+                    created_at = table.Column<DateTime>(type: "TEXT", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -501,6 +473,37 @@ namespace TestMap.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "test_detection_differences",
+                columns: table => new
+                {
+                    id = table.Column<int>(type: "INTEGER", nullable: false)
+                        .Annotation("Sqlite:Autoincrement", true),
+                    project_id = table.Column<int>(type: "INTEGER", nullable: false),
+                    run_id = table.Column<string>(type: "TEXT", nullable: false),
+                    kind = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
+                    test = table.Column<string>(type: "TEXT", nullable: false),
+                    test_project = table.Column<string>(type: "TEXT", nullable: false),
+                    member_id = table.Column<int>(type: "INTEGER", nullable: true),
+                    reason = table.Column<string>(type: "TEXT", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_test_detection_differences", x => x.id);
+                    table.ForeignKey(
+                        name: "FK_test_detection_differences_members_member_id",
+                        column: x => x.member_id,
+                        principalTable: "members",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_test_detection_differences_projects_project_id",
+                        column: x => x.project_id,
+                        principalTable: "projects",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "candidate_inventory",
                 columns: table => new
                 {
@@ -516,7 +519,6 @@ namespace TestMap.Migrations
                     initial_coverage = table.Column<double>(type: "REAL", nullable: false),
                     complexity_score = table.Column<double>(type: "REAL", nullable: false),
                     selection_strategy = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    existing_test_outcome = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                     is_experiment_eligible = table.Column<bool>(type: "INTEGER", nullable: false),
                     ineligibility_reason = table.Column<string>(type: "TEXT", nullable: false),
                     metric_driven_score = table.Column<double>(type: "REAL", nullable: true),
@@ -531,15 +533,8 @@ namespace TestMap.Migrations
                     context_evidence_kind = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                     context_evidence_summary = table.Column<string>(type: "TEXT", nullable: false),
                     has_grounded_test_context = table.Column<bool>(type: "INTEGER", nullable: false),
-                    mapped_test_member_id = table.Column<int>(type: "INTEGER", nullable: true),
-                    mapped_test_method_name = table.Column<string>(type: "TEXT", maxLength: 500, nullable: false),
                     access_path_strategy = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    access_path_member_ids_json = table.Column<string>(type: "TEXT", nullable: false),
-                    trace_summary = table.Column<string>(type: "TEXT", nullable: false),
                     trace_json = table.Column<string>(type: "TEXT", nullable: false),
-                    test_intentions_summary = table.Column<string>(type: "TEXT", nullable: false),
-                    type_construction_summary = table.Column<string>(type: "TEXT", nullable: false),
-                    candidate_metadata_json = table.Column<string>(type: "TEXT", nullable: false),
                     created_at = table.Column<DateTime>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
@@ -562,10 +557,7 @@ namespace TestMap.Migrations
                     source_test_mapping_id = table.Column<int>(type: "INTEGER", nullable: false),
                     step_index = table.Column<int>(type: "INTEGER", nullable: false),
                     from_member_id = table.Column<int>(type: "INTEGER", nullable: false),
-                    to_member_id = table.Column<int>(type: "INTEGER", nullable: false),
-                    relationship_kind = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    edge_source = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    summary = table.Column<string>(type: "TEXT", nullable: false)
+                    to_member_id = table.Column<int>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -645,9 +637,7 @@ namespace TestMap.Migrations
                     schema_version = table.Column<string>(type: "TEXT", nullable: false),
                     project_root = table.Column<string>(type: "TEXT", nullable: false),
                     mutation_score = table.Column<double>(type: "REAL", nullable: false),
-                    files = table.Column<string>(type: "TEXT", nullable: false),
-                    test_files = table.Column<string>(type: "TEXT", nullable: false),
-                    thresholds = table.Column<string>(type: "TEXT", nullable: false),
+                    report_path = table.Column<string>(type: "TEXT", nullable: true),
                     created_at = table.Column<DateTime>(type: "TEXT", nullable: true)
                 },
                 constraints: table =>
@@ -704,17 +694,11 @@ namespace TestMap.Migrations
                     initial_coverage = table.Column<double>(type: "REAL", nullable: false),
                     metric_driven_score = table.Column<double>(type: "REAL", nullable: true),
                     expected_metric_delta = table.Column<double>(type: "REAL", nullable: true),
-                    metric_confidence = table.Column<double>(type: "REAL", nullable: true),
-                    metric_feasibility = table.Column<double>(type: "REAL", nullable: true),
-                    metric_estimated_cost = table.Column<double>(type: "REAL", nullable: true),
                     metric_guardrail_status = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
                     metric_selection_reason = table.Column<string>(type: "TEXT", nullable: false),
                     test_state = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
                     recommended_action = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
                     test_state_reason = table.Column<string>(type: "TEXT", nullable: false),
-                    test_intentions_summary = table.Column<string>(type: "TEXT", nullable: false),
-                    type_construction_summary = table.Column<string>(type: "TEXT", nullable: false),
-                    candidate_metadata_json = table.Column<string>(type: "TEXT", nullable: false),
                     selection_time = table.Column<DateTime>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
@@ -860,13 +844,11 @@ namespace TestMap.Migrations
                     base_commit = table.Column<string>(type: "TEXT", maxLength: 40, nullable: false),
                     workspace_integrity_status = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
                     patch_json = table.Column<string>(type: "TEXT", nullable: true),
-                    repair_patch_json = table.Column<string>(type: "TEXT", nullable: true),
                     patch_application_outcome = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
                     applied_using_count = table.Column<int>(type: "INTEGER", nullable: true),
                     applied_helper_count = table.Column<int>(type: "INTEGER", nullable: true),
                     modified_file_path = table.Column<string>(type: "TEXT", nullable: true),
-                    modified_file_contents = table.Column<string>(type: "TEXT", nullable: true),
-                    modified_file_sha256 = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true)
+                    modified_file_contents = table.Column<string>(type: "TEXT", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -912,7 +894,6 @@ namespace TestMap.Migrations
                     mutation_score_delta = table.Column<double>(type: "REAL", nullable: true),
                     mutation_measurement_status = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
                     impact_measurement_status = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
-                    measurement_failure_reason = table.Column<string>(type: "TEXT", nullable: false),
                     measurement_policy_version = table.Column<string>(type: "TEXT", maxLength: 20, nullable: false),
                     effective_profile_hash = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
                     tool_id = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
@@ -938,8 +919,6 @@ namespace TestMap.Migrations
                     exit_code = table.Column<int>(type: "INTEGER", nullable: true),
                     tool_version = table.Column<string>(type: "TEXT", maxLength: 200, nullable: false),
                     model = table.Column<string>(type: "TEXT", maxLength: 200, nullable: false),
-                    provider_id = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    jsonl_log_available = table.Column<bool>(type: "INTEGER", nullable: false),
                     usage_available = table.Column<bool>(type: "INTEGER", nullable: false),
                     usage_source = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
                     usage_status = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
@@ -1002,9 +981,6 @@ namespace TestMap.Migrations
                     mutation_score_after = table.Column<double>(type: "REAL", nullable: true),
                     mutation_score_delta = table.Column<double>(type: "REAL", nullable: true),
                     test_classification = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
-                    classification_reason = table.Column<string>(type: "TEXT", nullable: false),
-                    validation_result_json = table.Column<string>(type: "TEXT", nullable: false),
-                    execution_time = table.Column<DateTime>(type: "TEXT", nullable: false),
                     structured_errors = table.Column<string>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
@@ -1036,7 +1012,6 @@ namespace TestMap.Migrations
                     tokens_used = table.Column<int>(type: "INTEGER", nullable: true),
                     success = table.Column<bool>(type: "INTEGER", nullable: false),
                     error_message = table.Column<string>(type: "TEXT", nullable: false),
-                    validation_result = table.Column<string>(type: "TEXT", nullable: false),
                     input_tokens = table.Column<int>(type: "INTEGER", nullable: true),
                     output_tokens = table.Column<int>(type: "INTEGER", nullable: true),
                     usage_status = table.Column<string>(type: "TEXT", nullable: false),
@@ -1142,16 +1117,6 @@ namespace TestMap.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_candidate_inventory_project_id",
-                table: "candidate_inventory",
-                column: "project_id");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_candidate_inventory_project_id_selection_strategy",
-                table: "candidate_inventory",
-                columns: new[] { "project_id", "selection_strategy" });
-
-            migrationBuilder.CreateIndex(
                 name: "IX_candidate_inventory_project_id_selection_strategy_context_evidence_kind",
                 table: "candidate_inventory",
                 columns: new[] { "project_id", "selection_strategy", "context_evidence_kind" });
@@ -1186,6 +1151,11 @@ namespace TestMap.Migrations
                 table: "coverage_gaps",
                 columns: new[] { "coverage_report_id", "member_id", "line_number", "gap_kind" },
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_coverage_gaps_member_id_coverage_report_id",
+                table: "coverage_gaps",
+                columns: new[] { "member_id", "coverage_report_id" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_coverage_reports_project_id_report_role_scope_kind",
@@ -1248,6 +1218,11 @@ namespace TestMap.Migrations
                 columns: new[] { "target_id", "resolved_commit" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_files_csharp_project_id",
+                table: "files",
+                column: "csharp_project_id");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_generated_test_executions_generation_attempt_id",
                 table: "generated_test_executions",
                 column: "generation_attempt_id",
@@ -1274,6 +1249,26 @@ namespace TestMap.Migrations
                 column: "generation_attempt_id");
 
             migrationBuilder.CreateIndex(
+                name: "IX_invocations_invoked_member_id_member_id",
+                table: "invocations",
+                columns: new[] { "invoked_member_id", "member_id" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_invocations_member_id",
+                table: "invocations",
+                column: "member_id");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_member_coverages_coverage_report_id",
+                table: "member_coverages",
+                column: "coverage_report_id");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_member_coverages_member_id_coverage_report_id",
+                table: "member_coverages",
+                columns: new[] { "member_id", "coverage_report_id" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_member_coverages_object_coverage_id_source_ordinal",
                 table: "member_coverages",
                 columns: new[] { "object_coverage_id", "source_ordinal" },
@@ -1281,9 +1276,19 @@ namespace TestMap.Migrations
                 filter: "object_coverage_id IS NOT NULL AND source_ordinal >= 0");
 
             migrationBuilder.CreateIndex(
+                name: "IX_members_name",
+                table: "members",
+                column: "name");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_members_object_id_signature_origin_kind_origin_attempt_id",
                 table: "members",
                 columns: new[] { "object_id", "signature", "origin_kind", "origin_attempt_id" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_mutants_member_id_mutation_testing_report_id",
+                table: "mutants",
+                columns: new[] { "member_id", "mutation_testing_report_id" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_mutants_mutation_testing_report_id_stryker_mutant_id_file_path_mutator_name_content_hash",
@@ -1309,6 +1314,11 @@ namespace TestMap.Migrations
                 filter: "source_ordinal >= 0");
 
             migrationBuilder.CreateIndex(
+                name: "IX_objects_file_id",
+                table: "objects",
+                column: "file_id");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_projects_repository_identity_resolved_commit",
                 table: "projects",
                 columns: new[] { "repository_identity", "resolved_commit" });
@@ -1325,20 +1335,10 @@ namespace TestMap.Migrations
                 columns: new[] { "from_member_id", "to_member_id" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_source_test_mapping_trace_steps_source_test_mapping_id",
-                table: "source_test_mapping_trace_steps",
-                column: "source_test_mapping_id");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_source_test_mapping_trace_steps_source_test_mapping_id_step_index",
                 table: "source_test_mapping_trace_steps",
                 columns: new[] { "source_test_mapping_id", "step_index" },
                 unique: true);
-
-            migrationBuilder.CreateIndex(
-                name: "IX_source_test_mappings_project_id",
-                table: "source_test_mappings",
-                column: "project_id");
 
             migrationBuilder.CreateIndex(
                 name: "IX_source_test_mappings_project_id_source_member_id_test_member_id_evidence_kind",
@@ -1369,6 +1369,21 @@ namespace TestMap.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "IX_test_detection_differences_member_id",
+                table: "test_detection_differences",
+                column: "member_id");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_test_detection_differences_project_id",
+                table: "test_detection_differences",
+                column: "project_id");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_test_results_method_id_test_run_id",
+                table: "test_results",
+                columns: new[] { "method_id", "test_run_id" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_test_results_test_run_id",
                 table: "test_results",
                 column: "test_run_id");
@@ -1388,11 +1403,6 @@ namespace TestMap.Migrations
                 name: "IX_test_smells_object_id",
                 table: "test_smells",
                 column: "object_id");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_test_smells_project_id",
-                table: "test_smells",
-                column: "project_id");
 
             migrationBuilder.CreateIndex(
                 name: "IX_test_smells_project_id_member_id_smell_id_file_path_line_column",
@@ -1418,11 +1428,6 @@ namespace TestMap.Migrations
                 name: "IX_tool_attempts_candidate_method_id",
                 table: "tool_attempts",
                 column: "candidate_method_id");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_tool_attempts_experiment_run_id",
-                table: "tool_attempts",
-                column: "experiment_run_id");
 
             migrationBuilder.CreateIndex(
                 name: "IX_tool_attempts_experiment_run_id_tool_id",
@@ -1472,9 +1477,6 @@ namespace TestMap.Migrations
                 name: "member_coverages");
 
             migrationBuilder.DropTable(
-                name: "member_relationships");
-
-            migrationBuilder.DropTable(
                 name: "mutants");
 
             migrationBuilder.DropTable(
@@ -1487,6 +1489,9 @@ namespace TestMap.Migrations
                 name: "test_assertion_strengths");
 
             migrationBuilder.DropTable(
+                name: "test_detection_differences");
+
+            migrationBuilder.DropTable(
                 name: "test_results");
 
             migrationBuilder.DropTable(
@@ -1494,9 +1499,6 @@ namespace TestMap.Migrations
 
             migrationBuilder.DropTable(
                 name: "tool_attempt_generated_tests");
-
-            migrationBuilder.DropTable(
-                name: "projects");
 
             migrationBuilder.DropTable(
                 name: "object_coverages");
@@ -1509,6 +1511,9 @@ namespace TestMap.Migrations
 
             migrationBuilder.DropTable(
                 name: "members");
+
+            migrationBuilder.DropTable(
+                name: "projects");
 
             migrationBuilder.DropTable(
                 name: "tool_attempts");

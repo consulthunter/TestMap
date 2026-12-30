@@ -50,10 +50,10 @@ terminal, not from an IDE.
 - **Both lanes compare against one targeted baseline per candidate** (`candidate_baselines`).
 - **Workspaces are restored to the pinned commit** after every attempt; `core.autocrlf=false` and
   `core.eol=lf` are pinned so container rewrites do not leave phantom changes.
-- **Schema changes need an EF Core migration** after `Version4Layout`, and the database is migrated at startup. Ask
-  before adding one; prefer a change that fits the existing schema. A table needs something that writes it and
-  something that reads it: add both to `Docs/reference/database.md`.
-- **Version 4 refuses a database that version 3 made**, and never changes it.
+- **A schema change makes the migration `Version4Layout` anew** until a study uses version 4, and adds one after it from
+  then on (`Docs/reference/database.md`). Ask before changing the layout; prefer a change that fits the existing one.
+  A table needs something that writes it and something that reads it: add both to `Docs/reference/database.md`.
+- **Version 4 refuses a database that version 3 or an earlier layout made**, and never changes it.
 - **A decision that can change a result is a rule:** one function with a `[Rule]` attribute that describes it.
   `Docs/reference/rules.md` is written from these. After changing one, run the unit tests with `TESTMAP_UPDATE_DOCS=1`, and
   raise its group's number in `RuleVersions` when it decides differently.

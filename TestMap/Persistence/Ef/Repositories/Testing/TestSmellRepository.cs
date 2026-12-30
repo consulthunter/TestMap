@@ -14,29 +14,6 @@ public class TestSmellRepository
         _context = context;
     }
 
-    public async Task<List<TestSmellModel>> GetAllAsync(CancellationToken cancellationToken = default)
-    {
-        var entities = await _context.TestSmells.ToListAsync(cancellationToken);
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
-
-    public async Task<TestSmellModel?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
-    {
-        var entity = await _context.TestSmells.FindAsync([id], cancellationToken);
-        return entity?.ToDomain();
-    }
-
-    public async Task<List<TestSmellModel>> GetByMemberIdAsync(
-        int memberId,
-        CancellationToken cancellationToken = default)
-    {
-        var entities = await _context.TestSmells
-            .Where(x => x.MemberId == memberId)
-            .ToListAsync(cancellationToken);
-
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
-
     public async Task<int> InsertOrUpdateAsync(
         TestSmellModel model,
         CancellationToken cancellationToken = default)

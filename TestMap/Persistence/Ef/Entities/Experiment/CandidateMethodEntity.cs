@@ -16,9 +16,6 @@ public class CandidateMethodEntity
     public double InitialCoverage { get; set; }
     public double? MetricDrivenScore { get; set; }
     public double? ExpectedMetricDelta { get; set; }
-    public double? MetricConfidence { get; set; }
-    public double? MetricFeasibility { get; set; }
-    public double? MetricEstimatedCost { get; set; }
     [MaxLength(50)] public string MetricGuardrailStatus { get; set; } = string.Empty;
     public string MetricSelectionReason { get; set; } = string.Empty;
     [MaxLength(50)] public string TestState { get; set; } = string.Empty;

@@ -8,7 +8,6 @@ public class MemberModel(
     int objectEntityId = 0,
     string name = "",
     string kind = "",
-    string docString = "",
     string fullString = "",
     bool isTestMember = false,
     bool isGenerated = false,
@@ -22,7 +21,6 @@ public class MemberModel(
     public string Kind { get; set; } = kind;
     public List<string> Attributes { get; set; } = attributes;
     public List<string> Modifiers { get; set; } = modifiers;
-    public string DocString { get; set; } = docString;
     public string FullString { get; set; } = fullString;
     public bool IsTestMember { get; set; } = isTestMember;
 

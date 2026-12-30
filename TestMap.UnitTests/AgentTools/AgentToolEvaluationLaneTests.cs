@@ -989,7 +989,6 @@ public sealed class AgentToolEvaluationLaneTests
         Assert.True(result.Success);
         db.ChangeTracker.Clear();
         var attempt = await db.ToolAttempts.SingleAsync();
-        Assert.True(attempt.JsonlLogAvailable);
         Assert.Equal(
             Path.Combine(attempt.ArtifactPath, "codex.events.jsonl"),
             attempt.StdOutLogPath);
@@ -1061,7 +1060,6 @@ public sealed class AgentToolEvaluationLaneTests
         Assert.True(result.Success);
         db.ChangeTracker.Clear();
         var attempt = await db.ToolAttempts.SingleAsync();
-        Assert.False(attempt.JsonlLogAvailable);
         Assert.Equal(
             Path.Combine(attempt.ArtifactPath, "openhands.stdout.log"),
             attempt.StdOutLogPath);

@@ -22,7 +22,6 @@ public class ToolAttemptEntity
     public double? MutationScoreDelta { get; set; }
     [MaxLength(50)] public string MutationMeasurementStatus { get; set; } = "NotMeasured";
     [MaxLength(50)] public string ImpactMeasurementStatus { get; set; } = "NotMeasured";
-    public string MeasurementFailureReason { get; set; } = string.Empty;
     [MaxLength(20)] public string MeasurementPolicyVersion { get; set; } = string.Empty;
     [MaxLength(64)]  public string EffectiveProfileHash { get; set; } = string.Empty;
     [MaxLength(100)] public string ToolId { get; set; } = string.Empty;
@@ -48,8 +47,6 @@ public class ToolAttemptEntity
     public int? ExitCode { get; set; }
     [MaxLength(200)] public string ToolVersion { get; set; } = string.Empty;
     [MaxLength(200)] public string Model { get; set; } = string.Empty;
-    [MaxLength(100)] public string ProviderId { get; set; } = string.Empty;
-    public bool JsonlLogAvailable { get; set; }
     public bool UsageAvailable { get; set; }
     [MaxLength(50)] public string UsageSource { get; set; } = string.Empty;
     [MaxLength(32)] public string UsageStatus { get; set; } = TokenUsageVocabulary.Missing;

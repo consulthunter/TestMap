@@ -1138,7 +1138,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             CompletedAt = DateTime.UtcNow,
             TimeoutSeconds = decision.Tool.TimeoutMinutes * 60,
             Model = workItem.ModelName,
-            ProviderId = workItem.Provider.ToString(),
             Notes = decision.Reason
         };
         attempt.Id = await _toolAttemptRepo.InsertAsync(attempt, cancellationToken);
@@ -2320,8 +2319,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 attempt.ValidationDurationSeconds = validationStopwatch.Elapsed.TotalSeconds;
             }
 
-            // Persist repair patch metadata on the attempt (Phase 4).
-            attempt.RepairPatchJson = result.GeneratedTest;
             attempt.PatchApplicationOutcome = attempt.TestExecution?.PatchApplicationOutcome;
             attempt.AppliedUsingCount = attempt.TestExecution?.AppliedUsingCount ?? 0;
             attempt.AppliedHelperCount = attempt.TestExecution?.AppliedHelperCount ?? 0;
@@ -2370,9 +2367,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         var contents = await File.ReadAllTextAsync(filePath, cancellationToken);
         attempt.ModifiedFilePath = Path.GetFullPath(filePath);
         attempt.ModifiedFileContents = contents;
-        attempt.ModifiedFileSha256 = Convert.ToHexString(
-                SHA256.HashData(Encoding.UTF8.GetBytes(contents)))
-            .ToLowerInvariant();
     }
 
     private static bool PatchWasApplied(string? patchApplicationOutcome)
@@ -2498,7 +2492,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         {
             GeneratedTestCode = generatedTest,
             GeneratedTestMethodName = testMethodName,
-            ExecutedAt = execution.ExecutedAt,
             CompilationSuccess = execution.CompilationSucceeded,
             TestsExecuted = execution.TestsExecuted,
             TestPassed = execution.CompilationSucceeded && execution.TestsExecuted && execution.AllTestsPassed,
@@ -2509,8 +2502,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             MutationScoreAfter = execution.MutationScoreAfter,
             MutationScoreImprovement = execution.MutationScoreImprovement,
             Classification = MapClassification(classification.Classification),
-            ClassificationReason = classification.Reason,
-            ValidationResultJson = JsonSerializer.Serialize(validation),
             FailureKind = execution.FailureKind,
             CompilationErrors = execution.CompilationErrors,
             RuntimeErrors = execution.RuntimeErrors,

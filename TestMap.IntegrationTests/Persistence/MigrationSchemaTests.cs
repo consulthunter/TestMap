@@ -207,7 +207,6 @@ public sealed class MigrationSchemaTests
 
             Assert.Contains("modified_file_path", columns);
             Assert.Contains("modified_file_contents", columns);
-            Assert.Contains("modified_file_sha256", columns);
         });
     }
 

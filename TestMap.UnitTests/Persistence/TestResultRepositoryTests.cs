@@ -37,64 +37,6 @@ public sealed class TestResultRepositoryTests
         Assert.All(await db.TestResults.ToListAsync(), r => Assert.Equal(runId, r.TestRunId));
     }
 
-    /// <summary>
-    /// HasPassingTestsAsync returns false when no test runs exist for the project.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task HasPassingTestsAsync_ReturnsFalse_WhenNoRunsExist()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new TestResultRepository(db);
-
-        var result = await repo.HasPassingTestsAsync(projectId: 1);
-
-        Assert.False(result);
-    }
-
-    /// <summary>
-    /// HasPassingTestsAsync returns false when runs exist but all results have a non-passing outcome.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task HasPassingTestsAsync_ReturnsFalse_WhenAllResultsFailed()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new TestResultRepository(db);
-        var runId = await InsertTestRunAsync(db, projectId: 2);
-
-        await repo.InsertAsync(
-            [new TestResultModel { TestName = "BadTest", Outcome = "Failed" }],
-            testRunId: runId);
-
-        Assert.False(await repo.HasPassingTestsAsync(projectId: 2));
-    }
-
-    /// <summary>
-    /// HasPassingTestsAsync returns true when at least one result has a "passed" outcome
-    /// (case-insensitive) linked to a run belonging to the given project.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task HasPassingTestsAsync_ReturnsTrue_WhenPassingResultExists()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new TestResultRepository(db);
-        var runId = await InsertTestRunAsync(db, projectId: 3);
-
-        await repo.InsertAsync(
-            [new TestResultModel { TestName = "GoodTest", Outcome = "Passed" }],
-            testRunId: runId);
-
-        Assert.True(await repo.HasPassingTestsAsync(projectId: 3));
-    }
-
     // ─── Infrastructure ───────────────────────────────────────────────────────
 
     private static async Task<TestMapDbContext> CreateDbAsync(SqliteConnection connection)

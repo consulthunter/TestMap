@@ -51,8 +51,7 @@ public sealed class SourceTestMappingPersistenceTests
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        var loaded = await db.SourceTestMappings.SingleAsync();
-        var domain = loaded.ToDomain();
+        var domain = await db.SourceTestMappings.SingleAsync();
 
         Assert.Equal(1, domain.ProjectId);
         Assert.Equal(100, domain.SourceMemberId);
@@ -68,8 +67,7 @@ public sealed class SourceTestMappingPersistenceTests
     }
 
     /// <summary>
-    /// TraceStep child rows are persisted with correct ordering fields. When reloaded via
-    /// Include, ToDomain returns them in StepIndex order with all fields intact.
+    /// The steps of a trace are saved with their place in it, in whatever order they come.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
@@ -98,19 +96,13 @@ public sealed class SourceTestMappingPersistenceTests
                 {
                     StepIndex = 1,
                     FromMemberId = 300,
-                    ToMemberId = 100,
-                    RelationshipKind = "ProductionCall",
-                    EdgeSource = "roslyn",
-                    Summary = "helper → production"
+                    ToMemberId = 100
                 },
                 new SourceTestMappingTraceStepEntity
                 {
                     StepIndex = 0,
                     FromMemberId = 200,
-                    ToMemberId = 300,
-                    RelationshipKind = "TestSupport",
-                    EdgeSource = "roslyn",
-                    Summary = "test → helper"
+                    ToMemberId = 300
                 }
             }
         };
@@ -121,21 +113,16 @@ public sealed class SourceTestMappingPersistenceTests
         var loaded = await db.SourceTestMappings
             .Include(x => x.TraceSteps)
             .SingleAsync();
-        var domain = loaded.ToDomain(); // ToDomain sorts by StepIndex
+        var steps = loaded.TraceSteps.OrderBy(x => x.StepIndex).ToList();
 
-        Assert.Equal(2, domain.TraceSteps.Count);
+        Assert.Equal(2, steps.Count);
+        Assert.Equal(0, steps[0].StepIndex);
+        Assert.Equal(200, steps[0].FromMemberId);
+        Assert.Equal(300, steps[0].ToMemberId);
 
-        // Steps are returned in StepIndex order (0 then 1)
-        Assert.Equal(0, domain.TraceSteps[0].StepIndex);
-        Assert.Equal(200, domain.TraceSteps[0].FromMemberId);
-        Assert.Equal(300, domain.TraceSteps[0].ToMemberId);
-        Assert.Equal("TestSupport", domain.TraceSteps[0].RelationshipKind);
-        Assert.Equal("roslyn", domain.TraceSteps[0].EdgeSource);
-
-        Assert.Equal(1, domain.TraceSteps[1].StepIndex);
-        Assert.Equal(300, domain.TraceSteps[1].FromMemberId);
-        Assert.Equal(100, domain.TraceSteps[1].ToMemberId);
-        Assert.Equal("ProductionCall", domain.TraceSteps[1].RelationshipKind);
+        Assert.Equal(1, steps[1].StepIndex);
+        Assert.Equal(300, steps[1].FromMemberId);
+        Assert.Equal(100, steps[1].ToMemberId);
     }
 
     /// <summary>
@@ -354,10 +341,7 @@ public sealed class SourceTestMappingPersistenceTests
         {
             StepIndex = index,
             FromMemberId = from,
-            ToMemberId = to,
-            RelationshipKind = "calls",
-            EdgeSource = "Roslyn",
-            Summary = $"{from} -> {to}"
+            ToMemberId = to
         };
     }
 

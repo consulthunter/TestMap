@@ -14,18 +14,6 @@ public class MemberCoverageRepository
         _context = context;
     }
 
-    public async Task<List<MemberCoverageModel>> GetAllAsync()
-    {
-        var entities = await _context.MemberCoverages.ToListAsync();
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
-
-    public async Task<MemberCoverageModel?> GetByIdAsync(int id)
-    {
-        var entity = await _context.MemberCoverages.FindAsync(id);
-        return entity?.ToDomain();
-    }
-
     public async Task<int> InsertOrUpdateAsync(MemberCoverageModel model, int? memberId, int coverageReportId)
     {
         var existing = await FindExistingAsync(model, memberId, coverageReportId);

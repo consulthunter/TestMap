@@ -283,7 +283,7 @@ def test_blank_schema_on_nonempty_row_still_fails(tmp_path):
 def test_msr_mapping_schema_is_stable_across_versions(database, tmp_path, legacy_first):
     _, con = database
     legacy = load_mappings(con)
-    con.executescript("CREATE TABLE source_test_mapping_trace_steps(source_test_mapping_id INTEGER,relationship_kind TEXT,edge_source TEXT); INSERT INTO source_test_mapping_trace_steps VALUES(1,'call','semantic');")
+    con.executescript("CREATE TABLE source_test_mapping_trace_steps(source_test_mapping_id INTEGER); INSERT INTO source_test_mapping_trace_steps VALUES(1);")
     current = load_mappings(con)
     assert list(legacy.columns) == list(current.columns)
     assert pd.isna(legacy.trace_steps.iloc[0])

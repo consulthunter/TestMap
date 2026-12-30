@@ -5,30 +5,6 @@ namespace TestMap.Persistence.Ef.Mappings;
 
 public static class ObjectCoverageMappingExtensions
 {
-    public static ObjectCoverageModel ToDomain(this ObjectCoverageEntity entity)
-    {
-        return new ObjectCoverageModel
-        {
-            ObjectId = entity.ObjectId,
-            CoverageReportId = entity.CoverageReportId,
-            SourceOrdinal = entity.SourceOrdinal,
-            PackageName = entity.PackageName,
-            Name = entity.Name,
-            Filename = entity.Filename,
-            AttributionStatus = entity.AttributionStatus,
-            AttributionReason = entity.AttributionReason,
-            LineRate = entity.LineRate,
-            BranchRate = entity.BranchRate,
-            LinesCovered = entity.LinesCovered,
-            LinesValid = entity.LinesValid,
-            BranchesCovered = entity.BranchesCovered,
-            BranchesValid = entity.BranchesValid,
-            LineCountsAvailable = entity.LineCountsAvailable,
-            BranchCountsAvailable = entity.BranchCountsAvailable,
-            ComplexityRaw = entity.Complexity.ToString(System.Globalization.CultureInfo.InvariantCulture)
-        };
-    }
-
     public static ObjectCoverageEntity ToEntity(this ObjectCoverageModel model, int? objectId, int coverageReportId)
     {
         return new ObjectCoverageEntity

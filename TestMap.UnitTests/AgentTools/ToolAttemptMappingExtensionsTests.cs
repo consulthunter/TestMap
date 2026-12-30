@@ -54,8 +54,6 @@ public sealed class ToolAttemptMappingExtensionsTests
         Assert.Equal(attempt.ExitCode, roundTripped.ExitCode);
         Assert.Equal(attempt.ToolVersion, roundTripped.ToolVersion);
         Assert.Equal(attempt.Model, roundTripped.Model);
-        Assert.Equal(attempt.ProviderId, roundTripped.ProviderId);
-        Assert.Equal(attempt.JsonlLogAvailable, roundTripped.JsonlLogAvailable);
         Assert.Equal(attempt.UsageAvailable, roundTripped.UsageAvailable);
         Assert.Equal(attempt.UsageSource, roundTripped.UsageSource);
         Assert.Equal(attempt.UsageStatus, roundTripped.UsageStatus);
@@ -203,8 +201,6 @@ public sealed class ToolAttemptMappingExtensionsTests
         ExitCode = 0,
         ToolVersion = "0.1.2",
         Model = "gpt-4o",
-        ProviderId = "openai",
-        JsonlLogAvailable = true,
         UsageAvailable = true,
         UsageSource = "tool-jsonl",
         UsageStatus = TokenUsageVocabulary.CompleteReported,
@@ -241,7 +237,6 @@ public sealed class ToolAttemptMappingExtensionsTests
         StartedAt = DateTime.UtcNow,
         ToolVersion = string.Empty,
         Model = string.Empty,
-        ProviderId = string.Empty,
         UsageSource = string.Empty,
         Notes = string.Empty
     };

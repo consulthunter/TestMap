@@ -13,23 +13,6 @@ public class CSharpSolutionRepository
         _context = context;
     }
 
-    public async Task<List<CSharpSolutionModel>> GetAllAsync()
-    {
-        return await _context.CSharpSolutions.Select(p => p.ToDomain()).ToListAsync();
-    }
-
-    public async Task<CSharpSolutionModel?> GetByIdAsync(int id)
-    {
-        var entity = await _context.CSharpSolutions.FindAsync(id);
-        return entity?.ToDomain();
-    }
-
-    public async Task<CSharpSolutionModel?> GetByContentHashAsync(string contentHash)
-    {
-        var entity = await _context.CSharpSolutions.FirstOrDefaultAsync(p => p.ContentHash == contentHash);
-        return entity?.ToDomain();
-    }
-
     public async Task<int> InsertOrUpdateAsync(CSharpSolutionModel model)
     {
         var existing = await _context.CSharpSolutions.FirstOrDefaultAsync(x => x.ContentHash == model.ContentHash);

@@ -13,24 +13,6 @@ public class CSharpProjectRepository
         _context = context;
     }
 
-    public async Task<List<CSharpProjectModel>> GetAllAsync()
-    {
-        var entities = await _context.CSharpProjects.ToListAsync();
-        return entities.Select(e => e.ToDomain()).ToList();
-    }
-
-    public async Task<CSharpProjectModel?> GetByIdAsync(int id)
-    {
-        var entity = await _context.CSharpProjects.FindAsync(id);
-        return entity?.ToDomain();
-    }
-
-    public async Task<CSharpProjectModel?> GetByContentHashAsync(string contentHash)
-    {
-        var entity = await _context.CSharpProjects.FirstOrDefaultAsync(p => p.ContentHash == contentHash);
-        return entity?.ToDomain();
-    }
-
     public async Task<int> InsertOrUpdateAsync(CSharpProjectModel model)
     {
         var existing = await _context.CSharpProjects.FirstOrDefaultAsync(x => x.ContentHash == model.ContentHash);

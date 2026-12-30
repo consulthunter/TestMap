@@ -94,52 +94,6 @@ public sealed class CoverageReportRepositoryTests
         Assert.Equal(0.0, entity!.LineRate);
     }
 
-    /// <summary>
-    /// GetLatestByProjectIdAsync returns the report with the most recent CreatedAt
-    /// for the specified project, ignoring reports from other projects.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetLatestByProjectIdAsync_ReturnsMostRecentReport()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new CoverageReportRepository(db);
-
-        // Two reports for project 5 (different timestamps → different rows)
-        await repo.InsertOrUpdateAsync(MakeReport(lineRate: 0.50, timestamp: 100), projectId: 5);
-        await repo.InsertOrUpdateAsync(MakeReport(lineRate: 0.85, timestamp: 200), projectId: 5);
-        // One report for a different project — should not be returned
-        await repo.InsertOrUpdateAsync(MakeReport(lineRate: 0.99, timestamp: 300), projectId: 99);
-
-        var latest = await repo.GetLatestByProjectIdAsync(projectId: 5);
-
-        // The report inserted last (highest Id / latest CreatedAt) should be returned.
-        // Both have valid line rates, so the one with the higher Id (timestamp 200) wins.
-        Assert.NotNull(latest);
-        Assert.Equal(0.85, latest!.LineRate, precision: 5);
-    }
-
-    /// <summary>
-    /// HasCoverageReportsAsync returns true when at least one report exists for the project,
-    /// and false when the project has no reports.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task HasCoverageReportsAsync_ReturnsTrueWhenReportsExist()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new CoverageReportRepository(db);
-
-        await repo.InsertOrUpdateAsync(MakeReport(timestamp: 500), projectId: 6);
-
-        Assert.True(await repo.HasCoverageReportsAsync(projectId: 6));
-        Assert.False(await repo.HasCoverageReportsAsync(projectId: 999));
-    }
-
     [Fact]
     [Trait("Category", "Unit")]
     public async Task InsertOrUpdateAsync_CorrectedRunIdentityAndMetadata_RoundTripsAndUpdates()

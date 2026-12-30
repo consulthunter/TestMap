@@ -76,7 +76,7 @@ public sealed class AnalyzeProjectServiceInvocationTests
         await service.AnalyzeProjectAsync(testProject, sharedMemberIds);
 
         // Assert — one non-assertion invocation with a resolved cross-project target
-        var invocations = await db.Invocations.Where(x => !x.IsAssertion && x.InvokedMemberId != null).ToListAsync();
+        var invocations = await db.Invocations.Where(x => x.InvokedMemberId != null).ToListAsync();
         var crossProjectInvocation = Assert.Single(invocations);
 
         var caller = await db.Members.FindAsync(crossProjectInvocation.MemberId);
@@ -126,11 +126,11 @@ public sealed class AnalyzeProjectServiceInvocationTests
             MakeProjectModel(testProjPath, projectReferences: [sourceProjPath]),
             new Dictionary<string, int>(StringComparer.Ordinal));
 
-        Assert.Equal(expectedAssertions, await db.Invocations.CountAsync(x => x.IsAssertion));
+        Assert.Equal(expectedAssertions, (await db.TestAssertionStrengths.SingleAsync()).AssertionCount);
     }
 
     /// <summary>
-    /// Analyzing the same code again adds and changes no call or relationship, and reads the known ones with one
+    /// Analyzing the same code again adds and changes no call, and reads the known ones with one
     /// query for each project, however many calls there are.
     /// </summary>
     [Theory]
@@ -167,8 +167,7 @@ public sealed class AnalyzeProjectServiceInvocationTests
                 """);
         await AnalyzeAsync(db);
         var before = await ReadAsync(db);
-        Assert.Equal(2 * calls + 1, before.Calls.Count); // And the constructor, whose target has no row.
-        Assert.NotEmpty(before.Relationships);
+        Assert.Equal(2 * calls + 1, before.Count); // And the constructor, whose target has no row.
         var recorder = new CommandRecorder();
         await using var again = new TestMapDbContext(
             new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).AddInterceptors(recorder).Options);
@@ -177,12 +176,8 @@ public sealed class AnalyzeProjectServiceInvocationTests
 
         const int projects = 2;
         Assert.Equal(projects, recorder.CountReads("invocations"));
-        Assert.Equal(1, recorder.CountReads("member_relationships")); // The tests have none in their own project.
         Assert.Equal(0, recorder.CountWrites("invocations"));
-        Assert.Equal(0, recorder.CountWrites("member_relationships"));
-        var after = await ReadAsync(again);
-        Assert.Equal(before.Calls, after.Calls);
-        Assert.Equal(before.Relationships, after.Relationships);
+        Assert.Equal(before, await ReadAsync(again));
 
         async Task AnalyzeAsync(TestMapDbContext context)
         {
@@ -193,13 +188,10 @@ public sealed class AnalyzeProjectServiceInvocationTests
             await service.AnalyzeProjectAsync(MakeProjectModel(testProjPath, projectReferences: [sourceProjPath]), memberIds);
         }
 
-        static async Task<(List<string> Calls, List<string> Relationships)> ReadAsync(TestMapDbContext context)
+        static async Task<List<string>> ReadAsync(TestMapDbContext context)
         {
-            return (
-                (await context.Invocations.AsNoTracking().OrderBy(x => x.Id).ToListAsync())
-                    .Select(x => $"{x.Id}|{x.MemberId}|{x.InvokedMemberId}|{x.FullString}|{x.Location}|{x.ContentHash}").ToList(),
-                (await context.MemberRelationships.AsNoTracking().OrderBy(x => x.Id).ToListAsync())
-                    .Select(x => $"{x.Id}|{x.SourceId}|{x.TargetId}|{x.RelationshipType}").ToList());
+            return (await context.Invocations.AsNoTracking().OrderBy(x => x.Id).ToListAsync())
+                .Select(x => $"{x.Id}|{x.MemberId}|{x.InvokedMemberId}|{x.FullString}|{x.Location}|{x.ContentHash}").ToList();
         }
     }
 
@@ -255,7 +247,7 @@ public sealed class AnalyzeProjectServiceInvocationTests
         await service.AnalyzeProjectAsync(testProject, sharedMemberIds);
 
         // Assert — only the cross-project call is present; string.Format is absent
-        var invocations = await db.Invocations.Where(x => !x.IsAssertion && x.InvokedMemberId != null).ToListAsync();
+        var invocations = await db.Invocations.Where(x => x.InvokedMemberId != null).ToListAsync();
         Assert.All(invocations, inv =>
             Assert.DoesNotContain("Format", inv.FullString));
         // The production method call is still recorded
@@ -306,7 +298,7 @@ public sealed class AnalyzeProjectServiceInvocationTests
         // MethodSelectionService BFS walks these edges to find test coverage for Compute
         // (test calls GetTotal → GetTotal calls Compute → Compute is covered).
         var invocations = await db.Invocations
-            .Where(x => x.InvokedMemberId != null && x.ResolutionStatus == "Resolved")
+            .Where(x => x.InvokedMemberId != null)
             .ToListAsync();
         var edge = Assert.Single(invocations);
 
@@ -371,7 +363,7 @@ public sealed class AnalyzeProjectServiceInvocationTests
         await service.AnalyzeProjectAsync(testProject, sharedMemberIds);
 
         // Assert — the invocation points to the static Shout method on StringExtensions
-        var invocations = await db.Invocations.Where(x => x.InvokedMemberId != null && !x.IsAssertion).ToListAsync();
+        var invocations = await db.Invocations.Where(x => x.InvokedMemberId != null).ToListAsync();
         var extensionInvocation = Assert.Single(invocations);
 
         var target = await db.Members.FindAsync(extensionInvocation.InvokedMemberId);
@@ -422,15 +414,12 @@ public sealed class AnalyzeProjectServiceInvocationTests
         await service.AnalyzeProjectAsync(MakeProjectModel(testProjPath, projectReferences: [sourceProjPath]), sharedMemberIds);
 
         var invocation = await db.Invocations.SingleAsync(x =>
-            x.InvokedMemberId.HasValue &&
-            x.SyntaxKind == nameof(SyntaxKind.ObjectCreationExpression));
+            x.InvokedMemberId.HasValue && x.FullString.StartsWith("new "));
         var target = await db.Members.FindAsync(invocation.InvokedMemberId);
 
         Assert.NotNull(target);
         Assert.Equal("constructor", target.Kind);
-        Assert.Equal("Resolved", invocation.ResolutionStatus);
-        Assert.Contains("TargetService", invocation.TargetSymbol);
-        Assert.Equal(TestDocPath, invocation.CallerFilePath);
+        Assert.Contains("TargetService", target.FullString);
     }
 
     [Fact]
@@ -494,7 +483,7 @@ public sealed class AnalyzeProjectServiceInvocationTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task AnalyzeProjectAsync_TargetNotPersisted_PersistsUnresolvedInvocationDiagnostic()
+    public async Task AnalyzeProjectAsync_TargetNotPersisted_KeepsTheCallWithoutATarget()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -530,14 +519,10 @@ public sealed class AnalyzeProjectServiceInvocationTests
         await service.AnalyzeProjectAsync(MakeProjectModel(testProjPath, projectReferences: [sourceProjPath]), sharedMemberIds);
 
         var unresolved = await db.Invocations.SingleAsync(x =>
-            x.ResolutionStatus == "UnresolvedTarget" &&
             x.FullString.Contains("Compute"));
 
         Assert.Null(unresolved.InvokedMemberId);
-        Assert.Equal(nameof(SyntaxKind.InvocationExpression), unresolved.SyntaxKind);
-        Assert.Contains("Compute", unresolved.TargetSymbol);
-        Assert.Contains("Compute_ReturnsExpectedValue", unresolved.CallerMemberSymbol);
-        Assert.Equal(TestDocPath, unresolved.CallerFilePath);
+        Assert.Equal("Compute_ReturnsExpectedValue", (await db.Members.FindAsync(unresolved.MemberId))!.Name);
     }
 
     // ─── Test 5: end-to-end source-test mapping ──────────────────────────────
@@ -728,7 +713,6 @@ public sealed class AnalyzeProjectServiceInvocationTests
             new FileRepository(db),
             new ObjectRepository(db),
             new MemberRepository(db),
-            new MemberRelationshipRepository(db),
             new InvocationRepository(db),
             workspace,
             mappingService,

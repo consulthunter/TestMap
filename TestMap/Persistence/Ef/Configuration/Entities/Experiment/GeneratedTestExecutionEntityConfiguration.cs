@@ -32,9 +32,6 @@ public class GeneratedTestExecutionEntityConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.MutationScoreAfter).HasColumnName("mutation_score_after");
         builder.Property(x => x.MutationScoreDelta).HasColumnName("mutation_score_delta");
         builder.Property(x => x.TestClassification).HasColumnName("test_classification").IsRequired();
-        builder.Property(x => x.ClassificationReason).HasColumnName("classification_reason").IsRequired();
-        builder.Property(x => x.ValidationResultJson).HasColumnName("validation_result_json");
-        builder.Property(x => x.ExecutionTime).HasColumnName("execution_time").IsRequired();
         builder.Property(x => x.StructuredErrors).HasColumnName("structured_errors");
     }
 }

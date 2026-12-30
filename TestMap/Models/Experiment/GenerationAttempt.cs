@@ -63,11 +63,6 @@ public class GenerationAttempt
     /// </summary>
     public string? PatchJson { get; set; }
 
-    /// <summary>
-    /// Raw JSON string of the corrected <c>BasicExtensionPatch</c> returned by the repair step.
-    /// Only set on repair attempts.
-    /// </summary>
-    public string? RepairPatchJson { get; set; }
 
     /// <summary>
     /// Machine-readable outcome of patch application, e.g. <c>"Success"</c>,
@@ -90,10 +85,6 @@ public class GenerationAttempt
     /// </summary>
     public string? ModifiedFileContents { get; set; }
 
-    /// <summary>
-    /// Lowercase SHA-256 of the UTF-8 representation of <see cref="ModifiedFileContents"/>.
-    /// </summary>
-    public string? ModifiedFileSha256 { get; set; }
 
     // -----------------------------------------------------------------------
     // Transient fields — computed at run time, not persisted to the database.

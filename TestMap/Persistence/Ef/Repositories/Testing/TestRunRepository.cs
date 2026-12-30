@@ -14,33 +14,9 @@ public class TestRunRepository
         _context = context;
     }
 
-    public async Task<List<TestRunModel>> GetAllAsync()
-    {
-        var entities = await _context.TestRuns.ToListAsync();
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
-
-    public async Task<TestRunModel?> GetByIdAsync(int id)
-    {
-        var entity = await _context.TestRuns.FindAsync(id);
-        return entity?.ToDomain();
-    }
-
     public async Task<TestRunModel?> GetByRunIdAsync(string runId)
     {
         var entity = await _context.TestRuns.FirstOrDefaultAsync(x => x.RunId == runId);
-        return entity?.ToDomain();
-    }
-
-    public async Task<TestRunModel?> GetLatestBaselineAsync(int projectId)
-    {
-        var entity = await _context.TestRuns
-            .AsNoTracking()
-            .Where(x => x.ProjectId == projectId && x.ReportRole == TestReportRole.RepositoryBaseline)
-            .OrderByDescending(x => x.CreatedAt)
-            .ThenByDescending(x => x.Id)
-            .FirstOrDefaultAsync();
-
         return entity?.ToDomain();
     }
 
@@ -70,12 +46,6 @@ public class TestRunRepository
         _context.TestRuns.Add(entity);
         await _context.SaveChangesAsync();
         return entity.Id;
-    }
-
-    public async Task<int> GetIdByRunIdAsync(string runId)
-    {
-        var entity = await _context.TestRuns.FirstOrDefaultAsync(x => x.RunId == runId);
-        return entity?.Id ?? 0;
     }
 
     private static bool HasChanged(Entities.Testing.TestRunEntity entity, TestRunModel model)

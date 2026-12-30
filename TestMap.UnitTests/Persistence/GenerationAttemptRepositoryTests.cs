@@ -6,6 +6,7 @@ using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.Experiment;
+using TestMap.Persistence.Ef.Mapping.Experiment;
 
 namespace TestMap.UnitTests.Persistence;
 
@@ -63,62 +64,6 @@ public sealed class GenerationAttemptRepositoryTests
     }
 
     /// <summary>
-    /// GetSuccessfulAttemptsAsync returns only attempts that have a linked test execution
-    /// where TestPassed is true and whose candidate method belongs to the given experiment run.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetSuccessfulAttemptsAsync_FiltersOnTestPassedAndExperimentRun()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new GenerationAttemptRepository(db);
-
-        // Seed: experiment run → candidate method → attempts → executions
-        var (experimentRunId, candidateMethodId) = await SeedExperimentGraphAsync(db);
-        var passedAttemptId = await repo.InsertAsync(MakeAttempt(candidateMethodId: candidateMethodId));
-        db.TestExecutions.Add(MakeExecution(passedAttemptId, testPassed: true));
-        var failedAttemptId = await repo.InsertAsync(MakeAttempt(candidateMethodId: candidateMethodId));
-        db.TestExecutions.Add(MakeExecution(failedAttemptId, testPassed: false));
-        await db.SaveChangesAsync();
-        db.ChangeTracker.Clear();
-
-        var successful = await repo.GetSuccessfulAttemptsAsync(experimentRunId);
-
-        // One attempt returned: the one with TestPassed=true, not the failed one.
-        var ids = string.Join(",", successful.Select(x => x.Id));
-        Assert.True(successful.Count == 1, $"Expected 1 successful attempt, got {successful.Count}. IDs={ids}. passedAttemptId={passedAttemptId}");
-        Assert.True(successful[0].Id == passedAttemptId, $"Expected id={passedAttemptId}, got id={successful[0].Id}");
-        // TestExecution is eagerly loaded via Include.
-        Assert.True(successful[0].TestExecution != null, $"TestExecution was null for attempt {successful[0].Id}");
-    }
-
-    /// <summary>
-    /// GetSuccessCountByProviderAsync groups successful attempts by provider name and
-    /// returns the correct counts for each provider.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetSuccessCountByProviderAsync_CountsByProvider()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new GenerationAttemptRepository(db);
-        var (experimentRunId, candidateMethodId) = await SeedExperimentGraphAsync(db);
-
-        await SeedPassedAttemptAsync(db, repo, candidateMethodId, AiProvider.OpenAi);
-        await SeedPassedAttemptAsync(db, repo, candidateMethodId, AiProvider.OpenAi);
-        await SeedPassedAttemptAsync(db, repo, candidateMethodId, AiProvider.GoogleGemini);
-
-        var counts = await repo.GetSuccessCountByProviderAsync(experimentRunId);
-
-        Assert.Equal(2, counts[AiProvider.OpenAi]);
-        Assert.Equal(1, counts[AiProvider.GoogleGemini]);
-    }
-
-    /// <summary>
     /// UpdateAsync patches the tracked entity so subsequent reads reflect the new values.
     /// </summary>
     [Fact]
@@ -137,17 +82,15 @@ public sealed class GenerationAttemptRepositoryTests
         attempt.TotalTokensUsed = 1234;
         attempt.ModifiedFilePath = "/repo/tests/WidgetTests.cs";
         attempt.ModifiedFileContents = "public class WidgetTests { }";
-        attempt.ModifiedFileSha256 = new string('b', 64);
         attempt.CompletedAt = DateTime.UtcNow;
         await repo.UpdateAsync(attempt);
 
-        var updated = await repo.GetByIdAsync(attempt.Id);
+        var updated = (await db.GenerationAttempts.AsNoTracking().SingleAsync(x => x.Id == attempt.Id)).ToDomain();
         Assert.NotNull(updated);
         Assert.Equal("Completed", updated!.Status);
         Assert.Equal(1234, updated.TotalTokensUsed);
         Assert.Equal("/repo/tests/WidgetTests.cs", updated.ModifiedFilePath);
         Assert.Equal("public class WidgetTests { }", updated.ModifiedFileContents);
-        Assert.Equal(new string('b', 64), updated.ModifiedFileSha256);
     }
 
     [Fact]
@@ -168,7 +111,7 @@ public sealed class GenerationAttemptRepositoryTests
         attempt.UsagePolicyVersion = TokenUsageVocabulary.PolicyV1;
 
         var id = await repo.InsertAsync(attempt);
-        var restored = await repo.GetByIdAsync(id);
+        var restored = (await db.GenerationAttempts.AsNoTracking().SingleAsync(x => x.Id == id)).ToDomain();
 
         Assert.NotNull(restored);
         Assert.Equal(200, restored!.InputTokens);
@@ -246,7 +189,6 @@ public sealed class GenerationAttemptRepositoryTests
         TestPassed = testPassed,
         TestClassification = testPassed ? "ValidatedLowImpact" : "ValidationFailed",
         GeneratedTestCode = string.Empty,
-        ValidationResultJson = string.Empty,
         StructuredErrors = string.Empty,
     };
 

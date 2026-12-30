@@ -4,6 +4,7 @@ using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.Experiment;
+using TestMap.Persistence.Ef.Mapping.Experiment;
 
 namespace TestMap.UnitTests.Persistence;
 
@@ -51,7 +52,7 @@ public sealed class GenerationStepRepositoryTests
         step.UsagePolicyVersion = TokenUsageVocabulary.PolicyV1;
 
         var id = await repo.InsertAsync(step);
-        var restored = await repo.GetByIdAsync(id);
+        var restored = (await db.GenerationSteps.AsNoTracking().SingleAsync(x => x.Id == id)).ToDomain();
 
         Assert.NotNull(restored);
         Assert.Equal(80, restored!.InputTokens);
@@ -60,56 +61,6 @@ public sealed class GenerationStepRepositoryTests
         Assert.Equal(TokenUsageVocabulary.Partial, restored.UsageStatus);
         Assert.Equal(TokenUsageVocabulary.Cl100kLocalEstimate, restored.UsageSource);
         Assert.Equal(TokenUsageVocabulary.PolicyV1, restored.UsagePolicyVersion);
-    }
-
-    /// <summary>
-    /// GetByAttemptIdAsync returns steps for the given attempt ordered by StepOrder ascending,
-    /// excluding steps from other attempts.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetByAttemptIdAsync_ReturnsStepsOrderedByStepOrder()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new GenerationStepRepository(db);
-        var attemptId = await SeedAttemptAsync(db);
-        var otherAttemptId = await SeedAttemptAsync(db);
-
-        // Insert in reverse order so ordering is non-trivial
-        await repo.InsertAsync(MakeStep(attemptId, GenerationStepType.FinalTest));
-        await repo.InsertAsync(MakeStep(attemptId, GenerationStepType.Scenario));
-        await repo.InsertAsync(MakeStep(otherAttemptId, GenerationStepType.Scenario));
-
-        var steps = await repo.GetByAttemptIdAsync(attemptId);
-
-        Assert.Equal(2, steps.Count);
-        // Scenario (int value 1) < FinalTest (int value 10) — StepOrder = (int)StepType
-        Assert.True((int)steps[0].StepType <= (int)steps[1].StepType);
-    }
-
-    /// <summary>
-    /// GetByStepTypeAsync returns the step matching the given attempt ID and step type.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetByStepTypeAsync_FindsStepByType()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new GenerationStepRepository(db);
-        var attemptId = await SeedAttemptAsync(db);
-
-        await repo.InsertAsync(MakeStep(attemptId, GenerationStepType.Scenario));
-        await repo.InsertAsync(MakeStep(attemptId, GenerationStepType.FinalTest));
-
-        var step = await repo.GetByStepTypeAsync(attemptId, GenerationStepType.FinalTest);
-
-        Assert.NotNull(step);
-        Assert.Equal(GenerationStepType.FinalTest, step!.StepType);
-        Assert.Equal(attemptId, step.GenerationAttemptId);
     }
 
     /// <summary>
@@ -134,37 +85,6 @@ public sealed class GenerationStepRepositoryTests
         await repo.BulkInsertAsync(steps);
 
         Assert.Equal(3, await db.GenerationSteps.CountAsync());
-    }
-
-    /// <summary>
-    /// GetAverageTokensByStepTypeAsync computes the per-step-type average token count
-    /// across all attempts in the experiment run, keyed by GenerationStepType enum.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetAverageTokensByStepTypeAsync_ReturnsAveragePerStepType()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new GenerationStepRepository(db);
-
-        // Two attempts in the same experiment run
-        var (runId, attempt1) = await SeedGraphAsync(db);
-        var (_, attempt2) = await SeedAttemptInRunAsync(db, runId);
-
-        // Scenario: 100 + 200 tokens across the two attempts → average 150
-        // FinalTest: only on attempt 1 → average 400
-        await repo.BulkInsertAsync([
-            MakeStep(attempt1, GenerationStepType.Scenario, tokens: 100),
-            MakeStep(attempt1, GenerationStepType.FinalTest, tokens: 400),
-            MakeStep(attempt2, GenerationStepType.Scenario, tokens: 200)
-        ]);
-
-        var averages = await repo.GetAverageTokensByStepTypeAsync(runId);
-
-        Assert.Equal(150, averages[GenerationStepType.Scenario]);
-        Assert.Equal(400, averages[GenerationStepType.FinalTest]);
     }
 
     // ─── Infrastructure ───────────────────────────────────────────────────────

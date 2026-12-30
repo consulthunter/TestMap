@@ -10,8 +10,7 @@ namespace TestMap.UnitTests.Persistence;
 
 /// <summary>
 /// Tests for <see cref="InvocationRepository"/> using an in-memory SQLite database.
-/// A call keeps its row as long as (MemberId, InvokedMemberId, FullString, Location) stay the same, also when
-/// something else about it changes.
+/// A call keeps its row as long as (MemberId, InvokedMemberId, FullString, Location) stay the same.
 /// </summary>
 public sealed class InvocationRepositoryTests
 {
@@ -48,33 +47,8 @@ public sealed class InvocationRepositoryTests
     }
 
     /// <summary>
-    /// The content hash has the resolution status in it. A call that differs only in that keeps its row, and the row
-    /// gets the new values.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task SaveAllAsync_SameMemberAndLocationButDifferentHash_UpdatesInPlace()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new InvocationRepository(db);
-        await repo.SaveAllAsync([MakeInvocation(memberId: 3, line: 30, isAssertion: false, resolutionStatus: "Resolved")]);
-        var original = await db.Invocations.AsNoTracking().SingleAsync();
-
-        var changed = MakeInvocation(memberId: 3, line: 30, isAssertion: true, resolutionStatus: "Unresolved");
-        await repo.SaveAllAsync([changed]);
-
-        var row = await db.Invocations.AsNoTracking().SingleAsync();
-        Assert.Equal(original.Id, row.Id);
-        Assert.True(row.IsAssertion);
-        Assert.Equal("Unresolved", row.ResolutionStatus);
-        Assert.Equal(changed.ContentHash, row.ContentHash);
-    }
-
-    /// <summary>
     /// Until #113, each call was looked up in the whole table and saved on its own. The rows have to be the same, with
-    /// the same ids: for new calls, for the same ones again, and for calls that come twice, changed or without a target.
+    /// the same ids: for new calls, for the same ones again, and for calls that come twice, end elsewhere or have no target.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
@@ -143,54 +117,6 @@ public sealed class InvocationRepositoryTests
         Assert.Equal(0, await db.Invocations.CountAsync());
     }
 
-    /// <summary>
-    /// GetByContentHashAsync finds the invocation whose ContentHash matches and returns null
-    /// for a hash with no corresponding row.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetByContentHashAsync_FindsMatchingInvocation()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new InvocationRepository(db);
-
-        var model = MakeInvocation(memberId: 4, line: 40);
-        await repo.SaveAllAsync([model]);
-
-        var found = await repo.GetByContentHashAsync(model.ContentHash);
-        var notFound = await repo.GetByContentHashAsync("no-such-hash");
-
-        Assert.NotNull(found);
-        Assert.Equal(model.ContentHash, found!.ContentHash);
-        Assert.Null(notFound);
-    }
-
-    /// <summary>
-    /// GetAllAsync returns all persisted invocations as domain models.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetAllAsync_ReturnsAllInvocations()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new InvocationRepository(db);
-
-        await repo.SaveAllAsync(
-        [
-            MakeInvocation(memberId: 1, line: 1),
-            MakeInvocation(memberId: 2, line: 2),
-            MakeInvocation(memberId: 3, line: 3)
-        ]);
-
-        var all = await repo.GetAllAsync();
-
-        Assert.Equal(3, all.Count);
-    }
-
     // ─── Infrastructure ───────────────────────────────────────────────────────
 
     /// <summary>How each call was saved until #113, word for word.</summary>
@@ -213,21 +139,9 @@ public sealed class InvocationRepositoryTests
 
         if (existing != null)
         {
-            if (existing.ContentHash != model.ContentHash ||
-                existing.IsAssertion != model.IsAssertion ||
-                existing.ResolutionStatus != model.ResolutionStatus ||
-                existing.TargetSymbol != model.TargetSymbol ||
-                existing.SyntaxKind != model.SyntaxKind ||
-                existing.CallerMemberSymbol != model.CallerMemberSymbol ||
-                existing.CallerFilePath != model.CallerFilePath)
+            if (existing.ContentHash != model.ContentHash)
             {
                 existing.ContentHash = model.ContentHash;
-                existing.IsAssertion = model.IsAssertion;
-                existing.ResolutionStatus = model.ResolutionStatus;
-                existing.TargetSymbol = model.TargetSymbol;
-                existing.SyntaxKind = model.SyntaxKind;
-                existing.CallerMemberSymbol = model.CallerMemberSymbol;
-                existing.CallerFilePath = model.CallerFilePath;
                 await db.SaveChangesAsync();
             }
 
@@ -247,13 +161,7 @@ public sealed class InvocationRepositoryTests
             new Location(line, column, line + random.Next(0, 2), random.Next(10, 12)),
             memberId: random.Next(1, 7),
             invokedMemberId: random.Next(0, 4) is var target and > 0 ? target : null,
-            isAssertion: random.Next(0, 2) == 0,
-            fullString: random.Next(0, 2) == 0 ? "a.B()" : "a.b()",
-            resolutionStatus: random.Next(0, 2) == 0 ? "Resolved" : "UnresolvedTarget",
-            targetSymbol: random.Next(0, 2) == 0 ? "T.B()" : "T.C()",
-            syntaxKind: "InvocationExpression",
-            callerMemberSymbol: random.Next(0, 2) == 0 ? "One" : "Two",
-            callerFilePath: random.Next(0, 2) == 0 ? "/src/One.cs" : "/src/Two.cs");
+            fullString: random.Next(0, 2) == 0 ? "a.B()" : "a.b()");
     }
 
     private static async Task<List<string>> ReadRowsAsync(TestMapDbContext db)
@@ -263,8 +171,7 @@ public sealed class InvocationRepositoryTests
 
     private static string Describe(InvocationEntity x)
     {
-        return string.Join('|', x.Id, x.MemberId, x.InvokedMemberId, x.IsAssertion, x.FullString, x.Location,
-            x.ResolutionStatus, x.TargetSymbol, x.SyntaxKind, x.CallerMemberSymbol, x.CallerFilePath, x.ContentHash);
+        return string.Join('|', x.Id, x.MemberId, x.InvokedMemberId, x.FullString, x.Location, x.ContentHash);
     }
 
     private static async Task<TestMapDbContext> CreateDbAsync(SqliteConnection connection)
@@ -275,25 +182,12 @@ public sealed class InvocationRepositoryTests
         return db;
     }
 
-    /// <summary>
-    /// InvocationModel.ContentHash is computed from MemberId, InvokedMemberId, StartLineNumber,
-    /// BodyStartPosition, FullString, ResolutionStatus, TargetSymbol, SyntaxKind.
-    /// Varying <paramref name="line"/> or <paramref name="resolutionStatus"/> changes the hash.
-    /// </summary>
-    private static InvocationModel MakeInvocation(
-        int memberId,
-        int line,
-        bool isAssertion = false,
-        string resolutionStatus = "Resolved") =>
-        new InvocationModel(
-            location: new Location(line, 0, line, 10),
+    private static InvocationModel MakeInvocation(int memberId, int line)
+    {
+        return new InvocationModel(
+            new Location(line, 0, line, 10),
             memberId: memberId,
             invokedMemberId: memberId + 100,
-            isAssertion: isAssertion,
-            fullString: $"obj.Method({line})",
-            resolutionStatus: resolutionStatus,
-            targetSymbol: "Method",
-            syntaxKind: "InvocationExpression",
-            callerMemberSymbol: "Caller",
-            callerFilePath: "/src/File.cs");
+            fullString: $"obj.Method({line})");
+    }
 }

@@ -401,7 +401,6 @@ public class MapCoverageService(
         IDictionary<string, string[]> fileLinesCache)
     {
         var gaps = new List<CoverageGapModel>();
-        var memberContentHash = memberModel.ContentHash;
         filePathById.TryGetValue(fileId, out var filePath);
 
         foreach (var line in memberCoverage.Lines)
@@ -415,13 +414,11 @@ public class MapCoverageService(
                 CoverageReportId = coverageReportId,
                 LineNumber = line.Number,
                 Hits = line.Hits,
-                IsBranch = IsBranchLine(line),
                 ConditionCoverage = line.ConditionCoverage,
                 GapKind = isPartialBranch
                     ? CoverageGapKind.PartialBranch
                     : CoverageGapKind.UncoveredLine,
                 SourceText = ResolveSourceText(filePath, line.Number, fileLinesCache),
-                MemberContentHash = memberContentHash
             });
         }
 

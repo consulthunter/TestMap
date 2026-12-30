@@ -226,10 +226,7 @@ public sealed class RoslynSourceTestTraceService : IRoslynSourceTestTraceService
             {
                 StepIndex = index,
                 FromMemberId = path[index],
-                ToMemberId = path[index + 1],
-                RelationshipKind = "calls",
-                EdgeSource = "Roslyn",
-                Summary = $"Roslyn trace step {index}: member {path[index]} -> member {path[index + 1]}."
+                ToMemberId = path[index + 1]
             });
 
         return steps;

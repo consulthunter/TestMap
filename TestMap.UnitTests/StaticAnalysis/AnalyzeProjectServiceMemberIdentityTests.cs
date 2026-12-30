@@ -362,7 +362,6 @@ public sealed class AnalyzeProjectServiceMemberIdentityTests
             new FileRepository(db),
             new ObjectRepository(db),
             new MemberRepository(db),
-            new MemberRelationshipRepository(db),
             new InvocationRepository(db),
             workspace,
             mappingService,

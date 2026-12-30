@@ -18,7 +18,6 @@ public class GenerationStepEntity
     public int? TokensUsed { get; set; }
     public bool Success { get; set; }
     public string ErrorMessage { get; set; } = string.Empty;
-    public string ValidationResult { get; set; } = string.Empty;
     public int? InputTokens { get; set; }
     public int? OutputTokens { get; set; }
     public string UsageStatus { get; set; } = TokenUsageVocabulary.Missing;

@@ -38,7 +38,7 @@ public sealed class ObjectCoverageRepositoryTests
         };
 
         var id = await repository.InsertOrUpdateAsync(model, objectId: null, coverageReportId: 9);
-        var inserted = await repository.GetByIdAsync(id);
+        var inserted = await db.ObjectCoverages.AsNoTracking().SingleAsync(x => x.Id == id);
 
         Assert.NotNull(inserted);
         Assert.Null(inserted!.ObjectId);

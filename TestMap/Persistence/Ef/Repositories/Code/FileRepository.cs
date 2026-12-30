@@ -19,18 +19,6 @@ public class FileRepository
         return entities.Select(e => e.ToDomain()).ToList();
     }
 
-    public async Task<FileModel?> GetByIdAsync(int id)
-    {
-        var entity = await _context.Files.FindAsync(id);
-        return entity?.ToDomain();
-    }
-
-    public async Task<FileModel?> GetByContentHashAsync(string contentHash)
-    {
-        var entity = await _context.Files.FirstOrDefaultAsync(p => p.ContentHash == contentHash);
-        return entity?.ToDomain();
-    }
-
     public async Task<int> InsertOrUpdateAsync(FileModel model)
     {
         var existing = await _context.Files.FirstOrDefaultAsync(x => x.ContentHash == model.ContentHash);

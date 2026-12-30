@@ -27,15 +27,4 @@ public class ToolAttemptGeneratedTestRepository
         _context.ToolAttemptGeneratedTests.AddRange(entities);
         await _context.SaveChangesAsync(ct);
     }
-
-    public async Task<List<ToolAttemptGeneratedTest>> GetByAttemptIdAsync(
-        int toolAttemptId,
-        CancellationToken ct = default)
-    {
-        var entities = await _context.ToolAttemptGeneratedTests
-            .AsNoTracking()
-            .Where(x => x.ToolAttemptId == toolAttemptId)
-            .ToListAsync(ct);
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
 }

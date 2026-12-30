@@ -1,8 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using TestMap.Persistence.Ef;
 
 namespace TestMap.UnitTests.Persistence;
@@ -63,6 +61,9 @@ public sealed class TestMapDatabaseInitializerTests : IDisposable
     [InlineData("made by TestMap 3", "20260430213345_InitialCreate", "20261027194534_AddCandidateBaselines")]
     [InlineData("made by an early build of TestMap 4", "20260430213345_InitialCreate",
         "20261227181927_RemoveRiskAndFlakyScoring")]
+    [InlineData("made by an early build of TestMap 4", "20261227195327_Version4Layout")]
+    [InlineData("made by an early build of TestMap 4", "20261227195327_Version4Layout",
+        "20261229212425_RemovePromptLabels", "20261229214049_TestDetection", "20261230010401_LookupIndexes")]
     [InlineData("wasn't made by TestMap")]
     public async Task InitializeAsync_OnADatabaseItDidNotMake_RefusesAndChangesNothing(
         string expected,
@@ -117,38 +118,6 @@ public sealed class TestMapDatabaseInitializerTests : IDisposable
         Assert.True(File.Exists(path));
     }
 
-    /// <summary>A database of an earlier build of version 4 keeps its rows and loses only the columns nothing uses.</summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task InitializeAsync_OnAnEarlierVersion4Database_RemovesPromptLabelsAndKeepsTheRows()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = CreateDbContext(connection);
-        await db.GetService<IMigrator>().MigrateAsync(TestMapDatabaseInitializer.Version4Layout);
-        await ExecuteAsync(connection,
-            """
-            PRAGMA foreign_keys = OFF;
-            INSERT INTO members (id, object_id, name, kind, modifiers, attributes, doc_string, full_string, is_test_member,
-                is_generated, test_categories, test_intent, test_metadata_source, test_metadata_prompt_version,
-                start_line_number, body_start_position, end_line_number, body_end_position, content_hash)
-            VALUES (7, 3, 'Adds', 'method', '[]', '["[Fact]"]', '', 'void Adds() { }', 1, 0, '["PropertyTest"]', 'Tests adds',
-                'deterministic', 'v1', 1, 2, 3, 4, 'hash');
-            PRAGMA foreign_keys = ON;
-            """);
-
-        await new TestMapDatabaseInitializer().InitializeAsync(db);
-
-        var member = await db.Members.SingleAsync();
-        Assert.Equal(7, member.Id);
-        Assert.Equal(["[Fact]"], member.Attributes);
-        Assert.True(member.IsTestMember);
-        foreach (var table in new[] { "members", "candidate_methods", "candidate_inventory" })
-            Assert.DoesNotContain(await ReadColumnsAsync(connection, table), x =>
-                x.Contains("intent") || x.Contains("categories") || x.Contains("test_metadata") ||
-                x.Contains("type_construction") || x.Contains("candidate_metadata"));
-    }
-
     /// <summary>The initializer looks for the first migration by its name.</summary>
     [Fact]
     [Trait("Category", "Unit")]
@@ -166,18 +135,6 @@ public sealed class TestMapDatabaseInitializerTests : IDisposable
     }
 
     // ─── Infrastructure ───────────────────────────────────────────────────────
-
-    private static async Task<List<string>> ReadColumnsAsync(SqliteConnection connection, string table)
-    {
-        await using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT name FROM pragma_table_info('{table}');";
-        await using var reader = await command.ExecuteReaderAsync();
-        var columns = new List<string>();
-        while (await reader.ReadAsync()) columns.Add(reader.GetString(0));
-
-        Assert.NotEmpty(columns);
-        return columns;
-    }
 
     private async Task<string> CreateFileAsync(params string[] migrations)
     {

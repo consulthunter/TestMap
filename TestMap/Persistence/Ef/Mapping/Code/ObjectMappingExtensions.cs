@@ -15,7 +15,6 @@ public static class ObjectMappingExtensions
             Namespace = model.Namespace,
             Attributes = model.Attributes,
             Modifiers = model.Modifiers,
-            DocString = model.DocString,
             FullString = model.FullString,
             IsTestObject = model.IsTestObject,
             TestFramework = model.TestFramework,
@@ -34,7 +33,6 @@ public static class ObjectMappingExtensions
             entity.Namespace,
             entity.Name,
             entity.Kind,
-            entity.DocString,
             entity.FullString,
             entity.IsTestObject,
             entity.TestFramework

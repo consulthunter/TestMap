@@ -22,38 +22,6 @@ public class ExperimentRunRepository
         return entity?.ToDomain();
     }
 
-    public async Task<ExperimentRun?> GetWithCandidatesAsync(int id, CancellationToken cancellationToken = default)
-    {
-        var entity = await _context.ExperimentRuns
-            .AsNoTracking()
-            .Include(e => e.CandidateMethods)
-            .FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
-        return entity?.ToDomain();
-    }
-
-    public async Task<List<ExperimentRun>> GetByProjectIdAsync(int projectId,
-        CancellationToken cancellationToken = default)
-    {
-        var entities = await _context.ExperimentRuns
-            .AsNoTracking()
-            .Where(e => e.ProjectId == projectId)
-            .OrderByDescending(e => e.StartTime)
-            .ToListAsync(cancellationToken);
-
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
-
-    public async Task<List<ExperimentRun>> GetActiveExperimentsAsync(CancellationToken cancellationToken = default)
-    {
-        var entities = await _context.ExperimentRuns
-            .AsNoTracking()
-            .Where(e => e.EndTime == null)
-            .OrderByDescending(e => e.StartTime)
-            .ToListAsync(cancellationToken);
-
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
-
     public async Task<int> InsertAsync(ExperimentRun run, CancellationToken cancellationToken = default)
     {
         var entity = run.ToEntity();

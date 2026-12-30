@@ -65,13 +65,11 @@ public static class GenerationAttemptMappingExtensions
             GenerationSteps = entity.GenerationSteps?.Select(x => x.ToDomain()).ToList() ?? new List<GenerationStep>(),
             TestExecution = entity.TestExecution?.ToDomain(),
             PatchJson = entity.PatchJson,
-            RepairPatchJson = entity.RepairPatchJson,
             PatchApplicationOutcome = entity.PatchApplicationOutcome,
             AppliedUsingCount = entity.AppliedUsingCount,
             AppliedHelperCount = entity.AppliedHelperCount,
             ModifiedFilePath = entity.ModifiedFilePath,
             ModifiedFileContents = entity.ModifiedFileContents,
-            ModifiedFileSha256 = entity.ModifiedFileSha256,
             BaseCommit = entity.BaseCommit,
             WorkspaceIntegrityStatus = entity.WorkspaceIntegrityStatus
         };
@@ -120,13 +118,11 @@ public static class GenerationAttemptMappingExtensions
             ErrorMessage = ResolvePersistedErrorMessage(attempt) ?? string.Empty,
             AccessPathJson = attempt.AccessPathJson,
             PatchJson = attempt.PatchJson,
-            RepairPatchJson = attempt.RepairPatchJson,
             PatchApplicationOutcome = attempt.PatchApplicationOutcome,
             AppliedUsingCount = attempt.AppliedUsingCount,
             AppliedHelperCount = attempt.AppliedHelperCount,
             ModifiedFilePath = attempt.ModifiedFilePath,
             ModifiedFileContents = attempt.ModifiedFileContents,
-            ModifiedFileSha256 = attempt.ModifiedFileSha256,
             BaseCommit = attempt.BaseCommit,
             WorkspaceIntegrityStatus = attempt.WorkspaceIntegrityStatus
         };

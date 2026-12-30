@@ -14,13 +14,11 @@ public static class CoverageGapMappingExtensions
             CoverageReportId = entity.CoverageReportId,
             LineNumber = entity.LineNumber,
             Hits = entity.Hits,
-            IsBranch = entity.IsBranch,
             ConditionCoverage = entity.ConditionCoverage,
             GapKind = Enum.TryParse<CoverageGapKind>(entity.GapKind, out var gapKind)
                 ? gapKind
                 : CoverageGapKind.UncoveredLine,
             SourceText = entity.SourceText,
-            MemberContentHash = entity.MemberContentHash
         };
     }
 
@@ -33,11 +31,9 @@ public static class CoverageGapMappingExtensions
             CoverageReportId = model.CoverageReportId,
             LineNumber = model.LineNumber,
             Hits = model.Hits,
-            IsBranch = model.IsBranch,
             ConditionCoverage = model.ConditionCoverage,
             GapKind = model.GapKind.ToString(),
             SourceText = model.SourceText,
-            MemberContentHash = model.MemberContentHash
         };
     }
 }

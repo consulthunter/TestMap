@@ -34,8 +34,6 @@ public static class TestExecutionMappingExtensions
             MutationScoreAfter = entity.MutationScoreAfter,
             MutationScoreImprovement = entity.MutationScoreDelta,
             Classification = classification,
-            ClassificationReason = entity.ClassificationReason,
-            ValidationResultJson = entity.ValidationResultJson,
             FailureKind = failureKind,
             CompilationErrors = EmptyToNull(entity.CompilationErrors),
             RuntimeErrors = EmptyToNull(entity.RuntimeErrors),
@@ -49,7 +47,6 @@ public static class TestExecutionMappingExtensions
                 new[] { entity.CompilationErrors, entity.RuntimeErrors, entity.AssertionErrors }
                     .Where(x => !string.IsNullOrWhiteSpace(x))),
             ExecutionTimeMs = entity.ExecutionTimeMs,
-            ExecutedAt = entity.ExecutionTime
         };
     }
 
@@ -102,9 +99,6 @@ public static class TestExecutionMappingExtensions
             MutationScoreAfter = execution.MutationScoreAfter,
             MutationScoreDelta = execution.MutationScoreImprovement,
             TestClassification = classification.ToString(),
-            ClassificationReason = execution.ClassificationReason,
-            ValidationResultJson = execution.ValidationResultJson,
-            ExecutionTime = execution.ExecutedAt == default ? DateTime.UtcNow : execution.ExecutedAt,
             StructuredErrors = SerializeStructuredErrors(execution)
         };
     }

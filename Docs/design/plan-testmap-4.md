@@ -310,9 +310,10 @@ rows, and another 53 columns hold an id that nothing checks.** Of the 34 tables,
   compared with them in memory, and all are saved together. Choosing methods reads all calls once, not three times
   for each method. Searches by member, by called member and by report have an index. Where two example tests are
   equally good, the one whose call was saved first is still taken.
-- **What nothing reads** ([#114](https://github.com/consulthunter/testmap/issues/114)): one table and at least 38
-  columns. Two of them hold Stryker's whole report and are more than half of a made-up study's database. The report
-  becomes a file.
+- **What nothing reads** ([#114](https://github.com/consulthunter/testmap/issues/114)), built. One table and 31
+  columns are gone, and most of what was saved twice. Two of the columns held Stryker's whole report and were more than
+  half of a made-up study's database. The report is a compressed file of the run now. Columns that nothing reads and that
+  stay are listed with a reason in [the database page](../reference/database.md#columns-that-nothing-reads).
 - **Types told apart** ([#115](https://github.com/consulthunter/testmap/issues/115)). `Result` and `Result<T>` in one
   file share a row today.
 - **Links and doubles** ([#116](https://github.com/consulthunter/testmap/issues/116)). Every id is a checked link,

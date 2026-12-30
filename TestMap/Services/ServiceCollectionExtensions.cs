@@ -201,7 +201,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<FileRepository>();
         services.AddScoped<ObjectRepository>();
         services.AddScoped<MemberRepository>();
-        services.AddScoped<MemberRelationshipRepository>();
         services.AddScoped<InvocationRepository>();
         services.AddScoped<CodeMetricRepository>();
         services.AddScoped<CoverageReportRepository>();

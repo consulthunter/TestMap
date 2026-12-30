@@ -5,6 +5,7 @@ using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.AgentTools;
+using TestMap.Persistence.Ef.Mapping.AgentTools;
 
 namespace TestMap.UnitTests.AgentTools;
 
@@ -37,11 +38,11 @@ public sealed class ToolAttemptRepositoryTests
     }
 
     /// <summary>
-    /// GetByIdAsync returns a domain model that round-trips the same field values as inserted.
+    /// A saved attempt has the same field values when it is read back.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task GetByIdAsync_AfterInsert_RoundTripsDomainFields()
+    public async Task InsertAsync_RoundTripsDomainFields()
     {
         // Arrange
         await using var connection = new SqliteConnection("Data Source=:memory:");
@@ -56,7 +57,7 @@ public sealed class ToolAttemptRepositoryTests
         var id = await repo.InsertAsync(attempt);
 
         // Act
-        var retrieved = await repo.GetByIdAsync(id);
+        var retrieved = (await db.ToolAttempts.AsNoTracking().SingleAsync(x => x.Id == id)).ToDomain();
 
         // Assert
         Assert.NotNull(retrieved);
@@ -84,7 +85,7 @@ public sealed class ToolAttemptRepositoryTests
         attempt.UsagePolicyVersion = TokenUsageVocabulary.PolicyV1;
 
         var id = await repo.InsertAsync(attempt);
-        var restored = await repo.GetByIdAsync(id);
+        var restored = (await db.ToolAttempts.AsNoTracking().SingleAsync(x => x.Id == id)).ToDomain();
 
         Assert.NotNull(restored);
         Assert.Equal(TokenUsageVocabulary.CompleteReported, restored!.UsageStatus);
@@ -115,66 +116,9 @@ public sealed class ToolAttemptRepositoryTests
 
         // Assert
         db.ChangeTracker.Clear();
-        var updated = await repo.GetByIdAsync(id);
+        var updated = (await db.ToolAttempts.AsNoTracking().SingleAsync(x => x.Id == id)).ToDomain();
         Assert.Equal(ToolRunStatus.Running, updated!.RunStatus);
         Assert.Equal("codex", updated.ToolId); // unchanged
-    }
-
-    /// <summary>
-    /// GetByCandidateAsync returns attempts for the right candidate ordered by StartedAt.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetByCandidateAsync_ReturnsCorrectAttemptsOrderedByStartedAt()
-    {
-        // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new ToolAttemptRepository(db);
-        var (run1Id, candidate1Id) = await SeedExperimentGraphAsync(db);
-        var (run2Id, candidate2Id) = await SeedExperimentGraphAsync(db);
-
-        await repo.InsertAsync(MakeAttempt(run1Id, candidate1Id,
-            startedAt: new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc)));
-        await repo.InsertAsync(MakeAttempt(run1Id, candidate1Id,
-            startedAt: new DateTime(2026, 6, 1, 8, 0, 0, DateTimeKind.Utc)));
-        await repo.InsertAsync(MakeAttempt(run2Id, candidate2Id)); // different candidate
-
-        // Act
-        var results = await repo.GetByCandidateAsync(candidate1Id);
-
-        // Assert
-        Assert.Equal(2, results.Count);
-        Assert.True(results[0].StartedAt <= results[1].StartedAt, "Results should be ordered by StartedAt asc");
-        Assert.All(results, a => Assert.Equal(candidate1Id, a.CandidateMethodId));
-    }
-
-    /// <summary>
-    /// GetByExperimentRunAsync returns only attempts belonging to the given run.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetByExperimentRunAsync_ReturnsOnlyAttemptsForThatRun()
-    {
-        // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new ToolAttemptRepository(db);
-        var (run1Id, candidate1Id) = await SeedExperimentGraphAsync(db);
-        var (run2Id, candidate2Id) = await SeedExperimentGraphAsync(db);
-
-        await repo.InsertAsync(MakeAttempt(run1Id, candidate1Id));
-        await repo.InsertAsync(MakeAttempt(run1Id, candidate1Id));
-        await repo.InsertAsync(MakeAttempt(run2Id, candidate2Id)); // belongs to run2
-
-        // Act
-        var results = await repo.GetByExperimentRunAsync(run1Id);
-
-        // Assert
-        Assert.Equal(2, results.Count);
-        Assert.All(results, a => Assert.Equal(run1Id, a.ExperimentRunId));
     }
 
     /// <summary>
@@ -205,7 +149,7 @@ public sealed class ToolAttemptRepositoryTests
 
         // Assert
         db.ChangeTracker.Clear();
-        var updated = await repo.GetByIdAsync(attempt.Id);
+        var updated = (await db.ToolAttempts.AsNoTracking().SingleAsync(x => x.Id == attempt.Id)).ToDomain();
         Assert.Equal(ToolRunStatus.Completed, updated!.RunStatus);
         Assert.Equal(5, updated.ChangedFilesCount);
         Assert.Equal(120.5, updated.ElapsedSeconds);

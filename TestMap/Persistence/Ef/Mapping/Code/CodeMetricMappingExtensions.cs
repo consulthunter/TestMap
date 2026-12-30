@@ -19,19 +19,4 @@ public static class CodeMetricMappingExtensions
             ExecutableLinesOfCode = model.ExecutableLinesOfCode
         };
     }
-
-    public static CodeMetricsModel ToDomain(this CodeMetricEntity model)
-    {
-        return new CodeMetricsModel(
-            model.EntityType,
-            model.Id,
-            model.EntityId,
-            model.MaintainabilityIndex,
-            model.CyclomaticComplexity,
-            model.ClassCoupling,
-            model.DepthOfInheritance,
-            model.SourceLinesOfCode,
-            model.ExecutableLinesOfCode
-        );
-    }
 }

@@ -96,49 +96,6 @@ public sealed class TestSmellRepositoryTests
         Assert.Equal(2, await db.TestSmells.CountAsync());
     }
 
-    /// <summary>
-    /// GetByMemberIdAsync returns only smells associated with the specified MemberId.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetByMemberIdAsync_ReturnsSmellsForMember()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new TestSmellRepository(db);
-
-        await repo.InsertOrUpdateAsync(MakeSmell(projectId: 5, smellId: "A", line: 1, memberId: 10));
-        await repo.InsertOrUpdateAsync(MakeSmell(projectId: 5, smellId: "B", line: 2, memberId: 10));
-        await repo.InsertOrUpdateAsync(MakeSmell(projectId: 5, smellId: "C", line: 3, memberId: 99));
-
-        var memberSmells = await repo.GetByMemberIdAsync(memberId: 10);
-
-        Assert.Equal(2, memberSmells.Count);
-        Assert.All(memberSmells, s => Assert.Equal(10, s.MemberId));
-    }
-
-    /// <summary>
-    /// GetAllAsync returns all persisted smells across all projects and members.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetAllAsync_ReturnsAllSmells()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new TestSmellRepository(db);
-
-        await repo.InsertOrUpdateAsync(MakeSmell(projectId: 6, smellId: "X", line: 100));
-        await repo.InsertOrUpdateAsync(MakeSmell(projectId: 7, smellId: "Y", line: 200));
-        await repo.InsertOrUpdateAsync(MakeSmell(projectId: 8, smellId: "Z", line: 300));
-
-        var all = await repo.GetAllAsync();
-
-        Assert.Equal(3, all.Count);
-    }
-
     // ─── Infrastructure ───────────────────────────────────────────────────────
 
     private static async Task<TestMapDbContext> CreateDbAsync(SqliteConnection connection)

@@ -14,28 +14,6 @@ public class CoverageReportRepository
         _context = context;
     }
 
-    public async Task<List<CoverageReportModel>> GetAllAsync()
-    {
-        var entities = await _context.CoverageReports.ToListAsync();
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
-
-    public async Task<CoverageReportModel?> GetByIdAsync(int id)
-    {
-        var entity = await _context.CoverageReports.FindAsync(id);
-        return entity?.ToDomain();
-    }
-
-    public async Task<CoverageReportModel?> GetLatestByProjectIdAsync(int projectId)
-    {
-        var entity = await _context.CoverageReports
-            .Where(x => x.ProjectId == projectId)
-            .OrderByDescending(x => x.CreatedAt)
-            .FirstOrDefaultAsync();
-
-        return entity?.ToDomain();
-    }
-
     public async Task<int> InsertOrUpdateAsync(CoverageReportModel model, int projectId)
     {
         var existing = await FindExistingAsync(model, projectId);
@@ -91,11 +69,6 @@ public class CoverageReportRepository
         _context.CoverageReports.Add(entity);
         await _context.SaveChangesAsync();
         return entity.Id;
-    }
-
-    public async Task<bool> HasCoverageReportsAsync(int projectId)
-    {
-        return await _context.CoverageReports.AnyAsync(x => x.ProjectId == projectId);
     }
 
     private static bool HasChanged(CoverageReportEntity entity, CoverageReportModel model)

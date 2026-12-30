@@ -14,19 +14,6 @@ public class CodeMetricRepository
         _context = context;
     }
 
-    public async Task<List<CodeMetricsModel>> GetAllAsync()
-    {
-        return await _context.CodeMetrics
-            .Select(x => x.ToDomain())
-            .ToListAsync();
-    }
-
-    public async Task<CodeMetricsModel?> GetByIdAsync(int id)
-    {
-        var entity = await _context.CodeMetrics.FindAsync(id);
-        return entity?.ToDomain();
-    }
-
     // public async Task<CodeMetricsModel?> GetByContentHashAsync(string contentHash)
     // {
     //     var entity = await _context.CodeMetrics.FirstOrDefaultAsync(x => x.ContentHash == contentHash);
