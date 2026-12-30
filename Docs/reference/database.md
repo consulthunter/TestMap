@@ -153,6 +153,11 @@ experiment, of `collect-tests` or `generate-tests`, and the next one replaces on
 - **`TestGroup`:** `subject_name`, with its tests in `candidate_tests`.
 - **`Bug`:** `subject_name`, and `source_member_id` when the method is known.
 
+For a task that looks for [gaps](rules.md#gap), `has_coverage_gap` and `has_mutation_gap` say what the tests of the method
+leave open, and are empty when it wasn't measured. `gap_group` is the group that it counts in, `Coverage` or `Mutation`, and
+empty when it has no gap that was asked for. Such a method has its row too, with the reason. `gap_reason` has both gaps in
+words.
+
 The only task so far works on methods, so every row is a `Method`. The other kinds have a place already, so that a
 new task doesn't make older databases unreadable.
 
@@ -168,8 +173,8 @@ ORDER BY id;
 
 `Analysis/` reads the newest selection where it wants one row for a method.
 
-A saved list of methods is [a file](../CONFIG.md#candidate-cohorts-and-chained-runs). `experiment_runs` has its name and
-its checksum, and both are empty without one.
+Every experiment saves its choice as a list in [a file](../CONFIG.md#candidate-cohorts-and-chained-runs) too, with the
+settings that it was made with. `experiment_runs` has the name and the checksum, and both are empty when nothing was chosen.
 
 ## Attempts
 
@@ -257,9 +262,9 @@ changed before it is saved again doesn't count.
 | `attempts`: `changed_files_count`, `production_files_changed`, `test_files_changed`, `project_files_changed`, `deleted_files_count` | what an agent changed, for the same reason |
 | `attempt_steps`: `step_name`, `status`, `skip_reason`, `started_at`, `ended_at`, `response`, `success`, `error_message`, `input_tokens`, `output_tokens`, `usage_status`, `usage_source`, `usage_policy_version` | what a model answered or an agent did, and what the step used |
 | `attempt_tests`: `test_name` | the name of a test that never became part of its project, and so has no method |
-| `experiment_runs`: `candidate_limit`, `candidate_list`, `candidate_list_sha256`, `materialized_at_utc` | how a run was set up |
+| `experiment_runs`: `candidate_limit`, `materialized_at_utc` | how a run was set up |
 | `experiment_matrix_work_items`: `completed_at`, `effective_profile_json` | when an item was done, and all settings of a model |
-| `candidate_inventory`: `ineligibility_reason`, `context_evidence_summary`, `existing_test_method_name`, `baseline_test_run_id`, `test_state_reason`, `expected_metric_delta`, `metric_guardrail_status`, `metric_selection_reason` | why a method could or couldn't be chosen |
+| `candidate_inventory`: `ineligibility_reason`, `has_coverage_gap`, `has_mutation_gap`, `gap_group`, `gap_reason`, `context_evidence_summary`, `existing_test_method_name`, `baseline_test_run_id`, `test_state_reason`, `expected_metric_delta`, `metric_guardrail_status`, `metric_selection_reason` | why a method could or couldn't be chosen |
 | `members`: `test_detection`, `test_detection_reason` | why something counts as a test |
 | `test_detection_differences`: `test_assembly` | where a test ran that wasn't found |
 | `test_assertion_strengths`: `strength_rules`, `attempt_test_id` | which rules gave the label, and for which attempt |

@@ -11,7 +11,7 @@ which writes it again.
 
 - **Finding tests:** [test](#test), [test-projects](#test-projects), [found-tests](#found-tests)
 - **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [what-to-test](#what-to-test), [coverage-tool](#coverage-tool), [what-to-mutate](#what-to-mutate), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [what-to-mutate-for-a-method](#what-to-mutate-for-a-method), [time-limit](#time-limit), [collection](#collection)
-- **Choosing methods:** [candidate-method](#candidate-method), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test)
+- **Choosing methods:** [candidate-method](#candidate-method), [gap](#gap), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test)
 - **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test)
 - **[Tasks](#tasks):** [add-tests](#add-tests)
 - [Known failure messages](#known-failure-messages)
@@ -336,22 +336,38 @@ An experiment asks these for every repository, after its own tests have run.
 
 1. It is a method of the repository as it was cloned: no constructor or property, no generated code, nothing TestMap added.
 2. It isn't in a test class, a project that holds tests or uses a test framework, or a folder or project named `test` or `tests`.
-3. The run of the repository's own tests measured its line coverage, and that coverage is between `MinCoverageThreshold` and `MaxCoverageThreshold` (0% to 99% by default).
+3. The run of the repository's own tests measured its line coverage or its mutants.
 
-- Only coverage that was matched to exactly this method counts. A method without a measurement is left out; it doesn't count as 0%.
-- With several measurements in the range, the newest one counts.
+- The rule [gap](#gap) says which of them can be chosen.
+- Only coverage that was matched to exactly this method counts. A method without a measurement doesn't count as 0%: its coverage isn't known.
 
-Saved in: `candidate_inventory`, one row for each method that was looked at. Decided by: `CandidateMethodSelector.LoadCoverageCandidatePoolAsync`.
+Saved in: `candidate_inventory`, one row for each method that was looked at. Decided by: `CandidateMethodSelector.LoadProductionMethodsAsync`.
+
+### gap
+
+**What do the tests of a method leave open?**
+
+1. A **coverage gap**, when its measured line coverage is between `MinCoverageThreshold` and `MaxCoverageThreshold` (0% to 99% by default). With several measurements in the range, the newest one counts.
+2. A **mutation gap**, when a test reached one of its mutants and every test still passed, so that the mutant survived. Its line coverage doesn't matter for this one.
+3. Without a gap that `CandidateGaps.Kinds` asks for (`both` by default, `coverage` or `mutation`), the method can't be chosen.
+4. With a coverage gap that was asked for, it counts in the group `Coverage`, also when it has both gaps. Otherwise it counts in the group `Mutation`.
+
+- A mutant that no test reached is no mutation gap. Its line isn't covered, so it shows in the coverage.
+- What wasn't measured is no gap, and the reason says that it wasn't. The mutants of a method weren't measured when none of them was killed, survived, timed out or was left unreached.
+- The newest baseline that has mutants of the method counts, with every report of that run. A mutant that one of its reports killed didn't survive.
+
+Saved in: `candidate_inventory`: `has_coverage_gap`, `has_mutation_gap` (both empty when it wasn't measured), `gap_group` and `gap_reason`. The result files have the first three as `coverage_gap`, `mutation_gap` and `gap_group`. Decided by: `SelectionRules.Gaps`.
 
 ### eligible-method
 
 **Can an experiment choose this method?**
 
-1. No, when no existing test was found for it.
-2. No, when the repository's own tests haven't been run yet.
-3. No, when the existing test isn't in the results of that run.
-4. No, when the existing test didn't pass there.
-5. Otherwise yes.
+1. No, without a [gap](#gap) that the config asks for.
+2. No, when no existing test was found for it.
+3. No, when the repository's own tests haven't been run yet.
+4. No, when the existing test isn't in the results of that run.
+5. No, when the existing test didn't pass there.
+6. Otherwise yes.
 
 - The newest run of the repository's own tests counts, never one that measured an attempt. A test with several cases, such as a theory, passed only when every case passed.
 
@@ -364,7 +380,7 @@ Saved in: `candidate_inventory.is_experiment_eligible`, with the reason in `inel
 1. **Random** (`CandidateCohort.Randomize`, on by default): an order made from the seed and the method's own name, so the same commit always gives the same methods, and a higher limit keeps the ones that were already chosen.
 2. **Otherwise** by the kind of link to their [example](#example-test): `Direct`, `Helper`, `Indirect`, `Possible`, then methods without one. Within each, the order of `CandidateSelectionStrategy` holds.
 
-- The first `CandidateLimit` methods are taken.
+- The first `CandidateLimit` methods are taken. With `CandidateGaps.CoverageMethods` and `MutationMethods`, the first ones of each [group](#gap) are taken instead, as many as these say. A group that is too small isn't filled up with methods of the other one, and the log says how many are missing.
 - A run that uses a saved list of methods (`CandidateCohort.Mode` is `Reuse`) takes the methods of that list, in its order. If one of them can't be chosen, the run stops and says why.
 - Only what the repository's own tests showed counts for the order, never what an attempt measured or wrote.
 
@@ -470,7 +486,7 @@ Saved in: `attempts`: the scores before and after, whose difference is the chang
 1. It compiles (`RequireCompilationSuccess`).
 2. Tests ran (`RequireTestsToRun`).
 3. Every test passes (`RequireAllTestsPass`).
-4. Coverage got better, and by more than `MinCoverageImprovement` (`RequireCoverageImprovement`).
+4. Coverage got better by more than `MinCoverageImprovement`, or the mutation score got better. With `RequireCoverageImprovement` true only coverage counts, and with false this isn't asked.
 
 - Each step can be switched off in the config, under `GenerationConfig.Acceptance`. All are on by default.
 - An experiment keeps no test. There the [outcome](#outcome) counts.
@@ -525,10 +541,10 @@ row of the results, always as `task`.
 **Write a test for a method that its existing tests don't check completely.**
 
 - **Works on:** a method.
-- **Can be chosen:** A method that [candidate-method](#candidate-method) looks at and [eligible-method](#eligible-method) lets through.
+- **Can be chosen:** A method that [candidate-method](#candidate-method) looks at, that has a [gap](#gap), and that [eligible-method](#eligible-method) lets through.
 - **An attempt may change:** Tests: new ones, or more in an existing test class. A model's answer can only add. An agent is told not to remove tests or change unrelated production code, and nothing stops it: the results count the production files it changed.
 - **It succeeded when:** Every test passes, and coverage or the mutation score got better: [outcome](#outcome) in an experiment, and [acceptance](#acceptance) in `generate-tests`.
-- **Settings for choosing that it uses:** `CandidateSelectionStrategy`, `MinCoverageThreshold`, `MaxCoverageThreshold`.
+- **Settings for choosing that it uses:** `CandidateSelectionStrategy`, `MinCoverageThreshold`, `MaxCoverageThreshold`, `CandidateGaps`.
 - **In:** experiments and `generate-tests`.
 
 Decided by: `AddTestsTask`.
@@ -558,7 +574,7 @@ Each group has a version, which goes up when one of its rules decides differentl
 |---|---|
 | Finding tests | `tests-2` |
 | Environment | `environment-7` |
-| Choosing methods | `selection-5` |
-| Results | `outcome-2` |
+| Choosing methods | `selection-6` |
+| Results | `outcome-3` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |
-| The task [add-tests](#add-tests) | `add-tests-1` |
+| The task [add-tests](#add-tests) | `add-tests-2` |

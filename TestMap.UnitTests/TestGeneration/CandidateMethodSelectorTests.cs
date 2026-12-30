@@ -139,12 +139,12 @@ public sealed class CandidateMethodSelectorTests
     }
 
     /// <summary>
-    /// A member with coverage below the configured MinCoverageThreshold is excluded
-    /// from the candidate pool; only members within [min, max] are included.
+    /// A member with coverage below the configured MinCoverageThreshold can't be chosen for its coverage. The selection
+    /// keeps it with that reason.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task SelectAsync_CoverageBelowMinThreshold_ExcludedFromCandidatePool()
+    public async Task SelectAsync_CoverageBelowMinThreshold_IsLeftOutWithItsReason()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -161,7 +161,9 @@ public sealed class CandidateMethodSelectorTests
         var selector = CreateSelector(db);
         var result = await selector.SelectAsync(config);
 
-        Assert.Empty(result);
+        Assert.Equal(
+            "No coverage gap: its line coverage is 10%. No mutation gap: its mutants weren't measured.",
+            Assert.Single(result).LeftOutBecause);
     }
 
     /// <summary>

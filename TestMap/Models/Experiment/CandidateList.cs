@@ -24,6 +24,13 @@ public sealed class CandidateListSelection
     public double MinCoverage { get; set; }
     public double MaxCoverage { get; set; }
 
+    /// <summary>Which gaps a method needed (<see cref="Configuration.GapKinds"/>). Empty when the task doesn't ask for any.</summary>
+    public string? Gaps { get; set; }
+
+    /// <summary>How many methods to take of each group. Empty when they were drawn from all together.</summary>
+    public int? CoverageMethods { get; set; }
+    public int? MutationMethods { get; set; }
+
     /// <summary>The seed of the random order. Empty when the order wasn't random.</summary>
     public int? RandomSeed { get; set; }
 
@@ -41,4 +48,7 @@ public sealed class ListedCandidate
     /// The compiler's id, such as <c>M:App.Runner.Run(System.Int32)</c>. A group of tests or a bug has its name here, and no path.
     /// </summary>
     public string Id { get; set; } = string.Empty;
+
+    /// <summary>The group that a method counted in when it was chosen. Empty when the task doesn't ask for gaps.</summary>
+    public string? Group { get; set; }
 }

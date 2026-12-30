@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
@@ -6,6 +7,7 @@ using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
 using TestMap.Rules;
+using TestMap.Services.Tasks;
 using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
@@ -17,14 +19,15 @@ namespace TestMap.Services.Experiment.Execution;
 public sealed record SavedCandidateList(string Label, string Sha256, CandidateList List);
 
 /// <summary>
-/// Saved lists of what experiments work on. A list is a folder with one file for each repository, so that repositories that run at the
+/// Saved lists of what experiments work on. Every experiment has one, so that a config that changes later can't change what
+/// it works on. A list is a folder with one file for each repository, so that repositories that run at the
 /// same time don't write the same file, and the checksum of a file never changes once it is written.
 /// </summary>
-public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConfig rootConfig)
+public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConfig rootConfig, TaskCatalog? tasks = null)
 {
     public const string DefaultFolderName = "candidate-lists";
 
-    private const int SchemaVersion = 2;
+    private const int SchemaVersion = 3;
 
     private const string Header =
         "# A saved list of what an experiment works on. TestMap writes it once and doesn't change it: see \"Candidate Cohorts\" in Docs/CONFIG.md.\n";
@@ -48,6 +51,8 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
             !config.CandidateCohort.RandomSeed.HasValue)
             config.CandidateCohort.RandomSeed = CandidateCohortConfig.DefaultRandomSeed;
 
+        if (config.CandidateGaps.HasNumbers) config.CandidateLimit = config.CandidateGaps.Total;
+
         if (config.CandidateCohort.Mode != CandidateCohortMode.Disabled &&
             string.IsNullOrWhiteSpace(config.ExperimentSeriesId))
             config.ExperimentSeriesId = config.CandidateCohort.Id?.Trim();
@@ -57,14 +62,16 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
     public void RequireNoList(ExperimentConfig config, string repository, string commit)
     {
         var path = PathOf(config, repository, commit);
-        if (File.Exists(path)) throw AlreadyThere(config, path);
+        if (File.Exists(path)) throw AlreadyThere(NameOf(config), path);
     }
 
+    /// <param name="runName">Names the list of an experiment whose config names none.</param>
     public async Task<SavedCandidateList> CreateAsync(
-        ExperimentConfig config, string repository, string commit, IReadOnlyList<CandidateMethod> methods,
+        ExperimentConfig config, string repository, string commit, IReadOnlyList<CandidateMethod> methods, string runName,
         CancellationToken cancellationToken = default)
     {
-        var name = NameOf(config);
+        var named = config.CandidateCohort.Mode != CandidateCohortMode.Disabled;
+        var name = named ? NameOf(config) : runName;
         if (methods.Count == 0)
             throw new InvalidOperationException(
                 $"The list '{name}' can't be saved, because nothing was chosen.");
@@ -83,7 +90,9 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
             Selection = SelectionOf(config),
             Candidates = await DescribeAsync(methods, cancellationToken)
         };
-        var path = PathOf(config, repository, commit);
+        var path = named
+            ? PathOf(config, repository, commit)
+            : Path.Combine(DefaultFolder, name, FileNameOf(repository, commit));
         var content = Encoding.UTF8.GetBytes(Header + Serializer.Serialize(list));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var unfinished = $"{path}.{Guid.NewGuid():N}.tmp";
@@ -94,7 +103,7 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
         }
         catch (IOException) when (File.Exists(path))
         {
-            throw AlreadyThere(config, path);
+            throw AlreadyThere(name, path);
         }
         finally
         {
@@ -117,16 +126,11 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
 
         var content = await File.ReadAllBytesAsync(path, cancellationToken);
         var list = Parse(content, path);
-        var asked = SelectionOf(config);
         string[] differences =
         [
             .. Difference("the repository", list.Repository, repository, StringComparison.OrdinalIgnoreCase),
             .. Difference("the commit", list.Commit, commit, StringComparison.OrdinalIgnoreCase),
-            .. Difference("Task", list.Selection.Task, asked.Task),
-            .. Difference("CandidateSelectionStrategy", list.Selection.Strategy, asked.Strategy),
-            .. Difference("CandidateLimit", list.Selection.CandidateLimit, asked.CandidateLimit),
-            .. Difference("MinCoverageThreshold", list.Selection.MinCoverage, asked.MinCoverage),
-            .. Difference("MaxCoverageThreshold", list.Selection.MaxCoverage, asked.MaxCoverage)
+            .. DifferencesOf(list.Selection, SelectionOf(config))
         ];
         if (differences.Length > 0)
             throw new InvalidOperationException(
@@ -134,6 +138,55 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
                 "settings, or make a new list.");
 
         return new SavedCandidateList(LabelOf(name, path), Sha256(content), list);
+    }
+
+    /// <summary>
+    /// Reads the list of an experiment that goes on, and checks that the file is as it was and that the config still asks
+    /// for the same.
+    /// </summary>
+    /// <param name="label">The name of the list and its file, as it is saved with the run that started the experiment.</param>
+    /// <param name="sha256">The checksum that is saved with it.</param>
+    /// <returns>The list, or what is wrong with it.</returns>
+    public async Task<(SavedCandidateList? List, string? Problem)> ReadAgainAsync(
+        ExperimentConfig config, string label, string sha256, CancellationToken cancellationToken = default)
+    {
+        var inDefaultFolder = Path.GetFullPath(Path.Combine(DefaultFolder, label));
+        var path = string.IsNullOrWhiteSpace(config.CandidateCohort.Folder)
+            ? inDefaultFolder
+            : Path.GetFullPath(Path.Combine(config.CandidateCohort.Folder, Path.GetFileName(label)));
+        if (!File.Exists(path)) path = inDefaultFolder;
+        if (!File.Exists(path))
+            return (null, $"its list '{label}' isn't there any more. It should be {path}. Put it back");
+
+        var content = await File.ReadAllBytesAsync(path, cancellationToken);
+        if (Sha256(content) != sha256)
+            return (null, $"its list was changed after it started: {path}. Put the original back");
+
+        var list = Parse(content, path);
+        var asked = SelectionOf(config);
+        string[] differences =
+        [
+            .. DifferencesOf(list.Selection, asked),
+            .. Difference("CandidateCohort.RandomSeed", list.Selection.RandomSeed, asked.RandomSeed)
+        ];
+        return differences.Length > 0
+            ? (null, $"it was started with other settings: {string.Join("; ", differences)}. Set them back")
+            : (new SavedCandidateList(label, sha256, list), null);
+    }
+
+    private static string[] DifferencesOf(CandidateListSelection list, CandidateListSelection asked)
+    {
+        return
+        [
+            .. Difference("Task", list.Task, asked.Task),
+            .. Difference("CandidateSelectionStrategy", list.Strategy, asked.Strategy),
+            .. Difference("CandidateGaps.Kinds", list.Gaps ?? "none", asked.Gaps ?? "none"),
+            .. Difference("CandidateGaps.CoverageMethods", list.CoverageMethods, asked.CoverageMethods),
+            .. Difference("CandidateGaps.MutationMethods", list.MutationMethods, asked.MutationMethods),
+            .. Difference<int>("CandidateLimit", list.CandidateLimit, asked.CandidateLimit),
+            .. Difference<double>("MinCoverageThreshold", list.MinCoverage, asked.MinCoverage),
+            .. Difference<double>("MaxCoverageThreshold", list.MaxCoverage, asked.MaxCoverage)
+        ];
     }
 
     private static CandidateList Parse(byte[] content, string path)
@@ -164,6 +217,9 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
 
     private CandidateListSelection SelectionOf(ExperimentConfig config)
     {
+        var gaps = (tasks ?? TaskCatalog.BuiltIn).Get(config.Task).CandidateSettings.Contains(CandidateSetting.Gaps)
+            ? config.CandidateGaps
+            : null;
         return new CandidateListSelection
         {
             Task = config.Task,
@@ -172,6 +228,9 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
             CandidateLimit = config.CandidateLimit,
             MinCoverage = config.MinCoverageThreshold,
             MaxCoverage = config.MaxCoverageThreshold,
+            Gaps = gaps?.Kinds.ToString(),
+            CoverageMethods = gaps?.CoverageMethods,
+            MutationMethods = gaps?.MutationMethods,
             RandomSeed = config.CandidateCohort.Randomize ? config.CandidateCohort.RandomSeed : null,
             Rules = RuleVersions.Selection
         };
@@ -183,7 +242,7 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
         var names = await ListedCandidates.LoadAsync(dbContext, methods, cancellationToken);
         return methods
             .Zip(names, (candidate, name) => name.Id.Length > 0
-                ? name
+                ? new ListedCandidate { Path = name.Path, Id = name.Id, Group = candidate.GapGroup?.ToString() }
                 : throw new InvalidOperationException(
                     $"'{candidate.MethodName}' can't be in a list, because the compiler gave it no id."))
             .ToList();
@@ -192,11 +251,18 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
     private string PathOf(ExperimentConfig config, string repository, string commit)
     {
         var folder = string.IsNullOrWhiteSpace(config.CandidateCohort.Folder)
-            ? Path.Combine(
-                rootConfig.RuntimeConfig.FilePaths.OutputDirPath ?? string.Empty, DefaultFolderName, NameOf(config))
+            ? Path.Combine(DefaultFolder, NameOf(config))
             : config.CandidateCohort.Folder;
+        return Path.GetFullPath(Path.Combine(folder, FileNameOf(repository, commit)));
+    }
+
+    private string DefaultFolder =>
+        Path.Combine(rootConfig.RuntimeConfig.FilePaths.OutputDirPath ?? string.Empty, DefaultFolderName);
+
+    private static string FileNameOf(string repository, string commit)
+    {
         var name = new string(repository.Select(x => char.IsAsciiLetterOrDigit(x) || x is '-' or '.' ? x : '_').ToArray());
-        return Path.GetFullPath(Path.Combine(folder, $"{name.ToLowerInvariant()}@{commit.ToLowerInvariant()}.yaml"));
+        return $"{name.ToLowerInvariant()}@{commit.ToLowerInvariant()}.yaml";
     }
 
     private static string NameOf(ExperimentConfig config)
@@ -216,10 +282,10 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
         return Convert.ToHexStringLower(SHA256.HashData(content));
     }
 
-    private static InvalidOperationException AlreadyThere(ExperimentConfig config, string path)
+    private static InvalidOperationException AlreadyThere(string name, string path)
     {
         return new InvalidOperationException(
-            $"The list '{NameOf(config)}' already has a file for this repository and commit: {path}. Use " +
+            $"The list '{name}' already has a file for this repository and commit: {path}. Use " +
             "CandidateCohort.Mode 'reuse' to work on what it lists, or choose another CandidateCohort.Id.");
     }
 
@@ -229,8 +295,13 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
         return string.Equals(list, run, comparison) ? [] : [$"{what} is '{list}' in the list and '{run}' in this run"];
     }
 
-    private static IEnumerable<string> Difference<T>(string what, T list, T run) where T : IFormattable
+    private static IEnumerable<string> Difference<T>(string what, T? list, T? run) where T : struct, IFormattable
     {
-        return Equals(list, run) ? [] : [FormattableString.Invariant($"{what} is {list} in the list and {run} in this run")];
+        return Equals(list, run) ? [] : [$"{what} is {Describe(list)} in the list and {Describe(run)} in this run"];
+    }
+
+    private static string Describe<T>(T? value) where T : struct, IFormattable
+    {
+        return value?.ToString(null, CultureInfo.InvariantCulture) ?? "not set";
     }
 }

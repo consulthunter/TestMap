@@ -4,6 +4,8 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
+using Serilog;
+using Serilog.Core;
 using TestMap.App;
 using TestMap.Models;
 using TestMap.Models.Code;
@@ -846,7 +848,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         Assert.Contains("4 of the 5 candidate(s)", error.Message);
         Assert.Contains("Target in src/Source/TargetService.cs: No paired existing test", error.Message);
         Assert.Contains("Gone in src/Source/TargetService.cs: it isn't in the code", error.Message);
-        Assert.Contains("Unmeasured in src/Source/TargetService.cs: it has no measured coverage", error.Message);
+        Assert.Contains("Unmeasured in src/Source/TargetService.cs: neither its coverage nor its mutants were measured", error.Message);
         Assert.Contains("DirectTarget in src/Other.cs: it is in another file", error.Message);
         Assert.DoesNotContain("DirectTarget in src/Source", error.Message);
     }
@@ -1142,7 +1144,8 @@ public sealed class MethodSelectionServiceContextMappingTests
     internal static async Task<MethodSelectionService> CreateServiceAsync(
         TestMapDbContext db,
         int? maxIndirectInvocationDepth = null,
-        TaskCatalog? tasks = null)
+        TaskCatalog? tasks = null,
+        ILogEventSink? log = null)
     {
         await RefreshSourceTestMappingsAsync(db);
         var config = new TestMapConfig();
@@ -1182,6 +1185,10 @@ public sealed class MethodSelectionServiceContextMappingTests
             config,
             [new ExistingCandidateSelectionStrategy()]);
 
+        // The project makes its logger itself, together with its log file.
+        if (log != null)
+            typeof(ProjectModel).GetProperty(nameof(ProjectModel.Logger))!.SetValue(
+                project, new LoggerConfiguration().WriteTo.Sink(log).CreateLogger());
         return new MethodSelectionService(
             projectContext,
             db,

@@ -45,7 +45,8 @@ public interface ITaskDefinition
     /// <summary>
     /// Finds everything that the task could work on, best first. For each of them the caller adds what is known about it,
     /// asks <see cref="IneligibilityReason"/>, and draws from the rest. A test needs the method it is measured with, in
-    /// <see cref="CandidateMethod.MemberId"/>.
+    /// <see cref="CandidateMethod.MemberId"/>. What can be ruled out here already gets its reason in
+    /// <see cref="CandidateMethod.LeftOutBecause"/>, so that the selection has it too.
     /// </summary>
     Task<IReadOnlyList<CandidateMethod>> FindCandidatesAsync(
         CandidateSearch search, CancellationToken cancellationToken = default);
@@ -83,7 +84,7 @@ public sealed record TaskChanges(
     IReadOnlyList<string> Constraints);
 
 /// <summary>What a task needs to look for candidates.</summary>
-/// <param name="Methods">Finds methods of production code by their coverage.</param>
+/// <param name="Methods">Finds methods of production code by what their tests leave open.</param>
 public sealed record CandidateSearch(ExperimentConfig Config, TestMapDbContext Database, CandidateMethodSelector Methods);
 
 /// <summary>What the repository's own tests showed about a candidate.</summary>

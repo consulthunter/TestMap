@@ -37,7 +37,21 @@ public class CandidateMethod
     public string SourceCode { get; set; } = string.Empty;
     public string Signature { get; set; } = string.Empty;
     public string? ExistingTestMethodName { get; set; }
-    public double BaselineCoverage { get; set; }
+
+    /// <summary>The line coverage of the method, from 0 to 1. Null when it wasn't measured.</summary>
+    public double? BaselineCoverage { get; set; }
+
+    /// <summary>What the method's tests leave open. Null when the task doesn't ask for that.</summary>
+    public CandidateGaps? Gaps { get; set; }
+
+    /// <summary>The group that it counts in when a number of methods is taken from each. Null without a gap that was asked for.</summary>
+    public GapGroup? GapGroup { get; set; }
+
+    /// <summary>
+    /// Why it can't be chosen, when the task already knows that from looking for candidates. Nothing more is looked up about
+    /// it then. Not saved with it, but as the reason of its row in the selection.
+    /// </summary>
+    public string? LeftOutBecause { get; set; }
     public double ComplexityScore { get; set; }
     public double? MetricDrivenScore { get; set; }
     public double? ExpectedMetricDelta { get; set; }

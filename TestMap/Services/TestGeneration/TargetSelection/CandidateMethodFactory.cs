@@ -18,6 +18,8 @@ internal static class CandidateMethodFactory
             Signature = ExtractMethodSignature(row.FullString, row.Name),
             BaselineCoverage = row.LineRate,
             ComplexityScore = row.Complexity,
+            Gaps = row.Gaps,
+            GapGroup = row.GapGroup,
             SelectionTime = selectionTime,
             MetricDrivenScore = metricScore?.Score,
             ExpectedMetricDelta = metricScore?.ExpectedMetricDelta,

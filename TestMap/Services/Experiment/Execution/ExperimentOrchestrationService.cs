@@ -213,8 +213,9 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         var measuredWith = await _buildTestService.DescribeMeasurementAsync();
         if (config.Resume.Enabled && ConfiguredResumeGroup is { } resumeGroup)
         {
-            await RequireSameTaskAsync(
+            var started = await RequireSameTaskAsync(
                 resumeGroup, GetRepositoryIdentity(), GetCommitHash(), _activeTask, cancellationToken);
+            savedList = await RequireSameListAsync(config, resumeGroup, started, savedList, cancellationToken);
             await RequireSameMeasurementAsync(
                 resumeGroup, GetRepositoryIdentity(), GetCommitHash(), _activeTask, measuredWith, cancellationToken);
         }
@@ -283,9 +284,10 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                     savedList?.List.Candidates,
                     cancellationToken);
 
-            if (config.CandidateCohort.Mode == CandidateCohortMode.Create)
+            // An experiment that found nothing to work on has no list.
+            if (savedList == null && (candidateMethods.Count > 0 || config.CandidateCohort.Mode == CandidateCohortMode.Create))
                 savedList = await _candidateLists.CreateAsync(
-                    config, repositoryIdentity, commitHash, candidateMethods, cancellationToken);
+                    config, repositoryIdentity, commitHash, candidateMethods, experimentRun.Name, cancellationToken);
 
             if (savedList != null)
             {
@@ -444,22 +446,13 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             cancellationToken);
         if (recorded.Count == 0) return [];
 
-        var limit = Math.Max(1, config.CandidateLimit);
-        if (recorded.Count < limit)
-            _context.Project.Logger?.Warning(
-                "Resume group {ResumeGroupId} recorded {Recorded} candidate(s), fewer than the candidate limit of {Limit}. The resumed run keeps the recorded candidates and adds none.",
-                resumeGroupId,
-                recorded.Count,
-                limit);
-
-        var candidates = recorded.Take(limit).ToList();
-        foreach (var candidate in candidates) candidate.Id = 0;
+        foreach (var candidate in recorded) candidate.Id = 0;
 
         _context.Project.Logger?.Information(
             "Resuming group {ResumeGroupId} with its {Count} recorded candidate(s); selection was not repeated.",
             resumeGroupId,
-            candidates.Count);
-        return candidates;
+            recorded.Count);
+        return recorded;
     }
 
     private async Task<Dictionary<int, CandidateMethodContext>> ResolveCandidateContextsAsync(
@@ -501,7 +494,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     /// Stops an experiment that began with another task. Its attempts would be judged by two rules, and compared as if
     /// they had been asked for the same thing.
     /// </summary>
-    internal async Task RequireSameTaskAsync(
+    /// <returns>The run that started the experiment, or null when it hasn't started yet.</returns>
+    internal async Task<ExperimentRun?> RequireSameTaskAsync(
         string resumeGroupId,
         string repositoryIdentity,
         string commitHash,
@@ -511,7 +505,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         var earlier = await _experimentRunRepo.GetFirstOfGroupAsync(
             ExperimentResumeService.BuildResumeGroupKeyPrefixes(resumeGroupId, repositoryIdentity, commitHash),
             cancellationToken);
-        if (earlier == null) return;
+        if (earlier == null) return null;
 
         var problem = earlier.Task != task.Name
             ? $"it was started with the task '{earlier.Task}', and the config now has '{task.Name}'. Set " +
@@ -520,12 +514,49 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 ? $"the task '{task.Name}' has changed since: it is now version {task.Version}. Use the TestMap that " +
                   "started it"
                 : null;
-        if (problem == null) return;
+        if (problem == null) return earlier;
 
+        throw CannotGoOn(resumeGroupId, problem);
+    }
+
+    /// <summary>
+    /// Stops an experiment that would go on with another choice than it started with. Its list has the settings that the
+    /// choice was made with, so a config that changes later can't change a study that has started.
+    /// </summary>
+    /// <param name="started">The run that started the experiment, or null when it hasn't started yet.</param>
+    /// <param name="named">The list that the config names, when it uses one.</param>
+    /// <returns>The list to work on. Null when there is none yet.</returns>
+    internal async Task<SavedCandidateList?> RequireSameListAsync(
+        ExperimentConfig config,
+        string resumeGroupId,
+        ExperimentRun? started,
+        SavedCandidateList? named,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(started?.CandidateList)) return named;
+
+        if (named != null)
+            return named.Sha256 == started.CandidateListSha256
+                ? named
+                : throw CannotGoOn(resumeGroupId,
+                    $"it works on the list '{started.CandidateList}', and the config now names '{named.Label}'. Set " +
+                    "ExperimentConfig.CandidateCohort back");
+        if (config.CandidateCohort.Mode == CandidateCohortMode.Create)
+            throw CannotGoOn(resumeGroupId,
+                $"it already has the list '{started.CandidateList}', and the config asks for a new one. Set " +
+                "ExperimentConfig.CandidateCohort.Mode to 'disabled'");
+
+        var (list, problem) = await _candidateLists.ReadAgainAsync(
+            config, started.CandidateList, started.CandidateListSha256, cancellationToken);
+        return problem == null ? list : throw CannotGoOn(resumeGroupId, problem);
+    }
+
+    private InvalidOperationException CannotGoOn(string resumeGroupId, string problem)
+    {
         problem = $"The experiment '{resumeGroupId}' can't go on, because {problem}. To start again from the beginning, " +
                   "set another ExperimentSeriesId or ResumeRunId.";
         _context.Project.Logger?.Error("{Problem}", problem);
-        throw new InvalidOperationException(problem);
+        return new InvalidOperationException(problem);
     }
 
     /// <summary>
@@ -1271,6 +1302,9 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             Task = experimentRun.Task,
             SubjectKind = candidateMethod.SubjectKind,
             SubjectName = candidateMethod.SubjectName ?? string.Empty,
+            CoverageGap = candidateMethod.Gaps?.Coverage,
+            MutationGap = candidateMethod.Gaps?.Mutation,
+            GapGroup = candidateMethod.GapGroup,
             TargetSelectionStrategy = experimentRun.CandidateSelectionStrategy,
             GenerationApproach = attempt.GenerationApproach,
             MetricsPath = attempt.MetricsPath,
@@ -1519,6 +1553,9 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 Task = experimentRun.Task,
                 SubjectKind = candidateMethod.SubjectKind,
                 SubjectName = candidateMethod.SubjectName ?? string.Empty,
+                CoverageGap = candidateMethod.Gaps?.Coverage,
+                MutationGap = candidateMethod.Gaps?.Mutation,
+                GapGroup = candidateMethod.GapGroup,
                 TargetSelectionStrategy = experimentRun.CandidateSelectionStrategy,
                 GenerationApproach = workItem.Approach,
                 MetricsPath = workItem.MetricsPath,

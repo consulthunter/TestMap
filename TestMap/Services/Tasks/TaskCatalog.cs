@@ -22,6 +22,7 @@ public sealed class TaskCatalog(params IReadOnlyList<ITaskDefinition> tasks)
     {
         var task = Get(config.Task);
         RequireUsable(task, config.NamedCandidateSettings.Select(x => x with { Name = $"ExperimentConfig.{x.Name}" }));
+        config.CandidateGaps.Validate("ExperimentConfig.CandidateGaps");
         return task;
     }
 
@@ -43,10 +44,15 @@ public sealed class TaskCatalog(params IReadOnlyList<ITaskDefinition> tasks)
                 ? [new NamedCandidateSetting(
                     CandidateSetting.SelectionStrategy, "TestingConfig.GenerationConfig.TargetSelection.Strategy")]
                 : Array.Empty<NamedCandidateSetting>(),
+            .. generation.TargetSelection.CandidateGaps.IsNamed
+                ? [new NamedCandidateSetting(
+                    CandidateSetting.Gaps, "TestingConfig.GenerationConfig.TargetSelection.CandidateGaps")]
+                : Array.Empty<NamedCandidateSetting>(),
             .. config.ExperimentConfig.NamedCandidateSettings
-                .Where(x => x.Setting != CandidateSetting.SelectionStrategy)
+                .Where(x => x.Setting == CandidateSetting.CoverageThreshold)
                 .Select(x => x with { Name = $"ExperimentConfig.{x.Name}" })
         ]);
+        generation.TargetSelection.CandidateGaps.Validate("TestingConfig.GenerationConfig.TargetSelection.CandidateGaps");
         return task;
     }
 

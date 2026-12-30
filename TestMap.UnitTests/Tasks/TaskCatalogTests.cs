@@ -15,6 +15,9 @@ public sealed class TaskCatalogTests
     [InlineData("""{ "ExperimentConfig": { "Task": "Strengthen-Test" } }""", "strengthen-test")]
     [InlineData("""{ "ExperimentConfig": { "Task": "add-tests", "MaxCoverageThreshold": 0.5, "CandidateSelectionStrategy": "Existing" } }""",
         "add-tests")]
+    [InlineData("""{ "ExperimentConfig": { "CandidateGaps": { "Kinds": "mutation", "MutationMethods": 5 } } }""", "add-tests")]
+    [InlineData("""{ "ExperimentConfig": { "CandidateGaps": { "Kinds": "both", "CoverageMethods": 5, "MutationMethods": 5 } } }""",
+        "add-tests")]
     public void ForExperiment_FindsTheTaskByItsName(string json, string expected)
     {
         var config = Read(json);
@@ -37,6 +40,21 @@ public sealed class TaskCatalogTests
     [InlineData(RunMode.Experiment,
         """{ "ExperimentConfig": { "Task": "strengthen-test", "CandidateSelectionStrategy": "Existing", "MinCoverageThreshold": 0 } }""",
         "ExperimentConfig.CandidateSelectionStrategy and ExperimentConfig.MinCoverageThreshold")]
+    [InlineData(RunMode.Experiment,
+        """{ "ExperimentConfig": { "Task": "strengthen-test", "CandidateGaps": { "Kinds": "mutation" } } }""",
+        "can't use ExperimentConfig.CandidateGaps")]
+    [InlineData(RunMode.Experiment, """{ "ExperimentConfig": { "CandidateGaps": { "CoverageMethods": 5 } } }""",
+        "ExperimentConfig.CandidateGaps.MutationMethods isn't. Set both, or neither")]
+    [InlineData(RunMode.Experiment, """{ "ExperimentConfig": { "CandidateGaps": { "MutationMethods": 5 } } }""",
+        "ExperimentConfig.CandidateGaps.CoverageMethods isn't. Set both, or neither")]
+    [InlineData(RunMode.Experiment,
+        """{ "ExperimentConfig": { "CandidateGaps": { "Kinds": "coverage", "MutationMethods": 5 } } }""", "there is only one group")]
+    [InlineData(RunMode.Experiment,
+        """{ "ExperimentConfig": { "CandidateGaps": { "Kinds": "mutation", "CoverageMethods": 5, "MutationMethods": 5 } } }""",
+        "there is only one group")]
+    [InlineData(RunMode.GenerateTests,
+        """{ "TestingConfig": { "GenerationConfig": { "TargetSelection": { "CandidateGaps": { "CoverageMethods": 0, "MutationMethods": 5 } } } } }""",
+        "TargetSelection.CandidateGaps.CoverageMethods and")]
     public void Validate_NamesWhatTheTaskCannotDo(RunMode mode, string json, string expected)
     {
         var error = Assert.Throws<InvalidOperationException>(() => _tasks.Validate(Read(json), mode));

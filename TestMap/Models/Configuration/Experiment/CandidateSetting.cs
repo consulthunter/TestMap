@@ -7,7 +7,10 @@ public enum CandidateSetting
     SelectionStrategy,
 
     /// <summary><c>MinCoverageThreshold</c> and <c>MaxCoverageThreshold</c>.</summary>
-    CoverageThreshold
+    CoverageThreshold,
+
+    /// <summary><c>CandidateGaps</c>.</summary>
+    Gaps
 }
 
 /// <param name="Name">The setting as it stands in the config.</param>

@@ -11,8 +11,9 @@ public sealed class ExperimentResultFileRow
     /// 5.0 has the count and strength of the assertions in place of 4.0's tracing of them. 5.1 leaves out what prompts
     /// said about the branches of the method and how to build its inputs. 5.2 names the saved list of methods and its checksum, in place of ids in one database.
     /// 5.3 names the task in place of the objective, what it worked on, and whether it succeeded.
+    /// 5.4 says which gaps the method had, and the group that it counts in.
     /// </summary>
-    public const string CurrentSchemaVersion = "5.3";
+    public const string CurrentSchemaVersion = "5.4";
 
     public string ResultsSchemaVersion { get; init; } = CurrentSchemaVersion;
     public string RowKind { get; init; } = "attempt";
@@ -55,6 +56,13 @@ public sealed class ExperimentResultFileRow
 
     /// <summary>What a group of tests or a bug is called. The columns of the method and of its test name the others.</summary>
     public string SubjectName { get; init; } = string.Empty;
+
+    /// <summary>What the method's tests left open when it was chosen. Null when it wasn't measured, or doesn't matter for the task.</summary>
+    public bool? CoverageGap { get; init; }
+    public bool? MutationGap { get; init; }
+
+    /// <summary>The group that the method counts in, so that it counts once.</summary>
+    public GapGroup? GapGroup { get; init; }
     public string TargetSelectionStrategy { get; init; } = string.Empty;
     public TestGenerationApproach GenerationApproach { get; init; }
     public MetricsDrivenPath? MetricsPath { get; init; }
@@ -94,7 +102,7 @@ public sealed class ExperimentResultFileRow
     public int SourceMemberId { get; init; }
     public string SourceMethodName { get; init; } = string.Empty;
     public string SourceMethodSignature { get; init; } = string.Empty;
-    public double SourceMethodBaselineCoverage { get; init; }
+    public double? SourceMethodBaselineCoverage { get; init; }
     public double SourceMethodComplexity { get; init; }
     public string BaselineTestState { get; init; } = string.Empty;
     public string BaselineTestMethod { get; init; } = string.Empty;

@@ -109,6 +109,14 @@ Recommended Basic Extension defaults:
 The structured Basic Extension path asks the model for one patch-like JSON object, applies it
 deterministically, validates it, and repairs it when needed.
 
+### Which Tests `generate-tests` Keeps
+
+`Acceptance` says what a generated test has to show before `generate-tests` commits it
+([the rule](reference/rules.md#acceptance)). By default it has to compile, run and pass, and either coverage or the mutation
+score has to get better. `RequireCoverageImprovement` changes the last part: `true` wants coverage itself to get better, so a
+test that only kills mutants is thrown away, and `false` keeps any test that passes. Configs from before `outcome-3` often
+have it as `true`. Remove it to keep both kinds.
+
 ### Experimental Step Flags
 
 These decomposed planning steps are useful for ablations, but should usually stay disabled for the
@@ -181,7 +189,10 @@ Core fields:
 - `MetricsPaths`: evidence modes, such as `coverage`, `mutation`, or `coverage-and-mutation`.
 - `BudgetModes`: `pass-at1`, `pass-at5`, or `pass-at1-repair-at5`.
 - `ContextModes`: conversation history modes.
-- `CandidateLimit`: number of candidate methods.
+- `CandidateLimit`: number of candidate methods. With numbers in `CandidateGaps` it is their sum, whatever it says.
+- `CandidateGaps`: [which gaps a method needs, and how many methods to take of each group](#gaps).
+- `MinCoverageThreshold` and `MaxCoverageThreshold` (0 and 0.99): the line coverage that counts as a coverage gap. They
+  don't limit mutation gaps.
 - `ExperimentSeriesId`: groups separately invoked runs into one logical experiment and becomes the
   default resume group when `Resume.ResumeRunId` is not set.
 - `Resume`: re-running a configuration skips matrix items already `Completed` in the same resume
@@ -191,8 +202,10 @@ Core fields:
   `RetryFailed` (default `true`) re-executes items that ended `Failed`; set it to `false` to keep
   recorded failures (timeouts, crashes) as outcomes and run only the remaining work.
   A resumed run keeps the candidates its group's first run chose, in the same order, instead of
-  selecting again. A lower `CandidateLimit` keeps the first ones; a higher one adds none and logs
-  a warning. A run that uses a saved list takes what is in the list instead. Prompts are rebuilt from
+  selecting again. They are in the experiment's [list](#candidate-cohorts-and-chained-runs), with the settings that they
+  were chosen with. The run stops and names each difference when the config now has other ones: the task, the gaps, the
+  numbers, the limit, the seed, the coverage thresholds or the strategy. It also stops when the file is gone or changed.
+  Prompts are rebuilt from
   the repository baseline the first run started from, never from evidence recorded by attempts.
   A run whose image, tools, `StrykerConcurrency` or rules differ from the ones its group was measured
   with [stops before its first attempt](SETUP.md#experiments-from-a-saved-image). So does one with another `Task`, or
@@ -230,7 +243,44 @@ TestMap stops before it runs anything, and says what to change, when
 Version 3 had the setting `Objective`, with the one value `test-suite-expansion`, which is now the task `add-tests`.
 TestMap doesn't read `Objective` any more.
 
+### Gaps
+
+A method is worth another test when its own tests leave something open. That can be lines that no test ran, a **coverage
+gap**, or a mutant that a test reached and none noticed, a **mutation gap**. The second kind also exists where every line
+is covered. [The rule](reference/rules.md#gap) has the details.
+
+```json
+{
+  "ExperimentConfig": {
+    "CandidateGaps": {
+      "Kinds": "both",
+      "CoverageMethods": 10,
+      "MutationMethods": 10
+    }
+  }
+}
+```
+
+- `Kinds`: `both` (the default), `coverage` or `mutation`. With one kind, every method that has it can be chosen, also one
+  that has both, and there is one group. `coverage` chooses the way TestMap did before version `selection-6` of the rules.
+- `CoverageMethods` and `MutationMethods`: how many methods to take of each group. **A method with both gaps counts once, in
+  the coverage group.** The mutation group has the methods with only a mutation gap. A group that has fewer isn't filled up
+  with methods of the other one, and the log says how many are missing.
+- **A study should set both numbers.** Without them, `CandidateLimit` methods are drawn from all together, and coverage gaps
+  can crowd out the methods with only a mutation gap. The log says how many of each were chosen.
+- The seed is `CandidateCohort.RandomSeed`. The same commit and seed give the same methods in each group, and a larger
+  number keeps the ones that a smaller one chose.
+
+`generate-tests` has the same settings in `TestingConfig.GenerationConfig.TargetSelection`: `CandidateGaps`, `RandomSeed`
+and `CandidateLimit`. It takes the coverage thresholds from `ExperimentConfig`.
+
+The database and the result files say for each method which gaps it had and in which group it counted, so results can be
+split by either.
+
 ### Candidate Cohorts And Chained Runs
+
+**Every experiment saves what it works on as a list in a file,** also when the config doesn't ask for it. Without a name in
+the config, the list is called like the run, such as `candidate-lists/Experiment_20270105_140000`.
 
 Use a saved list of methods, a candidate cohort, when an experiment must be executed in separate CLI invocations, such as
 when only one custom model can be hosted at a time.
@@ -267,14 +317,14 @@ Later runs:
 ```
 
 `reuse` takes the methods of the list, in its order. Do not specify `RandomSeed` in reuse mode. TestMap
-stops, and names each difference, when the repository, commit, task, selection strategy, candidate limit, or
-coverage thresholds differ. It also stops when a method of the list isn't in the code or can't be chosen any more,
+stops, and names each difference, when the repository, commit, task, gaps, numbers of each group, selection strategy,
+candidate limit, or coverage thresholds differ. It also stops when a method of the list isn't in the code or can't be chosen any more,
 and names each one with the reason. Provider, model, budget,
 evaluation-lane, and tool settings may differ because they are the dimensions being compared.
 
 Modes:
 
-- `disabled`: existing behavior; select candidates independently for this invocation.
+- `disabled` (the default): select candidates for this experiment, and save them under the name of the run.
 - `create`: save a new list; stop before anything is measured if it already has a file for this
   repository and commit.
 - `reuse`: use a saved list; never silently choose other methods.
@@ -284,16 +334,19 @@ side. The folder is `candidate-lists/<Id>` in the output folder, or `Folder` whe
 and never changed:
 
 ```yaml
-schema_version: 2
+schema_version: 3
 name: custom-model-study-cohort-a
 repository: owner/repo
 commit: 0f1e2d3c4b5a69788796a5b4c3d2e1f001234567
 selection:
   task: add-tests
   candidate_limit: 10
+  gaps: Both
+  random_seed: 20261115
 candidates:
 - path: src/Shop/Order.cs
   id: M:Shop.Order.Add(System.Int32)
+  group: Coverage
 ```
 
 The example leaves out some settings. A method is named by its file and the id that the compiler gives it, so the list

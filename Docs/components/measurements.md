@@ -308,7 +308,7 @@ Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and 
 
 | Results from | With these | |
 |---|---|---|
-| version 3 | version 4 | no. Read version 3's results with version 3's `Analysis`. Version 4 stops at a result file with another schema than its own, 5.3 |
+| version 3 | version 4 | no. Read version 3's results with version 3's `Analysis`. Version 4 stops at a result file with another schema than its own, 5.4 |
 | one `prompt_version` | another | no, for what models or agents did with the prompt. `generation-pipeline-v4` and `agent-tool-task-card-v3` name the tests that ran a mutant, where the versions before had ids that Stryker made up. From `generation-pipeline-v3` and `agent-tool-task-card-v2` on, prompts give the constructors of the types involved, and no labels or hints |
 | before `coverage-integrity-v1` | later coverage | no. Collect again. Old rows aren't filled in, since the files they came from can't show what went wrong |
 | before `token-accounting-v1` | later token counts | no. The counts covered other parts |
@@ -323,6 +323,8 @@ Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and 
 | any version 4 database with `objects.origin_kind` | one without it | not opened. An attempt changed the text and the metrics of the repository's classes, added every call that it moved once more, and could leave a smell on the repository's tests. The metrics and smells of a generated test could be those of another attempt's test with the same name. After the first rollback, the code of an attempt was read without its packages, so its links and the check before the build could miss types |
 | any version 4 database with `objects.signature` | one without it | not opened. Types that shared a name in one file had one row, with the text, metrics and coverage of either |
 | `roslyn-source-test-trace-v2` | links of an earlier version | no. A call through an interface was linked to every class that implements it, and counted as a direct one |
+| `selection-6` | `selection-5` | no, for which methods are chosen, unless `CandidateGaps.Kinds` is `coverage`. Before, a method could only be chosen for its line coverage, so one with every line covered was never looked at. A database of before isn't opened. The result files have `coverage_gap`, `mutation_gap` and `gap_group` now, and every experiment has a `candidate_list` |
+| `outcome-3` | `outcome-2` | yes for experiments. `generate-tests` now also keeps a test that improves only the mutation score |
 | `selection-5` | `selection-4` | yes for the first experiment on a database, and for all without `metric-driven-improvement`. With it, runs of earlier experiments and tests of agents counted in the scores, so a later experiment could choose other methods than on a fresh database |
 | `selection-4` | `selection-3` | yes, except for a property. The lines without coverage of its `get` and its `set` both count now, and before only those of the one that the report named last. So its place among the chosen methods and the lines that a prompt names can differ |
 | `selection-3` | `selection-2` | no, for which methods are chosen and which example a prompt shows. A config of an earlier version that still has `ContextMappingMode` works. The setting is ignored |

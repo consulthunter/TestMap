@@ -1,5 +1,6 @@
 using TestMap.App;
 using TestMap.Models.Configuration;
+using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.AiProviders.Google;
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Experiment;
@@ -274,9 +275,10 @@ public class GenerateTestService : IGenerateTestService
             if (rejection == null)
             {
                 _context.Project.Logger?.Information(
-                    "Generated test accepted. BaselineCoverage={BaselineCoverage:P}, NewCoverage={NewCoverage:P}",
+                    "Generated test accepted. BaselineCoverage={BaselineCoverage:P}, NewCoverage={NewCoverage:P}, MutationScoreChange={MutationScoreChange}",
                     method.BaselineCoverage,
-                    executionResult.CoverageAfter);
+                    executionResult.CoverageAfter,
+                    executionResult.MutationScoreImprovement);
                 await _workspace.PersistAcceptedChangesAsync(
                     $"Add generated test for {method.MethodName}",
                     cancellationToken);
@@ -317,10 +319,15 @@ public class GenerateTestService : IGenerateTestService
                 ? Math.Min(candidateLimit, bootstrapLimit)
                 : bootstrapLimit;
 
+        var gaps = generationConfig.TargetSelection.CandidateGaps;
+        if (gaps.HasNumbers && _context.TestBootstrapState == null) candidateLimit = gaps.Total;
+
         return new ExperimentConfig
         {
             Task = task.Name,
             CandidateLimit = candidateLimit,
+            CandidateGaps = gaps,
+            CandidateCohort = new CandidateCohortConfig { RandomSeed = generationConfig.TargetSelection.RandomSeed },
             MinCoverageThreshold = experimentConfig.MinCoverageThreshold,
             MaxCoverageThreshold = experimentConfig.MaxCoverageThreshold,
             CandidateSelectionStrategy = generationConfig.TargetSelection.Strategy,
@@ -541,5 +548,5 @@ internal record CandidateMethodInfo(
     string TestDependencies,
     string CoverageGapSummary,
     string MutationSummary,
-    double BaselineCoverage
+    double? BaselineCoverage
 );

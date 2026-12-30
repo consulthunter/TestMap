@@ -33,15 +33,14 @@ public sealed class CandidateMethodSelector
         CancellationToken cancellationToken = default)
     {
         _context.Project.Logger?.Information(
-            "Selecting candidate methods with coverage between {MinCoverage:P} and {MaxCoverage:P}",
+            "Looking for methods with these gaps: {Kinds}. A coverage gap is line coverage between {MinCoverage:P} and {MaxCoverage:P}.",
+            config.CandidateGaps.Kinds,
             config.MinCoverageThreshold,
             config.MaxCoverageThreshold);
 
         var targetSelection = ResolveTargetSelectionConfig(config);
-        var candidateRows = await LoadCoverageCandidatePoolAsync(
-            config.MinCoverageThreshold,
-            config.MaxCoverageThreshold,
-            cancellationToken);
+        var measured = await LoadMeasuredMethodsAsync(config, cancellationToken);
+        var candidateRows = measured.Where(x => x.GapGroup != null).ToList();
 
         if (!_strategies.TryGetValue(targetSelection.Strategy, out var strategy))
             throw new InvalidOperationException(
@@ -61,7 +60,48 @@ public sealed class CandidateMethodSelector
         _context.Project.Logger?.Information(
             "Found {Count} possible candidate method(s) before final configured target selection.",
             candidateMethods.Count);
-        return candidateMethods.ToList();
+
+        // The selection keeps the others too, with the reason.
+        return
+        [
+            .. candidateMethods,
+            .. measured
+                .Where(x => x.GapGroup == null)
+                .Select(row =>
+                {
+                    var method = CandidateMethodFactory.Create(row, DateTime.UtcNow);
+                    method.LeftOutBecause = SelectionRules.NoGapReason(row.Gaps!, config.CandidateGaps.Kinds);
+                    return method;
+                })
+        ];
+    }
+
+    /// <summary>
+    /// Every method of production code that was measured, with its gaps. Those with a coverage gap come first, from the
+    /// lowest coverage to the highest.
+    /// </summary>
+    private async Task<List<CandidateSelectionRow>> LoadMeasuredMethodsAsync(
+        ExperimentConfig config, CancellationToken cancellationToken)
+    {
+        var mutants = await BaselineMutant.LoadByMethodAsync(_dbContext, cancellationToken);
+        var inRange = await LoadProductionMethodsAsync(
+            config.MinCoverageThreshold, config.MaxCoverageThreshold, cancellationToken);
+        var known = inRange.Select(x => x.Id).ToHashSet();
+        var others = (await LoadProductionMethodsAsync(null, null, cancellationToken))
+            .Where(x => !known.Contains(x.Id) && (x.LineRate != null || mutants.ContainsKey(x.Id)));
+
+        return
+        [
+            .. inRange.Select(x => WithGaps(x, true)),
+            .. others.Select(x => WithGaps(x, x.LineRate == null ? null : false))
+        ];
+
+        CandidateSelectionRow WithGaps(CandidateSelectionRow row, bool? coverageGap)
+        {
+            var gaps = SelectionRules.Gaps(
+                coverageGap, row.LineRate, mutants.GetValueOrDefault(row.Id) ?? []);
+            return row with { Gaps = gaps, GapGroup = SelectionRules.GroupOf(gaps, config.CandidateGaps.Kinds) };
+        }
     }
 
     private TargetSelectionConfig ResolveTargetSelectionConfig(ExperimentConfig config)
@@ -77,6 +117,10 @@ public sealed class CandidateMethodSelector
         };
     }
 
+    /// <summary>
+    /// The methods of production code with their newest line coverage in the range, or without a range all of them, also
+    /// those without coverage.
+    /// </summary>
     [Rule(RuleGroup.Selection, 1, "candidate-method", "Which methods are looked at?",
         Steps =
         [
@@ -84,19 +128,18 @@ public sealed class CandidateMethodSelector
             "nothing TestMap added.",
             "It isn't in a test class, a project that holds tests or uses a test framework, or a folder or project named `test` or " +
             "`tests`.",
-            "The run of the repository's own tests measured its line coverage, and that coverage is between " +
-            "`MinCoverageThreshold` and `MaxCoverageThreshold` (0% to 99% by default)."
+            "The run of the repository's own tests measured its line coverage or its mutants."
         ],
         Notes =
         [
-            "Only coverage that was matched to exactly this method counts. A method without a measurement is left " +
-            "out; it doesn't count as 0%.",
-            "With several measurements in the range, the newest one counts."
+            "The rule [gap](#gap) says which of them can be chosen.",
+            "Only coverage that was matched to exactly this method counts. A method without a measurement doesn't count " +
+            "as 0%: its coverage isn't known."
         ],
         Recorded = "`candidate_inventory`, one row for each method that was looked at")]
-    private async Task<List<CandidateSelectionRow>> LoadCoverageCandidatePoolAsync(
-        double minCoverageThreshold,
-        double maxCoverageThreshold,
+    private async Task<List<CandidateSelectionRow>> LoadProductionMethodsAsync(
+        double? minCoverageThreshold,
+        double? maxCoverageThreshold,
         CancellationToken cancellationToken)
     {
         var candidateData = await (
@@ -112,8 +155,8 @@ public sealed class CandidateMethodSelector
                               && report.MeasurementPolicyVersion == "coverage-integrity-v1"
                               && report.ReportRole == TestMap.Models.Testing.TestReportRole.RepositoryBaseline
                               && report.HasUsableCoverage
-                              && coverage.LineRate >= minCoverageThreshold
-                              && coverage.LineRate <= maxCoverageThreshold
+                              && (minCoverageThreshold == null || coverage.LineRate >= minCoverageThreshold)
+                              && (maxCoverageThreshold == null || coverage.LineRate <= maxCoverageThreshold)
                         orderby report.Timestamp descending, report.CreatedAt descending, coverage.Id descending
                         select new
                         {
@@ -126,15 +169,15 @@ public sealed class CandidateMethodSelector
                       && member.OriginKind == TestMap.Models.Code.MemberOrigin.Baseline
                       && !sourceObject.IsTestObject
                       && member.Kind == "method"
-                      && selectedCoverage != null
+                      && (minCoverageThreshold == null || selectedCoverage != null)
                 orderby selectedCoverage.LineRate ascending, selectedCoverage.Complexity descending
                 select new
                 {
                     member.Id,
                     member.Name,
                     member.FullString,
-                    selectedCoverage.LineRate,
-                    selectedCoverage.Complexity,
+                    LineRate = (double?)selectedCoverage.LineRate,
+                    Complexity = (double?)selectedCoverage.Complexity,
                     SourceFilePath = sourceFile.FilePath,
                     SourceProjectPath = sourceProject.FilePath,
                     sourceProject.BuildMetadata
@@ -149,7 +192,7 @@ public sealed class CandidateMethodSelector
                 x.Name,
                 x.FullString,
                 x.LineRate,
-                x.Complexity))
+                x.Complexity ?? 0))
             .ToList();
     }
 

@@ -33,7 +33,11 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(x => x.SourceMethodName).HasColumnName("source_method_name").IsRequired();
         builder.Property(x => x.SourceMethodSignature).HasColumnName("source_method_signature").IsRequired();
         builder.Property(x => x.ExistingTestMethodName).HasColumnName("existing_test_method_name");
-        builder.Property(x => x.InitialCoverage).HasColumnName("initial_coverage").IsRequired();
+        builder.Property(x => x.InitialCoverage).HasColumnName("initial_coverage");
+        builder.Property(x => x.HasCoverageGap).HasColumnName("has_coverage_gap");
+        builder.Property(x => x.HasMutationGap).HasColumnName("has_mutation_gap");
+        builder.Property(x => x.GapGroup).HasColumnName("gap_group");
+        builder.Property(x => x.GapReason).HasColumnName("gap_reason").IsRequired();
         builder.Property(x => x.ComplexityScore).HasColumnName("complexity_score").IsRequired();
         builder.Property(x => x.SelectionStrategy).HasColumnName("selection_strategy").IsRequired();
         builder.Property(x => x.IsExperimentEligible).HasColumnName("is_experiment_eligible").IsRequired();

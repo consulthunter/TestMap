@@ -1,6 +1,6 @@
 # Plan: TestMap 4
 
-Status: live plan · last checked 2026-12-30 at abc592e · left: in step 4 the mutation gaps, one database for each repository and the rest of the images, and steps 5 to 8
+Status: live plan · last checked 2026-12-30 at abc592e · left: in step 4 one database for each repository and the rest of the images, and steps 5 to 8
 
 Approved on December 27, 2026. The steps are the sub-issues of
 [#35](https://github.com/consulthunter/testmap/issues/35), which says how far each one is. This page has the
@@ -352,7 +352,8 @@ version 4.
 
 ### Candidates and tasks, before a collection is kept
 
-After the tables and before #100. A method qualifies by its line coverage, and mutants only change the order.
+After the tables and before #100, built. Before, a method qualified by its line coverage alone, and mutants only changed the
+order.
 
 - **Every test that kills a mutant** ([#139](https://github.com/consulthunter/testmap/issues/139)), built. Before, Stryker stopped at the
   first failing test, so the saved list of killing tests was incomplete, and redundant tests couldn't be found from it. A
@@ -362,9 +363,9 @@ After the tables and before #100. A method qualifies by its line coverage, and m
   The layout has room for a test, a group of tests or a bug, where only a method fitted before.
 - **A config picks a task by its name** and can't change what success means. An experiment has one task, fixed when it
   starts. `generate-tests` has one for each run, and adds tests when nothing is set.
-- **Mutation gaps** ([#141](https://github.com/consulthunter/testmap/issues/141)). A method whose lines are all covered, but whose
-  mutants survive, can be chosen too. A config says which gaps count: coverage, mutation, or both, which is the default.
-  Only coverage stays close to how version 3 chooses.
+- **Mutation gaps** ([#141](https://github.com/consulthunter/testmap/issues/141)), built. A method whose lines are all
+  covered, but whose mutants survive, can be chosen too. A config says which gaps count: coverage, mutation, or
+  both, which is the default. Only coverage stays close to how version 3 chooses.
 - **The draw** has a seed, and can take a number of methods from each group. A method with both gaps counts once, in the
   coverage group, and both are saved. Every experiment saves its list with these settings, and one that goes on with others
   is refused.

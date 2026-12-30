@@ -178,6 +178,29 @@ public sealed class GenerationDecisionServicesTests
         Assert.Equal("Coverage did not improve enough.", reason);
     }
 
+    /// <summary>By default a test that kills a mutant is kept too, when the coverage was complete already.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(null, false, true, null)]
+    [InlineData(null, true, false, null)]
+    [InlineData(null, false, false, "Neither coverage nor the mutation score improved.")]
+    [InlineData(true, false, true, "Coverage did not improve.")]
+    [InlineData(true, true, false, null)]
+    [InlineData(false, false, false, null)]
+    public void Acceptance_WantsWhatTheConfigAsksFor(
+        bool? requireCoverage, bool coverageImproved, bool mutationScoreImproved, string? expected)
+    {
+        var attempt = new AttemptEvidence
+        {
+            Compiled = true, TestsRan = true, AllTestsPassed = true, Measured = true,
+            CoverageImproved = coverageImproved, CoverageChange = coverageImproved ? 0.1 : 0,
+            MutationScoreImproved = mutationScoreImproved, MutationScoreChange = mutationScoreImproved ? 5 : 0
+        };
+
+        Assert.Equal(expected, new AddTestsTask().RejectionReason(
+            attempt, new TestAcceptanceConfig { RequireCoverageImprovement = requireCoverage }));
+    }
+
     private static CandidateMethodContext CreateContextWithAccessPath(
         MemberVisibility visibility,
         TestAccessStrategy strategy)

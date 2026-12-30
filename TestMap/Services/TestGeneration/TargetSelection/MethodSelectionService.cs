@@ -65,11 +65,19 @@ public class MethodSelectionService : IMethodSelectionService
         var latestBaseline = await LoadLatestBaselineTestOutcomesAsync(cancellationToken);
         var inventory = new List<CandidateInventoryItem>();
         var enrichedCandidates = new List<EnrichedCandidateSelection>();
+        var leftOut = new List<EnrichedCandidateSelection>();
         var callers = new BaselineCallers();
 
         for (var index = 0; index < candidates.Count; index++)
         {
             var candidate = candidates[index];
+            if (candidate.LeftOutBecause != null)
+            {
+                inventory.Add(CreateInventoryItem(config, task, candidate, candidate.LeftOutBecause, latestBaseline));
+                leftOut.Add(new EnrichedCandidateSelection(candidate, inventory[^1], string.Empty, index));
+                continue;
+            }
+
             var context = await GetMethodContextAsync(
                 candidate.MemberId,
                 null,
@@ -92,8 +100,10 @@ public class MethodSelectionService : IMethodSelectionService
                 config,
                 task,
                 candidate,
-                context,
+                task.IneligibilityReason(new CandidateFacts(
+                    candidate, latestBaseline.RunId, latestBaseline.OutcomeOf(candidate.ExistingTestMemberId))),
                 latestBaseline);
+            AddContext(inventoryItem, context);
             inventory.Add(inventoryItem);
 
             enrichedCandidates.Add(new EnrichedCandidateSelection(
@@ -105,27 +115,68 @@ public class MethodSelectionService : IMethodSelectionService
 
         var persistedInventory = await _candidateInventoryRepository.SaveSelectionAsync(
             experimentRunId, inventory, cancellationToken);
-        foreach (var (enriched, saved) in enrichedCandidates.Zip(persistedInventory))
+        foreach (var (enriched, saved) in enrichedCandidates.Concat(leftOut).OrderBy(x => x.StrategyRank)
+                     .Zip(persistedInventory))
             enriched.Candidate.CandidateInventoryId = saved.Id;
 
         if (onlyThese != null)
-            return await TakeListedAsync(task, onlyThese, enrichedCandidates, onlyEligible, cancellationToken);
+            return await TakeListedAsync(
+                task, onlyThese, [.. enrichedCandidates, .. leftOut], onlyEligible, cancellationToken);
 
-        var selectionLimit = ResolveFinalSelectionLimit(config);
         var eligibleCandidates = enrichedCandidates
             .Where(x => !onlyEligible || x.InventoryItem.IsExperimentEligible)
             .ToList();
         var orderedCandidates = await OrderCandidatesAsync(config, eligibleCandidates, cancellationToken);
+        var chosen = Draw(config, orderedCandidates.Select(x => x.Candidate).ToList());
         _context.Project.Logger?.Information(
             "Selecting {Selected} of {Pool} {PoolKind} candidate(s).",
-            Math.Min(selectionLimit, orderedCandidates.Count),
+            chosen.Count,
             orderedCandidates.Count,
             onlyEligible ? "experiment-eligible" : "unfiltered");
+        return chosen;
+    }
 
-        return orderedCandidates
-            .Take(selectionLimit)
-            .Select(x => x.Candidate)
-            .ToList();
+    /// <summary>
+    /// Takes the first ones up to the limit, or as many of each group as the config asks for. A group that is too small
+    /// isn't filled up with methods of the other one, because the study would then have other groups than it asked for.
+    /// </summary>
+    private List<CandidateMethod> Draw(ExperimentConfig config, IReadOnlyList<CandidateMethod> ordered)
+    {
+        var limit = Math.Max(1, config.CandidateLimit);
+        if (!config.CandidateGaps.HasNumbers)
+        {
+            var chosen = ordered.Take(limit).ToList();
+            if (chosen.Any(x => x.GapGroup != null))
+                _context.Project.Logger?.Information(
+                    "Chosen: {Coverage} with a coverage gap, {Mutation} with only a mutation gap.",
+                    chosen.Count(x => x.Gaps?.Coverage == true),
+                    chosen.Count(x => x.Gaps is { Coverage: not true, Mutation: true }));
+            return chosen;
+        }
+
+        var left = new Dictionary<GapGroup, int>
+        {
+            [GapGroup.Coverage] = config.CandidateGaps.CoverageMethods ?? 0,
+            [GapGroup.Mutation] = config.CandidateGaps.MutationMethods ?? 0
+        };
+        var taken = ordered.Where(x => x.GapGroup is { } group && left[group]-- > 0).Take(limit).ToList();
+        foreach (var (group, asked) in new[]
+                 {
+                     (GapGroup.Coverage, config.CandidateGaps.CoverageMethods),
+                     (GapGroup.Mutation, config.CandidateGaps.MutationMethods)
+                 })
+        {
+            if (asked == null) continue;
+            var count = taken.Count(x => x.GapGroup == group);
+            if (count == asked)
+                _context.Project.Logger?.Information("Chosen from the group {Group}: {Count}.", group, count);
+            else
+                _context.Project.Logger?.Warning(
+                    "Chosen from the group {Group}: {Count} of the {Asked} that the config asks for, so {Missing} are missing.",
+                    group, count, asked, asked - count);
+        }
+
+        return taken;
     }
 
     /// <summary>Finds each candidate of the list among those that were looked at. The reasons of all that can't be used go in one message.</summary>
@@ -176,7 +227,7 @@ public class MethodSelectionService : IMethodSelectionService
         return taken;
     }
 
-    [Rule(RuleGroup.Selection, 3, "method-order", "Which of the methods come first?",
+    [Rule(RuleGroup.Selection, 4, "method-order", "Which of the methods come first?",
         Steps =
         [
             "**Random** (`CandidateCohort.Randomize`, on by default): an order made from the seed and the method's " +
@@ -187,7 +238,9 @@ public class MethodSelectionService : IMethodSelectionService
         ],
         Notes =
         [
-            "The first `CandidateLimit` methods are taken.",
+            "The first `CandidateLimit` methods are taken. With `CandidateGaps.CoverageMethods` and `MutationMethods`, the " +
+            "first ones of each [group](#gap) are taken instead, as many as these say. A group that is too small isn't " +
+            "filled up with methods of the other one, and the log says how many are missing.",
             "A run that uses a saved list of methods (`CandidateCohort.Mode` is `Reuse`) takes the methods of that " +
             "list, in its order. If one of them can't be chosen, the run stops and says why.",
             "Only what the repository's own tests showed counts for the order, never what an attempt measured or wrote."
@@ -254,11 +307,6 @@ public class MethodSelectionService : IMethodSelectionService
                config.CandidateCohort.Randomize;
     }
 
-    private static int ResolveFinalSelectionLimit(ExperimentConfig config)
-    {
-        return Math.Max(1, config.CandidateLimit);
-    }
-
     private static int GetContextSelectionPriority(string evidenceKind)
     {
         return Enum.TryParse<ExampleKind>(evidenceKind, out var kind) ? (int)kind : int.MaxValue;
@@ -308,23 +356,14 @@ public class MethodSelectionService : IMethodSelectionService
                outcome.Equals("Aborted", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <param name="ineligibility">Why it can't be chosen. Empty when it can.</param>
     private CandidateInventoryItem CreateInventoryItem(
         ExperimentConfig config,
         ITaskDefinition task,
         CandidateMethod candidate,
-        CandidateMethodContext context,
+        string ineligibility,
         LatestBaselineTestOutcomes latestBaseline)
     {
-        var existingTestMemberId = candidate.ExistingTestMemberId;
-        var existingTestOutcome = existingTestMemberId.HasValue &&
-                                  latestBaseline.OutcomesByTestMemberId.TryGetValue(
-                                      existingTestMemberId.Value,
-                                      out var outcome)
-            ? outcome
-            : string.Empty;
-        var ineligibility = task.IneligibilityReason(
-            new CandidateFacts(candidate, latestBaseline.RunId, existingTestOutcome));
-
         return new CandidateInventoryItem
         {
             Task = task.Name,
@@ -332,12 +371,13 @@ public class MethodSelectionService : IMethodSelectionService
             SubjectName = candidate.SubjectName,
             SubjectTestMemberIds = candidate.SubjectTestMemberIds,
             SourceMemberId = candidate.MemberId,
-            SourceTestMappingId = context.SourceTestMappingId,
             ExistingTestMemberId = candidate.ExistingTestMemberId,
             SourceMethodName = candidate.MethodName,
             SourceMethodSignature = candidate.Signature,
             ExistingTestMethodName = candidate.ExistingTestMethodName ?? string.Empty,
             InitialCoverage = candidate.BaselineCoverage,
+            Gaps = candidate.Gaps,
+            GapGroup = candidate.GapGroup,
             ComplexityScore = candidate.ComplexityScore,
             SelectionStrategy = config.CandidateSelectionStrategy ??
                                 _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection.Strategy,
@@ -351,12 +391,17 @@ public class MethodSelectionService : IMethodSelectionService
             RecommendedAction = candidate.RecommendedAction,
             TestStateReason = candidate.TestStateReason,
             SelectionTime = candidate.SelectionTime == default ? DateTime.UtcNow : candidate.SelectionTime,
-            BaselineTestRunId = latestBaseline.TestRunId,
-            ContextEvidenceKind = context.ContextEvidenceKind,
-            ContextEvidenceSummary = context.ContextEvidenceSummary,
-            AccessPathStrategy = ResolveInventoryAccessPathStrategy(context),
-            TraceJson = BuildInventoryTraceJson(context)
+            BaselineTestRunId = latestBaseline.TestRunId
         };
+    }
+
+    private static void AddContext(CandidateInventoryItem item, CandidateMethodContext context)
+    {
+        item.SourceTestMappingId = context.SourceTestMappingId;
+        item.ContextEvidenceKind = context.ContextEvidenceKind;
+        item.ContextEvidenceSummary = context.ContextEvidenceSummary;
+        item.AccessPathStrategy = ResolveInventoryAccessPathStrategy(context);
+        item.TraceJson = BuildInventoryTraceJson(context);
     }
 
     private static string ResolveInventoryAccessPathStrategy(CandidateMethodContext context)
@@ -564,7 +609,7 @@ public class MethodSelectionService : IMethodSelectionService
             Signature = methodSignature,
             ExistingTestMemberId = testContext?.ExampleTestMemberId,
             ExistingTestMethodName = testContext?.ExampleTestMethodName,
-            BaselineCoverage = coverageEntity?.LineRate ?? 0.0,
+            BaselineCoverage = coverageEntity?.LineRate,
             ComplexityScore = coverageEntity?.Complexity ?? 0.0,
             TestState = testAssessment.TestState,
             RecommendedAction = testAssessment.RecommendedAction,
@@ -981,7 +1026,7 @@ public class MethodSelectionService : IMethodSelectionService
             "Existing tests appear sufficient for the current baseline signals.");
     }
 
-    [Rule(RuleGroup.Selection, 4, "example-test", "Which test of a method is its example?",
+    [Rule(RuleGroup.Selection, 5, "example-test", "Which test of a method is its example?",
         Steps =
         [
             "The kind of link decides first: a test that calls the method itself (`Direct`), then one that calls it " +
@@ -1907,7 +1952,14 @@ public class {testClassName}
     private sealed record LatestBaselineTestOutcomes(
         int? TestRunId,
         string RunId,
-        IReadOnlyDictionary<int, string> OutcomesByTestMemberId);
+        IReadOnlyDictionary<int, string> OutcomesByTestMemberId)
+    {
+        /// <returns>How the test ended. Empty without a test, or when it isn't in the results.</returns>
+        public string OutcomeOf(int? testMemberId)
+        {
+            return testMemberId is { } id ? OutcomesByTestMemberId.GetValueOrDefault(id, string.Empty) : string.Empty;
+        }
+    }
 
     private sealed record EnrichedCandidateSelection(
         CandidateMethod Candidate,

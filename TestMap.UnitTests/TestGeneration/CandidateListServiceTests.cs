@@ -9,6 +9,8 @@ using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Paths;
 using TestMap.Services.Experiment.Execution;
+using TestMap.Services.Tasks;
+using TestMap.UnitTests.Tasks;
 
 namespace TestMap.UnitTests.TestGeneration;
 
@@ -16,6 +18,7 @@ public sealed class CandidateListServiceTests : IDisposable
 {
     private const string Repository = "https://github.com/Owner/Repo";
     private const string Commit = "ABC123";
+    private const string RunName = "Experiment_20261230_120000";
     private const string Id = "M:App.Runner.Run(System.String)";
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), $"testmap-lists-{Guid.NewGuid():N}");
@@ -33,7 +36,7 @@ public sealed class CandidateListServiceTests : IDisposable
         await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await using var db = await CreateDbAsync(connection, "/work/one", memberId: 10);
 
-        var saved = await Service(db).CreateAsync(Config(CandidateCohortMode.Create), Repository, Commit, [Method(10)]);
+        var saved = await Service(db).CreateAsync(Config(CandidateCohortMode.Create), Repository, Commit, [Method(10)], RunName);
 
         var file = Assert.Single(Directory.GetFiles(Path.Combine(_folder, "candidate-lists", "study-a")));
         Assert.Equal($"study-a/{Path.GetFileName(file)}", saved.Label);
@@ -70,11 +73,11 @@ public sealed class CandidateListServiceTests : IDisposable
         var service = Service(db);
         var config = Config(CandidateCohortMode.Create);
         service.RequireNoList(config, Repository, Commit);
-        var saved = await service.CreateAsync(config, Repository, Commit, [Method(10)]);
+        var saved = await service.CreateAsync(config, Repository, Commit, [Method(10)], RunName);
 
         var early = Assert.Throws<InvalidOperationException>(() => service.RequireNoList(config, Repository, Commit));
         var late = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => service.CreateAsync(config, Repository, Commit, [Method(10)]));
+            () => service.CreateAsync(config, Repository, Commit, [Method(10)], RunName));
 
         Assert.Contains("'reuse'", early.Message);
         Assert.Equal(early.Message, late.Message);
@@ -87,21 +90,25 @@ public sealed class CandidateListServiceTests : IDisposable
 
     [Theory]
     [Trait("Category", "Unit")]
-    [InlineData("task", "Task is 'add-tests' in the list and 'other-task' in this run")]
+    [InlineData("task", "Task is 'add-tests' in the list and 'strengthen-test' in this run")]
     [InlineData("limit", "CandidateLimit is 3 in the list and 4 in this run")]
     [InlineData("coverage", "MaxCoverageThreshold is 0.99 in the list and 0.5 in this run")]
     [InlineData("strategy", "CandidateSelectionStrategy is 'Existing' in the list and 'MetricDrivenImprovement' in this run")]
+    [InlineData("gaps", "CandidateGaps.Kinds is 'Both' in the list and 'Coverage' in this run")]
+    [InlineData("numbers", "CandidateGaps.CoverageMethods is not set in the list and 2 in this run")]
     [InlineData("provider", null)]
     public async Task ReadAsync_NamesTheSettingThatDiffers(string changed, string? expected)
     {
         await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await using var db = await CreateDbAsync(connection, "/work/one", memberId: 10);
-        await Service(db).CreateAsync(Config(CandidateCohortMode.Create), Repository, Commit, [Method(10)]);
+        await Service(db).CreateAsync(Config(CandidateCohortMode.Create), Repository, Commit, [Method(10)], RunName);
         var config = Config(CandidateCohortMode.Reuse);
-        if (changed == "task") config.Task = "other-task";
+        if (changed == "task") config.Task = new StrengthenTestTask().Name;
         if (changed == "limit") config.CandidateLimit = 4;
         if (changed == "coverage") config.MaxCoverageThreshold = 0.5;
         if (changed == "strategy") config.CandidateSelectionStrategy = TargetSelectionStrategy.MetricDrivenImprovement;
+        if (changed == "gaps") config.CandidateGaps.Kinds = GapKinds.Coverage;
+        if (changed == "numbers") config.CandidateGaps = new GapSelectionConfig { CoverageMethods = 2, MutationMethods = 1 };
         if (changed == "provider") config.IncludeProviders = ["Anthropic"];
 
         var read = () => Service(db).ReadAsync(config, Repository, Commit);
@@ -110,13 +117,54 @@ public sealed class CandidateListServiceTests : IDisposable
         else Assert.Contains(expected, (await Assert.ThrowsAsync<InvalidOperationException>(read)).Message);
     }
 
+    /// <summary>An experiment whose config names no list has one too, and goes on only with that and the same settings.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("nothing", null)]
+    [InlineData("seed", "CandidateCohort.RandomSeed is 20261115 in the list and 7 in this run")]
+    [InlineData("numbers", "CandidateGaps.MutationMethods is not set in the list and 1 in this run")]
+    [InlineData("kinds", "CandidateGaps.Kinds is 'Both' in the list and 'Mutation' in this run")]
+    [InlineData("limit", "CandidateLimit is 3 in the list and 4 in this run")]
+    [InlineData("file", "its list was changed after it started")]
+    [InlineData("missing", "isn't there any more")]
+    public async Task ReadAgainAsync_ExperimentWithoutANamedList_GoesOnWithItsOwn(string changed, string? expected)
+    {
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
+        await using var db = await CreateDbAsync(connection, "/work/one", memberId: 10);
+        var service = Service(db);
+        var config = Config(CandidateCohortMode.Disabled);
+        config.CandidateCohort.Id = null;
+        CandidateListService.PrepareConfiguration(config);
+        var method = Method(10);
+        method.GapGroup = GapGroup.Mutation;
+        var saved = await service.CreateAsync(config, Repository, Commit, [method], RunName);
+        var file = Assert.Single(Directory.GetFiles(_folder, "*.yaml", SearchOption.AllDirectories));
+
+        Assert.StartsWith($"{RunName}/", saved.Label);
+        Assert.Equal(nameof(GapGroup.Mutation), Assert.Single(saved.List.Candidates).Group);
+        Assert.Contains("gaps: Both", await File.ReadAllTextAsync(file));
+        Assert.Equal(CandidateCohortConfig.DefaultRandomSeed, saved.List.Selection.RandomSeed);
+        if (changed == "seed") config.CandidateCohort.RandomSeed = 7;
+        if (changed == "kinds") config.CandidateGaps.Kinds = GapKinds.Mutation;
+        if (changed == "numbers") config.CandidateGaps = new GapSelectionConfig { CoverageMethods = 2, MutationMethods = 1 };
+        if (changed == "limit") config.CandidateLimit = 4;
+        if (changed == "file") await File.AppendAllTextAsync(file, "\n");
+        if (changed == "missing") File.Delete(file);
+
+        var (list, problem) = await service.ReadAgainAsync(config, saved.Label, saved.Sha256);
+
+        if (expected == null) Assert.Equal(saved.Sha256, list!.Sha256);
+        else Assert.Contains(expected, problem);
+        Assert.Equal(expected == null, problem == null);
+    }
+
     [Fact]
     [Trait("Category", "Unit")]
     public async Task ReadAsync_ForAnotherCommit_SaysWhichFileIsMissing()
     {
         await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await using var db = await CreateDbAsync(connection, "/work/one", memberId: 10);
-        await Service(db).CreateAsync(Config(CandidateCohortMode.Create), Repository, Commit, [Method(10)]);
+        await Service(db).CreateAsync(Config(CandidateCohortMode.Create), Repository, Commit, [Method(10)], RunName);
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(
             () => Service(db).ReadAsync(Config(CandidateCohortMode.Reuse), Repository, "def456"));
@@ -128,14 +176,14 @@ public sealed class CandidateListServiceTests : IDisposable
     [Theory]
     [Trait("Category", "Unit")]
     [InlineData("commit: ABC123", "commit: other", "the commit is 'other'")]
-    [InlineData("schema_version: 2", "schema_version: 1", "version 1")]
+    [InlineData("schema_version: 3", "schema_version: 2", "version 2")]
     [InlineData("id: M:App.Runner.Run(System.String)", "id: ''", "each have an id")]
     [InlineData("candidates:", "candidate:", "can't be read")]
     public async Task ReadAsync_FileThatDoesNotFit_IsRefused(string text, string instead, string expected)
     {
         await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await using var db = await CreateDbAsync(connection, "/work/one", memberId: 10);
-        await Service(db).CreateAsync(Config(CandidateCohortMode.Create), Repository, Commit, [Method(10)]);
+        await Service(db).CreateAsync(Config(CandidateCohortMode.Create), Repository, Commit, [Method(10)], RunName);
         var file = Assert.Single(Directory.GetFiles(_folder, "*.yaml", SearchOption.AllDirectories));
         var yaml = await File.ReadAllTextAsync(file);
         Assert.Contains(text, yaml);
@@ -157,7 +205,7 @@ public sealed class CandidateListServiceTests : IDisposable
         method.ExistingTestMemberId = null;
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => Service(db).CreateAsync(Config(CandidateCohortMode.Create), Repository, Commit, [method]));
+            () => Service(db).CreateAsync(Config(CandidateCohortMode.Create), Repository, Commit, [method], RunName));
 
         Assert.Contains("no link to a test", error.Message);
         Assert.False(Directory.Exists(_folder));
@@ -168,7 +216,7 @@ public sealed class CandidateListServiceTests : IDisposable
         var config = new TestMapConfig();
         config.RuntimeConfig.FilePaths.OutputDirPath = _folder;
         config.TestingConfig.GenerationConfig.TargetSelection.Strategy = TargetSelectionStrategy.Existing;
-        return new CandidateListService(db, config);
+        return new CandidateListService(db, config, new TaskCatalog(new AddTestsTask(), new StrengthenTestTask()));
     }
 
     private static ExperimentConfig Config(CandidateCohortMode mode)
