@@ -40,4 +40,25 @@ public sealed class TaskCatalog(IReadOnlyList<TaskDefinition> tasks)
                 "another task.");
         return task;
     }
+
+    /// <summary>
+    /// Stops a run whose config names a task that it can't have, before the tests of a repository run. Commands that have no
+    /// task ignore it.
+    /// </summary>
+    public void RequireConfigured(TestMapConfig config, RunMode mode)
+    {
+        var experiment = config.ExperimentConfig;
+        var generation = config.TestingConfig.GenerationConfig;
+        if (mode == RunMode.Experiment)
+            Require(experiment.Objective, TaskUse.Experiments, experiment.Approaches, experiment);
+        else if (mode == RunMode.GenerateTests)
+            Require(
+                generation.Objective, TaskUse.GenerateTests, [generation.Strategy],
+                new ExperimentConfig
+                {
+                    CandidateSelectionStrategy = generation.TargetSelection.Strategy,
+                    MinCoverageThreshold = experiment.MinCoverageThreshold,
+                    MaxCoverageThreshold = experiment.MaxCoverageThreshold
+                });
+    }
 }

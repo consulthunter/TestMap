@@ -101,6 +101,28 @@ public sealed class TaskCatalogTests
         ExperimentConfigurationValidator.ValidateMatrixSettings(config, MadeUpTask.Catalog);
     }
 
+    /// <summary>Before a run starts, each command looks only at its own task.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(RunMode.Experiment, "other", "TestSuiteExpansion", "There is no task 'other'")]
+    [InlineData(RunMode.Experiment, "TestSuiteExpansion", "other", null)]
+    [InlineData(RunMode.GenerateTests, "TestSuiteExpansion", "other", "There is no task 'other'")]
+    [InlineData(RunMode.GenerateTests, "TestSuiteExpansion", MadeUpTask.Name, "is only for experiments")]
+    [InlineData(RunMode.GenerateTests, "other", "TestSuiteExpansion", null)]
+    [InlineData(RunMode.CollectTests, "other", "other", null)]
+    public void RequireConfigured_ChecksTheTaskOfTheCommand(
+        RunMode mode, string ofExperiments, string ofGenerateTests, string? expected)
+    {
+        var config = new TestMapConfig();
+        config.ExperimentConfig.Objective = ofExperiments;
+        config.TestingConfig.GenerationConfig.Objective = ofGenerateTests;
+
+        var error = Record.Exception(() => MadeUpTask.Catalog.RequireConfigured(config, mode));
+
+        if (expected == null) Assert.Null(error);
+        else Assert.Contains(expected, Assert.IsType<InvalidOperationException>(error).Message);
+    }
+
     [Theory]
     [Trait("Category", "Unit")]
     [InlineData(TestGenerationApproach.Naive, true)]

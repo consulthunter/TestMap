@@ -358,7 +358,8 @@ edits and judges. **Today** a method qualifies by its line coverage, and mutants
 - **Every test that kills a mutant** ([#139](https://github.com/consulthunter/testmap/issues/139)), built. TestMap started Stryker without
   `--disable-bail`, and [Stryker then stops at the first failing
   test](https://github.com/stryker-mutator/stryker-net/blob/master/docs/configuration.md). So the saved list of killing tests
-  was incomplete. [Measurements](../components/measurements.md) says how much longer a run takes, and what is still missing.
+  was incomplete. Stryker took 9 % longer for one repository.
+  [Measurements](../components/measurements.md) says what can still be missing.
 - **One definition for each task** ([#140](https://github.com/consulthunter/testmap/issues/140)), built: what it works on, what makes one
   eligible, what an attempt may change, and when it succeeded. Adding tests is the first one and stays as it is. The layout
   has room for a test, a group of tests or a bug, where only a method fitted before.

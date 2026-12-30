@@ -13,6 +13,7 @@ using TestMap.CLIOptions;
 using TestMap.Models;
 using TestMap.Models.Configuration;
 using TestMap.Models.Targets;
+using TestMap.Services.TestGeneration.Tasks;
 using TestMap.Services;
 using TestMap.Services.Configuration;
 using TestMap.Services.ProjectDiscovery;
@@ -469,6 +470,7 @@ public class Program
 
         // Load and bind configuration
         var configObj = LoadMainConfiguration(options.ConfigFilePath);
+        TaskCatalog.BuiltIn.RequireConfigured(configObj, options.Mode);
 
         // Configure service with run mode and secrets
         var configurationService = new ConfigurationService(configObj)
@@ -487,6 +489,7 @@ public class Program
         Utilities.Utilities.Load(options.ConfigFilePath);
 
         var configObj = LoadMainConfiguration(options.ConfigFilePath);
+        TaskCatalog.BuiltIn.RequireConfigured(configObj, options.Mode);
 
         var configurationService = new ConfigurationService(configObj)
         {

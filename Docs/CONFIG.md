@@ -176,9 +176,9 @@ Core fields:
 - `Objective`: the name of the task that every model and agent of the experiment gets. There is one so far,
   `test-suite-expansion` (or `TestSuiteExpansion`), which adds tests for a method and is the default.
   [The rules](reference/rules.md#tasks) say what it works on and when it succeeded. That is part of the code and can't be
-  set here. TestMap stops before it measures anything when there is no such task, when the task isn't for experiments,
-  when the config has a setting that the task can't use, or when the experiment that it would go on with began with
-  another task. `TestingConfig.GenerationConfig.Objective` is the same for `generate-tests`.
+  set here. TestMap stops right at the start when there is no such task, when the task isn't for experiments, or when
+  the config has a setting that the task can't use. It stops before the first attempt when the experiment that it would go
+  on with began with another task. `TestingConfig.GenerationConfig.Objective` is the same for `generate-tests`.
 - `CandidateSelectionStrategy`: how candidate methods are ordered: `existing` (as they are read from the database) or
   `metric-driven-improvement`. `risk-weighted` was removed in version 4, and a config that names it stops
   with a message.
