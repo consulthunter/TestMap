@@ -6,6 +6,7 @@
 
 Run `collect-tests` and `experiment` with the config of each folder, each from its own build of TestMap. The stand-in has to
 run during both. Only what both layouts have is compared, without times, checksums and names of a run.
+Two runs of the same build have to come out the same.
 """
 import csv
 import json
@@ -22,6 +23,28 @@ PORT = 8099
 ANSWER = "```csharp\n[Fact]\npublic void StandIn_AlwaysPasses()\n{\n    Assert.True(true);\n}\n```"
 # These differ between two runs of the same build.
 VARIES = re.compile(r"(_at|_at_utc|_time|_date|_uid|_hash|_sha256|_ms|duration|timestamp|run_id|seconds)$", re.IGNORECASE)
+
+# And these inside a text, the more special ones first.
+SLASH = r"[\\/]+"
+UUID = r"\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b"
+DATE = r"\d{4}-\d{2}-\d{2}"
+OF_CONTAINER = rf"\w*_[0-9a-f]{{12}}_{DATE}\.\d{{2}}_\d{{2}}_\d{{2}}"
+VARIES_IN_TEXT = [(re.compile(pattern), instead) for pattern, instead in [
+    (rf"(\bcoverage{SLASH})(?:{UUID}|{OF_CONTAINER}){SLASH}(?:In{SLASH}[0-9a-f]{{12}}{SLASH})?", r"\1<run>/"),
+    (OF_CONTAINER, "<run>"),
+    (UUID, "<uuid>"),
+    (r"(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])", "<sha256>"),
+    (r"\btestmap=[^;\s\"]+", "testmap=<build>"),
+    (r"\bTime Elapsed [\d:.]+", "Time Elapsed <time>"),
+    # A time limit is a setting, and stays.
+    (r"(?<!timed out )\bafter \d+(?:\.\d+)? (seconds?|ms|milliseconds?|minutes?)\b", r"after <time> \1"),
+    (rf"(?<!\d){DATE}(?:[T ]\d{{2}}:\d{{2}}(?::\d{{2}}(?:\.\d+)?)?(?:Z|(?:[+-]|\\u002B)\d{{2}}:?\d{{2}})?)?(?!\d)", "<time>"),
+    (r"(?<!\d)20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2[0-3])[0-5]\d[0-5]\d(?!\d)", "<time>"),
+    (r"(?<![\d:.])\d{2}:\d{2}:\d{2}(?:\.\d+)?(?![\d:])", "<time>"),
+]]
+# The order in which tests end isn't fixed, and with it the ids of their results.
+WITHOUT_ORDER = {"test_results": {"id"}}
+WITHOUT_COLUMNS = {"results.csv": {"attempt_id"}}
 
 
 def prepare(folder: str) -> None:
@@ -59,10 +82,15 @@ class Model(BaseHTTPRequestHandler):
 
 
 def without(folder: str, row: Iterable) -> tuple:
-    """The row with the folder of the run taken out of its texts, also where JSON doubled the backslashes."""
+    """The row without what differs between two runs: their folder, also where JSON doubled the backslashes, and times."""
     path = str(Path(folder).resolve())
     forms = (path.replace("\\", "\\\\"), path, path.replace("\\", "/"))
-    return tuple(reduce(lambda text, form: text.replace(form, ""), forms, x) if isinstance(x, str) else x for x in row)
+
+    def clean(text: str) -> str:
+        text = reduce(lambda left, form: left.replace(form, ""), forms, text)
+        return reduce(lambda left, rule: rule[0].sub(rule[1], left), VARIES_IN_TEXT, text)
+
+    return tuple(clean(x) if isinstance(x, str) else x for x in row)
 
 
 def tables(folder: str) -> dict[str, tuple[list[str], list[tuple]]]:
@@ -86,19 +114,22 @@ def results(folder: str) -> tuple[list[str], list[tuple]]:
     return head, [without(folder, row) for row in rows]
 
 
-def differences(before: tuple[list[str], list[tuple]], after: tuple[list[str], list[tuple]]) -> list[str]:
-    columns = [c for c in before[0] if c in after[0] and not VARIES.search(c)]
+def differences(name: str, before: tuple[list[str], list[tuple]], after: tuple[list[str], list[tuple]]) -> list[str]:
+    ignored = WITHOUT_ORDER.get(name, set()) | WITHOUT_COLUMNS.get(name, set())
+    columns = [c for c in before[0] if c in after[0] and c not in ignored and not VARIES.search(c)]
     if len(before[1]) != len(after[1]):
         return [f"{len(before[1])} rows before, {len(after[1])} after"]
-    return [column for column in columns
-            if [r[before[0].index(column)] for r in before[1]] != [r[after[0].index(column)] for r in after[1]]]
+    old, new = ([tuple(row[head.index(c)] for c in columns) for row in rows] for head, rows in (before, after))
+    if name in WITHOUT_ORDER:
+        old, new = sorted(old, key=repr), sorted(new, key=repr)
+    return [column for i, column in enumerate(columns) if [r[i] for r in old] != [r[i] for r in new]]
 
 
 def compare(before: str, after: str) -> None:
     old, new = tables(before), tables(after)
     old["results.csv"], new["results.csv"] = results(before), results(after)
     print("tables only before:", sorted(old.keys() - new.keys()), "only after:", sorted(new.keys() - old.keys()))
-    different = {name: found for name in sorted(old.keys() & new.keys()) if (found := differences(old[name], new[name]))}
+    different = {name: found for name in sorted(old.keys() & new.keys()) if (found := differences(name, old[name], new[name]))}
     for name, found in different.items():
         print(f"DIFFERENT {name}: {', '.join(found)}")
     print(f"{len(old.keys() & new.keys()) - len(different)} tables and files have the same rows, {len(different)} don't.")
