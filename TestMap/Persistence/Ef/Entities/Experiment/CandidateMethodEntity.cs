@@ -27,9 +27,6 @@ public class CandidateMethodEntity
     public virtual CandidateCohortMemberEntity? CandidateCohortMember { get; set; }
     public virtual CandidateInventoryEntity? CandidateInventory { get; set; }
 
-    public virtual ICollection<GenerationAttemptEntity> GenerationAttempts { get; set; } =
-        new List<GenerationAttemptEntity>();
-
     public virtual ICollection<ExperimentMatrixWorkItemEntity> ExperimentMatrixWorkItems { get; set; } =
         new List<ExperimentMatrixWorkItemEntity>();
 }

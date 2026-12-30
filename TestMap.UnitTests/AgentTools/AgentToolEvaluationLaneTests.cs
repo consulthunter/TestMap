@@ -115,7 +115,7 @@ public sealed class AgentToolEvaluationLaneTests
         };
         var repo = new ToolAttemptRepository(db);
         var lane = new AgentToolEvaluationLane(runner, new AgentToolEnvironmentResolver(), repo,
-            [MakeToolConfig()], TestBaseCommit);
+            [MakeToolConfig()]);
         var context = MakeContext(runId, workItemId, candidateId, targetedBaselineId: 44);
 
         // Act
@@ -125,13 +125,14 @@ public sealed class AgentToolEvaluationLaneTests
         Assert.True(result.Success);
         Assert.Single(result.ChangedFiles); // lane exposes the changed-files list for post-processing
         db.ChangeTracker.Clear();
-        var attempt = await db.ToolAttempts.SingleAsync();
-        Assert.Equal(ToolRunStatus.Completed.ToString(), attempt.RunStatus);
-        Assert.Equal(44, attempt.TargetedBaselineId);
+        var attempt = await db.Attempts.SingleAsync();
+        Assert.Equal(ToolRunStatus.Completed.ToString(), attempt.Status);
+        Assert.Equal(44, attempt.BaselineTestRunId);
         Assert.Equal(1, attempt.ChangedFilesCount);
         Assert.Equal(1, attempt.TestFilesChanged);
-        Assert.Equal(ToolValidationOutcome.NotEvaluated.ToString(), attempt.ValidationOutcome);
-        Assert.Equal(ToolObservedOutcome.ChangedNotValidated.ToString(), attempt.ObservedOutcome);
+        Assert.Null(attempt.Compiled);
+        Assert.Null(attempt.Passed);
+        Assert.Equal(ToolObservedOutcome.ChangedNotValidated.ToString(), attempt.Outcome);
     }
 
     /// <summary>
@@ -150,7 +151,7 @@ public sealed class AgentToolEvaluationLaneTests
         var runner = new TestAgentToolRunner { ChangedFiles = [] };
         var repo = new ToolAttemptRepository(db);
         var lane = new AgentToolEvaluationLane(runner, new AgentToolEnvironmentResolver(), repo,
-            [MakeToolConfig()], TestBaseCommit);
+            [MakeToolConfig()]);
         var context = MakeContext(runId, workItemId, candidateId);
 
         // Act
@@ -159,9 +160,9 @@ public sealed class AgentToolEvaluationLaneTests
         // Assert
         Assert.True(result.Success);
         db.ChangeTracker.Clear();
-        var attempt = await db.ToolAttempts.SingleAsync();
-        Assert.Equal(ToolRunStatus.CompletedNoChange.ToString(), attempt.RunStatus);
-        Assert.Equal(ToolObservedOutcome.NoChange.ToString(), attempt.ObservedOutcome);
+        var attempt = await db.Attempts.SingleAsync();
+        Assert.Equal(ToolRunStatus.CompletedNoChange.ToString(), attempt.Status);
+        Assert.Equal(ToolObservedOutcome.NoChange.ToString(), attempt.Outcome);
     }
 
     [Fact]
@@ -184,7 +185,7 @@ public sealed class AgentToolEvaluationLaneTests
         };
         var repo = new ToolAttemptRepository(db);
         var lane = new AgentToolEvaluationLane(runner, new AgentToolEnvironmentResolver(), repo,
-            [MakeToolConfig()], TestBaseCommit);
+            [MakeToolConfig()]);
 
         var result = await lane.ExecuteAsync(
             MakeContext(runId, workItemId, candidateId),
@@ -193,12 +194,12 @@ public sealed class AgentToolEvaluationLaneTests
         Assert.True(result.Success);
         Assert.Empty(result.ChangedFiles);
         db.ChangeTracker.Clear();
-        var attempt = await db.ToolAttempts.SingleAsync();
-        Assert.Equal(ToolRunStatus.CompletedNoChange.ToString(), attempt.RunStatus);
+        var attempt = await db.Attempts.SingleAsync();
+        Assert.Equal(ToolRunStatus.CompletedNoChange.ToString(), attempt.Status);
         Assert.Equal(0, attempt.ChangedFilesCount);
         Assert.Equal(0, attempt.TestFilesChanged);
         Assert.Equal(0, attempt.ProductionFilesChanged);
-        Assert.Equal(ToolObservedOutcome.NoChange.ToString(), attempt.ObservedOutcome);
+        Assert.Equal(ToolObservedOutcome.NoChange.ToString(), attempt.Outcome);
     }
 
     [Fact]
@@ -221,7 +222,7 @@ public sealed class AgentToolEvaluationLaneTests
         };
         var repo = new ToolAttemptRepository(db);
         var lane = new AgentToolEvaluationLane(runner, new AgentToolEnvironmentResolver(), repo,
-            [MakeToolConfig()], TestBaseCommit);
+            [MakeToolConfig()]);
 
         var result = await lane.ExecuteAsync(
             MakeContext(runId, workItemId, candidateId),
@@ -230,8 +231,8 @@ public sealed class AgentToolEvaluationLaneTests
         Assert.True(result.Success);
         Assert.Equal(["Tests/AddedTests.cs"], result.ChangedFiles);
         db.ChangeTracker.Clear();
-        var attempt = await db.ToolAttempts.SingleAsync();
-        Assert.Equal(ToolRunStatus.Completed.ToString(), attempt.RunStatus);
+        var attempt = await db.Attempts.SingleAsync();
+        Assert.Equal(ToolRunStatus.Completed.ToString(), attempt.Status);
         Assert.Equal(1, attempt.ChangedFilesCount);
         Assert.Equal(1, attempt.TestFilesChanged);
         Assert.Equal(0, attempt.ProductionFilesChanged);
@@ -353,7 +354,7 @@ public sealed class AgentToolEvaluationLaneTests
         var runner = new ThrowingTestRunner("Docker daemon not reachable");
         var repo = new ToolAttemptRepository(db);
         var lane = new AgentToolEvaluationLane(runner, new AgentToolEnvironmentResolver(), repo,
-            [MakeToolConfig()], TestBaseCommit);
+            [MakeToolConfig()]);
         var context = MakeContext(runId, workItemId, candidateId);
 
         // Act
@@ -363,9 +364,9 @@ public sealed class AgentToolEvaluationLaneTests
         Assert.False(result.Success);
         Assert.Contains("Docker daemon", result.ErrorMessage);
         db.ChangeTracker.Clear();
-        var attempt = await db.ToolAttempts.SingleAsync();
-        Assert.Equal(ToolRunStatus.ToolCrashed.ToString(), attempt.RunStatus);
-        Assert.Contains("Docker daemon", attempt.Notes);
+        var attempt = await db.Attempts.SingleAsync();
+        Assert.Equal(ToolRunStatus.ToolCrashed.ToString(), attempt.Status);
+        Assert.Contains("Docker daemon", attempt.ErrorMessage);
     }
 
     /// <summary>
@@ -384,7 +385,7 @@ public sealed class AgentToolEvaluationLaneTests
         var runner = new TestAgentToolRunner { TimedOut = true };
         var repo = new ToolAttemptRepository(db);
         var lane = new AgentToolEvaluationLane(runner, new AgentToolEnvironmentResolver(), repo,
-            [MakeToolConfig()], TestBaseCommit);
+            [MakeToolConfig()]);
         var context = MakeContext(runId, workItemId, candidateId);
 
         // Act
@@ -392,11 +393,12 @@ public sealed class AgentToolEvaluationLaneTests
 
         // Assert
         db.ChangeTracker.Clear();
-        var attempt = await db.ToolAttempts.SingleAsync();
-        Assert.Equal(ToolRunStatus.TimedOut.ToString(), attempt.RunStatus);
+        var attempt = await db.Attempts.SingleAsync();
+        Assert.Equal(ToolRunStatus.TimedOut.ToString(), attempt.Status);
         Assert.Equal(124, attempt.ExitCode);
-        Assert.Equal(ToolValidationOutcome.TimedOut.ToString(), attempt.ValidationOutcome);
-        Assert.Equal(ToolObservedOutcome.TimedOut.ToString(), attempt.ObservedOutcome);
+        Assert.Null(attempt.Compiled);
+        Assert.Null(attempt.Passed);
+        Assert.Equal(ToolObservedOutcome.TimedOut.ToString(), attempt.Outcome);
         Assert.False(result.Success);
     }
 
@@ -413,7 +415,7 @@ public sealed class AgentToolEvaluationLaneTests
         var runner = new TestAgentToolRunner { ExitCode = 2, ChangedFiles = ["SomeTests.cs"] };
         var repo = new ToolAttemptRepository(db);
         var lane = new AgentToolEvaluationLane(runner, new AgentToolEnvironmentResolver(), repo,
-            [MakeToolConfig()], TestBaseCommit);
+            [MakeToolConfig()]);
         var context = MakeContext(runId, workItemId, candidateId);
 
         // Act
@@ -422,10 +424,11 @@ public sealed class AgentToolEvaluationLaneTests
         // Assert
         Assert.False(result.Success);
         db.ChangeTracker.Clear();
-        var attempt = await db.ToolAttempts.SingleAsync();
-        Assert.Equal(ToolRunStatus.ToolCrashed.ToString(), attempt.RunStatus);
-        Assert.Equal(ToolValidationOutcome.ToolFailed.ToString(), attempt.ValidationOutcome);
-        Assert.Equal(ToolObservedOutcome.ToolFailed.ToString(), attempt.ObservedOutcome);
+        var attempt = await db.Attempts.SingleAsync();
+        Assert.Equal(ToolRunStatus.ToolCrashed.ToString(), attempt.Status);
+        Assert.Null(attempt.Compiled);
+        Assert.Null(attempt.Passed);
+        Assert.Equal(ToolObservedOutcome.ToolFailed.ToString(), attempt.Outcome);
         Assert.Equal(1, attempt.ChangedFilesCount);
     }
 
@@ -977,30 +980,30 @@ public sealed class AgentToolEvaluationLaneTests
         {
             ChangedFiles = ["SomeTests.cs"],
             JsonlFileName = "codex.events.jsonl",
-            JsonlContent = "{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":100,\"cached_input_tokens\":80,\"output_tokens\":25}}"
+            JsonlContent = "{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Done.\"}}\n" +
+                           "{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":100,\"cached_input_tokens\":80,\"output_tokens\":25}}"
         };
         var repo = new ToolAttemptRepository(db);
         var lane = new AgentToolEvaluationLane(runner, new AgentToolEnvironmentResolver(), repo,
-            [MakeToolConfig()], TestBaseCommit);
+            [MakeToolConfig()]);
 
         var result = await lane.ExecuteAsync(MakeContext(runId, workItemId, candidateId), default);
 
         Assert.True(result.Success);
         db.ChangeTracker.Clear();
-        var attempt = await db.ToolAttempts.SingleAsync();
-        Assert.Equal(
-            Path.Combine(attempt.ArtifactPath, "codex.events.jsonl"),
-            attempt.StdOutLogPath);
-        Assert.Equal(
-            Path.Combine(attempt.ArtifactPath, "codex.stderr.log"),
-            attempt.StdErrLogPath);
-        Assert.Equal(attempt.StdOutLogPath, attempt.JsonlLogPath);
-        Assert.True(attempt.UsageAvailable);
+        var attempt = await db.Attempts.SingleAsync();
         Assert.Equal(TokenUsageVocabulary.CompleteReported, attempt.UsageStatus);
         Assert.Equal(TokenUsageVocabulary.PolicyV1, attempt.UsagePolicyVersion);
         Assert.Equal("codex.events.jsonl:turn.completed", attempt.UsageSource);
         Assert.Equal(100, attempt.InputTokens);
         Assert.Equal(25, attempt.OutputTokens);
+        Assert.Equal("test-image", attempt.ImageName);
+        Assert.Null(attempt.ReportedModel);
+        var steps = await db.AttemptSteps.Where(x => x.AttemptId == attempt.Id).OrderBy(x => x.StepOrder).ToListAsync();
+        Assert.Equal(["prompt", "message"], steps.Select(x => x.StepName));
+        Assert.StartsWith("You are running inside a TestMap agentic", steps[0].Prompt);
+        Assert.Equal("Done.", steps[1].Response);
+        Assert.All(steps, x => Assert.Null(x.StartedAt));
     }
 
     [Fact]
@@ -1021,15 +1024,13 @@ public sealed class AgentToolEvaluationLaneTests
             runner,
             new AgentToolEnvironmentResolver(),
             new ToolAttemptRepository(db),
-            [MakeToolConfig()],
-            TestBaseCommit);
+            [MakeToolConfig()]);
 
         var result = await lane.ExecuteAsync(MakeContext(runId, workItemId, candidateId), default);
 
         Assert.True(result.Success);
         db.ChangeTracker.Clear();
-        var attempt = await db.ToolAttempts.SingleAsync();
-        Assert.False(attempt.UsageAvailable);
+        var attempt = await db.Attempts.SingleAsync();
         Assert.Equal(TokenUsageVocabulary.Partial, attempt.UsageStatus);
         Assert.Equal(100, attempt.InputTokens);
         Assert.Null(attempt.OutputTokens);
@@ -1037,7 +1038,7 @@ public sealed class AgentToolEvaluationLaneTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task ExecuteAsync_MalformedJsonl_DoesNotMarkJsonlAvailable()
+    public async Task ExecuteAsync_MalformedJsonl_HasNoUsage()
     {
         await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
@@ -1052,23 +1053,15 @@ public sealed class AgentToolEvaluationLaneTests
         };
         var repo = new ToolAttemptRepository(db);
         var lane = new AgentToolEvaluationLane(runner, new AgentToolEnvironmentResolver(), repo,
-            [new ExperimentToolConfig { Id = "openhands", TimeoutMinutes = 45 }], TestBaseCommit);
+            [new ExperimentToolConfig { Id = "openhands", TimeoutMinutes = 45 }]);
 
         var result = await lane.ExecuteAsync(MakeContext(runId, workItemId, candidateId), default);
 
         Assert.True(result.Success);
         db.ChangeTracker.Clear();
-        var attempt = await db.ToolAttempts.SingleAsync();
-        Assert.Equal(
-            Path.Combine(attempt.ArtifactPath, "openhands.stdout.log"),
-            attempt.StdOutLogPath);
-        Assert.Equal(
-            Path.Combine(attempt.ArtifactPath, "openhands.stderr.log"),
-            attempt.StdErrLogPath);
-        Assert.Equal(
-            Path.Combine(attempt.ArtifactPath, "openhands.events.jsonl"),
-            attempt.JsonlLogPath);
-        Assert.False(attempt.UsageAvailable);
+        var attempt = await db.Attempts.SingleAsync();
+        Assert.Equal(TokenUsageVocabulary.Missing, attempt.UsageStatus);
+        Assert.Null(attempt.InputTokens);
     }
 
     // ─── Test helpers ─────────────────────────────────────────────────────────
@@ -1094,7 +1087,7 @@ public sealed class AgentToolEvaluationLaneTests
             Task.FromResult(new ToolAvailabilityResult { ToolId = tool.Id, IsAvailable = true });
 
         public Task<ToolRunPreparationResult> PrepareAsync(ToolRunRequest request, CancellationToken ct) =>
-            Task.FromResult(new ToolRunPreparationResult { Success = true });
+            Task.FromResult(new ToolRunPreparationResult { Success = true, ImageName = "test-image" });
 
         public async Task<ToolRunResult> RunAsync(ToolRunRequest request, CancellationToken ct)
         {

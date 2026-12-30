@@ -10,18 +10,18 @@ namespace TestMap.UnitTests.Persistence;
 [Trait("Category", "Unit")]
 public sealed class TestAssertionStrengthRepositoryTests
 {
-    /// <summary>Two attempts that name their test alike share a member, so each run of a test keeps its own row.</summary>
+    /// <summary>Two attempts that name their test alike can share a member, so each keeps a row for its own test.</summary>
     [Fact]
-    public async Task SaveForExecution_KeepsARowForEachRunOfATest()
+    public async Task SaveForAttemptTest_KeepsARowForEachAttempt()
     {
         await using var db = await CreateDbAsync();
         var repository = new TestAssertionStrengthRepository(db);
         var strong = new AssertionCounts { Value = 1, Error = 2, InHelpers = 1 };
 
-        await repository.SaveForExecutionAsync(1, new TestAssertions(strong, AssertionBasis.Project));
-        await repository.SaveForExecutionAsync(2, new TestAssertions(AssertionCounts.None, AssertionBasis.Text));
+        await repository.SaveForAttemptTestAsync(1, new TestAssertions(strong, AssertionBasis.Project));
+        await repository.SaveForAttemptTestAsync(2, new TestAssertions(AssertionCounts.None, AssertionBasis.Text));
 
-        var rows = await db.TestAssertionStrengths.OrderBy(x => x.GeneratedTestExecutionId).ToListAsync();
+        var rows = await db.TestAssertionStrengths.OrderBy(x => x.AttemptTestId).ToListAsync();
         Assert.Equal(["S3", "W1"], rows.Select(x => x.AssertionStrength));
         Assert.Equal([3, 0], rows.Select(x => x.AssertionCount));
         Assert.Equal(["Project", "Text"], rows.Select(x => x.Basis));
@@ -51,7 +51,7 @@ public sealed class TestAssertionStrengthRepositoryTests
     public async Task ARowBelongsToOneTestOnly()
     {
         await using var db = await CreateDbAsync();
-        db.TestAssertionStrengths.Add(new TestAssertionStrengthEntity { MemberId = 1, GeneratedTestExecutionId = 1 });
+        db.TestAssertionStrengths.Add(new TestAssertionStrengthEntity { MemberId = 1, AttemptTestId = 1 });
 
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
     }

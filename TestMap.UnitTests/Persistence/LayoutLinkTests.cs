@@ -16,13 +16,6 @@ public sealed class LayoutLinkTests : IAsyncLifetime
 {
     private const int Type = 1, Method = 10, Test = 20, Report = 1, Run = 1, Item = 1, Candidate = 1;
 
-    /// <summary>They mean one of two tables until #119.</summary>
-    private static readonly string[] WithoutLink =
-        [
-            "files.origin_attempt_id", "members.origin_attempt_id", "mutants.origin_attempt_id",
-            "objects.origin_attempt_id"
-        ];
-
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
     private TestMapDbContext _db = null!;
 
@@ -58,7 +51,7 @@ public sealed class LayoutLinkTests : IAsyncLifetime
             }
         }
 
-        Assert.Equal(WithoutLink, withoutLink.Order());
+        Assert.Empty(withoutLink);
         Assert.Empty(withoutIndex);
     }
 
@@ -74,6 +67,11 @@ public sealed class LayoutLinkTests : IAsyncLifetime
         { "a test result for method 0", Result("x", 0), "FOREIGN KEY" },
         { "the same test result twice in a run", Result("a", Test), "UNIQUE" },
         { "the same attempt twice", Attempt(99), "UNIQUE" },
+        { "the same attempt for a model and an agent", Attempt(99, AttemptKind.Agent), "UNIQUE" },
+        { "an attempt of something else", Attempt(99, "Person"), "CHECK" },
+        { "a step of a missing attempt", new AttemptStepEntity { AttemptId = 99, StepOrder = 1 }, "FOREIGN KEY" },
+        { "the same test twice in an attempt", new AttemptTestEntity { AttemptId = 1, MemberId = Test }, "UNIQUE" },
+        { "a method of a missing attempt", MemberOf(99), "FOREIGN KEY" },
         { "the same file twice", new FileEntity { CSharpProjectId = 1, FilePath = "src/A.cs" }, "UNIQUE" },
         {
             "the same type twice",
@@ -106,9 +104,7 @@ public sealed class LayoutLinkTests : IAsyncLifetime
         repeated.RepeatNumber = 1;
         var otherFramework = Result("a", Test);
         otherFramework.TargetFramework = "net8.0";
-        var ofAnAttempt = Member(99, Type, "M:A.M");
-        ofAnAttempt.OriginKind = MemberOrigin.ToolAttempt;
-        ofAnAttempt.OriginAttemptId = 7;
+        var ofAnAttempt = MemberOf(1);
         var withoutItem = Attempt(98);
         withoutItem.ExperimentMatrixWorkItemId = null;
         _db.AddRange(repeated, otherFramework, ofAnAttempt, withoutItem, Call(Test));
@@ -142,6 +138,8 @@ public sealed class LayoutLinkTests : IAsyncLifetime
     [Fact]
     public async Task DeleteMethod_LeavesItsMeasurementsWithoutOne()
     {
+        // A test of an attempt is part of a study, so its method can't go.
+        await _db.AttemptTests.ExecuteDeleteAsync();
         _db.Add(Mutant(2, Test));
         await _db.SaveChangesAsync();
 
@@ -215,6 +213,7 @@ public sealed class LayoutLinkTests : IAsyncLifetime
             },
             Attempt(1));
         await _db.SaveChangesAsync();
+        _db.Add(new AttemptTestEntity { AttemptId = 1, TestName = "X", MemberId = Test, SourceTestMappingId = 1 });
         _db.Add(new MutantTestEntity { MutantResultId = 1, TestMemberId = Test, Killed = true });
         _db.Add(new CoverageGapEntity { MemberCoverageId = 1, LineNumber = 4, GapKind = "UncoveredLine" });
         await _db.SaveChangesAsync();
@@ -224,6 +223,14 @@ public sealed class LayoutLinkTests : IAsyncLifetime
     private static MemberEntity Member(int id, int type, string signature)
     {
         return new MemberEntity { Id = id, ObjectEntityId = type, Name = signature, Kind = "method", Signature = signature };
+    }
+
+    private static MemberEntity MemberOf(int attempt)
+    {
+        var member = Member(99, Type, "M:A.M");
+        member.OriginKind = MemberOrigin.ToolAttempt;
+        member.OriginAttemptId = attempt;
+        return member;
     }
 
     private static InvocationEntity Call(int? target)
@@ -255,10 +262,12 @@ public sealed class LayoutLinkTests : IAsyncLifetime
             { Id = id, MutationTestingReportId = Report, MutantId = mutant, StrykerMutantId = "7", Status = "Killed" };
     }
 
-    private static GenerationAttemptEntity Attempt(int id)
+    private static AttemptEntity Attempt(int id, string kind = AttemptKind.Model)
     {
-        return new GenerationAttemptEntity
-            { Id = id, CandidateMethodId = Candidate, ExperimentMatrixWorkItemId = Item, AttemptNumber = 1 };
+        return new AttemptEntity
+        {
+            Id = id, Kind = kind, CandidateMethodId = Candidate, ExperimentMatrixWorkItemId = Item, AttemptNumber = 1
+        };
     }
 
     private async Task<List<string>> ReadAsync(string sql)

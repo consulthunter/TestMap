@@ -32,11 +32,6 @@ public class CandidateMethodEntityConfiguration : IEntityTypeConfiguration<Candi
         builder.Property(x => x.TestStateReason).HasColumnName("test_state_reason");
         builder.Property(x => x.SelectionTime).HasColumnName("selection_time").IsRequired();
 
-        builder.HasMany(x => x.GenerationAttempts)
-            .WithOne(x => x.CandidateMethod)
-            .HasForeignKey(x => x.CandidateMethodId)
-            .OnDelete(DeleteBehavior.Cascade);
-
         builder.HasOne(x => x.CandidateInventory)
             .WithMany()
             .HasForeignKey(x => x.CandidateInventoryId)

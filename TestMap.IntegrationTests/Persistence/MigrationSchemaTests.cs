@@ -97,7 +97,10 @@ public sealed class MigrationSchemaTests
     [InlineData("source_test_mappings", "source_member_id = 1", "IX_source_test_mappings_source_member_id_")]
     [InlineData("source_test_mapping_trace_steps", "source_test_mapping_id = 1", "IX_source_test_mapping_trace_steps_source_test_mapping_id_step_index")]
     [InlineData("test_smells", "member_id = 1", "IX_test_smells_member_id_")]
-    [InlineData("tool_attempts", "experiment_run_id = 1", "IX_tool_attempts_experiment_run_id_tool_id")]
+    [InlineData("attempts", "experiment_matrix_work_item_id = 1", "IX_attempts_experiment_matrix_work_item_id_attempt_number")]
+    [InlineData("attempt_steps", "attempt_id = 1", "IX_attempt_steps_attempt_id")]
+    [InlineData("attempt_tests", "attempt_id = 1", "IX_attempt_tests_attempt_id_member_id")]
+    [InlineData("members", "origin_attempt_id = 1", "IX_members_origin_attempt_id")]
     public async Task MigrateAsync_IndexesWhatIsLookedUp(string table, string condition, string index)
     {
         await WithTempDatabaseAsync(async (db, _) =>
@@ -155,87 +158,25 @@ public sealed class MigrationSchemaTests
             Assert.Contains("source_project_id", coverageColumns);
             Assert.Contains("test_project_id", coverageColumns);
             Assert.Contains("target_framework", coverageColumns);
-
-            Assert.Contains("coverage_before", await GetColumnNamesAsync(db, "generated_test_executions"));
         });
     }
 
+    /// <summary>What a model and an agent have in common is in the same columns, whatever their attempts are called.</summary>
     [Fact]
-    public async Task MigrateAsync_CreatesEvaluationTimingColumnsToBothAttemptTables()
+    public async Task MigrateAsync_HasOneTableForAttempts()
     {
         await WithTempDatabaseAsync(async (db, _) =>
         {
             await db.Database.MigrateAsync();
 
-            var generationColumns = await GetColumnNamesAsync(db, "generation_attempts");
-            var toolColumns = await GetColumnNamesAsync(db, "tool_attempts");
+            var tables = await GetTableNamesAsync(db);
+            Assert.Equal(["attempt_steps", "attempt_tests", "attempts"],
+                tables.Where(x => x.Contains("attempt") || x.StartsWith("generat")).Order());
 
-            foreach (var column in new[]
-                     {
-                         "generation_duration_seconds",
-                         "validation_duration_seconds",
-                         "total_attempt_duration_seconds"
-                     })
-            {
-                Assert.Contains(column, generationColumns);
-                Assert.Contains(column, toolColumns);
-            }
-        });
-    }
-
-    [Fact]
-    public async Task MigrateAsync_CreatesToolAttemptLogPathColumns()
-    {
-        await WithTempDatabaseAsync(async (db, _) =>
-        {
-            await db.Database.MigrateAsync();
-
-            var columns = await GetColumnNamesAsync(db, "tool_attempts");
-
-            Assert.Contains("stdout_log_path", columns);
-            Assert.Contains("stderr_log_path", columns);
-            Assert.Contains("jsonl_log_path", columns);
-        });
-    }
-
-    [Fact]
-    public async Task MigrateAsync_CreatesGenerationAttemptModifiedFileColumns()
-    {
-        await WithTempDatabaseAsync(async (db, _) =>
-        {
-            await db.Database.MigrateAsync();
-
-            var columns = await GetColumnNamesAsync(db, "generation_attempts");
-
-            Assert.Contains("modified_file_path", columns);
-            Assert.Contains("modified_file_contents", columns);
-        });
-    }
-
-    [Fact]
-    public async Task MigrateAsync_CreatesTokenUsageColumnsAndNullableGenerationTotals()
-    {
-        await WithTempDatabaseAsync(async (db, _) =>
-        {
-            await db.Database.MigrateAsync();
-
-            var stepColumns = await GetColumnNamesAsync(db, "generation_steps");
-            var generationColumns = await GetColumnNamesAsync(db, "generation_attempts");
-            var toolColumns = await GetColumnNamesAsync(db, "tool_attempts");
-
-            Assert.Contains("usage_status", stepColumns);
-            Assert.Contains("usage_source", stepColumns);
-            Assert.Contains("usage_policy_version", stepColumns);
-            Assert.Contains("input_tokens", generationColumns);
-            Assert.Contains("output_tokens", generationColumns);
-            Assert.Contains("usage_status", generationColumns);
-            Assert.Contains("usage_source", generationColumns);
-            Assert.Contains("usage_policy_version", generationColumns);
-            Assert.Contains("usage_status", toolColumns);
-            Assert.Contains("usage_policy_version", toolColumns);
-
-            Assert.False(await IsColumnRequiredAsync(db, "generation_steps", "tokens_used"));
-            Assert.False(await IsColumnRequiredAsync(db, "generation_attempts", "total_tokens_used"));
+            var columns = await GetColumnNamesAsync(db, "attempts");
+            Assert.DoesNotContain(columns, x => x.EndsWith("_delta"));
+            foreach (var column in new[] { "ended_at", "input_tokens", "output_tokens", "generation_seconds", "compiled", "passed" })
+                Assert.False(await IsColumnRequiredAsync(db, "attempts", column), column);
         });
     }
 
@@ -271,7 +212,7 @@ public sealed class MigrationSchemaTests
 
             Assert.Contains("projects", tables);
             Assert.Contains("candidate_inventory", tables);
-            Assert.Contains("generation_attempts", tables);
+            Assert.Contains("attempts", tables);
             Assert.Empty(await db.Projects.ToListAsync());
         });
     }

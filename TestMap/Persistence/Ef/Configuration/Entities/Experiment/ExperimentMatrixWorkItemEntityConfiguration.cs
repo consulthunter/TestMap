@@ -28,6 +28,7 @@ public sealed class ExperimentMatrixWorkItemEntityConfiguration : IEntityTypeCon
         builder.Property(x => x.BudgetMode).HasColumnName("budget_mode").IsRequired();
         builder.Property(x => x.AblationVariantId).HasColumnName("ablation_variant_id").IsRequired();
         builder.Property(x => x.StepConfigJson).HasColumnName("step_config_json").IsRequired();
+        builder.Property(x => x.EffectiveProfileJson).HasColumnName("effective_profile_json");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
         builder.Property(x => x.StartedAt).HasColumnName("started_at");
         builder.Property(x => x.LastHeartbeatAt).HasColumnName("last_heartbeat_at");

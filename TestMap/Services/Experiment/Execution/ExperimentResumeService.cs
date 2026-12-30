@@ -66,6 +66,7 @@ public sealed class ExperimentResumeService : IExperimentResumeService
             BudgetMode = matrixItem.BudgetMode,
             AblationVariantId = matrixItem.Steps.VariantId,
             StepConfigJson = JsonSerializer.Serialize(matrixItem.Steps),
+            EffectiveProfileJson = matrixItem.EffectiveProfile?.ToStableJson(),
             CreatedAt = DateTime.UtcNow
         };
     }

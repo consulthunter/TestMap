@@ -499,8 +499,6 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             candidateMethodRepo: candidateMethodRepository!,
             candidateCohortService: null!,
             attemptRepo: null!,
-            stepRepo: null!,
-            executionRepo: null!,
             generatedTestExecutionService: null!,
             generationValidationService: null!,
             generationClassificationService: null!,

@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using TestMap.Models;
 using TestMap.Models.Configuration;
 using TestMap.Persistence.Ef;
-using TestMap.Persistence.Ef.Entities.AgentTools;
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.Experiment;
@@ -309,7 +308,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         await using var db = await CreateDbAsync(connection);
 
         var (experimentRunId, candidateId) = await SeedExperimentGraphAsync(db);
-        var toolAttemptId = await SeedToolAttemptAsync(db, experimentRunId, candidateId);
+        var toolAttemptId = await SeedToolAttemptAsync(db, candidateId);
 
         var csproj = new CSharpProjectEntity { FilePath = "/tests/T.csproj", SolutionId = 0 };
         db.CSharpProjects.Add(csproj);
@@ -324,9 +323,9 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         var memberA = new MemberEntity { ObjectEntityId = obj.Id, Name = "AlphaTest", Signature = "AlphaTest", Kind = "method", IsTestMember = true };
         db.Members.AddRange(memberZ, memberA);
         await db.SaveChangesAsync();
-        db.ToolAttemptGeneratedTests.AddRange(
-            new ToolAttemptGeneratedTestEntity { ToolAttemptId = toolAttemptId, MemberId = memberZ.Id },
-            new ToolAttemptGeneratedTestEntity { ToolAttemptId = toolAttemptId, MemberId = memberA.Id });
+        db.AttemptTests.AddRange(
+            new AttemptTestEntity { AttemptId = toolAttemptId, MemberId = memberZ.Id },
+            new AttemptTestEntity { AttemptId = toolAttemptId, MemberId = memberA.Id });
         await db.SaveChangesAsync();
 
         var svc = MakeService(db);
@@ -418,7 +417,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         await using var db = await CreateDbAsync(connection);
 
         var (experimentRunId, candidateId) = await SeedExperimentGraphAsync(db);
-        var toolAttemptId = await SeedToolAttemptAsync(db, experimentRunId, candidateId);
+        var toolAttemptId = await SeedToolAttemptAsync(db, candidateId);
 
         // Seed two test members via the same code-graph pattern as ToolAttemptGeneratedTestServiceTests.
         var csproj = new CSharpProjectEntity { FilePath = "/tests/T.csproj", SolutionId = 0 };
@@ -438,9 +437,9 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         db.Members.AddRange(memberZ, memberA);
         await db.SaveChangesAsync();
 
-        db.ToolAttemptGeneratedTests.AddRange(
-            new ToolAttemptGeneratedTestEntity { ToolAttemptId = toolAttemptId, MemberId = memberZ.Id },
-            new ToolAttemptGeneratedTestEntity { ToolAttemptId = toolAttemptId, MemberId = memberA.Id });
+        db.AttemptTests.AddRange(
+            new AttemptTestEntity { AttemptId = toolAttemptId, MemberId = memberZ.Id },
+            new AttemptTestEntity { AttemptId = toolAttemptId, MemberId = memberA.Id });
         await db.SaveChangesAsync();
 
         var svc = MakeService(db);
@@ -496,23 +495,16 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
 
     private static async Task<int> SeedToolAttemptAsync(
         TestMapDbContext db,
-        int experimentRunId,
         int candidateMethodId)
     {
-        var entity = new ToolAttemptEntity
+        var entity = new AttemptEntity
         {
-            ExperimentRunId = experimentRunId,
+            Kind = AttemptKind.Agent,
             CandidateMethodId = candidateMethodId,
-            ToolId = "codex",
-            RunStatus = "Completed",
-            ValidationOutcome = "Passed",
-            ObservedOutcome = "ValidatedEvidencePositive",
-            ImageName = "img",
-            ImageKey = "codex",
-            StartedAt = DateTime.UtcNow,
-            TimeoutSeconds = 2700
+            Status = "Completed",
+            StartedAt = DateTime.UtcNow
         };
-        db.ToolAttempts.Add(entity);
+        db.Attempts.Add(entity);
         await db.SaveChangesAsync();
         return entity.Id;
     }
@@ -533,8 +525,6 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
             candidateMethodRepo: null!,
             candidateCohortService: null!,
             attemptRepo: null!,
-            stepRepo: null!,
-            executionRepo: null!,
             generatedTestExecutionService: null!,
             generationValidationService: null!,
             generationClassificationService: null!,

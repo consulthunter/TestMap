@@ -1,11 +1,11 @@
 using Microsoft.EntityFrameworkCore;
-using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Mapping.Experiment;
 
 namespace TestMap.Persistence.Ef.Repositories.Experiment;
 
+/// <summary>Saves the attempts of models.</summary>
 public class GenerationAttemptRepository
 {
     private readonly TestMapDbContext _context;
@@ -15,61 +15,47 @@ public class GenerationAttemptRepository
         _context = context;
     }
 
-    /// <summary>The attempts that ended. One that stopped halfway has a row too, but no end and no result.</summary>
-    public async Task<List<GenerationAttempt>> GetByCandidateMethodIdAsync(int candidateMethodId,
-        CancellationToken cancellationToken = default)
-    {
-        var entities = await _context.GenerationAttempts
-            .AsNoTracking()
-            .Include(g => g.GenerationSteps)
-            .Include(g => g.TestExecution)
-            .Where(g => g.CandidateMethodId == candidateMethodId && g.EndTime != null)
-            .OrderBy(g => g.StartTime)
-            .ToListAsync(cancellationToken);
-
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
-
-    public Task<List<GenerationAttempt>> GetByCandidateMethodAsync(int candidateMethodId,
-        CancellationToken cancellationToken = default)
-    {
-        return GetByCandidateMethodIdAsync(candidateMethodId, cancellationToken);
-    }
-
-    public async Task<int> InsertAsync(GenerationAttempt attempt, CancellationToken cancellationToken = default)
+    /// <summary>Gives an attempt that starts its row, because what its test adds to the code is saved under its id.</summary>
+    public async Task<int> StartAsync(GenerationAttempt attempt, CancellationToken cancellationToken = default)
     {
         var entity = attempt.ToEntity();
-        _context.GenerationAttempts.Add(entity);
+        _context.Attempts.Add(entity);
         await _context.SaveChangesAsync(cancellationToken);
         return entity.Id;
     }
 
-    public async Task BulkInsertAsync(List<GenerationAttempt> attempts, CancellationToken cancellationToken = default)
+    /// <summary>Saves how an attempt ended, with its steps and its test. All of it is saved or nothing.</summary>
+    public async Task EndAsync(GenerationAttempt attempt, CancellationToken cancellationToken = default)
     {
-        var entities = attempts.Select(x => x.ToEntity()).ToList();
-        _context.GenerationAttempts.AddRange(entities);
-        await _context.SaveChangesAsync(cancellationToken);
-    }
+        if (attempt.CompletedAt == null)
+            throw new InvalidOperationException($"Attempt {attempt.Id} has not ended.");
 
-    public async Task UpdateAsync(GenerationAttempt attempt, CancellationToken cancellationToken = default)
-    {
-        var entity = await _context.GenerationAttempts
-            .FirstOrDefaultAsync(g => g.Id == attempt.Id, cancellationToken);
+        if (attempt.Id == 0) attempt.Id = await StartAsync(attempt, cancellationToken);
 
-        if (entity == null)
-            throw new InvalidOperationException($"Generation attempt '{attempt.Id}' was not found.");
-
+        var entity = await _context.Attempts.FirstAsync(x => x.Id == attempt.Id, cancellationToken);
         _context.Entry(entity).CurrentValues.SetValues(attempt.ToEntity());
+        _context.AttemptSteps.AddRange(attempt.GenerationSteps.Select(x => x.ToEntity(attempt.Id)));
+        var test = await CreateTestAsync(attempt, cancellationToken);
+        if (test != null) _context.AttemptTests.Add(test);
         await _context.SaveChangesAsync(cancellationToken);
+        if (test != null) attempt.TestExecution!.Id = test.Id;
     }
 
-    public async Task DeleteAsync(int id, CancellationToken cancellationToken = default)
+    private async Task<AttemptTestEntity?> CreateTestAsync(
+        GenerationAttempt attempt, CancellationToken cancellationToken)
     {
-        var entity = await _context.GenerationAttempts.FirstOrDefaultAsync(g => g.Id == id, cancellationToken);
-        if (entity != null)
+        if (attempt.TestExecution is not { } execution || string.IsNullOrWhiteSpace(execution.GeneratedTestCode))
+            return null;
+
+        var links = execution.MemberId is { } member
+            ? await AttemptTestLinks.FindAsync(_context, attempt.CandidateMethodId, [member], cancellationToken)
+            : null;
+        return new AttemptTestEntity
         {
-            _context.GenerationAttempts.Remove(entity);
-            await _context.SaveChangesAsync(cancellationToken);
-        }
+            AttemptId = attempt.Id,
+            TestName = execution.GeneratedTestMethodName ?? string.Empty,
+            MemberId = execution.MemberId,
+            SourceTestMappingId = links?.Values.Cast<int?>().SingleOrDefault()
+        };
     }
 }

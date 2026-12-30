@@ -19,14 +19,16 @@ def test_canonical_attempt_id_matches_the_producer_key_with_resolved_commit():
         CREATE TABLE candidate_methods (id INTEGER PRIMARY KEY, experiment_run_id INTEGER);
         CREATE TABLE generation_attempts (id INTEGER PRIMARY KEY, candidate_method_id INTEGER,
             experiment_matrix_work_item_id INTEGER, attempt_number INTEGER);
+        CREATE TABLE generated_test_executions (generation_attempt_id INTEGER);
         CREATE TABLE tool_attempts (id INTEGER PRIMARY KEY, experiment_run_id INTEGER,
-            matrix_work_item_id INTEGER, attempt_number INTEGER);
+            matrix_work_item_id INTEGER, attempt_number INTEGER, candidate_method_id INTEGER,
+            targeted_baseline_id INTEGER, post_attempt_test_run_id INTEGER);
         INSERT INTO projects VALUES (1, 'Owner', 'Repo');
         INSERT INTO experiment_runs VALUES (1, 1, '', 'run-uid', '{commit.upper()}');
         INSERT INTO experiment_matrix_work_items VALUES (1, 'key-1');
         INSERT INTO candidate_methods VALUES (1, 1);
         INSERT INTO generation_attempts VALUES (1, 1, 1, 2);
-        INSERT INTO tool_attempts VALUES (1, 1, 1, 1);
+        INSERT INTO tool_attempts VALUES (1, 1, 1, 1, 1, NULL, NULL);
     """)
     ids = get_canonical_attempt_identities(conn).set_index("lane")["attempt_id"]
 

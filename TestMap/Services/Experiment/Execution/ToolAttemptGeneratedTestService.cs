@@ -35,19 +35,19 @@ public interface IToolAttemptGeneratedTestService
 
 /// <summary>
 /// After a completed tool attempt with changes, queries the database for test members
-/// in the changed files and inserts <c>tool_attempt_generated_tests</c> linking rows.
+/// in the changed files and saves them in <c>attempt_tests</c>.
 /// </summary>
 public sealed class ToolAttemptGeneratedTestService : IToolAttemptGeneratedTestService
 {
     private readonly TestMapDbContext _dbContext;
-    private readonly ToolAttemptGeneratedTestRepository _repo;
+    private readonly ToolAttemptRepository _attempts;
 
     public ToolAttemptGeneratedTestService(
         TestMapDbContext dbContext,
-        ToolAttemptGeneratedTestRepository repo)
+        ToolAttemptRepository attempts)
     {
         _dbContext = dbContext;
-        _repo = repo;
+        _attempts = attempts;
     }
 
     public async Task<ToolAttemptGeneratedTestLinkResult> LinkAsync(
@@ -117,32 +117,12 @@ public sealed class ToolAttemptGeneratedTestService : IToolAttemptGeneratedTestS
         }
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        // Look up existing source-test mappings for these test members so we can
-        // optionally record which candidate they map to.
-        var mappingRows = await (
-            from mapping in _dbContext.SourceTestMappings
-            where memberIds.Contains(mapping.TestMemberId)
-            select new { mapping.TestMemberId, MappingId = mapping.Id, mapping.LinkKind, mapping.PathLength }
-        ).ToListAsync(cancellationToken);
-        var mappingByMemberId = mappingRows
-            .GroupBy(x => x.TestMemberId)
-            .ToDictionary(
-                x => x.Key,
-                x => x.OrderBy(y => y.LinkKind).ThenBy(y => y.PathLength).ThenBy(y => y.MappingId).First().MappingId);
-
-        var rows = memberIds.Select(memberId => new ToolAttemptGeneratedTest
-        {
-            ToolAttemptId = attempt.Id,
-            MemberId = memberId,
-            MappingId = mappingByMemberId.TryGetValue(memberId, out var mid) ? mid : null
-        }).ToList();
-
-        await _repo.InsertManyAsync(rows, cancellationToken);
+        await _attempts.AddTestsAsync(attempt, memberIds, cancellationToken);
 
         return new ToolAttemptGeneratedTestLinkResult
         {
-            LinkedCount = rows.Count,
-            LinkedMemberIds = rows.Select(r => r.MemberId).ToList()
+            LinkedCount = memberIds.Count,
+            LinkedMemberIds = memberIds
         };
     }
 

@@ -10,13 +10,13 @@ public class TestAssertionStrengthEntityConfiguration : IEntityTypeConfiguration
     {
         builder.ToTable("test_assertion_strengths", table => table.HasCheckConstraint(
             "CK_test_assertion_strengths_one_test",
-            "(member_id IS NULL) <> (generated_test_execution_id IS NULL)"));
+            "(member_id IS NULL) <> (attempt_test_id IS NULL)"));
 
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.MemberId).HasColumnName("member_id");
-        builder.Property(x => x.GeneratedTestExecutionId).HasColumnName("generated_test_execution_id");
+        builder.Property(x => x.AttemptTestId).HasColumnName("attempt_test_id");
         builder.Property(x => x.AssertionCount).HasColumnName("assertion_count").IsRequired();
         builder.Property(x => x.AssertionStrength).HasColumnName("assertion_strength").IsRequired();
         builder.Property(x => x.ExistenceCount).HasColumnName("existence_count").IsRequired();
@@ -37,12 +37,12 @@ public class TestAssertionStrengthEntityConfiguration : IEntityTypeConfiguration
             .WithMany()
             .HasForeignKey(x => x.MemberId)
             .OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne(x => x.GeneratedTestExecution)
+        builder.HasOne(x => x.AttemptTest)
             .WithMany()
-            .HasForeignKey(x => x.GeneratedTestExecutionId)
+            .HasForeignKey(x => x.AttemptTestId)
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(x => x.MemberId).IsUnique();
-        builder.HasIndex(x => x.GeneratedTestExecutionId).IsUnique();
+        builder.HasIndex(x => x.AttemptTestId).IsUnique();
     }
 }

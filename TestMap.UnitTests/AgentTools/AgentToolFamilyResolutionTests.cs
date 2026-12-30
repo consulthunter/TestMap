@@ -189,22 +189,6 @@ public sealed class AgentToolFamilyResolutionTests
     }
 
     /// <summary>
-    /// Runner scripts name their artifacts after the family, so log paths for a suffixed entry
-    /// must still point at copilot.events.jsonl rather than copilot-custom.events.jsonl.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public void ResolveLogPaths_ProviderSuffixedCopilot_UsesFamilyNamedArtifacts()
-    {
-        var tool = new ExperimentToolConfig { Id = "copilot-custom", ImageKey = "copilot" };
-
-        var paths = AgentToolLogPathResolver.Resolve("/artifacts", tool.Family);
-
-        Assert.EndsWith("copilot.events.jsonl", paths.JsonlLogPath);
-        Assert.EndsWith("copilot.stderr.log", paths.StdErrLogPath);
-    }
-
-    /// <summary>
     /// Token accounting and observed-model attribution read Copilot's OTEL stream. Both are gated
     /// on the family, so a suffixed entry still gets usage recorded instead of an empty attempt.
     /// </summary>

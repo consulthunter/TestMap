@@ -434,8 +434,7 @@ def audit_assertion_strength(attempts: pd.DataFrame, generated_tests: pd.DataFra
 
 
 def audit_shared_baselines(
-    llm: pd.DataFrame,
-    tool: pd.DataFrame,
+    attempts: pd.DataFrame,
     shared_baseline_producer: bool,
 ) -> list[dict]:
     """Both lanes must compare a candidate against one targeted baseline.
@@ -443,18 +442,8 @@ def audit_shared_baselines(
     Databases written before the shared baseline (no ``candidate_baselines`` table) measured
     a baseline per LLM attempt, so a mismatch there is expected and reported as info.
     """
-    frames = []
-    if not llm.empty and "baseline_test_run_id" in llm.columns:
-        frames.append(llm.rename(columns={"baseline_test_run_id": "baseline_id"})
-                      [["candidate_method_id", "baseline_id"]])
-    if not tool.empty and "targeted_baseline_id" in tool.columns:
-        frames.append(tool.rename(columns={"targeted_baseline_id": "baseline_id"})
-                      [["candidate_method_id", "baseline_id"]])
-    if not frames:
-        return []
-
-    ids = pd.concat(frames, ignore_index=True).dropna(subset=["baseline_id"])
-    per_candidate = ids.groupby("candidate_method_id")["baseline_id"].nunique()
+    ids = attempts.dropna(subset=["baseline_test_run_id"])
+    per_candidate = ids.groupby("candidate_method_id")["baseline_test_run_id"].nunique()
     mixed = per_candidate[per_candidate > 1]
     if mixed.empty:
         return []

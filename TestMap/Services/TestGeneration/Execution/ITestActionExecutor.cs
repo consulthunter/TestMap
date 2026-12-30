@@ -26,7 +26,7 @@ public sealed class TestActionExecutionResult
     /// Machine-readable outcome token set when a <c>BasicExtensionPatch</c> was applied
     /// (or a precondition was violated).  Null for legacy method-only append results.
     /// Mirrors <c>BasicExtensionPatchApplicationResult.PatchApplicationOutcome</c> and
-    /// is persisted to <c>GenerationAttemptEntity</c>.
+    /// is persisted to <c>AttemptEntity</c>.
     /// </summary>
     public string? PatchApplicationOutcome { get; init; }
     /// <summary>Number of new <c>using</c> directives added by the patch applier (0 for non-patch paths).</summary>

@@ -250,26 +250,11 @@ public sealed class CandidateMethodRepositoryTests
         Signature = $"public void {name}()"
     };
 
-    private static GenerationAttemptEntity MakeAttempt(int candidateMethodId) => new()
+    private static AttemptEntity MakeAttempt(int candidateMethodId) => new()
     {
+        Kind = AttemptKind.Model,
         CandidateMethodId = candidateMethodId,
-        ProviderName = "OpenAi",
-        ModelName = "gpt-4o",
-        Strategy = string.Empty,
-        BudgetMode = "PassAt1",
-        Objective = "TestSuiteExpansion",
-        GenerationApproach = "MetricsDriven",
-        ContextMode = "ChainedHistory",
-        StartTime = DateTime.UtcNow,
-        Status = "Completed",
-        FailureKind = "None",
-        FailureStage = string.Empty,
-        FailureCategory = string.Empty,
-        ErrorMessage = string.Empty,
-        StepConfigJson = string.Empty,
-        EffectiveProfileJson = string.Empty,
-        EffectiveProfileHash = string.Empty,
-        MetricsPath = string.Empty,
-        AblationVariantId = string.Empty
+        StartedAt = DateTime.UtcNow,
+        Status = "Completed"
     };
 }

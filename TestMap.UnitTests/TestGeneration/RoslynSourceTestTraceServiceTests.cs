@@ -222,6 +222,7 @@ public sealed class RoslynSourceTestTraceServiceTests
             .Options;
         var db = new TestMapDbContext(options);
         await db.Database.EnsureCreatedAsync();
+        await TestDatabase.AddAttemptsAsync(db);
         return db;
     }
 

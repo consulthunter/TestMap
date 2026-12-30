@@ -132,7 +132,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
             """);
 
         var service = new ToolAttemptGeneratedTestService(
-            db, new ToolAttemptGeneratedTestRepository(db));
+            db, new ToolAttemptRepository(db));
         var attempt = new ToolAttempt
         {
             Id = attemptId,
@@ -147,7 +147,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
 
         // Assert
         Assert.Equal(1, result.LinkedCount);
-        Assert.Equal(1, await db.ToolAttemptGeneratedTests.CountAsync());
+        Assert.Equal(1, await db.AttemptTests.CountAsync());
         Assert.True((await db.Members.SingleAsync()).IsGenerated);
     }
 
@@ -185,12 +185,13 @@ public sealed class ToolAttemptGeneratedTestServiceTests
              trailing
             """);
         var service = new ToolAttemptGeneratedTestService(
-            db, new ToolAttemptGeneratedTestRepository(db));
+            db, new ToolAttemptRepository(db));
 
         var result = await service.LinkAsync(
             new ToolAttempt
             {
                 Id = attemptId,
+                CandidateMethodId = candidateId,
                 WorkspacePath = workspace,
                 ArtifactPath = artifactPath
             },
@@ -231,7 +232,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
              trailing
             """);
         var service = new ToolAttemptGeneratedTestService(
-            db, new ToolAttemptGeneratedTestRepository(db));
+            db, new ToolAttemptRepository(db));
 
         var result = await service.LinkAsync(
             new ToolAttempt { Id = attemptId, WorkspacePath = workspace, ArtifactPath = artifactPath },
@@ -244,7 +245,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task LinkAsync_TestMemberHasMultipleMappings_UsesTheBestLinkOnce()
+    public async Task LinkAsync_TestMemberHasLinksToTwoMethods_UsesTheLinkToTheMethodOfTheAttempt()
     {
         await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
@@ -258,7 +259,16 @@ public sealed class ToolAttemptGeneratedTestServiceTests
             .Where(x => x.IsTestMember)
             .Select(x => x.Id)
             .SingleAsync();
-        var directLink = new SourceTestMappingEntity
+        var link = new SourceTestMappingEntity
+        {
+            SourceMemberId = 1,
+            TestMemberId = testMemberId,
+            LinkKind = LinkKind.Direct,
+            PathLength = 2,
+            ResolverVersion = "test",
+            CreatedAt = DateTime.UtcNow
+        };
+        var linkToAnotherMethod = new SourceTestMappingEntity
         {
             SourceMemberId = 100,
             TestMemberId = testMemberId,
@@ -267,16 +277,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
             ResolverVersion = "test",
             CreatedAt = DateTime.UtcNow
         };
-        var possibleLink = new SourceTestMappingEntity
-        {
-            SourceMemberId = 101,
-            TestMemberId = testMemberId,
-            LinkKind = LinkKind.Possible,
-            PathLength = 1,
-            ResolverVersion = "test",
-            CreatedAt = DateTime.UtcNow
-        };
-        db.SourceTestMappings.AddRange(directLink, possibleLink);
+        db.SourceTestMappings.AddRange(linkToAnotherMethod, link);
         await db.SaveChangesAsync();
         var artifactPath = CreatePatchArtifact(
             workspace,
@@ -288,21 +289,22 @@ public sealed class ToolAttemptGeneratedTestServiceTests
              trailing
             """);
         var service = new ToolAttemptGeneratedTestService(
-            db, new ToolAttemptGeneratedTestRepository(db));
+            db, new ToolAttemptRepository(db));
 
         var result = await service.LinkAsync(
             new ToolAttempt
             {
                 Id = attemptId,
+                CandidateMethodId = candidateId,
                 WorkspacePath = workspace,
                 ArtifactPath = artifactPath
             },
             ["Tests/FooTests.cs"]);
 
         Assert.Equal(1, result.LinkedCount);
-        var link = await db.ToolAttemptGeneratedTests.SingleAsync();
-        Assert.Equal(testMemberId, link.MemberId);
-        Assert.Equal(directLink.Id, link.MappingId);
+        var saved = await db.AttemptTests.SingleAsync();
+        Assert.Equal(testMemberId, saved.MemberId);
+        Assert.Equal(link.Id, saved.SourceTestMappingId);
     }
 
     /// <summary>
@@ -324,7 +326,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
         await SeedCodeGraphAsync(db, srcFilePath, isTestMember: false);
 
         var service = new ToolAttemptGeneratedTestService(
-            db, new ToolAttemptGeneratedTestRepository(db));
+            db, new ToolAttemptRepository(db));
         var attempt = new ToolAttempt
         {
             Id = attemptId,
@@ -337,7 +339,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
 
         // Assert
         Assert.Equal(0, result.LinkedCount);
-        Assert.Equal(0, await db.ToolAttemptGeneratedTests.CountAsync());
+        Assert.Equal(0, await db.AttemptTests.CountAsync());
     }
 
     /// <summary>
@@ -354,7 +356,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
         var (runId, candidateId) = await SeedExperimentGraphAsync(db);
         var attemptId = await SeedAttemptAsync(db, runId, candidateId);
         var service = new ToolAttemptGeneratedTestService(
-            db, new ToolAttemptGeneratedTestRepository(db));
+            db, new ToolAttemptRepository(db));
 
         // Act
         var result = await service.LinkAsync(
@@ -363,7 +365,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
 
         // Assert
         Assert.Equal(0, result.LinkedCount);
-        Assert.Equal(0, await db.ToolAttemptGeneratedTests.CountAsync());
+        Assert.Equal(0, await db.AttemptTests.CountAsync());
     }
 
     // ─── Infrastructure ───────────────────────────────────────────────────────
@@ -450,7 +452,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
             """);
 
         var service = new ToolAttemptGeneratedTestService(
-            db, new ToolAttemptGeneratedTestRepository(db));
+            db, new ToolAttemptRepository(db));
         var attempt = new ToolAttempt
         {
             Id = attemptId,
@@ -465,7 +467,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
             observedMemberIds: new HashSet<int>());
 
         Assert.Equal(0, unobserved.LinkedCount);
-        Assert.Equal(0, await db.ToolAttemptGeneratedTests.CountAsync());
+        Assert.Equal(0, await db.AttemptTests.CountAsync());
 
         // The same member is linked once the pass reports it as present.
         var observed = await service.LinkAsync(

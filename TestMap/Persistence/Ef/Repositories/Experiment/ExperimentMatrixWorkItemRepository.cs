@@ -61,14 +61,19 @@ public sealed class ExperimentMatrixWorkItemRepository
     /// </summary>
     private async Task UnlinkEarlierAttemptsAsync(int id, CancellationToken cancellationToken)
     {
-        await foreach (var attempt in _context.GenerationAttempts
+        await foreach (var attempt in _context.Attempts
                            .Where(x => x.ExperimentMatrixWorkItemId == id).AsAsyncEnumerable()
                            .WithCancellation(cancellationToken))
             attempt.ExperimentMatrixWorkItemId = null;
-        await foreach (var attempt in _context.ToolAttempts
-                           .Where(x => x.MatrixWorkItemId == id).AsAsyncEnumerable()
-                           .WithCancellation(cancellationToken))
-            attempt.MatrixWorkItemId = null;
+    }
+
+    /// <summary>Marks an item as running, with the settings that its attempts run with this time.</summary>
+    public async Task StartAsync(
+        int id, string? effectiveProfileJson, CancellationToken cancellationToken = default)
+    {
+        var entity = await _context.ExperimentMatrixWorkItems.FirstAsync(x => x.Id == id, cancellationToken);
+        entity.EffectiveProfileJson = effectiveProfileJson;
+        await UpdateStatusAsync(id, ExperimentMatrixWorkItemStatus.Running, cancellationToken: cancellationToken);
     }
 
     public async Task UpdateStatusAsync(

@@ -328,8 +328,9 @@ rows, and another 53 columns hold an id that nothing checks.** Of the 34 tables,
 - **Mutants** ([#118](https://github.com/consulthunter/testmap/issues/118)), built. Each mutant once, its status for each
   report, and the tests that reached and killed it, for every attempt. A mutant is known by its place in the method, so
   neither Stryker's number nor a line added above the method matters.
-- **One table for attempts** ([#119](https://github.com/consulthunter/testmap/issues/119)) that says whether a model
-  or an agent made it. Two more hold its steps and the tests it wrote. #27 then joins the code.
+- **One table for attempts** ([#119](https://github.com/consulthunter/testmap/issues/119)), built. It says whether a
+  model or an agent made it. Two more hold its steps and the tests it wrote. An attempt is saved before it starts, and
+  every row that it adds has a checked link to it. #27 then joins the code.
 - **Selections** ([#120](https://github.com/consulthunter/testmap/issues/120)). None replaces an earlier one, only the
   baseline counts when methods are chosen, and a saved list of methods is a file of the study.
 

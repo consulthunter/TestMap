@@ -9,7 +9,6 @@ using TestMap.Persistence.Ef.Repositories.AgentTools;
 using TestMap.Services.Experiment.Execution;
 using TestMap.Services.TestExecution;
 using TestMap.Services.TestGeneration.TargetSelection;
-using TestMap.Persistence.Ef.Mapping.AgentTools;
 
 namespace TestMap.UnitTests.AgentTools;
 
@@ -213,10 +212,11 @@ public sealed class ToolPostAttemptMeasurementServiceTests
 
         // Verify attempt was updated in DB.
         db.ChangeTracker.Clear();
-        var updated = (await db.ToolAttempts.AsNoTracking().SingleAsync(x => x.Id == attempt.Id)).ToDomain();
-        Assert.Equal(7, updated!.PostAttemptTestRunId);
-        Assert.Equal(ToolObservedOutcome.ValidatedEvidencePositive, updated.ObservedOutcome);
-        Assert.Equal(ToolValidationOutcome.Passed, updated.ValidationOutcome);
+        var updated = await db.Attempts.AsNoTracking().SingleAsync(x => x.Id == attempt.Id);
+        Assert.Equal(7, updated.TestRunId);
+        Assert.Equal("ValidatedEvidencePositive", updated.Outcome);
+        Assert.True(updated.Compiled);
+        Assert.True(updated.Passed);
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────

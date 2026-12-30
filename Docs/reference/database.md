@@ -23,8 +23,7 @@ every row in them belongs to that project.
 ## Links
 
 A column whose name ends in `_id` and that holds a number is the id of a row in another table. SQLite checks each of them,
-and each has an index. Only `origin_attempt_id` of `files`, `objects` and `members` isn't checked yet. It means one of
-two tables until [#119](https://github.com/consulthunter/testmap/issues/119).
+and each has an index.
 
 **Unknown is empty,** never 0: a mutant outside of every method, or a result whose test wasn't found.
 
@@ -46,11 +45,11 @@ two tables until [#119](https://github.com/consulthunter/testmap/issues/119).
 | `invocations` | calling method, position, and the method that it reaches |
 | `code_metrics` | the type or the method |
 | `test_results` | run, assembly, framework, `test_id`, result file and `repeat_number` |
-| `generation_attempts`, `tool_attempts` | item and `attempt_number` |
+| `attempts` | item and `attempt_number` |
+| `attempt_tests` | attempt and method |
 
 An item that was stopped and starts again makes its attempts again. The earlier ones stay, but don't belong to the item
-any more: their item is empty. An attempt of a model that stopped halfway has no `end_time` either, and no result. Nothing
-counts it.
+any more: their item is empty. An attempt that stopped halfway has no `ended_at` either, and no result. Nothing counts it.
 
 ## The repository's rows and an attempt's
 
@@ -73,7 +72,7 @@ that the `generate` command made is an `LlmAttempt` without an id. So the reposi
 What follows from that:
 
 - A type of the repository keeps the text, lines and metrics it has at the commit, also when an attempt adds a test to it.
-  The file as a model's attempt left it is in `generation_attempts.modified_file_contents`.
+  The file as a model's attempt left it is in `attempts.modified_file_contents`.
 - A line number of a repository's row is that of the commit, not of the file after the attempt.
 - What an attempt causes on code that it left alone isn't saved, such as a smell of a whole class of the repository.
 - The coverage of an attempt's run goes to the repository's row of a method, so before and after have the same `member_id`,
@@ -137,11 +136,32 @@ mutant that lies in no known method.
 | `candidate_cohorts` | a saved list of methods for several runs | runs that reuse it |
 | `candidate_cohort_members` | a method in such a list | runs that reuse it |
 | `candidate_baselines` | the measurements of a method before any attempt. `stable_key` ends in what it was measured with | resuming, results, `Analysis/` |
-| `generation_attempts` | an attempt of a model | resuming, results, `Analysis/` |
-| `generation_steps` | a step of such an attempt | results, `Analysis/` |
-| `generated_test_executions` | what came of such an attempt | results, `Analysis/` |
-| `tool_attempts` | an attempt of an agent | resuming, results, `Analysis/` |
-| `tool_attempt_generated_tests` | a test that such an attempt added or changed | results, `Analysis/` |
+| `attempts` | an [attempt](#attempts) of a model or an agent | resuming, `Analysis/` |
+| `attempt_steps` | a step of it: a prompt and its answer, or what an agent did | `Analysis/` |
+| `attempt_tests` | a test that it added or changed, with its method and the link to the method under test | results, `Analysis/` |
+
+## Attempts
+
+A model and an agent write the same table, and `kind` says which it was: `Model` or `Agent`. The row is there before the
+attempt starts, because what the attempt adds to the code is saved under its id.
+
+- **Empty means that it has no meaning or isn't known,** and never 0. An agent has no `answer`, and a model has no
+  `exit_code`.
+- **The settings are those of the item:** provider, model, approach, budget and steps. `effective_profile_json` of the item
+  has all of them for a model, also the temperature. For an agent, `ablation_variant_id` is its id in the config.
+- **The change isn't saved,** only the scores before and after. Subtract them where `coverage_measurement_status` or
+  `mutation_measurement_status` is `Paired`. With `ScopeMismatch` the two runs measured different code.
+- **`status`** says how the attempt ended, with its own words for each kind: `CompilationFailed` for a model,
+  `ToolCrashed` or `TimedOut` for an agent. **`compiled`** and **`passed`** mean the same for both, and are empty when it
+  never came that far. **`outcome`** is the [rule's result](rules.md#outcome). `failure_kind`, `failure_stage` and
+  `failure_category` are only for models, because TestMap builds their tests itself.
+- **`parent_attempt_id`** is the attempt that a repair tries to repair.
+- **An agent's files** are in the folder `artifact_path`: its logs, the diff and the prompt.
+
+The first step of an agent is its prompt. The steps after it come from its log: the text it wrote, and each tool it used,
+with what it passed and what came back. Claude Code, Codex, Gemini CLI and mini-swe-agent have such a log. OpenHands,
+Copilot and Aider have only the prompt here. A text of more than 10,000 characters is cut, and the log has all of it.
+The steps of an agent have no times and tokens of their own.
 
 ## Mutants
 
@@ -169,9 +189,8 @@ WHERE before.mutation_testing_report_id = :report_before AND before.status = 'Su
   AND after.mutation_testing_report_id = :report_after AND after.status IN ('Killed', 'Timeout');
 ```
 
-A mutant that timed out has no killer. The reports are the ones of the attempt's two test runs:
-`tool_attempts.targeted_baseline_id` and `post_attempt_test_run_id` for an agent,
-`generated_test_executions.baseline_test_run_id` and `test_run_id` for a model.
+A mutant that timed out has no killer. The reports are the ones of the attempt's two test runs,
+`attempts.baseline_test_run_id` and `attempts.test_run_id`.
 
 `mutant_tests` is by far the largest table: one report of a small library has a hundred thousand rows. It has no row
 number of its own (`WITHOUT ROWID`), which halves it.
@@ -196,18 +215,21 @@ changed before it is saved again doesn't count.
 
 | Columns | Why they stay |
 |---|---|
-| `generation_attempts`: `base_commit`, `effective_profile_json`, `effective_profile_hash`, `temperature`, `parent_attempt_id`, `applied_using_count`, `applied_helper_count` | how a model's result came about |
-| `tool_attempts`: `base_commit`, `effective_profile_hash`, `image_key`, `image_name`, `tool_version`, `exit_code`, `completed_at` | how an agent's result came about |
-| `tool_attempts`: `stdout_log_path`, `stderr_log_path`, `jsonl_log_path` | where an agent's logs are |
-| `generation_steps`: `response`, `tokens_used` | what a model answered, and what the step used |
+| `attempts`: `access_path_json`, `timeout_seconds`, `image_name`, `tool_version`, `reported_model`, `parent_attempt_id`, `patch_application_outcome`, `exit_code`, `artifact_path` | how a result came about |
+| `attempts`: `status`, `compiled`, `passed`, `outcome`, `failure_kind`, `failure_stage`, `failure_category`, `failure_summary`, `error_message`, `workspace_integrity_status` | how the attempt ended. The result file has most of it, and here it can be queried together with the code |
+| `attempts`: `coverage_before`, `coverage_after`, `coverage_measurement_status`, `mutation_score_before`, `mutation_score_after`, `mutation_measurement_status`, `measurement_policy_version` | what was measured, for the same reason |
+| `attempts`: `input_tokens`, `output_tokens`, `usage_status`, `usage_source`, `usage_policy_version`, `started_at`, `generation_seconds`, `validation_seconds`, `total_seconds` | what the attempt used, for the same reason |
+| `attempts`: `changed_files_count`, `production_files_changed`, `test_files_changed`, `project_files_changed`, `deleted_files_count` | what an agent changed, for the same reason |
+| `attempt_steps`: `step_name`, `status`, `skip_reason`, `started_at`, `ended_at`, `response`, `success`, `error_message`, `input_tokens`, `output_tokens`, `usage_status`, `usage_source`, `usage_policy_version` | what a model answered or an agent did, and what the step used |
+| `attempt_tests`: `test_name` | the name of a test that never became part of its project, and so has no method |
 | `experiment_runs`: `candidate_limit`, `materialized_at_utc` | how a run was set up |
-| `experiment_matrix_work_items`: `completed_at` | when an item was done |
+| `experiment_matrix_work_items`: `completed_at`, `effective_profile_json` | when an item was done, and all settings of a model |
 | `candidate_cohorts`: `candidate_limit`, `random_seed`, `selection_strategy` | how a saved list of methods was made |
 | `candidate_inventory`: `ineligibility_reason`, `context_evidence_summary`, `existing_test_method_name`, `baseline_test_run_id`, `test_state_reason`, `expected_metric_delta`, `metric_guardrail_status`, `metric_selection_reason` | why a method could or couldn't be chosen |
 | `candidate_methods`: `test_state_reason`, `expected_metric_delta`, `metric_guardrail_status`, `metric_selection_reason` | why a method was chosen |
 | `members`: `test_detection`, `test_detection_reason` | why something counts as a test |
 | `test_detection_differences`: `test_assembly` | where a test ran that wasn't found |
-| `test_assertion_strengths`: `strength_rules`, `generated_test_execution_id` | which rules gave the label, and for which attempt |
+| `test_assertion_strengths`: `strength_rules`, `attempt_test_id` | which rules gave the label, and for which attempt |
 | `test_smells`: `analyzed_at_utc` | when the smell was found |
 | `coverage_reports`: `collection_metadata_json` | how coverage was collected |
 | `mutant_tests`: `killed` | which test did the work |

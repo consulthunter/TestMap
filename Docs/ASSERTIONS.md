@@ -93,8 +93,8 @@ methods, and as `unknown` when they hold none.
 
 - **The table `test_assertion_strengths`** has the count, the label and one column for each kind. The
   repository's own tests get a row when the repository is mined, and an attempt never rewrites it. The tests of
-  an agent get theirs from the analysis after the attempt. A test that a model wrote has a row for every run of
-  it (`generated_test_execution_id`), because two attempts may give their tests the same name.
+  an agent get theirs from the analysis after the attempt. A test that a model wrote has a row for each attempt
+  (`attempt_test_id`), also when it didn't compile and so has no method.
 - **The result file** has `assertion_count`, `assertion_strength`, `assertion_kinds` (such as
   `value=2;error=1`), `assertion_basis` and `assertion_strength_rules`. The row of an attempt adds up all its
   tests, and its label comes from that sum. So an attempt with one test for a value and one for an error is

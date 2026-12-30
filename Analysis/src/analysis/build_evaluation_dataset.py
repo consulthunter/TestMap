@@ -321,28 +321,22 @@ def build_metric_diffs(
     An attempt that changed the target itself has no ``lines_closed`` and ``mutants_newly_killed``.
     Its score after is the one of its own version of the method.
 
-    Tool lane uses ``tool_attempts.targeted_baseline_id`` (before) +
-    ``post_attempt_test_run_id`` (after) — available now. LLM lane uses
-    ``generated_test_executions.baseline_test_run_id`` (before) + ``test_run_id`` (after);
-    it activates automatically once those columns are populated (migration
-    ``AddGeneratedTestExecutionMemberAndBaseline`` + an experiment re-run).
+    An attempt without both runs has no row.
     """
     if not db_paths:
         return pd.DataFrame()
 
     from analysis.db import (
         connect,
+        get_attempts,
         get_canonical_attempt_identities,
         get_candidate_methods,
         get_changed_members,
         get_coverage_gaps,
         get_coverage_reports,
-        get_generated_test_executions,
-        get_generation_attempts,
         get_member_coverages,
         get_mutants,
         get_mutation_reports,
-        get_tool_attempts,
         usable_member_line_coverage,
     )
     from analysis.files import find_databases
@@ -355,20 +349,14 @@ def build_metric_diffs(
             member_covs = get_member_coverages(conn)
             mut_reports = get_mutation_reports(conn)
             mutants = get_mutants(conn)
-            tool_attempts = get_tool_attempts(conn)
+            attempts = get_attempts(conn)
             cand_methods = get_candidate_methods(conn)
-            execs = get_generated_test_executions(conn)
-            gen_attempts = get_generation_attempts(conn)
             identities = get_canonical_attempt_identities(conn)
             changed_members = get_changed_members(conn)
 
-        llm_keys = {
-            int(row.local_attempt_id): row.attempt_id
-            for row in identities[identities["lane"] == "llm"].itertuples()
-        }
-        agentic_keys = {
-            int(row.local_attempt_id): row.attempt_id
-            for row in identities[identities["lane"] == "agentic"].itertuples()
+        keys = {
+            (row.lane, int(row.local_attempt_id)): row.attempt_id
+            for row in identities.itertuples()
         }
 
         # Only candidate source members are diffed.
@@ -377,9 +365,8 @@ def build_metric_diffs(
 
         # The attempt's version of a target that the attempt changed.
         changed = {
-            (row.origin_kind, int(row.origin_attempt_id), int(row.member_id)): int(row.changed_member_id)
-            for row in changed_members[changed_members["member_id"].isin(targets)
-                                       & changed_members["origin_attempt_id"].notna()].itertuples()
+            (row.lane, int(row.attempt_id), int(row.member_id)): int(row.changed_member_id)
+            for row in changed_members[changed_members["member_id"].isin(targets)].itertuples()
         }
 
         # Keyed by (test_run_id, source member_id): gap lines, and whether the run's
@@ -425,7 +412,7 @@ def build_metric_diffs(
                 detected_set[k] = set(grp.loc[grp["status"].isin(DETECTED_MUTANT_STATUSES), key_col])
                 undetected_set[k] = set(grp.loc[grp["status"].isin(UNDETECTED_MUTANT_STATUSES), key_col])
 
-        def diff(before_run, after_run, member_id, kind, attempt_id):
+        def diff(before_run, after_run, member_id, attempt):
             if pd.isna(before_run) or pd.isna(after_run) or pd.isna(member_id):
                 return None
             b, a, m = int(before_run), int(after_run), int(member_id)
@@ -433,7 +420,7 @@ def build_metric_diffs(
                 b, a, m, gap_set, covered, surv_set, detected_set, mutated)
             score_before, n_before = method_mutation_score(b, m, detected_set, undetected_set, mutated)
             # Another version of the method has other lines and mutants, so none of them can be compared one by one.
-            version = changed.get((kind, attempt_id, m))
+            version = changed.get((*attempt, m))
             if version is not None:
                 lines_closed = newly_killed = None
             score_after, n_after = method_mutation_score(
@@ -453,36 +440,11 @@ def build_metric_diffs(
         cm_member = (cand_methods.set_index("id")["source_member_id"]
                      if not cand_methods.empty else pd.Series(dtype="float64"))
 
-        # Tool lane.
-        if not tool_attempts.empty:
-            for ta in tool_attempts.itertuples():
-                member = cm_member.get(getattr(ta, "candidate_method_id", None))
-                d = diff(getattr(ta, "targeted_baseline_id", None),
-                         getattr(ta, "post_attempt_test_run_id", None), member, "ToolAttempt", int(ta.id))
-                if d is None:
-                    continue
-                aid = agentic_keys.get(int(ta.id))
-                if aid is None:
-                    continue
-                rows.append({"attempt_id": aid, "lane": "agentic", **d})
-
-        # LLM lane (auto-activates once baseline_test_run_id/test_run_id are populated).
-        if (not execs.empty
-                and {"baseline_test_run_id", "test_run_id", "generation_attempt_id"} <= set(execs.columns)
-                and not gen_attempts.empty and "candidate_method_id" in gen_attempts.columns):
-            ga_cm = gen_attempts.set_index("id")["candidate_method_id"]
-            for ex in execs.itertuples():
-                cmid = ga_cm.get(getattr(ex, "generation_attempt_id", None))
-                member = cm_member.get(cmid) if cmid is not None else None
-                gaid = int(ex.generation_attempt_id)
-                d = diff(getattr(ex, "baseline_test_run_id", None),
-                         getattr(ex, "test_run_id", None), member, "LlmAttempt", gaid)
-                if d is None:
-                    continue
-                aid = llm_keys.get(gaid)
-                if aid is None:
-                    continue
-                rows.append({"attempt_id": aid, "lane": "llm", **d})
+        for row in attempts.itertuples():
+            attempt = (row.lane, int(row.id))
+            values = diff(row.baseline_test_run_id, row.test_run_id, cm_member.get(row.candidate_method_id), attempt)
+            if values is not None and attempt in keys:
+                rows.append({"attempt_id": keys[attempt], "lane": row.lane, **values})
 
     if not rows:
         return pd.DataFrame()

@@ -86,8 +86,7 @@ public static class OutcomeRules
             "difference in what passing means: there a skipped test is fine, and for a model's test it counts as " +
             "not passed."
         ],
-        Recorded = "`generated_test_executions.test_classification`. For an agent " +
-                   "`tool_attempts.observed_outcome`")]
+        Recorded = "`attempts.outcome`")]
     public static (GeneratedTestClassification Classification, string Reason) Outcome(
         GenerationValidationResult validation)
     {

@@ -26,20 +26,14 @@ public sealed class ToolAttempt
     public string MutationMeasurementStatus { get; set; } = "NotMeasured";
     public string ImpactMeasurementStatus { get; set; } = "NotMeasured";
     public string MeasurementPolicyVersion { get; set; } = string.Empty;
-    public string EffectiveProfileHash { get; set; } = string.Empty;
     public string ToolId { get; set; } = string.Empty;
     public ToolRunStatus RunStatus { get; set; } = ToolRunStatus.Planned;
     public ToolValidationOutcome ValidationOutcome { get; set; } = ToolValidationOutcome.NotEvaluated;
     public ToolObservedOutcome ObservedOutcome { get; set; } = ToolObservedOutcome.NotEvaluated;
     public string ImageName { get; set; } = string.Empty;
-    public string ImageKey { get; set; } = string.Empty;
-    public string BaseCommit { get; set; } = string.Empty;
     public string WorkspaceIntegrityStatus { get; set; } = string.Empty;
     public string WorkspacePath { get; set; } = string.Empty;
     public string ArtifactPath { get; set; } = string.Empty;
-    public string StdOutLogPath { get; set; } = string.Empty;
-    public string StdErrLogPath { get; set; } = string.Empty;
-    public string JsonlLogPath { get; set; } = string.Empty;
     public DateTime StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
     public double ElapsedSeconds { get; set; }
@@ -49,7 +43,9 @@ public sealed class ToolAttempt
     public int TimeoutSeconds { get; set; }
     public int? ExitCode { get; set; }
     public string ToolVersion { get; set; } = string.Empty;
-    public string Model { get; set; } = string.Empty;
+
+    /// <summary>The model that the agent's own log names. Empty when the log names none.</summary>
+    public string ReportedModel { get; set; } = string.Empty;
     public bool UsageAvailable { get; set; }
     public string UsageSource { get; set; } = string.Empty;
     public string UsageStatus { get; set; } = TokenUsageVocabulary.Missing;

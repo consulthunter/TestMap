@@ -21,9 +21,6 @@ public class GenerationAttempt
     public GenerationBudgetMode BudgetMode { get; set; } = GenerationBudgetMode.PassAt1;
     public string AblationVariantId { get; set; } = string.Empty;
     public string StepConfigJson { get; set; } = string.Empty;
-    public string EffectiveProfileJson { get; set; } = string.Empty;
-    public string EffectiveProfileHash { get; set; } = string.Empty;
-    public double Temperature { get; set; }
     public int AttemptNumber { get; set; }
     public bool IsRepairAttempt { get; set; }
     public int? ParentAttemptId { get; set; }
@@ -48,20 +45,13 @@ public class GenerationAttempt
     public string? FailureStage { get; set; }
     public string? FailureCategory { get; set; }
     public string? ErrorMessage { get; set; }
-    public string BaseCommit { get; set; } = string.Empty;
     public string WorkspaceIntegrityStatus { get; set; } = string.Empty;
 
     // -----------------------------------------------------------------------
     // Basic Extension patch metadata — written after patch application,
-    // persisted to generation_attempts via GenerationAttemptEntity.
+    // persisted to attempts via AttemptEntity.
     // Null for non-Basic-Extension generation approaches.
     // -----------------------------------------------------------------------
-
-    /// <summary>
-    /// Raw JSON string of the <c>BasicExtensionPatch</c> that was generated (generation attempt).
-    /// Also set for legacy method-only responses so the raw output is always captured.
-    /// </summary>
-    public string? PatchJson { get; set; }
 
 
     /// <summary>
@@ -70,12 +60,6 @@ public class GenerationAttempt
     /// Null when the Basic Extension patch path was not taken.
     /// </summary>
     public string? PatchApplicationOutcome { get; set; }
-
-    /// <summary>Number of new <c>using</c> directives added by the patch applier.</summary>
-    public int? AppliedUsingCount { get; set; }
-
-    /// <summary>Number of helper methods added by the patch applier.</summary>
-    public int? AppliedHelperCount { get; set; }
 
     /// <summary>Absolute path of the test file snapshot produced by this attempt.</summary>
     public string? ModifiedFilePath { get; set; }
