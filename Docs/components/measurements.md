@@ -222,6 +222,56 @@ Models and agents get their methods from the same list, so it means the same for
 
 Decided in `TestRules`, `ProjectRules` and `FoundTestRules`.
 
+## Links from tests to methods
+
+Version name: `roslyn-source-test-trace-v2`, in `source_test_mappings.resolver_version`.
+
+A link says that a test calls a method of production code. It decides which methods an experiment can choose, and
+[which test a prompt shows](../reference/rules.md#example-test). TestMap reads the code of each test, follows calls into
+code of the tests, and stops at the first method of production code. What that one calls is no link of the test.
+
+| `link_kind` | How the test calls the method |
+|---|---|
+| `Direct` | itself |
+| `Helper` | through code of the tests: a helper method, a constructor, a setup method or a fixture |
+| `Possible` | through an interface or a virtual method, and the code doesn't say which of several classes the object has |
+
+A pair of a test and a method has one link, the best one.
+
+**Which method a call reaches.** A call through an interface or a virtual method depends on the object. TestMap
+follows the object through the code: how it was created, variables, private fields, arguments, factory methods and what
+stands for `T`. One class left makes a sure link, several make possible ones. The order of statements doesn't count, so a
+variable that is set twice can be either.
+
+- The methods that .NET itself declares, such as `Equals`, `ToString` or `Dispose`, give a link only when the type of the
+  object is known. Almost every object has them.
+- A mock runs no code of the project, so a call on it is no link, and neither is a call in its setup.
+- A method that is passed on, `new()` without a name, and a call to `base` count like any other call.
+- What runs after a test, such as `TearDown`, and what `Dispose` of the test's class does, is left out.
+
+**What isn't seen:** an object from a container for dependency injection or from reflection has only its declared type. So
+its call gives a sure link where one class implements the interface, and possible ones otherwise. A request that a mediator
+or a web server hands to its handler gives no link to the handler.
+
+**Compared with Stryker.** After the mutation testing of the whole repository, each link is compared with the tests that
+Stryker lists for the method's mutants.
+
+| `stryker_agrees` | Meaning |
+|---|---|
+| true | the test ran at least one of them. `mutants_reached` says which part, from 0 to 1 |
+| false | the report has the test, and it ran none of them |
+| empty | the report doesn't say |
+
+It doesn't say when the method has no tested mutant, when Stryker didn't list the tests, when it doesn't say where the test
+is, or when the test ran no mutant of the report at all. Mutants that Stryker calls static are left out: any test can have
+run them. The comparison never removes a link. It says how good the links are, and decides between examples that
+are equal otherwise. Targeted runs in the middle of an experiment don't change it, so a resumed experiment finds the same
+examples.
+
+A model and an agent get their methods and examples from the same links. Only the repository's own tests count for them.
+
+Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and `TestLinkCheckService`.
+
 ## Versions that don't mix
 
 | Results from | With these | |
@@ -234,6 +284,8 @@ Decided in `TestRules`, `ProjectRules` and `FoundTestRules`.
 | one version of a group in `rules_version` | another | no, for what that group decides |
 | `tests-2` | `tests-1` | yes, for which methods are tests. No for `found-tests`: inner test classes with one name in different outer classes counted as one |
 | any version 4 database with `objects.signature` | one without it | not opened. Types that shared a name in one file had one row, with the text, metrics and coverage of either |
+| `roslyn-source-test-trace-v2` | links of an earlier version | no. A call through an interface was linked to every class that implements it, and counted as a direct one |
+| `selection-3` | `selection-2` | no, for which methods are chosen and which example a prompt shows. A config of an earlier version that still has `ContextMappingMode` works. The setting is ignored |
 | `tests-1` | results without a `tests-` version | no, for which methods are tests, their framework, and which methods can be chosen. Before it, tests were found by a list of names in the configuration |
 | `collect-tests` from `environment-3` on | `collect-tests` before it | no, for tests, coverage and mutation. They run on another .NET version, without a network and in another image. The `image` answer in `environment_records` says which |
 | `experiment` from `environment-4` on | `experiment` before it | no, for the same reason. A resumed experiment stops instead of mixing them |

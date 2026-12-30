@@ -54,7 +54,7 @@ Roslyn analysis extracts source structure into a database model:
 - source/test relationships
 - access paths from tests to methods
 
-This gives later generation steps a grounded picture of how a test can legally reach a target method.
+This tells later generation steps how a test can legally reach a target method.
 
 Calls in tests that check something are marked as assertions. Every test method gets a count of them and a label
 for how strong they are together. [ASSERTIONS.md](ASSERTIONS.md) has the rules.
@@ -65,11 +65,13 @@ changed get new rows tagged with the attempt (`ToolAttempt` with its id, or `Llm
 evidence is never rewritten by an attempt.
 
 Source/test mappings come from a Roslyn trace of each test method: it follows calls through test
-helpers (up to `MaxTestCodeDepth`) and stops at the first production member reached. Each analysis
+helpers (up to `MaxTestCodeDepth`) and the setup of the test's class, and stops at the first production
+member reached. [Links from tests to methods](components/measurements.md#links-from-tests-to-methods) says
+what happens at a call through an interface. Each analysis
 pass traces once, after every project has been analyzed. The baseline pass traces all tests; an
 attempt pass traces only the tests that attempt added or changed. Calls resolve only to the member
 versions that pass observed on disk. Mappings are updated in place by
-`(project, source member, test member, evidence kind)`, so their ids stay stable and links to them
+`(source member, test member)`, so their ids stay stable and links to them
 from the candidate inventory and from generated tests remain valid.
 
 ## 4. Evidence Collection

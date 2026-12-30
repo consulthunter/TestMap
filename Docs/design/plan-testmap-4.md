@@ -290,8 +290,9 @@ list is no test, and a test project whose packages come from an imported file is
 
 ### From a test to its method ([#108](https://github.com/consulthunter/testmap/issues/108))
 
-After #107 and before #100, because a changed analysis means collecting again. Links through direct calls hold up. **A call
-through an interface is linked to every class that implements it,** and counts as much as a direct one.
+Built, after #107 and before #100, because a changed analysis means collecting again. Links through direct calls held up.
+**A call through an interface was linked to every class that implements it,** and counted as much as a direct one. How it
+works now is in [Measurements](../components/measurements.md#links-from-tests-to-methods).
 
 - What the compiler knows about the object often leaves one class. When several are left, the link is only **possible**,
   and never becomes an example while there is a better one.
@@ -309,7 +310,7 @@ rows, and another 53 columns hold an id that nothing checks.** Of the 34 tables,
   the whole table before it was saved. Now the calls that are known are read once for each project, the new ones are
   compared with them in memory, and all are saved together. Choosing methods reads all calls once, not three times
   for each method. Searches by member, by called member and by report have an index. Where two example tests are
-  equally good, the one whose call was saved first is still taken.
+  equally good, the one whose call was saved first was still taken, until #108 gave the choice its own rule.
 - **What nothing reads** ([#114](https://github.com/consulthunter/testmap/issues/114)), built. One table and 34
   columns are gone, and 15 more that only repeated what `projects` says. Two of the columns held Stryker's whole
   report and were more than half of a made-up study's database. The report is a compressed file of the run now. Columns
