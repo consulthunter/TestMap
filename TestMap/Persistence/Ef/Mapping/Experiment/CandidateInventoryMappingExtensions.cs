@@ -11,7 +11,6 @@ public static class CandidateInventoryMappingExtensions
         return new CandidateInventoryItem
         {
             Id = entity.Id,
-            ProjectId = entity.ProjectId,
             SourceMemberId = entity.SourceMemberId,
             SourceTestMappingId = entity.SourceTestMappingId,
             ExistingTestMemberId = entity.ExistingTestMemberId,
@@ -23,7 +22,6 @@ public static class CandidateInventoryMappingExtensions
             SelectionStrategy = Enum.TryParse<TargetSelectionStrategy>(entity.SelectionStrategy, true, out var strategy)
                 ? strategy
                 : TargetSelectionStrategy.Existing,
-            ExistingTestOutcome = entity.ExistingTestOutcome,
             IsExperimentEligible = entity.IsExperimentEligible,
             IneligibilityReason = entity.IneligibilityReason,
             MetricDrivenScore = entity.MetricDrivenScore,
@@ -43,11 +41,7 @@ public static class CandidateInventoryMappingExtensions
             ContextEvidenceKind = entity.ContextEvidenceKind,
             ContextEvidenceSummary = entity.ContextEvidenceSummary,
             HasGroundedTestContext = entity.HasGroundedTestContext,
-            MappedTestMemberId = entity.MappedTestMemberId,
-            MappedTestMethodName = entity.MappedTestMethodName,
             AccessPathStrategy = entity.AccessPathStrategy,
-            AccessPathMemberIdsJson = entity.AccessPathMemberIdsJson,
-            TraceSummary = entity.TraceSummary,
             TraceJson = entity.TraceJson
         };
     }
@@ -57,7 +51,6 @@ public static class CandidateInventoryMappingExtensions
         return new CandidateInventoryEntity
         {
             Id = item.Id,
-            ProjectId = item.ProjectId,
             SourceMemberId = item.SourceMemberId,
             SourceTestMappingId = item.SourceTestMappingId,
             ExistingTestMemberId = item.ExistingTestMemberId,
@@ -67,7 +60,6 @@ public static class CandidateInventoryMappingExtensions
             InitialCoverage = item.InitialCoverage,
             ComplexityScore = item.ComplexityScore,
             SelectionStrategy = item.SelectionStrategy.ToString(),
-            ExistingTestOutcome = item.ExistingTestOutcome,
             IsExperimentEligible = item.IsExperimentEligible,
             IneligibilityReason = item.IneligibilityReason,
             MetricDrivenScore = item.MetricDrivenScore,
@@ -83,11 +75,7 @@ public static class CandidateInventoryMappingExtensions
             ContextEvidenceKind = item.ContextEvidenceKind,
             ContextEvidenceSummary = item.ContextEvidenceSummary,
             HasGroundedTestContext = item.HasGroundedTestContext,
-            MappedTestMemberId = item.MappedTestMemberId,
-            MappedTestMethodName = item.MappedTestMethodName,
             AccessPathStrategy = item.AccessPathStrategy,
-            AccessPathMemberIdsJson = item.AccessPathMemberIdsJson,
-            TraceSummary = item.TraceSummary,
             TraceJson = item.TraceJson
         };
     }

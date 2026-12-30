@@ -25,7 +25,6 @@ public sealed class ToolAttempt
     public double? MutationScoreDelta { get; set; }
     public string MutationMeasurementStatus { get; set; } = "NotMeasured";
     public string ImpactMeasurementStatus { get; set; } = "NotMeasured";
-    public string MeasurementFailureReason { get; set; } = string.Empty;
     public string MeasurementPolicyVersion { get; set; } = string.Empty;
     public string EffectiveProfileHash { get; set; } = string.Empty;
     public string ToolId { get; set; } = string.Empty;
@@ -51,8 +50,6 @@ public sealed class ToolAttempt
     public int? ExitCode { get; set; }
     public string ToolVersion { get; set; } = string.Empty;
     public string Model { get; set; } = string.Empty;
-    public string ProviderId { get; set; } = string.Empty;
-    public bool JsonlLogAvailable { get; set; }
     public bool UsageAvailable { get; set; }
     public string UsageSource { get; set; } = string.Empty;
     public string UsageStatus { get; set; } = TokenUsageVocabulary.Missing;

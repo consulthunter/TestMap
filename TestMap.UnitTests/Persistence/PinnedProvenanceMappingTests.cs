@@ -12,14 +12,12 @@ public sealed class PinnedProvenanceMappingTests
     {
         var run = new ExperimentRun
         {
-            TargetId = new string('a', 64), RepositoryIdentity = "owner/repository",
-            RequestedCommit = new string('b', 40), ResolvedCommit = new string('b', 40),
             TargetManifestSha256 = new string('c', 64), TargetSourceSha256 = new string('d', 64),
             WorkspaceIntegrityStatus = "VerifiedClean", ProvenancePolicyVersion = "pinned-target-v1"
         };
         var roundTrip = run.ToEntity().ToDomain();
-        Assert.Equal(run.TargetId, roundTrip.TargetId);
-        Assert.Equal(run.ResolvedCommit, roundTrip.ResolvedCommit);
+        Assert.Equal(run.TargetManifestSha256, roundTrip.TargetManifestSha256);
+        Assert.Equal(run.TargetSourceSha256, roundTrip.TargetSourceSha256);
         Assert.Equal("VerifiedClean", roundTrip.WorkspaceIntegrityStatus);
     }
 

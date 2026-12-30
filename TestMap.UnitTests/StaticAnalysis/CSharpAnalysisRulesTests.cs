@@ -110,48 +110,6 @@ public sealed class CSharpAnalysisRulesTests
         Assert.Equal(expected, kind);
     }
 
-    /// <summary>
-    /// Verifies that relationship classification maps syntax and symbol pairs to relationship names.
-    /// </summary>
-    [Theory]
-    [Trait("Category", "Unit")]
-    [InlineData("target.Run()", "Run", "calls")]
-    [InlineData("new Target()", ".ctor", "creates")]
-    [InlineData("target.Value", "Value", "references")]
-    [InlineData("target.Changed", "Changed", "references")]
-    public void GetMemberRelationshipType_WithReferencedSymbol_ReturnsExpectedRelationship(
-        string expression,
-        string expectedSymbolName,
-        string expectedRelationship)
-    {
-        // Arrange
-        var source = $$"""
-            public class Target
-            {
-                public int Value;
-                public event System.Action? Changed;
-                public void Run() { }
-            }
-
-            public class Caller
-            {
-                public void Call(Target target)
-                {
-                    _ = {{expression}};
-                }
-            }
-            """;
-        var compilation = CreateCompilation(source);
-        var expressionNode = ResolveExpression(compilation, expression);
-        var resolvedSymbol = ResolveReferencedSymbol(compilation, expressionNode, expectedSymbolName);
-
-        // Act
-        var relationship = CSharpAnalysisRules.GetMemberRelationshipType(expressionNode, resolvedSymbol);
-
-        // Assert
-        Assert.Equal(expectedRelationship, relationship);
-    }
-
     private static InvocationExpressionSyntax ParseInvocation(string text)
     {
         return SyntaxFactory.ParseExpression(text) as InvocationExpressionSyntax

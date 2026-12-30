@@ -19,18 +19,6 @@ public class ObjectRepository
         return entities.Select(x => x.ToDomain()).ToList();
     }
 
-    public async Task<ObjectModel?> GetByIdAsync(int id)
-    {
-        var entity = await _context.Objects.FindAsync(id);
-        return entity?.ToDomain();
-    }
-
-    public async Task<ObjectModel?> GetByContentHashAsync(string contentHash)
-    {
-        var entity = await _context.Objects.FirstOrDefaultAsync(x => x.ContentHash == contentHash);
-        return entity?.ToDomain();
-    }
-
     public async Task<int> InsertOrUpdateAsync(ObjectModel model)
     {
         var existing = await _context.Objects.FirstOrDefaultAsync(x => x.ContentHash == model.ContentHash);
@@ -45,7 +33,6 @@ public class ObjectRepository
                 existing.Kind = model.Kind;
                 existing.Attributes = model.Attributes;
                 existing.Modifiers = model.Modifiers;
-                existing.DocString = model.DocString;
                 existing.FullString = model.FullString;
                 existing.IsTestObject = model.IsTestObject;
                 existing.TestFramework = model.TestFramework;
@@ -72,7 +59,6 @@ public class ObjectRepository
                entity.Kind != model.Kind ||
                !entity.Attributes.SequenceEqual(model.Attributes) ||
                !entity.Modifiers.SequenceEqual(model.Modifiers) ||
-               entity.DocString != model.DocString ||
                entity.FullString != model.FullString ||
                entity.IsTestObject != model.IsTestObject ||
                entity.TestFramework != model.TestFramework ||

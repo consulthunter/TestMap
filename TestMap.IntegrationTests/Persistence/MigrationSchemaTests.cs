@@ -72,7 +72,7 @@ public sealed class MigrationSchemaTests
             Assert.Contains("branch_counts_available", memberColumns);
 
             var indexes = await GetIndexNamesAsync(db);
-            Assert.Contains("IX_coverage_reports_project_id_run_id", indexes);
+            Assert.Contains("IX_coverage_reports_run_id", indexes);
             Assert.Contains("IX_object_coverages_coverage_report_id_source_ordinal", indexes);
             Assert.Contains("IX_member_coverages_object_coverage_id_source_ordinal", indexes);
         });
@@ -90,11 +90,10 @@ public sealed class MigrationSchemaTests
     [InlineData("members", "name = 'A'", "IX_members_name")]
     [InlineData("objects", "file_id = 1", "IX_objects_file_id")]
     [InlineData("files", "csharp_project_id = 1", "IX_files_csharp_project_id")]
-    [InlineData("candidate_inventory", "project_id = 1", "IX_candidate_inventory_project_id_selection_strategy_")]
-    [InlineData("candidate_inventory", "project_id = 1 AND selection_strategy = 'A'", "IX_candidate_inventory_project_id_selection_strategy_")]
-    [InlineData("source_test_mappings", "project_id = 1", "IX_source_test_mappings_project_id_source_member_id_")]
+    [InlineData("candidate_inventory", "selection_strategy = 'A'", "IX_candidate_inventory_selection_strategy_")]
+    [InlineData("source_test_mappings", "source_member_id = 1", "IX_source_test_mappings_source_member_id_")]
     [InlineData("source_test_mapping_trace_steps", "source_test_mapping_id = 1", "IX_source_test_mapping_trace_steps_source_test_mapping_id_step_index")]
-    [InlineData("test_smells", "project_id = 1", "IX_test_smells_project_id_member_id_")]
+    [InlineData("test_smells", "member_id = 1", "IX_test_smells_member_id_")]
     [InlineData("tool_attempts", "experiment_run_id = 1", "IX_tool_attempts_experiment_run_id_tool_id")]
     public async Task MigrateAsync_IndexesWhatIsLookedUp(string table, string condition, string index)
     {
@@ -207,7 +206,6 @@ public sealed class MigrationSchemaTests
 
             Assert.Contains("modified_file_path", columns);
             Assert.Contains("modified_file_contents", columns);
-            Assert.Contains("modified_file_sha256", columns);
         });
     }
 

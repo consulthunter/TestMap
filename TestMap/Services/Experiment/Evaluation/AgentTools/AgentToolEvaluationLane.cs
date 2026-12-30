@@ -103,7 +103,6 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
             StartedAt = DateTime.UtcNow,
             TimeoutSeconds = tool.TimeoutMinutes * 60,
             Model = environment.PersistableMetadata.TryGetValue("model", out var model) ? model : tool.Model ?? string.Empty,
-            ProviderId = environment.PersistableMetadata.TryGetValue("provider_id", out var provider) ? provider : string.Empty,
             UsageStatus = TokenUsageVocabulary.Missing,
             UsagePolicyVersion = TokenUsageVocabulary.PolicyV1
         };
@@ -156,7 +155,6 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
             attempt.ElapsedSeconds = result.Elapsed.TotalSeconds;
             attempt.ToolVersion = result.ToolVersion ?? string.Empty;
             attempt.CompletedAt = DateTime.UtcNow;
-            attempt.JsonlLogAvailable = HasJsonlEventLog(attempt.JsonlLogPath);
             attempt.EstimatedPromptTokens = EstimatePromptTokens(taskCardContent.Prompt);
             var observedModel = ExtractObservedModel(attempt.ArtifactPath, tool.Family);
             if (!string.IsNullOrWhiteSpace(observedModel))
@@ -1339,31 +1337,6 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         if (value > int.MaxValue) return int.MaxValue;
         if (value < int.MinValue) return int.MinValue;
         return (int)value;
-    }
-
-    private static bool HasJsonlEventLog(string jsonlLogPath)
-    {
-        if (string.IsNullOrWhiteSpace(jsonlLogPath) || !File.Exists(jsonlLogPath))
-            return false;
-
-        foreach (var line in File.ReadLines(jsonlLogPath))
-        {
-            if (string.IsNullOrWhiteSpace(line))
-                continue;
-
-            try
-            {
-                using var doc = JsonDocument.Parse(line);
-                if (doc.RootElement.ValueKind == JsonValueKind.Object)
-                    return true;
-            }
-            catch (JsonException)
-            {
-                // A .jsonl suffix is not enough; malformed tool output stays a text log.
-            }
-        }
-
-        return false;
     }
 
     private static string BuildToolFailureSummary(ToolAttempt attempt, ToolRunResult result)

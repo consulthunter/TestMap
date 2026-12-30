@@ -31,7 +31,6 @@ public class ObjectEntityConfiguration : IEntityTypeConfiguration<ObjectEntity>
                 v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
                 v => JsonSerializer.Deserialize<List<string>>(v, (JsonSerializerOptions?)null) ?? new List<string>())
             .IsRequired();
-        builder.Property(x => x.DocString).HasColumnName("doc_string");
         builder.Property(x => x.FullString).HasColumnName("full_string");
         builder.Property(x => x.IsTestObject).HasColumnName("is_test_object").IsRequired();
         builder.Property(x => x.TestFramework).HasColumnName("test_framework");

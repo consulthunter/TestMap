@@ -53,13 +53,13 @@ public sealed class FoundTestsCheckTests : IDisposable
             .Select(x => (x.Kind, x.Test, x.MemberId)));
         Assert.Equal(
             "1 of 2 test methods that ran were found; 1 were found and gave no result",
-            (await records.GetAsync(1))[FoundTestRules.RuleId].Value);
+            (await records.GetAsync())[FoundTestRules.RuleId].Value);
 
         File.Delete(resultFile);
         await check.SaveAsync("run-2");
 
         Assert.Empty(await db.TestDetectionDifferences.ToListAsync());
-        var answer = (await records.GetAsync(1))[FoundTestRules.RuleId];
+        var answer = (await records.GetAsync())[FoundTestRules.RuleId];
         Assert.Equal(("", "The run gave no test results to compare with."), (answer.Value, answer.Reason));
     }
 
@@ -85,7 +85,7 @@ public sealed class FoundTestsCheckTests : IDisposable
         await db.Database.EnsureCreatedAsync();
         db.Projects.Add(new ProjectEntity
             { Id = 1, Owner = "o", RepoName = "r", DirectoryPath = ".", ContentHash = "p" });
-        db.CSharpSolutions.Add(new CSharpSolutionEntity { Id = 1, ProjectId = 1, FilePath = "a.sln", ContentHash = "s" });
+        db.CSharpSolutions.Add(new CSharpSolutionEntity { Id = 1, FilePath = "a.sln", ContentHash = "s" });
         db.CSharpProjects.Add(new CSharpProjectEntity
         {
             Id = 1, SolutionId = 1, FilePath = "N.Tests.csproj", ContentHash = "c",

@@ -37,36 +37,6 @@ public sealed class ToolAttemptGeneratedTestRepositoryTests
     }
 
     /// <summary>
-    /// GetByAttemptIdAsync returns all rows for the specified attempt id.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetByAttemptIdAsync_ReturnsRowsForAttempt()
-    {
-        // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var (runId, candidateId) = await SeedExperimentGraphAsync(db);
-        var attempt1Id = await InsertAttemptAsync(db, runId, candidateId);
-        var attempt2Id = await InsertAttemptAsync(db, runId, candidateId);
-        var repo = new ToolAttemptGeneratedTestRepository(db);
-
-        await repo.InsertAsync(new ToolAttemptGeneratedTest { ToolAttemptId = attempt1Id, MemberId = 10 });
-        await repo.InsertAsync(new ToolAttemptGeneratedTest { ToolAttemptId = attempt1Id, MemberId = 20, MappingId = 5 });
-        await repo.InsertAsync(new ToolAttemptGeneratedTest { ToolAttemptId = attempt2Id, MemberId = 30 });
-
-        // Act
-        var results = await repo.GetByAttemptIdAsync(attempt1Id);
-
-        // Assert
-        Assert.Equal(2, results.Count);
-        Assert.All(results, r => Assert.Equal(attempt1Id, r.ToolAttemptId));
-        Assert.Contains(results, r => r.MemberId == 10 && r.MappingId == null);
-        Assert.Contains(results, r => r.MemberId == 20 && r.MappingId == 5);
-    }
-
-    /// <summary>
     /// InsertManyAsync inserts all rows in a single save and skips empty lists.
     /// </summary>
     [Fact]
@@ -124,7 +94,7 @@ public sealed class ToolAttemptGeneratedTestRepositoryTests
 
         // Assert
         db.ChangeTracker.Clear();
-        var results = await repo.GetByAttemptIdAsync(attemptId);
+        var results = await db.ToolAttemptGeneratedTests.Where(x => x.ToolAttemptId == attemptId).ToListAsync();
         var withNull = results.First(r => r.Id == idWithNull);
         var withValue = results.First(r => r.Id == idWithValue);
 
@@ -147,7 +117,6 @@ public sealed class ToolAttemptGeneratedTestRepositoryTests
     {
         var run = new ExperimentRunEntity
         {
-            ProjectId = 1,
             StartTime = DateTime.UtcNow,
             Objective = "TestSuiteExpansion",
             CandidateSelectionStrategy = "Existing",

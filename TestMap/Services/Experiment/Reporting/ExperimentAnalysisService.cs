@@ -428,8 +428,7 @@ public class ExperimentAnalysisService : IExperimentAnalysisService
             var byMemberId =
                 from testResult in _dbContext.TestResults
                 join testRun in _dbContext.TestRuns on testResult.TestRunId equals testRun.Id
-                where testRun.ProjectId == _context.Project.DbId
-                      && testResult.MethodId == memberId.Value
+                where testResult.MethodId == memberId.Value
                 orderby testRun.Id descending, testResult.Id descending
                 select (double?)testResult.Duration.TotalMilliseconds;
 
@@ -442,11 +441,9 @@ public class ExperimentAnalysisService : IExperimentAnalysisService
         var result = await (
                 from testResult in _dbContext.TestResults
                 join testRun in _dbContext.TestRuns on testResult.TestRunId equals testRun.Id
-                where testRun.ProjectId == _context.Project.DbId
-                      && (
-                          testResult.TestName == testName ||
-                          EF.Functions.Like(testResult.TestName, "%." + testName) ||
-                          EF.Functions.Like(testResult.TestName, "%+" + testName))
+                where testResult.TestName == testName ||
+                      EF.Functions.Like(testResult.TestName, "%." + testName) ||
+                      EF.Functions.Like(testResult.TestName, "%+" + testName)
                 orderby testRun.Id descending, testResult.Id descending
                 select (double?)testResult.Duration.TotalMilliseconds)
             .FirstOrDefaultAsync(cancellationToken);
@@ -512,7 +509,6 @@ public class ExperimentAnalysisService : IExperimentAnalysisService
             return string.Empty;
 
         var smells = await query
-            .Where(x => _context.Project.DbId == 0 || x.ProjectId == _context.Project.DbId)
             .GroupBy(x => x.SmellName)
             .Select(x => new { Name = x.Key, Count = x.Count() })
             .OrderByDescending(x => x.Count)

@@ -15,7 +15,6 @@ public class TestRunEntityConfiguration : IEntityTypeConfiguration<TestRunEntity
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Id).HasColumnName("id");
-        builder.Property(x => x.ProjectId).HasColumnName("project_id").IsRequired();
         builder.Property(x => x.RunId).HasColumnName("run_id").IsRequired();
         builder.Property(x => x.RunDate).HasColumnName("run_date").IsRequired();
         builder.Property(x => x.Success).HasColumnName("success").IsRequired();

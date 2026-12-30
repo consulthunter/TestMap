@@ -6,8 +6,9 @@ namespace TestMap.Persistence.Ef;
 public sealed class TestMapDatabaseInitializer
 {
     /// <summary>
-    /// The migration that makes the layout of version 4. A database whose history lacks it is older, and there
-    /// is no way from the one to the other.
+    /// The name of the migration that makes the layout of version 4. While no study uses version 4, a change of the
+    /// layout makes this migration anew, with another date in its id. A database whose history lacks the id is older,
+    /// and there is no way from the one to the other.
     /// </summary>
     public const string Version4Layout = "Version4Layout";
 
@@ -23,7 +24,7 @@ public sealed class TestMapDatabaseInitializer
     {
         var path = db.Database.GetDbConnection().DataSource;
         var refusal = File.Exists(path)
-            ? await FindRefusalAsync(path, cancellationToken)
+            ? await FindRefusalAsync(path, db.Database.GetMigrations().First(), cancellationToken)
             : null;
         if (refusal != null)
             throw new InvalidOperationException(
@@ -33,8 +34,9 @@ public sealed class TestMapDatabaseInitializer
         await db.Database.MigrateAsync(cancellationToken);
     }
 
-    /// <returns>Why the database can't be used, or null when it is new or has the layout of version 4.</returns>
-    private static async Task<string?> FindRefusalAsync(string path, CancellationToken cancellationToken)
+    /// <returns>Why the database can't be used, or null when it is new or was made with <paramref name="layout"/>.</returns>
+    private static async Task<string?> FindRefusalAsync(
+        string path, string layout, CancellationToken cancellationToken)
     {
         await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
@@ -51,9 +53,9 @@ public sealed class TestMapDatabaseInitializer
 
         var migrations = await ReadAsync(
             connection, "SELECT MigrationId FROM __EFMigrationsHistory", cancellationToken);
-        if (HasMigration(migrations, Version4Layout)) return null;
+        if (migrations.Contains(layout)) return null;
 
-        return HasMigration(migrations, FirstEarlyVersion4Migration)
+        return HasMigration(migrations, Version4Layout) || HasMigration(migrations, FirstEarlyVersion4Migration)
             ? "This database was made by an early build of TestMap 4, before its layout was settled."
             : "This database was made by TestMap 3, which TestMap 4 can't open or convert. TestMap 3 still can.";
     }

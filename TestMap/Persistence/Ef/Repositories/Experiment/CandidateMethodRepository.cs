@@ -15,14 +15,6 @@ public class CandidateMethodRepository
         _context = context;
     }
 
-    public async Task<CandidateMethod?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
-    {
-        var entity = await _context.CandidateMethods
-            .AsNoTracking()
-            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
-        return entity?.ToDomain();
-    }
-
     public async Task<List<CandidateMethod>> GetByExperimentRunIdAsync(int experimentRunId,
         CancellationToken cancellationToken = default)
     {
@@ -46,7 +38,6 @@ public class CandidateMethodRepository
     /// or selected their own by mistake.
     /// </remarks>
     public async Task<List<CandidateMethod>> GetForResumeGroupAsync(
-        int projectId,
         IReadOnlyList<string> stableKeyPrefixes,
         CancellationToken cancellationToken = default)
     {
@@ -56,8 +47,7 @@ public class CandidateMethodRepository
             var runId = await _context.ExperimentMatrixWorkItems
                 .AsNoTracking()
                 .Where(x => x.StableKey.StartsWith(prefix) &&
-                            x.ExperimentRun != null &&
-                            x.ExperimentRun.ProjectId == projectId)
+                            x.ExperimentRun != null)
                 .MinAsync(x => (int?)x.ExperimentRunId, cancellationToken);
             if (runId.HasValue && (!firstRunId.HasValue || runId < firstRunId)) firstRunId = runId;
         }
@@ -92,18 +82,6 @@ public class CandidateMethodRepository
         CancellationToken cancellationToken = default)
     {
         return GetByExperimentRunIdAsync(experimentRunId, cancellationToken);
-    }
-
-    public async Task<List<CandidateMethod>> GetUnprocessedAsync(int experimentRunId,
-        CancellationToken cancellationToken = default)
-    {
-        var entities = await _context.CandidateMethods
-            .AsNoTracking()
-            .Where(c => c.ExperimentRunId == experimentRunId)
-            .Where(c => !c.GenerationAttempts.Any())
-            .ToListAsync(cancellationToken);
-
-        return entities.Select(x => x.ToDomain()).ToList();
     }
 
     public async Task<int> InsertAsync(CandidateMethod candidateMethod, CancellationToken cancellationToken = default)

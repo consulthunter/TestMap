@@ -155,13 +155,6 @@ public sealed class MetricDrivenCandidateSelectionStrategy : ICandidateSelection
         IReadOnlyCollection<int> memberIds,
         CancellationToken cancellationToken)
     {
-        var relationshipSignals = await _dbContext.MemberRelationships
-            .AsNoTracking()
-            .Where(x => memberIds.Contains(x.TargetId))
-            .Where(x => x.RelationshipType == "tests" || x.RelationshipType == "covers")
-            .GroupBy(x => x.TargetId)
-            .Select(x => new { MemberId = x.Key, Count = x.Count() })
-            .ToListAsync(cancellationToken);
         var invocationSignals = await (
                 from invocation in _dbContext.Invocations
                 join member in _dbContext.Members on invocation.MemberId equals member.Id
@@ -173,10 +166,7 @@ public sealed class MetricDrivenCandidateSelectionStrategy : ICandidateSelection
                 select new { MemberId = grouped.Key, Count = grouped.Count() })
             .ToListAsync(cancellationToken);
 
-        return relationshipSignals
-            .Concat(invocationSignals)
-            .GroupBy(x => x.MemberId)
-            .ToDictionary(x => x.Key, x => x.Sum(item => item.Count));
+        return invocationSignals.ToDictionary(x => x.MemberId, x => x.Count);
     }
 
     private static void ValidateWeights(MetricDrivenImprovementConfig config)

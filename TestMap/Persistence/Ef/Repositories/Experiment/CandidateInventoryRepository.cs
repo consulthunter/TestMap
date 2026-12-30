@@ -15,14 +15,13 @@ public class CandidateInventoryRepository
     }
 
     public async Task<IReadOnlyList<CandidateInventoryItem>> ReplaceForProjectStrategyAsync(
-        int projectId,
         TargetSelectionStrategy strategy,
         IReadOnlyCollection<CandidateInventoryItem> items,
         CancellationToken cancellationToken = default)
     {
         var strategyName = strategy.ToString();
         var existing = await _context.CandidateInventory
-            .Where(x => x.ProjectId == projectId && x.SelectionStrategy == strategyName)
+            .Where(x => x.SelectionStrategy == strategyName)
             .ToListAsync(cancellationToken);
 
         if (existing.Count > 0) _context.CandidateInventory.RemoveRange(existing);
@@ -36,24 +35,21 @@ public class CandidateInventoryRepository
     }
 
     public Task<int> CountAsync(
-        int projectId,
         TargetSelectionStrategy strategy,
         CancellationToken cancellationToken = default)
     {
         var strategyName = strategy.ToString();
         return _context.CandidateInventory
-            .CountAsync(x => x.ProjectId == projectId && x.SelectionStrategy == strategyName, cancellationToken);
+            .CountAsync(x => x.SelectionStrategy == strategyName, cancellationToken);
     }
 
     public Task<int> CountEligibleAsync(
-        int projectId,
         TargetSelectionStrategy strategy,
         CancellationToken cancellationToken = default)
     {
         var strategyName = strategy.ToString();
         return _context.CandidateInventory
             .CountAsync(x =>
-                    x.ProjectId == projectId &&
                     x.SelectionStrategy == strategyName &&
                     x.IsExperimentEligible,
                 cancellationToken);

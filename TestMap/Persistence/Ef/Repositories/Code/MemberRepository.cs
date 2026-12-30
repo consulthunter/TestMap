@@ -19,18 +19,6 @@ public class MemberRepository
         return entities.Select(x => x.ToDomain()).ToList();
     }
 
-    public async Task<MemberModel?> GetByIdAsync(int id)
-    {
-        var entity = await _context.Members.FindAsync(id);
-        return entity?.ToDomain();
-    }
-
-    public async Task<MemberModel?> GetByContentHashAsync(string contentHash)
-    {
-        var entity = await _context.Members.FirstOrDefaultAsync(x => x.ContentHash == contentHash);
-        return entity?.ToDomain();
-    }
-
     /// <summary>
     /// Resolves the persisted test member for a freshly generated test (by method name,
     /// preferring the member in the applied file), marks it <c>IsGenerated</c>, and returns
@@ -115,7 +103,6 @@ public class MemberRepository
                 existing.Kind = model.Kind;
                 existing.Attributes = model.Attributes;
                 existing.Modifiers = model.Modifiers;
-                existing.DocString = model.DocString;
                 existing.FullString = model.FullString;
                 existing.IsGenerated = model.IsGenerated;
                 existing.IsTestMember = model.IsTestMember;
@@ -147,7 +134,6 @@ public class MemberRepository
                entity.Kind != model.Kind ||
                !entity.Attributes.SequenceEqual(model.Attributes) ||
                !entity.Modifiers.SequenceEqual(model.Modifiers) ||
-               entity.DocString != model.DocString ||
                entity.FullString != model.FullString ||
                entity.IsGenerated != model.IsGenerated ||
                entity.IsTestMember != model.IsTestMember ||

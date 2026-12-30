@@ -36,7 +36,7 @@ public class MapCoverageService(
         var collectionFailedBeforeAttribution = IsPreAttributionFailure(report.CollectionStatus);
         if (!collectionFailedBeforeAttribution) report.CollectionStatus = "PendingAttribution";
         var existingReport = await FindReportAsync(report);
-        var reportId = await coverageReportRepository.InsertOrUpdateAsync(report, context.Project.DbId, existingReport);
+        var reportId = await coverageReportRepository.InsertOrUpdateAsync(report, existingReport);
         if (collectionFailedBeforeAttribution) return;
         var objects = await objectRepository.GetAllAsync();
         var members = await memberRepository.GetAllAsync();
@@ -233,9 +233,9 @@ public class MapCoverageService(
     {
         return string.IsNullOrWhiteSpace(report.RunId)
             ? dbContext.CoverageReports.FirstOrDefaultAsync(x =>
-                x.ProjectId == context.Project.DbId && x.RunId == string.Empty && x.Timestamp == report.Timestamp)
+                x.RunId == string.Empty && x.Timestamp == report.Timestamp)
             : dbContext.CoverageReports.FirstOrDefaultAsync(x =>
-                x.ProjectId == context.Project.DbId && x.RunId == report.RunId);
+                x.RunId == report.RunId);
     }
 
     private static bool IsPreAttributionFailure(string status)
@@ -401,7 +401,6 @@ public class MapCoverageService(
         IDictionary<string, string[]> fileLinesCache)
     {
         var gaps = new List<CoverageGapModel>();
-        var memberContentHash = memberModel.ContentHash;
         filePathById.TryGetValue(fileId, out var filePath);
 
         foreach (var line in memberCoverage.Lines)
@@ -415,13 +414,11 @@ public class MapCoverageService(
                 CoverageReportId = coverageReportId,
                 LineNumber = line.Number,
                 Hits = line.Hits,
-                IsBranch = IsBranchLine(line),
                 ConditionCoverage = line.ConditionCoverage,
                 GapKind = isPartialBranch
                     ? CoverageGapKind.PartialBranch
                     : CoverageGapKind.UncoveredLine,
                 SourceText = ResolveSourceText(filePath, line.Number, fileLinesCache),
-                MemberContentHash = memberContentHash
             });
         }
 

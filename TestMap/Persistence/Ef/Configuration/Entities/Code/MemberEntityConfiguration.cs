@@ -30,7 +30,6 @@ public class MemberEntityConfiguration : IEntityTypeConfiguration<MemberEntity>
                 v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
                 v => JsonSerializer.Deserialize<List<string>>(v, (JsonSerializerOptions?)null) ?? new List<string>())
             .IsRequired();
-        builder.Property(x => x.DocString).HasColumnName("doc_string");
         builder.Property(x => x.FullString).HasColumnName("full_string");
         builder.Property(x => x.IsTestMember).HasColumnName("is_test_member").IsRequired();
         builder.Property(x => x.TestFramework).HasColumnName("test_framework").HasDefaultValue(string.Empty).IsRequired();

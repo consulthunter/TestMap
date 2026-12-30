@@ -5,14 +5,6 @@ namespace TestMap.Persistence.Ef.Mapping.AgentTools;
 
 public static class ToolAttemptGeneratedTestMappingExtensions
 {
-    public static ToolAttemptGeneratedTest ToDomain(this ToolAttemptGeneratedTestEntity entity) => new()
-    {
-        Id = entity.Id,
-        ToolAttemptId = entity.ToolAttemptId,
-        MemberId = entity.MemberId,
-        MappingId = entity.MappingId
-    };
-
     public static ToolAttemptGeneratedTestEntity ToEntity(this ToolAttemptGeneratedTest row) => new()
     {
         Id = row.Id,

@@ -25,7 +25,6 @@ public class GenerationStepEntityConfiguration : IEntityTypeConfiguration<Genera
         builder.Property(x => x.TokensUsed).HasColumnName("tokens_used");
         builder.Property(x => x.Success).HasColumnName("success").IsRequired();
         builder.Property(x => x.ErrorMessage).HasColumnName("error_message");
-        builder.Property(x => x.ValidationResult).HasColumnName("validation_result");
         builder.Property(x => x.InputTokens).HasColumnName("input_tokens");
         builder.Property(x => x.OutputTokens).HasColumnName("output_tokens");
         builder.Property(x => x.UsageStatus).HasColumnName("usage_status").IsRequired();

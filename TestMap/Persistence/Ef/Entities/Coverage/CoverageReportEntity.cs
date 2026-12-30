@@ -5,7 +5,6 @@ namespace TestMap.Persistence.Ef.Entities.Coverage;
 public class CoverageReportEntity
 {
     public int Id { get; set; }
-    public int ProjectId { get; set; }
     public int? TestRunId { get; set; }
     public string RunId { get; set; } = string.Empty;
     public string CollectionStatus { get; set; } = CoverageReportModel.LegacyCollectionStatus;

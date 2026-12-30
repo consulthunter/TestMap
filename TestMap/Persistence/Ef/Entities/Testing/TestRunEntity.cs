@@ -8,7 +8,6 @@ namespace TestMap.Persistence.Ef.Entities.Testing;
 public class TestRunEntity
 {
     public int Id { get; set; }
-    public int ProjectId { get; set; }
     public string RunId { get; set; } = string.Empty;
     public string RunDate { get; set; } = string.Empty;
     public bool Success { get; set; }

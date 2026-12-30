@@ -33,6 +33,5 @@ public class ProjectEntityConfiguration : IEntityTypeConfiguration<ProjectEntity
         builder.HasIndex(x => x.TargetId).IsUnique();
         builder.HasIndex(x => new { x.RepositoryIdentity, x.ResolvedCommit });
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
-        builder.Property(x => x.UpdatedAt).HasColumnName("updated_at");
     }
 }

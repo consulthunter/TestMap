@@ -3,7 +3,6 @@ namespace TestMap.Persistence.Ef.Entities.Experiment;
 public sealed class CandidateCohortEntity
 {
     public int Id { get; set; }
-    public int ProjectId { get; set; }
     public string CohortKey { get; set; } = string.Empty;
     public string RepositoryIdentity { get; set; } = string.Empty;
     public string CommitHash { get; set; } = string.Empty;

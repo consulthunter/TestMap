@@ -31,7 +31,6 @@ public sealed class CandidateInventoryRepositoryTests
         {
             new CandidateInventoryItem
             {
-                ProjectId = 1,
                 SourceMemberId = 10,
                 SourceMethodName = "Calculate",
                 SourceMethodSignature = "public int Calculate(int x)",
@@ -44,11 +43,10 @@ public sealed class CandidateInventoryRepositoryTests
             }
         };
 
-        var result = await repo.ReplaceForProjectStrategyAsync(1, TargetSelectionStrategy.Existing, items);
+        var result = await repo.ReplaceForProjectStrategyAsync(TargetSelectionStrategy.Existing, items);
 
         var persisted = Assert.Single(result);
         Assert.True(persisted.Id > 0);
-        Assert.Equal(1, persisted.ProjectId);
         Assert.Equal(10, persisted.SourceMemberId);
         Assert.Equal("Calculate", persisted.SourceMethodName);
         Assert.Equal(TargetSelectionStrategy.Existing, persisted.SelectionStrategy);
@@ -58,7 +56,7 @@ public sealed class CandidateInventoryRepositoryTests
     }
 
     /// <summary>
-    /// A second call to ReplaceForProjectStrategyAsync for the same project+strategy removes the
+    /// A second call to ReplaceForProjectStrategyAsync for the same strategy removes the
     /// previously inserted rows and writes the new batch — the final count equals the new batch size.
     /// </summary>
     [Fact]
@@ -71,17 +69,17 @@ public sealed class CandidateInventoryRepositoryTests
         var repo = new CandidateInventoryRepository(db);
 
         // First batch: 2 items
-        await repo.ReplaceForProjectStrategyAsync(1, TargetSelectionStrategy.Existing,
+        await repo.ReplaceForProjectStrategyAsync(TargetSelectionStrategy.Existing,
         [
-            MakeItem(1, 10, "OldMethod1"),
-            MakeItem(1, 11, "OldMethod2")
+            MakeItem(10, "OldMethod1"),
+            MakeItem(11, "OldMethod2")
         ]);
         Assert.Equal(2, await db.CandidateInventory.CountAsync());
 
         // Second batch: 1 item — replaces the 2 old ones
-        await repo.ReplaceForProjectStrategyAsync(1, TargetSelectionStrategy.Existing,
+        await repo.ReplaceForProjectStrategyAsync(TargetSelectionStrategy.Existing,
         [
-            MakeItem(1, 20, "NewMethod")
+            MakeItem(20, "NewMethod")
         ]);
 
         var all = await db.CandidateInventory.ToListAsync();
@@ -91,31 +89,8 @@ public sealed class CandidateInventoryRepositoryTests
     }
 
     /// <summary>
-    /// Replacing rows for project 1 does not delete or modify rows belonging to project 99.
-    /// The inventory is strictly isolated per project.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task ReplaceForProjectStrategyAsync_DoesNotTouchOtherProjectsRows()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        var db = await CreateDbAsync(connection);
-        var repo = new CandidateInventoryRepository(db);
-
-        await repo.ReplaceForProjectStrategyAsync(99, TargetSelectionStrategy.Existing,
-            [MakeItem(99, 5, "OtherProjectMethod")]);
-
-        await repo.ReplaceForProjectStrategyAsync(1, TargetSelectionStrategy.Existing,
-            [MakeItem(1, 10, "ProjectOneMethod")]);
-
-        Assert.Equal(1, await db.CandidateInventory.CountAsync(x => x.ProjectId == 99));
-        Assert.Equal(1, await db.CandidateInventory.CountAsync(x => x.ProjectId == 1));
-    }
-
-    /// <summary>
     /// Replacing rows for the Existing strategy does not delete or modify rows that were
-    /// inserted under the MetricDrivenImprovement strategy for the same project.
+    /// inserted under the MetricDrivenImprovement strategy.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
@@ -126,11 +101,11 @@ public sealed class CandidateInventoryRepositoryTests
         var db = await CreateDbAsync(connection);
         var repo = new CandidateInventoryRepository(db);
 
-        await repo.ReplaceForProjectStrategyAsync(1, TargetSelectionStrategy.Existing,
-            [MakeItem(1, 10, "ExistingMethod", strategy: TargetSelectionStrategy.Existing)]);
+        await repo.ReplaceForProjectStrategyAsync(TargetSelectionStrategy.Existing,
+            [MakeItem(10, "ExistingMethod", strategy: TargetSelectionStrategy.Existing)]);
 
-        await repo.ReplaceForProjectStrategyAsync(1, TargetSelectionStrategy.MetricDrivenImprovement,
-            [MakeItem(1, 20, "MetricMethod", strategy: TargetSelectionStrategy.MetricDrivenImprovement)]);
+        await repo.ReplaceForProjectStrategyAsync(TargetSelectionStrategy.MetricDrivenImprovement,
+            [MakeItem(20, "MetricMethod", strategy: TargetSelectionStrategy.MetricDrivenImprovement)]);
 
         Assert.Equal(1, await db.CandidateInventory.CountAsync(x =>
             x.SelectionStrategy == "Existing"));
@@ -140,7 +115,7 @@ public sealed class CandidateInventoryRepositoryTests
 
     /// <summary>
     /// Calling ReplaceForProjectStrategyAsync with an empty collection removes all existing
-    /// rows for that project+strategy and returns an empty list.
+    /// rows for that strategy and returns an empty list.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
@@ -151,49 +126,46 @@ public sealed class CandidateInventoryRepositoryTests
         var db = await CreateDbAsync(connection);
         var repo = new CandidateInventoryRepository(db);
 
-        await repo.ReplaceForProjectStrategyAsync(1, TargetSelectionStrategy.Existing,
+        await repo.ReplaceForProjectStrategyAsync(TargetSelectionStrategy.Existing,
         [
-            MakeItem(1, 10, "M1"),
-            MakeItem(1, 11, "M2")
+            MakeItem(10, "M1"),
+            MakeItem(11, "M2")
         ]);
         Assert.Equal(2, await db.CandidateInventory.CountAsync());
 
-        var result = await repo.ReplaceForProjectStrategyAsync(1, TargetSelectionStrategy.Existing, []);
+        var result = await repo.ReplaceForProjectStrategyAsync(TargetSelectionStrategy.Existing, []);
 
         Assert.Empty(result);
         Assert.Equal(0, await db.CandidateInventory.CountAsync());
     }
 
     /// <summary>
-    /// CountAsync returns the total number of items for the given project+strategy combination,
-    /// correctly excluding items from other projects and other strategies.
+    /// CountAsync returns the total number of items for the given strategy,
+    /// correctly excluding items from other strategies.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task CountAsync_ReturnsCorrectCountForProjectAndStrategy()
+    public async Task CountAsync_ReturnsCorrectCountForStrategy()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
         var db = await CreateDbAsync(connection);
         var repo = new CandidateInventoryRepository(db);
 
-        await repo.ReplaceForProjectStrategyAsync(1, TargetSelectionStrategy.Existing,
+        await repo.ReplaceForProjectStrategyAsync(TargetSelectionStrategy.Existing,
         [
-            MakeItem(1, 10, "M1"),
-            MakeItem(1, 11, "M2"),
-            MakeItem(1, 12, "M3")
+            MakeItem(10, "M1"),
+            MakeItem(11, "M2"),
+            MakeItem(12, "M3")
         ]);
-        await repo.ReplaceForProjectStrategyAsync(2, TargetSelectionStrategy.Existing,
-            [MakeItem(2, 20, "Other")]);
 
-        Assert.Equal(3, await repo.CountAsync(1, TargetSelectionStrategy.Existing));
-        Assert.Equal(1, await repo.CountAsync(2, TargetSelectionStrategy.Existing));
-        Assert.Equal(0, await repo.CountAsync(1, TargetSelectionStrategy.MetricDrivenImprovement));
+        Assert.Equal(3, await repo.CountAsync(TargetSelectionStrategy.Existing));
+        Assert.Equal(0, await repo.CountAsync(TargetSelectionStrategy.MetricDrivenImprovement));
     }
 
     /// <summary>
     /// CountEligibleAsync counts only items where IsExperimentEligible is true, ignoring
-    /// ineligible candidates even when they belong to the same project and strategy.
+    /// ineligible candidates even when they belong to the same strategy.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
@@ -204,15 +176,15 @@ public sealed class CandidateInventoryRepositoryTests
         var db = await CreateDbAsync(connection);
         var repo = new CandidateInventoryRepository(db);
 
-        await repo.ReplaceForProjectStrategyAsync(1, TargetSelectionStrategy.Existing,
+        await repo.ReplaceForProjectStrategyAsync(TargetSelectionStrategy.Existing,
         [
-            MakeItem(1, 10, "Eligible1", isEligible: true),
-            MakeItem(1, 11, "Eligible2", isEligible: true),
-            MakeItem(1, 12, "Ineligible", isEligible: false)
+            MakeItem(10, "Eligible1", isEligible: true),
+            MakeItem(11, "Eligible2", isEligible: true),
+            MakeItem(12, "Ineligible", isEligible: false)
         ]);
 
-        Assert.Equal(3, await repo.CountAsync(1, TargetSelectionStrategy.Existing));
-        Assert.Equal(2, await repo.CountEligibleAsync(1, TargetSelectionStrategy.Existing));
+        Assert.Equal(3, await repo.CountAsync(TargetSelectionStrategy.Existing));
+        Assert.Equal(2, await repo.CountEligibleAsync(TargetSelectionStrategy.Existing));
     }
 
     /// <summary>
@@ -231,7 +203,6 @@ public sealed class CandidateInventoryRepositoryTests
 
         var item = new CandidateInventoryItem
         {
-            ProjectId = 1,
             SourceMemberId = 10,
             SourceMethodName = "Process",
             SelectionStrategy = TargetSelectionStrategy.MetricDrivenImprovement,
@@ -241,7 +212,7 @@ public sealed class CandidateInventoryRepositoryTests
         };
 
         var result = await repo.ReplaceForProjectStrategyAsync(
-            1, TargetSelectionStrategy.MetricDrivenImprovement, [item]);
+            TargetSelectionStrategy.MetricDrivenImprovement, [item]);
 
         var returned = Assert.Single(result);
         Assert.Equal(TargetSelectionStrategy.MetricDrivenImprovement, returned.SelectionStrategy);
@@ -262,14 +233,12 @@ public sealed class CandidateInventoryRepositoryTests
     }
 
     private static CandidateInventoryItem MakeItem(
-        int projectId,
         int sourceMemberId,
         string methodName,
         bool isEligible = true,
         TargetSelectionStrategy strategy = TargetSelectionStrategy.Existing) =>
         new CandidateInventoryItem
         {
-            ProjectId = projectId,
             SourceMemberId = sourceMemberId,
             SourceMethodName = methodName,
             SourceMethodSignature = $"public void {methodName}()",

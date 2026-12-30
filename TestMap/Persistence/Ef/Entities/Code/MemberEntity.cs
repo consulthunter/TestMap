@@ -10,7 +10,6 @@ public class MemberEntity
     public string Kind { get; set; } = string.Empty;
     public List<string> Modifiers { get; set; } = new();
     public List<string> Attributes { get; set; } = new();
-    public string DocString { get; set; } = string.Empty;
     public string FullString { get; set; } = string.Empty;
     public bool IsTestMember { get; set; }
     public string TestFramework { get; set; } = string.Empty;

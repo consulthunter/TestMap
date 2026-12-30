@@ -24,7 +24,6 @@ public static class ToolAttemptMappingExtensions
         MutationScoreDelta = entity.MutationScoreDelta,
         MutationMeasurementStatus = entity.MutationMeasurementStatus,
         ImpactMeasurementStatus = entity.ImpactMeasurementStatus,
-        MeasurementFailureReason = entity.MeasurementFailureReason,
         MeasurementPolicyVersion = entity.MeasurementPolicyVersion,
         EffectiveProfileHash = entity.EffectiveProfileHash,
         ToolId = entity.ToolId,
@@ -50,8 +49,6 @@ public static class ToolAttemptMappingExtensions
         ExitCode = entity.ExitCode,
         ToolVersion = entity.ToolVersion,
         Model = entity.Model,
-        ProviderId = entity.ProviderId,
-        JsonlLogAvailable = entity.JsonlLogAvailable,
         UsageAvailable = string.Equals(
             entity.UsageStatus,
             TokenUsageVocabulary.CompleteReported,
@@ -88,7 +85,6 @@ public static class ToolAttemptMappingExtensions
         MutationScoreDelta = attempt.MutationScoreDelta,
         MutationMeasurementStatus = attempt.MutationMeasurementStatus,
         ImpactMeasurementStatus = attempt.ImpactMeasurementStatus,
-        MeasurementFailureReason = attempt.MeasurementFailureReason,
         MeasurementPolicyVersion = attempt.MeasurementPolicyVersion,
         EffectiveProfileHash = attempt.EffectiveProfileHash,
         ToolId = attempt.ToolId,
@@ -114,8 +110,6 @@ public static class ToolAttemptMappingExtensions
         ExitCode = attempt.ExitCode,
         ToolVersion = attempt.ToolVersion,
         Model = attempt.Model,
-        ProviderId = attempt.ProviderId,
-        JsonlLogAvailable = attempt.JsonlLogAvailable,
         UsageAvailable = string.Equals(
             attempt.UsageStatus,
             TokenUsageVocabulary.CompleteReported,

@@ -25,18 +25,6 @@ internal static class CSharpAnalysisRules
         };
     }
 
-    public static string? GetMemberRelationshipType(SyntaxNode node, ISymbol symbol)
-    {
-        return node switch
-        {
-            InvocationExpressionSyntax when symbol is IMethodSymbol => "calls",
-            ObjectCreationExpressionSyntax when symbol is IMethodSymbol => "creates",
-            IdentifierNameSyntax when symbol is IFieldSymbol or IPropertySymbol or IEventSymbol => "references",
-            MemberAccessExpressionSyntax when symbol is IFieldSymbol or IPropertySymbol or IEventSymbol => "references",
-            _ => null
-        };
-    }
-
     public static string GetObjectKind(INamedTypeSymbol symbol)
     {
         if (symbol.IsRecord) return symbol.TypeKind == TypeKind.Struct ? "record_struct" : "record";

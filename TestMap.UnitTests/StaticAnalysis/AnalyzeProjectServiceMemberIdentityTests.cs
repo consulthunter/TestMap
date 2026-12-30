@@ -346,7 +346,6 @@ public sealed class AnalyzeProjectServiceMemberIdentityTests
             [
                 new CSharpSolutionModel(
                     projects: [SourceProjPath, TestProjPath],
-                    projectId: 1,
                     filePath: "solution.sln")
             ]
         };
@@ -362,7 +361,6 @@ public sealed class AnalyzeProjectServiceMemberIdentityTests
             new FileRepository(db),
             new ObjectRepository(db),
             new MemberRepository(db),
-            new MemberRelationshipRepository(db),
             new InvocationRepository(db),
             workspace,
             mappingService,

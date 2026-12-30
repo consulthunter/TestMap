@@ -26,7 +26,7 @@ public sealed class TestSmellRepositoryTests
         await using var db = await CreateDbAsync(connection);
         var repo = new TestSmellRepository(db);
 
-        var id = await repo.InsertOrUpdateAsync(MakeSmell(projectId: 1, smellId: "SM001", line: 10));
+        var id = await repo.InsertOrUpdateAsync(MakeSmell(smellId: "SM001", line: 10));
 
         Assert.True(id > 0);
         Assert.Equal(1, await db.TestSmells.CountAsync());
@@ -44,7 +44,7 @@ public sealed class TestSmellRepositoryTests
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new TestSmellRepository(db);
-        var smell = MakeSmell(projectId: 2, smellId: "SM002", line: 20);
+        var smell = MakeSmell(smellId: "SM002", line: 20);
 
         var firstId  = await repo.InsertOrUpdateAsync(smell);
         var secondId = await repo.InsertOrUpdateAsync(smell);
@@ -67,10 +67,10 @@ public sealed class TestSmellRepositoryTests
         var repo = new TestSmellRepository(db);
 
         var firstId = await repo.InsertOrUpdateAsync(
-            MakeSmell(projectId: 3, smellId: "SM003", line: 30, message: "Original"));
+            MakeSmell(smellId: "SM003", line: 30, message: "Original"));
 
         await repo.InsertOrUpdateAsync(
-            MakeSmell(projectId: 3, smellId: "SM003", line: 30, message: "Updated"));
+            MakeSmell(smellId: "SM003", line: 30, message: "Updated"));
 
         var entity = await db.TestSmells.FindAsync(firstId);
         Assert.Equal("Updated", entity!.Message);
@@ -90,53 +90,10 @@ public sealed class TestSmellRepositoryTests
         await using var db = await CreateDbAsync(connection);
         var repo = new TestSmellRepository(db);
 
-        await repo.InsertOrUpdateAsync(MakeSmell(projectId: 4, smellId: "SM004", line: 40));
-        await repo.InsertOrUpdateAsync(MakeSmell(projectId: 4, smellId: "SM004", line: 41));
+        await repo.InsertOrUpdateAsync(MakeSmell(smellId: "SM004", line: 40));
+        await repo.InsertOrUpdateAsync(MakeSmell(smellId: "SM004", line: 41));
 
         Assert.Equal(2, await db.TestSmells.CountAsync());
-    }
-
-    /// <summary>
-    /// GetByMemberIdAsync returns only smells associated with the specified MemberId.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetByMemberIdAsync_ReturnsSmellsForMember()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new TestSmellRepository(db);
-
-        await repo.InsertOrUpdateAsync(MakeSmell(projectId: 5, smellId: "A", line: 1, memberId: 10));
-        await repo.InsertOrUpdateAsync(MakeSmell(projectId: 5, smellId: "B", line: 2, memberId: 10));
-        await repo.InsertOrUpdateAsync(MakeSmell(projectId: 5, smellId: "C", line: 3, memberId: 99));
-
-        var memberSmells = await repo.GetByMemberIdAsync(memberId: 10);
-
-        Assert.Equal(2, memberSmells.Count);
-        Assert.All(memberSmells, s => Assert.Equal(10, s.MemberId));
-    }
-
-    /// <summary>
-    /// GetAllAsync returns all persisted smells across all projects and members.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetAllAsync_ReturnsAllSmells()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new TestSmellRepository(db);
-
-        await repo.InsertOrUpdateAsync(MakeSmell(projectId: 6, smellId: "X", line: 100));
-        await repo.InsertOrUpdateAsync(MakeSmell(projectId: 7, smellId: "Y", line: 200));
-        await repo.InsertOrUpdateAsync(MakeSmell(projectId: 8, smellId: "Z", line: 300));
-
-        var all = await repo.GetAllAsync();
-
-        Assert.Equal(3, all.Count);
     }
 
     // ─── Infrastructure ───────────────────────────────────────────────────────
@@ -151,25 +108,23 @@ public sealed class TestSmellRepositoryTests
 
     /// <summary>
     /// The composite key in InsertOrUpdateAsync is:
-    /// (ProjectId, MemberId, ObjectId, SmellId, FilePath, Line, Column).
+    /// (MemberId, ObjectId, SmellId, FilePath, Line, Column).
     /// </summary>
     private static TestSmellModel MakeSmell(
-        int projectId,
         string smellId,
         int line,
         int? memberId = null,
         string message = "Test smell detected") => new()
     {
-        ProjectId = projectId,
         MemberId = memberId,
         ObjectId = null,
         SmellId = smellId,
         SmellName = $"Smell_{smellId}",
         Message = message,
-        FilePath = $"/tests/Test{projectId}.cs",
+        FilePath = "/tests/Test.cs",
         Line = line,
         Column = 1,
-        ContainingTypeName = $"TestClass{projectId}",
+        ContainingTypeName = "TestClass",
         TestMethodName = $"Test_Method_{line}",
         AnalyzedAtUtc = DateTimeOffset.UtcNow
     };

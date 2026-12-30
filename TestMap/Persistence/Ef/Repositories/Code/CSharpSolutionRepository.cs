@@ -13,23 +13,6 @@ public class CSharpSolutionRepository
         _context = context;
     }
 
-    public async Task<List<CSharpSolutionModel>> GetAllAsync()
-    {
-        return await _context.CSharpSolutions.Select(p => p.ToDomain()).ToListAsync();
-    }
-
-    public async Task<CSharpSolutionModel?> GetByIdAsync(int id)
-    {
-        var entity = await _context.CSharpSolutions.FindAsync(id);
-        return entity?.ToDomain();
-    }
-
-    public async Task<CSharpSolutionModel?> GetByContentHashAsync(string contentHash)
-    {
-        var entity = await _context.CSharpSolutions.FirstOrDefaultAsync(p => p.ContentHash == contentHash);
-        return entity?.ToDomain();
-    }
-
     public async Task<int> InsertOrUpdateAsync(CSharpSolutionModel model)
     {
         var existing = await _context.CSharpSolutions.FirstOrDefaultAsync(x => x.ContentHash == model.ContentHash);
@@ -38,7 +21,6 @@ public class CSharpSolutionRepository
         {
             if (HasChanged(existing, model))
             {
-                existing.ProjectId = model.ProjectId;
                 existing.FilePath = model.FilePath;
                 await _context.SaveChangesAsync();
             }
@@ -46,11 +28,7 @@ public class CSharpSolutionRepository
             return existing.Id;
         }
 
-        var project = await _context.Projects.FindAsync(model.ProjectId);
-
-        if (project == null) throw new InvalidOperationException("Project not found for the given ID");
-
-        var entity = model.ToEntity(project.Id);
+        var entity = model.ToEntity();
         _context.CSharpSolutions.Add(entity);
         await _context.SaveChangesAsync();
         return entity.Id;

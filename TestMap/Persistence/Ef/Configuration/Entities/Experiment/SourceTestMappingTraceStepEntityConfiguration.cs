@@ -17,9 +17,6 @@ public class SourceTestMappingTraceStepEntityConfiguration : IEntityTypeConfigur
         builder.Property(x => x.StepIndex).HasColumnName("step_index").IsRequired();
         builder.Property(x => x.FromMemberId).HasColumnName("from_member_id").IsRequired();
         builder.Property(x => x.ToMemberId).HasColumnName("to_member_id").IsRequired();
-        builder.Property(x => x.RelationshipKind).HasColumnName("relationship_kind").IsRequired();
-        builder.Property(x => x.EdgeSource).HasColumnName("edge_source").IsRequired();
-        builder.Property(x => x.Summary).HasColumnName("summary");
 
         builder.HasOne(x => x.SourceTestMapping)
             .WithMany(x => x.TraceSteps)

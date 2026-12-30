@@ -22,5 +22,4 @@ public class ProjectEntity
     [MaxLength(64)] public string? ProvenancePolicyVersion { get; set; }
     public DateTime? MaterializedAtUtc { get; set; }
     public DateTime? CreatedAt { get; set; }
-    public DateTime? UpdatedAt { get; set; }
 }

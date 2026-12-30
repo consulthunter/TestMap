@@ -23,7 +23,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
     private readonly FileRepository _fileRepository;
     private readonly ObjectRepository _objectRepository;
     private readonly MemberRepository _memberRepository;
-    private readonly MemberRelationshipRepository _memberRelationshipRepository;
     private readonly InvocationRepository _invocationRepository;
     private readonly IStaticAnalysisWorkspace _staticAnalysisWorkspace;
     private readonly SourceTestMappingRefreshService _sourceTestMappingRefreshService;
@@ -39,7 +38,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         FileRepository fileRepository,
         ObjectRepository objectRepository,
         MemberRepository memberRepository,
-        MemberRelationshipRepository memberRelationshipRepository,
         InvocationRepository invocationRepository,
         IStaticAnalysisWorkspace staticAnalysisWorkspace,
         SourceTestMappingRefreshService sourceTestMappingRefreshService,
@@ -51,7 +49,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         _fileRepository = fileRepository;
         _objectRepository = objectRepository;
         _memberRepository = memberRepository;
-        _memberRelationshipRepository = memberRelationshipRepository;
         _invocationRepository = invocationRepository;
         _staticAnalysisWorkspace = staticAnalysisWorkspace;
         _sourceTestMappingRefreshService = sourceTestMappingRefreshService;
@@ -102,7 +99,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             await AnalyzeDocumentAsync(document, compilation, analysisProject, state, origin);
         }
 
-        await PersistRelationshipsAsync(state);
+        await SaveCallsAsync(state);
         if (state.TestsFoundByName > 0)
             _context.Logger?.Warning(
                 "{Count} tests of {ProjectFilePath} were found by the names of their attributes, because the packages of the project didn't load.",
@@ -121,7 +118,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             .Distinct()
             .ToList();
         return _sourceTestMappingRefreshService.RefreshAsync(
-            _context.Project.DbId,
             solutionIds,
             observedMemberIds.ToHashSet(),
             origin,
@@ -147,7 +143,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         if (solutionModel == null)
             throw new InvalidOperationException($"No solution mapping was found for {analysisProject.FilePath}.");
 
-        solutionModel.ProjectId = _context.Project.DbId;
         analysisProject.SolutionId = await _cSharpSolutionRepository.InsertOrUpdateAsync(solutionModel);
         solutionModel.Id = analysisProject.SolutionId;
 
@@ -213,13 +208,10 @@ public class AnalyzeProjectService : IAnalyzeProjectService
                         origin);
                 CollectDispatchAliases(pendingMember.Symbol, pendingMember.SymbolKey);
 
-                CollectSignatureRelationships(pendingMember.Symbol, pendingMember.SymbolKey, state);
-                CollectBodyRelationships(
+                CollectCalls(
                     pendingMember.SymbolKey,
                     memberDeclaration,
                     pendingMember.Model.IsTestMember,
-                    pendingMember.Symbol,
-                    document.FilePath,
                     semanticModel,
                     state);
             }
@@ -278,7 +270,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             @namespace: RoslynAnalysisUtilities.ResolveNamespace(symbol),
             name: symbol.Name,
             kind: CSharpAnalysisRules.GetObjectKind(symbol),
-            docString: symbol.GetDocumentationCommentXml() ?? string.Empty,
             fullString: declaration.ToFullString().Trim(),
             isTestObject: tests.Any(x => x.IsTest),
             testFramework: TestRules.FrameworkOfClass(tests));
@@ -346,7 +337,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             CreateLocation(declaration),
             name: name,
             kind: kind,
-            docString: symbol.GetDocumentationCommentXml() ?? string.Empty,
             fullString: declaration.ToFullString().Trim(),
             isTestMember: test.IsTest,
             isGenerated: false,
@@ -364,29 +354,19 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         return new PendingMember(GetSymbolKey(symbol), symbol, model, test);
     }
 
-    private void CollectSignatureRelationships(ISymbol memberSymbol, string memberKey, AnalysisState state)
-    {
-        foreach (var relatedMember in GetReferencedMembersFromSignature(memberSymbol).Where(state.IsProjectSymbol))
-            state.MemberRelationships.Add(new PendingRelationship(memberKey, GetSymbolKey(relatedMember),
-                "references"));
-    }
-
-    private void CollectBodyRelationships(
+    /// <summary>
+    /// The calls in a member, also those of production code: the way from a test to a method can lead through others.
+    /// </summary>
+    private void CollectCalls(
         string memberKey,
         MemberDeclarationSyntax declaration,
         bool isTestMember,
-        ISymbol memberSymbol,
-        string callerFilePath,
         SemanticModel semanticModel,
         AnalysisState state)
     {
         foreach (var node in declaration.DescendantNodes())
         {
-            if (node is not InvocationExpressionSyntax
-                and not ObjectCreationExpressionSyntax
-                and not IdentifierNameSyntax
-                and not MemberAccessExpressionSyntax)
-                continue;
+            if (node is not InvocationExpressionSyntax and not ObjectCreationExpressionSyntax) continue;
 
             var symbol = ResolveReferencedSymbol(node, semanticModel);
             if (isTestMember &&
@@ -394,152 +374,46 @@ public class AnalyzeProjectService : IAnalyzeProjectService
                 (symbol == null || !state.IsProjectSymbol(symbol)) &&
                 _assertions.Match(assertionInvocation, symbol) != null)
             {
-                state.Invocations.Add(new PendingInvocation(
-                    memberKey,
-                    null,
-                    node.ToFullString().Trim(),
-                    CreateLocation(node),
-                    true,
-                    "AssertionOnly",
-                    symbol,
-                    node,
-                    memberSymbol,
-                    callerFilePath));
+                AddCall(null);
                 continue;
             }
 
-            var invocationLike = node is InvocationExpressionSyntax or ObjectCreationExpressionSyntax;
-            // Cross-project invocation: the symbol is in another project within the solution
-            // (IsInSource = true) but not in the current project's document set. Record the
-            // invocation edge so BFS in MethodSelectionService can traverse test→production
-            // and production→production boundaries across project boundaries.
-            // Relationship and object-dependency recording remain project-scoped to avoid
-            // cross-project noise in those tables.
-            if (invocationLike &&
-                symbol != null &&
-                !state.IsProjectSymbol(symbol) &&
-                AnalysisState.IsSolutionSymbol(symbol) &&
-                symbol is IMethodSymbol)
+            // Also a method of another project of the solution, but none that has no source here.
+            if (symbol is not IMethodSymbol || !AnalysisState.IsSolutionSymbol(symbol)) continue;
+
+            AddCall(GetSymbolKey(symbol));
+            // Dispatch alias keys: interface/abstract → concrete implementations
+            // pre-built by CollectDispatchAliases; O(1) lookup, no type walk.
+            foreach (var targetKey in GetDispatchAliasKeys(symbol)) AddCall(targetKey);
+
+            void AddCall(string? targetKey)
             {
                 state.Invocations.Add(new PendingInvocation(
-                    memberKey,
-                    GetSymbolKey(symbol),
-                    node.ToFullString().Trim(),
-                    CreateLocation(node),
-                    IsAssertionInvocation(node, isTestMember, symbol),
-                    "Resolved",
-                    symbol,
-                    node,
-                    memberSymbol,
-                    callerFilePath));
-                foreach (var targetKey in GetDispatchAliasKeys(symbol))
-                    state.Invocations.Add(new PendingInvocation(
-                        memberKey,
-                        targetKey,
-                        node.ToFullString().Trim(),
-                        CreateLocation(node),
-                        IsAssertionInvocation(node, isTestMember, symbol),
-                        "Resolved",
-                        symbol,
-                        node,
-                        memberSymbol,
-                        callerFilePath));
-                continue;
-            }
-
-            if (symbol == null || !state.IsProjectSymbol(symbol)) continue;
-
-            var relationshipType = CSharpAnalysisRules.GetMemberRelationshipType(node, symbol);
-            if (relationshipType != null)
-            {
-                var targetMemberKey = GetSymbolKey(symbol);
-                state.MemberRelationships.Add(new PendingRelationship(memberKey, targetMemberKey, relationshipType));
-
-                if (invocationLike)
-                {
-                    // Direct invocation edge (always record for all member kinds —
-                    // production→production edges are needed by MethodSelectionService BFS).
-                    state.Invocations.Add(new PendingInvocation(
-                        memberKey,
-                        GetSymbolKey(symbol),
-                        node.ToFullString().Trim(),
-                        CreateLocation(node),
-                        IsAssertionInvocation(node, isTestMember, symbol),
-                        "Resolved",
-                        symbol,
-                        node,
-                        memberSymbol,
-                        callerFilePath));
-                    // Dispatch alias keys: interface/abstract → concrete implementations
-                    // pre-built by CollectDispatchAliases; O(1) lookup, no type walk.
-                    foreach (var aliasTargetKey in GetDispatchAliasKeys(symbol))
-                        state.Invocations.Add(new PendingInvocation(
-                            memberKey,
-                            aliasTargetKey,
-                            node.ToFullString().Trim(),
-                            CreateLocation(node),
-                            IsAssertionInvocation(node, isTestMember, symbol),
-                            "Resolved",
-                            symbol,
-                            node,
-                            memberSymbol,
-                            callerFilePath));
-                }
+                    memberKey, targetKey, node.ToFullString().Trim(), CreateLocation(node)));
             }
         }
     }
 
-    private async Task PersistRelationshipsAsync(AnalysisState state)
+    private async Task SaveCallsAsync(AnalysisState state)
     {
-        var relationships = new List<MemberRelationshipModel>();
-        foreach (var relationship in state.MemberRelationships)
-        {
-            if (!state.MemberIds.TryGetValue(relationship.SourceKey, out var sourceId) ||
-                !state.MemberIds.TryGetValue(relationship.TargetKey, out var targetId) ||
-                sourceId == targetId)
-                continue;
-
-            relationships.Add(new MemberRelationshipModel(sourceId, targetId, relationship.RelationshipType));
-        }
-
-        await _memberRelationshipRepository.SaveAllAsync(relationships);
-
         var invocations = new List<InvocationModel>();
         foreach (var invocation in state.Invocations)
         {
             if (!state.MemberIds.TryGetValue(invocation.SourceKey, out var memberId)) continue;
 
             int? invokedMemberId = null;
-            var resolutionStatus = invocation.ResolutionStatus;
-            if (invocation.TargetKey != null)
-            {
-                if (state.MemberIds.TryGetValue(invocation.TargetKey, out var resolvedMemberId))
-                    invokedMemberId = resolvedMemberId;
-                else
-                    resolutionStatus = "UnresolvedTarget";
-            }
+            if (invocation.TargetKey != null &&
+                state.MemberIds.TryGetValue(invocation.TargetKey, out var resolvedMemberId))
+                invokedMemberId = resolvedMemberId;
 
             invocations.Add(new InvocationModel(
                 invocation.Location,
                 memberId: memberId,
                 invokedMemberId: invokedMemberId,
-                isAssertion: invocation.IsAssertion,
-                fullString: invocation.FullString,
-                resolutionStatus: resolutionStatus,
-                targetSymbol: invocation.TargetSymbol,
-                syntaxKind: invocation.SyntaxKind,
-                callerMemberSymbol: invocation.CallerMemberSymbol,
-                callerFilePath: invocation.CallerFilePath));
+                fullString: invocation.FullString));
         }
 
         await _invocationRepository.SaveAllAsync(invocations);
-    }
-
-    private bool IsAssertionInvocation(SyntaxNode node, bool isTestMember, ISymbol symbol)
-    {
-        return isTestMember &&
-               node is InvocationExpressionSyntax invocationExpression &&
-               _assertions.Match(invocationExpression, symbol) != null;
     }
 
     private void CollectDispatchAliases(ISymbol memberSymbol, string memberKey)
@@ -581,16 +455,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         return _dispatchTargetAliases.TryGetValue(GetSymbolKey(dispatchTarget), out var implementationKeys)
             ? implementationKeys
             : [];
-    }
-
-    private static IEnumerable<ISymbol> GetReferencedMembersFromSignature(ISymbol symbol)
-    {
-        if (symbol is IPropertySymbol propertySymbol)
-        {
-            if (propertySymbol.GetMethod != null) yield return propertySymbol.GetMethod;
-
-            if (propertySymbol.SetMethod != null) yield return propertySymbol.SetMethod;
-        }
     }
 
     private static ISymbol? ResolveReferencedSymbol(SyntaxNode node, SemanticModel semanticModel)
@@ -684,12 +548,10 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         /// </summary>
         public Dictionary<string, int> MemberIds => _sharedMemberIds;
 
-        public HashSet<PendingRelationship> MemberRelationships { get; } = new();
         public HashSet<PendingInvocation> Invocations { get; } = new();
 
         /// <summary>
         /// Returns true if the symbol's source file is within the current project's document set.
-        /// Used to scope relationship and object-dependency recording to the current project.
         /// </summary>
         public bool IsProjectSymbol(ISymbol symbol)
         {
@@ -712,22 +574,9 @@ public class AnalyzeProjectService : IAnalyzeProjectService
 
     private sealed record PendingMember(string SymbolKey, ISymbol Symbol, MemberModel Model, DetectedTest Test);
 
-    private sealed record PendingRelationship(string SourceKey, string TargetKey, string RelationshipType);
-
     private sealed record PendingInvocation(
         string SourceKey,
         string? TargetKey,
         string FullString,
-        CodeLocation Location,
-        bool IsAssertion,
-        string ResolutionStatus,
-        ISymbol? TargetSymbolValue,
-        SyntaxNode SyntaxNode,
-        ISymbol CallerMemberSymbolValue,
-        string CallerFilePath)
-    {
-        public string TargetSymbol { get; } = TargetSymbolValue?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) ?? string.Empty;
-        public string SyntaxKind { get; } = SyntaxNode.Kind().ToString();
-        public string CallerMemberSymbol { get; } = CallerMemberSymbolValue.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-    }
+        CodeLocation Location);
 }

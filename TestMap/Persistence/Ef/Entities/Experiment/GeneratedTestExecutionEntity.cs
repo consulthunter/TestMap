@@ -24,9 +24,6 @@ public class GeneratedTestExecutionEntity
     public double? MutationScoreAfter { get; set; }
     public double? MutationScoreDelta { get; set; }
     [MaxLength(50)] public string TestClassification { get; set; } = string.Empty;
-    public string ClassificationReason { get; set; } = string.Empty;
-    public string ValidationResultJson { get; set; } = string.Empty;
-    public DateTime ExecutionTime { get; set; }
     public string StructuredErrors { get; set; } = string.Empty;
 
     public virtual GenerationAttemptEntity? GenerationAttempt { get; set; }

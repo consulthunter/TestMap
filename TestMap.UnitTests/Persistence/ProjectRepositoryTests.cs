@@ -102,28 +102,6 @@ public sealed class ProjectRepositoryTests
     }
 
     /// <summary>
-    /// GetByIdAsync returns a domain model with DbId and Owner correctly populated.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetByIdAsync_ReturnsMappedProjectWithDbId()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new ProjectRepository(db);
-        var inserted = MakeProject("myorg", "myrepo");
-        var id = await repo.InsertOrUpdateAsync(inserted);
-
-        var retrieved = await repo.GetByIdAsync(id);
-
-        Assert.NotNull(retrieved);
-        Assert.Equal(id, retrieved!.DbId);
-        Assert.Equal("myorg", retrieved.Owner);
-        Assert.Equal("myrepo", retrieved.RepoName);
-    }
-
-    /// <summary>
     /// DeleteAsync removes the project row so subsequent GetAllAsync returns an empty list.
     /// </summary>
     [Fact]

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef.Entities.Experiment;
 
@@ -8,7 +7,6 @@ public static class GenerationStepMappingExtensions
 {
     public static GenerationStep ToDomain(this GenerationStepEntity entity)
     {
-        var persistence = DeserializeMetadata(entity.ValidationResult);
         return new GenerationStep
         {
             Id = entity.Id,
@@ -28,10 +26,6 @@ public static class GenerationStepMappingExtensions
             CompletedAt = entity.EndTime,
             Success = entity.Success,
             ErrorMessage = entity.ErrorMessage,
-            ResponseFormat = persistence?.ResponseFormat,
-            StructuredResponseJson = persistence?.StructuredResponseJson,
-            PromptVersion = persistence?.PromptVersion,
-            ValidationStatus = persistence?.ValidationStatus,
             InputTokens = entity.InputTokens,
             OutputTokens = entity.OutputTokens,
             UsageStatus = entity.UsageStatus,
@@ -59,52 +53,12 @@ public static class GenerationStepMappingExtensions
             TokensUsed = step.TokenCount,
             Success = step.Success,
             ErrorMessage = step.ErrorMessage ?? string.Empty,
-            ValidationResult = SerializeMetadata(step),
             InputTokens = step.InputTokens,
             OutputTokens = step.OutputTokens,
             UsageStatus = step.UsageStatus,
             UsageSource = step.UsageSource,
             UsagePolicyVersion = step.UsagePolicyVersion
         };
-    }
-
-    private static string SerializeMetadata(GenerationStep step)
-    {
-        if (string.IsNullOrWhiteSpace(step.ResponseFormat) &&
-            string.IsNullOrWhiteSpace(step.StructuredResponseJson) &&
-            string.IsNullOrWhiteSpace(step.PromptVersion) &&
-            string.IsNullOrWhiteSpace(step.ValidationStatus))
-            return string.Empty;
-
-        return JsonSerializer.Serialize(new GenerationStepPersistenceMetadata
-        {
-            ResponseFormat = step.ResponseFormat,
-            StructuredResponseJson = step.StructuredResponseJson,
-            PromptVersion = step.PromptVersion,
-            ValidationStatus = step.ValidationStatus
-        });
-    }
-
-    private static GenerationStepPersistenceMetadata? DeserializeMetadata(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value)) return null;
-
-        try
-        {
-            return JsonSerializer.Deserialize<GenerationStepPersistenceMetadata>(value);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private sealed class GenerationStepPersistenceMetadata
-    {
-        public string? ResponseFormat { get; set; }
-        public string? StructuredResponseJson { get; set; }
-        public string? PromptVersion { get; set; }
-        public string? ValidationStatus { get; set; }
     }
 
     private static string? EmptyToNull(string? value)

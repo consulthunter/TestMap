@@ -14,41 +14,18 @@ public class CoverageReportRepository
         _context = context;
     }
 
-    public async Task<List<CoverageReportModel>> GetAllAsync()
+    public async Task<int> InsertOrUpdateAsync(CoverageReportModel model)
     {
-        var entities = await _context.CoverageReports.ToListAsync();
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
+        var existing = await FindExistingAsync(model);
 
-    public async Task<CoverageReportModel?> GetByIdAsync(int id)
-    {
-        var entity = await _context.CoverageReports.FindAsync(id);
-        return entity?.ToDomain();
-    }
-
-    public async Task<CoverageReportModel?> GetLatestByProjectIdAsync(int projectId)
-    {
-        var entity = await _context.CoverageReports
-            .Where(x => x.ProjectId == projectId)
-            .OrderByDescending(x => x.CreatedAt)
-            .FirstOrDefaultAsync();
-
-        return entity?.ToDomain();
-    }
-
-    public async Task<int> InsertOrUpdateAsync(CoverageReportModel model, int projectId)
-    {
-        var existing = await FindExistingAsync(model, projectId);
-
-        return await InsertOrUpdateAsync(model, projectId, existing);
+        return await InsertOrUpdateAsync(model, existing);
     }
 
     public async Task<int> InsertOrUpdateAsync(
         CoverageReportModel model,
-        int projectId,
         CoverageReportEntity? existing)
     {
-        existing ??= await FindExistingAsync(model, projectId);
+        existing ??= await FindExistingAsync(model);
 
         if (existing != null)
         {
@@ -87,15 +64,10 @@ public class CoverageReportRepository
             return existing.Id;
         }
 
-        var entity = model.ToEntity(projectId);
+        var entity = model.ToEntity();
         _context.CoverageReports.Add(entity);
         await _context.SaveChangesAsync();
         return entity.Id;
-    }
-
-    public async Task<bool> HasCoverageReportsAsync(int projectId)
-    {
-        return await _context.CoverageReports.AnyAsync(x => x.ProjectId == projectId);
     }
 
     private static bool HasChanged(CoverageReportEntity entity, CoverageReportModel model)
@@ -129,13 +101,13 @@ public class CoverageReportRepository
                entity.TargetFramework != model.TargetFramework;
     }
 
-    private Task<CoverageReportEntity?> FindExistingAsync(CoverageReportModel model, int projectId)
+    private Task<CoverageReportEntity?> FindExistingAsync(CoverageReportModel model)
     {
         return string.IsNullOrWhiteSpace(model.RunId)
             ? _context.CoverageReports.FirstOrDefaultAsync(x =>
-                x.ProjectId == projectId && x.RunId == string.Empty && x.Timestamp == model.Timestamp)
+                x.RunId == string.Empty && x.Timestamp == model.Timestamp)
             : _context.CoverageReports.FirstOrDefaultAsync(x =>
-                x.ProjectId == projectId && x.RunId == model.RunId);
+                x.RunId == model.RunId);
     }
 
     private static double SanitizeDouble(double value)

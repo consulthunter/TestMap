@@ -146,13 +146,11 @@ public sealed class GenerationAttemptMappingExtensionsTests
         var attempt = MakeAttempt();
         attempt.ModifiedFilePath = @"D:\repo\Tests\WidgetTests.cs";
         attempt.ModifiedFileContents = "public class WidgetTests { }";
-        attempt.ModifiedFileSha256 = new string('a', 64);
 
         var restored = attempt.ToEntity().ToDomain();
 
         Assert.Equal(attempt.ModifiedFilePath, restored.ModifiedFilePath);
         Assert.Equal(attempt.ModifiedFileContents, restored.ModifiedFileContents);
-        Assert.Equal(attempt.ModifiedFileSha256, restored.ModifiedFileSha256);
     }
 
     // ─── Infrastructure ───────────────────────────────────────────────────────

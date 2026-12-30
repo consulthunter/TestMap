@@ -14,18 +14,6 @@ public class ObjectCoverageRepository
         _context = context;
     }
 
-    public async Task<List<ObjectCoverageModel>> GetAllAsync()
-    {
-        var entities = await _context.ObjectCoverages.ToListAsync();
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
-
-    public async Task<ObjectCoverageModel?> GetByIdAsync(int id)
-    {
-        var entity = await _context.ObjectCoverages.FindAsync(id);
-        return entity?.ToDomain();
-    }
-
     public async Task<int> InsertOrUpdateAsync(ObjectCoverageModel model, int? objectId, int coverageReportId)
     {
         var existing = await FindExistingAsync(model, objectId, coverageReportId);

@@ -25,7 +25,6 @@ import pandas as pd
 _EVIDENCE_PRIORITY = {
     "DirectMethodInvocation": 0,
     "DirectInvocation": 0,
-    "MemberRelationship": 1,
     "HelperMediatedPath": 2,
     "ProductionMethodPath": 3,
     "DeepProductionMethodPath": 4,

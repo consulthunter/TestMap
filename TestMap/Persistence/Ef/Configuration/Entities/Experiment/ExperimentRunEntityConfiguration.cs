@@ -16,7 +16,6 @@ public class ExperimentRunEntityConfiguration : IEntityTypeConfiguration<Experim
         builder.Property(x => x.RunUid).HasColumnName("run_uid").IsRequired();
         builder.Property(x => x.StartTime).HasColumnName("start_time").IsRequired();
         builder.Property(x => x.EndTime).HasColumnName("end_time");
-        builder.Property(x => x.ProjectId).HasColumnName("project_id").IsRequired();
         builder.Property(x => x.Objective).HasColumnName("objective").IsRequired();
         builder.Property(x => x.CandidateSelectionStrategy).HasColumnName("candidate_selection_strategy").IsRequired();
         builder.Property(x => x.Configuration).HasColumnName("configuration").IsRequired();
@@ -25,10 +24,6 @@ public class ExperimentRunEntityConfiguration : IEntityTypeConfiguration<Experim
         builder.Property(x => x.Status).HasColumnName("status").IsRequired();
         builder.Property(x => x.ExperimentSeriesId).HasColumnName("experiment_series_id").IsRequired();
         builder.Property(x => x.CandidateCohortId).HasColumnName("candidate_cohort_id");
-        builder.Property(x => x.TargetId).HasColumnName("target_id").IsRequired();
-        builder.Property(x => x.RepositoryIdentity).HasColumnName("repository_identity").IsRequired();
-        builder.Property(x => x.RequestedCommit).HasColumnName("requested_commit").IsRequired();
-        builder.Property(x => x.ResolvedCommit).HasColumnName("resolved_commit").IsRequired();
         builder.Property(x => x.TargetManifestSha256).HasColumnName("target_manifest_sha256").IsRequired();
         builder.Property(x => x.TargetSourceSha256).HasColumnName("target_source_sha256").IsRequired();
         builder.Property(x => x.MaterializedAtUtc).HasColumnName("materialized_at_utc");
@@ -49,6 +44,5 @@ public class ExperimentRunEntityConfiguration : IEntityTypeConfiguration<Experim
         builder.HasIndex(x => x.ExperimentSeriesId);
         builder.HasIndex(x => x.RunUid).IsUnique();
         builder.HasIndex(x => x.CandidateCohortId);
-        builder.HasIndex(x => new { x.TargetId, x.ResolvedCommit });
     }
 }

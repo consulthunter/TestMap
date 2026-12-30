@@ -27,7 +27,6 @@ public class ToolAttemptEntityConfiguration : IEntityTypeConfiguration<ToolAttem
         builder.Property(x => x.MutationScoreDelta).HasColumnName("mutation_score_delta");
         builder.Property(x => x.MutationMeasurementStatus).HasColumnName("mutation_measurement_status").IsRequired();
         builder.Property(x => x.ImpactMeasurementStatus).HasColumnName("impact_measurement_status").IsRequired();
-        builder.Property(x => x.MeasurementFailureReason).HasColumnName("measurement_failure_reason").IsRequired();
         builder.Property(x => x.MeasurementPolicyVersion).HasColumnName("measurement_policy_version").IsRequired();
         builder.Property(x => x.EffectiveProfileHash).HasColumnName("effective_profile_hash").IsRequired();
         builder.Property(x => x.ToolId).HasColumnName("tool_id").IsRequired();
@@ -53,8 +52,6 @@ public class ToolAttemptEntityConfiguration : IEntityTypeConfiguration<ToolAttem
         builder.Property(x => x.ExitCode).HasColumnName("exit_code");
         builder.Property(x => x.ToolVersion).HasColumnName("tool_version").IsRequired();
         builder.Property(x => x.Model).HasColumnName("model").IsRequired();
-        builder.Property(x => x.ProviderId).HasColumnName("provider_id").IsRequired();
-        builder.Property(x => x.JsonlLogAvailable).HasColumnName("jsonl_log_available").IsRequired();
         builder.Property(x => x.UsageAvailable).HasColumnName("usage_available").IsRequired();
         builder.Property(x => x.UsageSource).HasColumnName("usage_source").IsRequired();
         builder.Property(x => x.UsageStatus).HasColumnName("usage_status").IsRequired();

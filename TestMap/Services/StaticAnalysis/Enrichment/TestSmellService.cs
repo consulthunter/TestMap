@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using TestMap.App;
 using TestMap.Models.Results;
 using TestMap.Persistence.Ef;
@@ -14,7 +14,6 @@ public interface ITestSmellService
 {
     Task CollectAsync(
         string solutionOrProjectPath,
-        int projectId,
         CancellationToken cancellationToken = default);
 }
 
@@ -51,7 +50,6 @@ public class TestSmellService : ITestSmellService
 
     public async Task CollectAsync(
         string solutionOrProjectPath,
-        int projectId,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(solutionOrProjectPath))
@@ -95,7 +93,6 @@ public class TestSmellService : ITestSmellService
             .GroupBy(x => x.Object.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(x => x.Key, x => x.ToList(), StringComparer.OrdinalIgnoreCase);
         var existingSmells = await _dbContext.TestSmells
-            .Where(x => x.ProjectId == projectId)
             .ToListAsync(cancellationToken);
 
         // Earlier passes keyed smells by position, so a method that shifted accumulated one row
@@ -130,7 +127,7 @@ public class TestSmellService : ITestSmellService
                     finding.FileLocation.Line);
 
             UpsertSmell(
-                CreateModel(finding, result.AnalyzedAtUtc, projectId, memberId, objectId),
+                CreateModel(finding, result.AnalyzedAtUtc, memberId, objectId),
                 smellsByKey);
         }
 
@@ -186,13 +183,11 @@ public class TestSmellService : ITestSmellService
     private static TestSmellModel CreateModel(
         TestSmellFinding finding,
         DateTimeOffset analyzedAtUtc,
-        int projectId,
         int? memberId,
         int? objectId)
     {
         return new TestSmellModel
         {
-            ProjectId = projectId,
             MemberId = memberId,
             ObjectId = objectId,
             SmellId = finding.SmellId,
@@ -256,7 +251,6 @@ public class TestSmellService : ITestSmellService
     private static string CreateSmellKey(TestSmellEntity entity)
     {
         return CreateSmellKey(
-            entity.ProjectId,
             entity.MemberId,
             entity.ObjectId,
             entity.SmellId,
@@ -268,7 +262,6 @@ public class TestSmellService : ITestSmellService
     private static string CreateSmellKey(TestSmellModel model)
     {
         return CreateSmellKey(
-            model.ProjectId,
             model.MemberId,
             model.ObjectId,
             model.SmellId,
@@ -285,7 +278,6 @@ public class TestSmellService : ITestSmellService
     /// is still recorded on the row, it just does not establish identity.
     /// </summary>
     private static string CreateSmellKey(
-        int projectId,
         int? memberId,
         int? objectId,
         string smellId,
@@ -295,7 +287,6 @@ public class TestSmellService : ITestSmellService
     {
         return string.Join(
             "|",
-            projectId,
             memberId?.ToString() ?? string.Empty,
             objectId?.ToString() ?? string.Empty,
             smellId,

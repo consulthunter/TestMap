@@ -310,7 +310,6 @@ public sealed class AnalyzeProjectServiceMemberDetectionTests
             [
                 new CSharpSolutionModel(
                     projects: projectFilePaths.ToList(),
-                    projectId: 1,
                     filePath: "solution.sln")
             ]
         };
@@ -378,7 +377,6 @@ public sealed class AnalyzeProjectServiceMemberDetectionTests
             new FileRepository(db),
             new ObjectRepository(db),
             new MemberRepository(db),
-            new MemberRelationshipRepository(db),
             new InvocationRepository(db),
             workspace,
             mappingService,

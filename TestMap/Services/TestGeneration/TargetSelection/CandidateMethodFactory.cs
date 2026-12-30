@@ -21,9 +21,6 @@ internal static class CandidateMethodFactory
             SelectionTime = selectionTime,
             MetricDrivenScore = metricScore?.Score,
             ExpectedMetricDelta = metricScore?.ExpectedMetricDelta,
-            MetricConfidence = metricScore?.Confidence,
-            MetricFeasibility = metricScore?.Feasibility,
-            MetricEstimatedCost = metricScore?.EstimatedCost,
             MetricGuardrailStatus = metricScore?.GuardrailStatus ?? string.Empty,
             MetricSelectionReason = metricScore?.Evidence ?? string.Empty
         };

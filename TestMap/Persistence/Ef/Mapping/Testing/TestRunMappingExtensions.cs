@@ -13,7 +13,6 @@ public static class TestRunMappingExtensions
         return new TestRunModel
         {
             DbId = entity.Id,
-            DbProjectId = entity.ProjectId,
             RunId = entity.RunId,
             RunDate = entity.RunDate,
             Success = entity.Success,
@@ -26,11 +25,10 @@ public static class TestRunMappingExtensions
         };
     }
 
-    public static TestRunEntity ToEntity(this TestRunModel model, int projectId)
+    public static TestRunEntity ToEntity(this TestRunModel model)
     {
         return new TestRunEntity
         {
-            ProjectId = projectId,
             RunId = model.RunId,
             RunDate = model.RunDate,
             Success = model.Success,
@@ -48,7 +46,6 @@ public static class TestRunMappingExtensions
     {
         return new TestRunEntity
         {
-            ProjectId = projectModel.DbId,
             RunId = projectModel.ProjectId ?? "",
             RunDate = DateTime.UtcNow.ToString("yyyy-MM-dd"),
             Success = success,

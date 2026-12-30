@@ -26,7 +26,6 @@ public sealed class MetricDrivenCandidateSelectionStrategyTests
         db.MutationTestingReports.Add(new MutationTestingReportEntity
         {
             Id = 1,
-            ProjectId = 1,
             SchemaVersion = "test",
             ProjectRoot = "."
         });
@@ -150,7 +149,7 @@ public sealed class MetricDrivenCandidateSelectionStrategyTests
 
         db.MutationTestingReports.Add(new MutationTestingReportEntity
         {
-            Id = 1, ProjectId = 1, SchemaVersion = "test", ProjectRoot = "."
+            Id = 1, SchemaVersion = "test", ProjectRoot = "."
         });
         // Member 1: has surviving mutants → positive delta
         db.Mutants.Add(new MutantEntity

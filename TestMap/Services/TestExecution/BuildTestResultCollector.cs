@@ -92,7 +92,7 @@ public sealed class BuildTestResultCollector
         try
         {
             var (mutationReports, rawMutationReports) =
-                await _collectMutationTestingResultsService.CollectAsync(mutationReportFolders);
+                await _collectMutationTestingResultsService.CollectAsync(runId, mutationReportFolders);
 
             return new BuildTestCollectedResults(
                 testResults,

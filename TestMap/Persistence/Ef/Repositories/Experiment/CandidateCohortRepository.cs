@@ -14,7 +14,6 @@ public sealed class CandidateCohortRepository
     }
 
     public async Task<CandidateCohort?> GetByKeyAsync(
-        int projectId,
         string cohortKey,
         CancellationToken cancellationToken = default)
     {
@@ -22,7 +21,7 @@ public sealed class CandidateCohortRepository
             .AsNoTracking()
             .Include(x => x.Members)
             .FirstOrDefaultAsync(
-                x => x.ProjectId == projectId && x.CohortKey == cohortKey,
+                x => x.CohortKey == cohortKey,
                 cancellationToken);
 
         return entity == null ? null : ToDomain(entity);
@@ -43,7 +42,6 @@ public sealed class CandidateCohortRepository
         return new CandidateCohort
         {
             Id = entity.Id,
-            ProjectId = entity.ProjectId,
             CohortKey = entity.CohortKey,
             RepositoryIdentity = entity.RepositoryIdentity,
             CommitHash = entity.CommitHash,
@@ -77,7 +75,6 @@ public sealed class CandidateCohortRepository
         return new CandidateCohortEntity
         {
             Id = cohort.Id,
-            ProjectId = cohort.ProjectId,
             CohortKey = cohort.CohortKey,
             RepositoryIdentity = cohort.RepositoryIdentity,
             CommitHash = cohort.CommitHash,

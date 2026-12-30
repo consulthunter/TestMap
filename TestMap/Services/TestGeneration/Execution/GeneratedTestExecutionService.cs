@@ -584,7 +584,7 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
         await _codeMetricsService.CollectCodeMetricsAsync(analysisProject, cancellationToken);
 
         if (_context.Project.DbId != 0)
-            await _testSmellService.CollectAsync(testProjectPath, _context.Project.DbId, cancellationToken);
+            await _testSmellService.CollectAsync(testProjectPath, cancellationToken);
     }
 
     /// <summary>

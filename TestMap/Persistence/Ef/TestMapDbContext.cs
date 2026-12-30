@@ -23,7 +23,6 @@ public class TestMapDbContext : DbContext
     public DbSet<FileEntity> Files => Set<FileEntity>();
     public DbSet<InvocationEntity> Invocations => Set<InvocationEntity>();
     public DbSet<MemberEntity> Members => Set<MemberEntity>();
-    public DbSet<MemberRelationshipEntity> MemberRelationships => Set<MemberRelationshipEntity>();
     public DbSet<ObjectEntity> Objects => Set<ObjectEntity>();
     public DbSet<CoverageReportEntity> CoverageReports => Set<CoverageReportEntity>();
     public DbSet<CoverageGapEntity> CoverageGaps => Set<CoverageGapEntity>();

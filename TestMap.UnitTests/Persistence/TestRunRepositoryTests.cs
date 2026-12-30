@@ -10,7 +10,7 @@ namespace TestMap.UnitTests.Persistence;
 /// <summary>
 /// Tests for <see cref="TestRunRepository"/> using an in-memory SQLite database.
 /// Covers insert/update semantics, baseline querying, and the mapping fix that
-/// populates DbId and DbProjectId on domain objects read back from the store.
+/// populates DbId on domain objects read back from the store.
 /// </summary>
 public sealed class TestRunRepositoryTests
 {
@@ -26,7 +26,7 @@ public sealed class TestRunRepositoryTests
         await using var db = await CreateDbAsync(connection);
         var repo = new TestRunRepository(db);
 
-        var id = await repo.InsertOrUpdateAsync(MakeRun("run_001"), projectId: 1);
+        var id = await repo.InsertOrUpdateAsync(MakeRun("run_001"));
 
         Assert.True(id > 0);
         Assert.Equal(1, await db.TestRuns.CountAsync());
@@ -45,8 +45,8 @@ public sealed class TestRunRepositoryTests
         await using var db = await CreateDbAsync(connection);
         var repo = new TestRunRepository(db);
 
-        var firstId = await repo.InsertOrUpdateAsync(MakeRun("run_001"), projectId: 1);
-        var secondId = await repo.InsertOrUpdateAsync(MakeRun("run_001"), projectId: 1);
+        var firstId = await repo.InsertOrUpdateAsync(MakeRun("run_001"));
+        var secondId = await repo.InsertOrUpdateAsync(MakeRun("run_001"));
 
         Assert.Equal(firstId, secondId);
         Assert.Equal(1, await db.TestRuns.CountAsync());
@@ -65,99 +65,14 @@ public sealed class TestRunRepositoryTests
         await using var db = await CreateDbAsync(connection);
         var repo = new TestRunRepository(db);
         var run = MakeRun("run_001");
-        await repo.InsertOrUpdateAsync(run, projectId: 1);
+        await repo.InsertOrUpdateAsync(run);
 
         run.Coverage = 95;
-        await repo.InsertOrUpdateAsync(run, projectId: 1);
+        await repo.InsertOrUpdateAsync(run);
 
         var entity = await db.TestRuns.FirstAsync();
         Assert.Equal(95, entity.Coverage);
         Assert.Equal(1, await db.TestRuns.CountAsync());
-    }
-
-    /// <summary>
-    /// GetLatestBaselineAsync returns the most-recent repository-baseline role,
-    /// ordered by CreatedAt descending then Id descending.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetLatestBaselineAsync_ReturnsMostRecentBaseline()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new TestRunRepository(db);
-
-        var older = new TestRunEntity
-        {
-            ProjectId = 5,
-            RunId = "baseline_001",
-            RunDate = "2026-01-01",
-            Success = true,
-            Coverage = 60,
-            LogPath = string.Empty,
-            ReportRole = TestReportRole.RepositoryBaseline,
-            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
-        };
-        var newer = new TestRunEntity
-        {
-            ProjectId = 5,
-            RunId = "baseline_002",
-            RunDate = "2026-06-01",
-            Success = true,
-            Coverage = 80,
-            LogPath = string.Empty,
-            ReportRole = TestReportRole.RepositoryBaseline,
-            CreatedAt = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc)
-        };
-        db.TestRuns.AddRange(older, newer);
-        await db.SaveChangesAsync();
-
-        var latest = await repo.GetLatestBaselineAsync(projectId: 5);
-
-        Assert.NotNull(latest);
-        Assert.Equal("baseline_002", latest!.RunId);
-        Assert.Equal(80, latest.Coverage);
-    }
-
-    /// <summary>
-    /// GetLatestBaselineAsync returns null when no runs with a "baseline_" prefix exist
-    /// for the given project.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetLatestBaselineAsync_ReturnsNull_WhenNoBaselinesExist()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new TestRunRepository(db);
-
-        var result = await repo.GetLatestBaselineAsync(projectId: 99);
-
-        Assert.Null(result);
-    }
-
-    /// <summary>
-    /// GetAllAsync returns domain models with DbId and DbProjectId correctly populated —
-    /// previously ToDomain dropped both fields, leaving them as 0.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetAllAsync_ReturnsMappedRunsWithDbIdAndDbProjectId()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new TestRunRepository(db);
-        await repo.InsertOrUpdateAsync(MakeRun("run_a"), projectId: 7);
-        await repo.InsertOrUpdateAsync(MakeRun("run_b"), projectId: 7);
-
-        var runs = await repo.GetAllAsync();
-
-        Assert.Equal(2, runs.Count);
-        Assert.All(runs, r => Assert.True(r.DbId > 0));
-        Assert.All(runs, r => Assert.Equal(7, r.DbProjectId));
     }
 
     /// <summary>
@@ -171,7 +86,7 @@ public sealed class TestRunRepositoryTests
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new TestRunRepository(db);
-        await repo.InsertOrUpdateAsync(MakeRun("target_run"), projectId: 3);
+        await repo.InsertOrUpdateAsync(MakeRun("target_run"));
 
         var found = await repo.GetByRunIdAsync("target_run");
 

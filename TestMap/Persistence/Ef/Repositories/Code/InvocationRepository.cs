@@ -14,27 +14,9 @@ public class InvocationRepository
         _context = context;
     }
 
-    public async Task<List<InvocationModel>> GetAllAsync()
-    {
-        var entities = await _context.Invocations.ToListAsync();
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
-
-    public async Task<InvocationModel?> GetByIdAsync(int id)
-    {
-        var entity = await _context.Invocations.FindAsync(id);
-        return entity?.ToDomain();
-    }
-
-    public async Task<InvocationModel?> GetByContentHashAsync(string contenHash)
-    {
-        var entity = await _context.Invocations.FirstOrDefaultAsync(x => x.ContentHash == contenHash);
-        return entity?.ToDomain();
-    }
-
     /// <summary>
     /// Saves the calls that one analysis found. The calls that the same members already have are loaded with one
-    /// query and compared in memory, and everything that is new or changed is saved in one transaction.
+    /// query and compared in memory, and everything that is new is saved in one transaction.
     /// </summary>
     /// <remarks>
     /// A call is the same one when the calling member, the called member, its text and where it starts are the same.
@@ -59,13 +41,9 @@ public class InvocationRepository
             foreach (var model in models)
             {
                 var key = CallKey.Of(model);
-                if (known.TryGetValue(key, out var row))
-                {
-                    Update(row, model);
-                    continue;
-                }
+                if (known.ContainsKey(key)) continue;
 
-                row = model.ToEntity();
+                var row = model.ToEntity();
                 known.Add(key, row);
                 rows.Add(row);
                 _context.Invocations.Add(row);
@@ -78,17 +56,6 @@ public class InvocationRepository
             // Otherwise every later save of this context compares all of them again.
             foreach (var row in rows) _context.Entry(row).State = EntityState.Detached;
         }
-    }
-
-    private static void Update(InvocationEntity row, InvocationModel model)
-    {
-        row.ContentHash = model.ContentHash;
-        row.IsAssertion = model.IsAssertion;
-        row.ResolutionStatus = model.ResolutionStatus;
-        row.TargetSymbol = model.TargetSymbol;
-        row.SyntaxKind = model.SyntaxKind;
-        row.CallerMemberSymbol = model.CallerMemberSymbol;
-        row.CallerFilePath = model.CallerFilePath;
     }
 
     private readonly record struct CallKey(

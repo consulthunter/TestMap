@@ -428,7 +428,7 @@ Saved in: `generation_attempts`: `failure_stage` is `roslyn-pre-build`, with the
 - All tests of the test project run, not only the new one.
 - An agent's attempt gets the same labels from `ToolPostAttemptMeasurementService.Classify`, with one difference in what passing means: there a skipped test is fine, and for a model's test it counts as not passed.
 
-Saved in: `generated_test_executions.test_classification` and `classification_reason`. For an agent `tool_attempts.observed_outcome`. Decided by: `OutcomeRules.Outcome`.
+Saved in: `generated_test_executions.test_classification`. For an agent `tool_attempts.observed_outcome`. Decided by: `OutcomeRules.Outcome`.
 
 ### impact
 

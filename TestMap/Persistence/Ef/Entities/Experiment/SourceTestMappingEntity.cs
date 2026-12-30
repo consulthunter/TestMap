@@ -5,7 +5,6 @@ namespace TestMap.Persistence.Ef.Entities.Experiment;
 public class SourceTestMappingEntity
 {
     public int Id { get; set; }
-    public int ProjectId { get; set; }
     public int SourceMemberId { get; set; }
     public int TestMemberId { get; set; }
     [MaxLength(100)] public string EvidenceKind { get; set; } = string.Empty;

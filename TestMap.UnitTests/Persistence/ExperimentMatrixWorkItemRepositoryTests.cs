@@ -64,32 +64,6 @@ public sealed class ExperimentMatrixWorkItemRepositoryTests
     }
 
     /// <summary>
-    /// GetByExperimentRunAsync returns only the items belonging to the given run,
-    /// ordered by ID ascending.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetByExperimentRunAsync_ReturnsItemsForRunOrderedById()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new ExperimentMatrixWorkItemRepository(db);
-        var (runId, methodId) = await SeedGraphAsync(db);
-        var (otherRunId, otherMethodId) = await SeedGraphAsync(db);
-
-        await repo.UpsertAsync(MakeItem(runId, methodId, stableKey: "key-a"));
-        await repo.UpsertAsync(MakeItem(runId, methodId, stableKey: "key-b"));
-        await repo.UpsertAsync(MakeItem(otherRunId, otherMethodId, stableKey: "key-other"));
-
-        var items = await repo.GetByExperimentRunAsync(runId);
-
-        Assert.Equal(2, items.Count);
-        Assert.All(items, i => Assert.Equal(runId, i.ExperimentRunId));
-        Assert.True(items[0].Id <= items[1].Id);
-    }
-
-    /// <summary>
     /// GetByStableKeyAsync returns the item matching the given key, or null when not found.
     /// </summary>
     [Fact]
@@ -177,7 +151,6 @@ public sealed class ExperimentMatrixWorkItemRepositoryTests
     {
         var run = new ExperimentRunEntity
         {
-            ProjectId = 1,
             StartTime = DateTime.UtcNow,
             Objective = "TestSuiteExpansion",
             CandidateSelectionStrategy = "Existing",

@@ -14,7 +14,6 @@ public class CoverageReportEntityConfiguration : IEntityTypeConfiguration<Covera
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Id).HasColumnName("id");
-        builder.Property(x => x.ProjectId).HasColumnName("project_id").IsRequired();
         builder.Property(x => x.TestRunId).HasColumnName("test_run_id");
         builder.Property(x => x.RunId).HasColumnName("run_id").HasDefaultValue(string.Empty).IsRequired();
         builder.Property(x => x.CollectionStatus).HasColumnName("collection_status")
@@ -54,8 +53,8 @@ public class CoverageReportEntityConfiguration : IEntityTypeConfiguration<Covera
             .OnDelete(DeleteBehavior.SetNull);
 
         builder.HasIndex(x => x.TestRunId);
-        builder.HasIndex(x => new { x.ProjectId, x.ReportRole, x.ScopeKind });
-        builder.HasIndex(x => new { x.ProjectId, x.RunId })
+        builder.HasIndex(x => new { x.ReportRole, x.ScopeKind });
+        builder.HasIndex(x => x.RunId)
             .IsUnique()
             .HasFilter("run_id <> ''");
     }

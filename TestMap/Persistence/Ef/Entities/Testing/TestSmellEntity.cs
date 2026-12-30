@@ -3,7 +3,6 @@ namespace TestMap.Persistence.Ef.Entities.Testing;
 public class TestSmellEntity
 {
     public int Id { get; set; }
-    public int ProjectId { get; set; }
     public int? MemberId { get; set; }
     public int? ObjectId { get; set; }
     public string SmellId { get; set; } = string.Empty;

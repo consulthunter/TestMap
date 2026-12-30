@@ -13,7 +13,6 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Id).HasColumnName("id");
-        builder.Property(x => x.ProjectId).HasColumnName("project_id").IsRequired();
         builder.Property(x => x.SourceMemberId).HasColumnName("source_member_id").IsRequired();
         builder.Property(x => x.SourceTestMappingId).HasColumnName("source_test_mapping_id");
         builder.Property(x => x.ExistingTestMemberId).HasColumnName("existing_test_member_id");
@@ -23,7 +22,6 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(x => x.InitialCoverage).HasColumnName("initial_coverage").IsRequired();
         builder.Property(x => x.ComplexityScore).HasColumnName("complexity_score").IsRequired();
         builder.Property(x => x.SelectionStrategy).HasColumnName("selection_strategy").IsRequired();
-        builder.Property(x => x.ExistingTestOutcome).HasColumnName("existing_test_outcome");
         builder.Property(x => x.IsExperimentEligible).HasColumnName("is_experiment_eligible").IsRequired();
         builder.Property(x => x.IneligibilityReason).HasColumnName("ineligibility_reason");
         builder.Property(x => x.MetricDrivenScore).HasColumnName("metric_driven_score");
@@ -38,16 +36,12 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(x => x.ContextEvidenceKind).HasColumnName("context_evidence_kind");
         builder.Property(x => x.ContextEvidenceSummary).HasColumnName("context_evidence_summary");
         builder.Property(x => x.HasGroundedTestContext).HasColumnName("has_grounded_test_context").IsRequired();
-        builder.Property(x => x.MappedTestMemberId).HasColumnName("mapped_test_member_id");
-        builder.Property(x => x.MappedTestMethodName).HasColumnName("mapped_test_method_name");
         builder.Property(x => x.AccessPathStrategy).HasColumnName("access_path_strategy");
-        builder.Property(x => x.AccessPathMemberIdsJson).HasColumnName("access_path_member_ids_json");
-        builder.Property(x => x.TraceSummary).HasColumnName("trace_summary");
         builder.Property(x => x.TraceJson).HasColumnName("trace_json");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
 
-        builder.HasIndex(x => new { x.ProjectId, x.SelectionStrategy, x.IsExperimentEligible });
-        builder.HasIndex(x => new { x.ProjectId, x.SelectionStrategy, x.ContextEvidenceKind });
+        builder.HasIndex(x => new { x.SelectionStrategy, x.IsExperimentEligible });
+        builder.HasIndex(x => new { x.SelectionStrategy, x.ContextEvidenceKind });
         builder.HasIndex(x => x.SourceTestMappingId);
 
         builder.HasOne(x => x.SourceTestMapping)

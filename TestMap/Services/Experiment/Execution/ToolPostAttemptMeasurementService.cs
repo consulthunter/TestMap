@@ -105,7 +105,6 @@ public sealed class ToolPostAttemptMeasurementService : IToolPostAttemptMeasurem
         attempt.MutationScoreDelta = comparison.MutationScoreDelta;
         attempt.MutationMeasurementStatus = comparison.MutationStatus;
         attempt.ImpactMeasurementStatus = comparison.ImpactStatus;
-        attempt.MeasurementFailureReason = comparison.FailureReason;
         attempt.MeasurementPolicyVersion = EvaluationImpactPolicy.Version;
         attempt.ValidationOutcome = validationOutcome;
         attempt.ObservedOutcome = observedOutcome;

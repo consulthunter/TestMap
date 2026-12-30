@@ -8,6 +8,7 @@ using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Services.Experiment.Execution;
+using TestMap.Persistence.Ef.Mapping.Experiment;
 
 namespace TestMap.UnitTests.Persistence;
 
@@ -64,34 +65,6 @@ public sealed class CandidateMethodRepositoryTests
     }
 
     /// <summary>
-    /// GetUnprocessedAsync returns only methods that have no generation attempts,
-    /// filtering out methods that already have at least one attempt recorded.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetUnprocessedAsync_ExcludesMethodsWithAttempts()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new CandidateMethodRepository(db);
-        var expRunId = await InsertExperimentRunAsync(db);
-
-        var unprocessedId = await repo.InsertAsync(MakeMethod(experimentRunId: expRunId, name: "Unprocessed"));
-        var processedId   = await repo.InsertAsync(MakeMethod(experimentRunId: expRunId, name: "Processed"));
-
-        // Add an attempt only for the "processed" method
-        db.GenerationAttempts.Add(MakeAttempt(candidateMethodId: processedId));
-        await db.SaveChangesAsync();
-
-        var unprocessed = await repo.GetUnprocessedAsync(experimentRunId: expRunId);
-
-        var single = Assert.Single(unprocessed);
-        Assert.Equal(unprocessedId, single.Id);
-        Assert.Equal("Unprocessed", single.MethodName);
-    }
-
-    /// <summary>
     /// UpdateAsync reflects the changed domain object so subsequent reads return the
     /// updated field values.
     /// </summary>
@@ -110,7 +83,7 @@ public sealed class CandidateMethodRepositoryTests
         method.MethodName = "Renamed";
         await repo.UpdateAsync(method);
 
-        var updated = await repo.GetByIdAsync(method.Id);
+        var updated = (await db.CandidateMethods.AsNoTracking().SingleAsync(x => x.Id == method.Id)).ToDomain();
         Assert.NotNull(updated);
         Assert.Equal("Renamed", updated!.MethodName);
     }
@@ -131,7 +104,7 @@ public sealed class CandidateMethodRepositoryTests
 
         await repo.DeleteAsync(id);
 
-        Assert.Null(await repo.GetByIdAsync(id));
+        Assert.False(await db.CandidateMethods.AnyAsync(x => x.Id == id));
         Assert.Equal(0, await db.CandidateMethods.CountAsync());
     }
 
@@ -156,23 +129,22 @@ public sealed class CandidateMethodRepositoryTests
         await InsertWorkItemAsync(db, laterRun, other, "1|owner/repo|abc|TestSuiteExpansion|source-member:9|x");
         await InsertWorkItemAsync(db, firstRun, zebra, "tool|1|owner/repo|abc|TestSuiteExpansion|source-member:100|x");
 
-        var candidates = await repo.GetForResumeGroupAsync(1, Prefixes("1"));
+        var candidates = await repo.GetForResumeGroupAsync(Prefixes("1"));
 
         Assert.Equal(["Zebra", "NeverStarted"], candidates.Select(x => x.MethodName));
     }
 
     /// <summary>
-    /// Nothing is reused from another group, commit, or project, so those runs select afresh.
+    /// Nothing is reused from another group or commit, so those runs select afresh.
     /// </summary>
     [Theory]
     [Trait("Category", "Unit")]
-    [InlineData(1, "1", "abc", 1)]
-    [InlineData(1, "10", "abc", 0)]
-    [InlineData(1, "2", "abc", 0)]
-    [InlineData(1, "1", "def", 0)]
-    [InlineData(2, "1", "abc", 0)]
-    public async Task GetForResumeGroupAsync_MatchesOnlyTheSameGroupCommitAndProject(
-        int projectId, string group, string commit, int expected)
+    [InlineData("1", "abc", 1)]
+    [InlineData("10", "abc", 0)]
+    [InlineData("2", "abc", 0)]
+    [InlineData("1", "def", 0)]
+    public async Task GetForResumeGroupAsync_MatchesOnlyTheSameGroupAndCommit(
+        string group, string commit, int expected)
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -182,7 +154,7 @@ public sealed class CandidateMethodRepositoryTests
         var candidate = await repo.InsertAsync(MakeMethod(run));
         await InsertWorkItemAsync(db, run, candidate, "1|owner/repo|abc|TestSuiteExpansion|source-member:100|x");
 
-        var candidates = await repo.GetForResumeGroupAsync(projectId, Prefixes(group, commit));
+        var candidates = await repo.GetForResumeGroupAsync(Prefixes(group, commit));
 
         Assert.Equal(expected, candidates.Count);
     }
@@ -205,7 +177,7 @@ public sealed class CandidateMethodRepositoryTests
         await InsertCoverageAsync(db, TestReportRole.AttemptMeasurement, complexity: 99);
         await InsertCoverageAsync(db, TestReportRole.RepositoryBaseline, complexity: 7);
 
-        var single = Assert.Single(await repo.GetForResumeGroupAsync(1, Prefixes("1")));
+        var single = Assert.Single(await repo.GetForResumeGroupAsync(Prefixes("1")));
 
         Assert.Equal(7, single.ComplexityScore);
     }
@@ -232,7 +204,7 @@ public sealed class CandidateMethodRepositoryTests
 
     private static async Task InsertCoverageAsync(TestMapDbContext db, string role, int complexity)
     {
-        var report = new CoverageReportEntity { ProjectId = 1, ReportRole = role, HasUsableCoverage = true };
+        var report = new CoverageReportEntity { ReportRole = role, HasUsableCoverage = true };
         db.CoverageReports.Add(report);
         await db.SaveChangesAsync();
         db.MemberCoverages.Add(new MemberCoverageEntity
@@ -258,7 +230,6 @@ public sealed class CandidateMethodRepositoryTests
     {
         var run = new ExperimentRunEntity
         {
-            ProjectId = 1,
             StartTime = DateTime.UtcNow,
             Objective = "TestSuiteExpansion",
             CandidateSelectionStrategy = "Existing",

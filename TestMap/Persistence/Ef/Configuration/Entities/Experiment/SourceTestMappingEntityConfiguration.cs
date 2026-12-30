@@ -13,7 +13,6 @@ public class SourceTestMappingEntityConfiguration : IEntityTypeConfiguration<Sou
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Id).HasColumnName("id");
-        builder.Property(x => x.ProjectId).HasColumnName("project_id").IsRequired();
         builder.Property(x => x.SourceMemberId).HasColumnName("source_member_id").IsRequired();
         builder.Property(x => x.TestMemberId).HasColumnName("test_member_id").IsRequired();
         builder.Property(x => x.EvidenceKind).HasColumnName("evidence_kind").IsRequired();
@@ -25,9 +24,8 @@ public class SourceTestMappingEntityConfiguration : IEntityTypeConfiguration<Sou
         builder.Property(x => x.ResolverVersion).HasColumnName("resolver_version").IsRequired();
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
 
-        builder.HasIndex(x => x.SourceMemberId);
         builder.HasIndex(x => x.TestMemberId);
-        builder.HasIndex(x => new { x.ProjectId, x.SourceMemberId, x.TestMemberId, x.EvidenceKind })
+        builder.HasIndex(x => new { x.SourceMemberId, x.TestMemberId, x.EvidenceKind })
             .IsUnique();
     }
 }

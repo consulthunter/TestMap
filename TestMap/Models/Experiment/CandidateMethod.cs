@@ -21,9 +21,6 @@ public class CandidateMethod
     public double ComplexityScore { get; set; }
     public double? MetricDrivenScore { get; set; }
     public double? ExpectedMetricDelta { get; set; }
-    public double? MetricConfidence { get; set; }
-    public double? MetricFeasibility { get; set; }
-    public double? MetricEstimatedCost { get; set; }
     public string MetricGuardrailStatus { get; set; } = string.Empty;
     public string MetricSelectionReason { get; set; } = string.Empty;
     public CandidateTestState TestState { get; set; } = CandidateTestState.Unknown;

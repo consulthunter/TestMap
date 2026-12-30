@@ -59,6 +59,9 @@ Then update [Measurements](Docs/components/measurements.md) and the
 [data reference](Analysis/docs/data_reference.md). Before a pilot, run the whole thing once on a few small
 repositories and look at the database, the result files and the notebooks together.
 
+**After a change of the database's layout,** run one small experiment before and after it, with a stand-in for the model
+that costs nothing, and compare the results: `scripts/compare_layouts.py` says how. It needs Docker.
+
 ## The documentation
 
 | Part | Where |

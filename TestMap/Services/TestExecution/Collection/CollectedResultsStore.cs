@@ -16,10 +16,9 @@ public sealed class CollectedResultsStore(TestMapDbContext database, Environment
     /// Written last, when every result of the run is in the database. The next baseline takes it away before it starts,
     /// so an interrupted one leaves none.
     /// </summary>
-    public Task SaveAsync(int projectId, string runId, string key, CancellationToken cancellationToken = default)
+    public Task SaveAsync(string runId, string key, CancellationToken cancellationToken = default)
     {
         return records.AddAsync(
-            projectId,
             [
                 new EnvironmentAnswer(
                     CollectionRules.CollectionId, runId, EnvironmentSources.Default, string.Empty, null,
@@ -32,9 +31,9 @@ public sealed class CollectedResultsStore(TestMapDbContext database, Environment
     }
 
     /// <returns>The last baseline, or null when none was saved completely.</returns>
-    public async Task<CollectedResults?> FindAsync(int projectId, CancellationToken cancellationToken = default)
+    public async Task<CollectedResults?> FindAsync(CancellationToken cancellationToken = default)
     {
-        var stored = await records.GetAsync(projectId, cancellationToken);
+        var stored = await records.GetAsync(cancellationToken);
         if (!stored.TryGetValue(CollectionRules.CollectionId, out var run) ||
             !stored.TryGetValue(CollectionRules.KeyId, out var key)) return null;
 
@@ -42,14 +41,14 @@ public sealed class CollectedResultsStore(TestMapDbContext database, Environment
             run.Value,
             key.Value,
             stored.ToDictionary(x => x.Key, x => x.Value.Value),
-            await FindProblemAsync(projectId, run.Value, cancellationToken));
+            await FindProblemAsync(run.Value, cancellationToken));
     }
 
     /// <summary>Looks at the results themselves, because rows can be deleted by hand or by another program.</summary>
-    private async Task<string> FindProblemAsync(int projectId, string runId, CancellationToken cancellationToken)
+    private async Task<string> FindProblemAsync(string runId, CancellationToken cancellationToken)
     {
         var latest = await database.TestRuns.AsNoTracking()
-            .Where(x => x.ProjectId == projectId && x.ReportRole == TestReportRole.RepositoryBaseline)
+            .Where(x => x.ReportRole == TestReportRole.RepositoryBaseline)
             .OrderByDescending(x => x.CreatedAt)
             .ThenByDescending(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);

@@ -10,7 +10,6 @@ public class ExperimentRun
     public string Name { get; set; } = string.Empty;
     public DateTime StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
-    public int ProjectId { get; set; }
     public string Objective { get; set; } = string.Empty;
     public string CandidateSelectionStrategy { get; set; } = string.Empty;
     public string ConfigurationJson { get; set; } = string.Empty;

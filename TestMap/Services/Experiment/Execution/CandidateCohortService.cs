@@ -73,14 +73,13 @@ public sealed class CandidateCohortService
     public async Task<CandidateCohortResolution> CreateAsync(
         ExperimentConfig config,
         TestMapConfig rootConfig,
-        int projectId,
         string repositoryIdentity,
         string commitHash,
         IReadOnlyList<CandidateMethod> candidates,
         CancellationToken cancellationToken = default)
     {
         var cohortKey = RequireCohortKey(config);
-        if (await _repository.GetByKeyAsync(projectId, cohortKey, cancellationToken) != null)
+        if (await _repository.GetByKeyAsync(cohortKey, cancellationToken) != null)
             throw new InvalidOperationException(
                 $"Candidate cohort '{cohortKey}' already exists for this project. Use mode 'reuse' or choose a new cohort ID.");
 
@@ -117,7 +116,6 @@ public sealed class CandidateCohortService
 
         var cohort = await _repository.InsertAsync(new CandidateCohort
         {
-            ProjectId = projectId,
             CohortKey = cohortKey,
             RepositoryIdentity = repositoryIdentity,
             CommitHash = commitHash,
@@ -141,13 +139,12 @@ public sealed class CandidateCohortService
     public async Task<CandidateCohortResolution> ReuseAsync(
         ExperimentConfig config,
         TestMapConfig rootConfig,
-        int projectId,
         string repositoryIdentity,
         string commitHash,
         CancellationToken cancellationToken = default)
     {
         var cohortKey = RequireCohortKey(config);
-        var cohort = await _repository.GetByKeyAsync(projectId, cohortKey, cancellationToken)
+        var cohort = await _repository.GetByKeyAsync(cohortKey, cancellationToken)
                      ?? throw new InvalidOperationException(
                          $"Candidate cohort '{cohortKey}' was not found for this project. Run it once with mode 'create' first.");
 

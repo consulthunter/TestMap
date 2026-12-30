@@ -17,28 +17,14 @@ public class MutationTestingReportRepository
         _context = context;
     }
 
-    public async Task<List<StrykerMutationResults>> GetAllAsync()
-    {
-        var entities = await _context.MutationTestingReports.ToListAsync();
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
-
-    public async Task<StrykerMutationResults?> GetByIdAsync(int id)
-    {
-        var entity = await _context.MutationTestingReports.FindAsync(id);
-        return entity?.ToDomain();
-    }
-
     public async Task<int> InsertOrUpdateAsync(
         StrykerMutationResults model,
-        int projectId,
         int? testRunId,
         double mutationScore,
         MutationTestingReportScope? scope = null)
     {
         scope ??= MutationTestingReportScope.SolutionBaseline();
         var existing = await _context.MutationTestingReports.FirstOrDefaultAsync(x =>
-            x.ProjectId == projectId &&
             x.TestRunId == testRunId &&
             x.ExperimentRunId == scope.ExperimentRunId &&
             x.ScopeKind == scope.ScopeKind &&
@@ -62,9 +48,7 @@ public class MutationTestingReportRepository
                 existing.SourceProjectPath = scope.SourceProjectPath;
                 existing.TestProjectPath = scope.TestProjectPath;
                 existing.TargetFramework = scope.TargetFramework;
-                existing.Files = model.files;
-                existing.TestFiles = model.testFiles;
-                existing.Thresholds = model.thresholds;
+                existing.ReportPath = model.SavedReportPath;
                 await _context.SaveChangesAsync();
             }
 
@@ -72,49 +56,11 @@ public class MutationTestingReportRepository
             return existing.Id;
         }
 
-        var entity = model.ToEntity(projectId, testRunId, mutationScore, scope);
+        var entity = model.ToEntity(testRunId, mutationScore, scope);
         _context.MutationTestingReports.Add(entity);
         await _context.SaveChangesAsync();
         await PersistMutantsAsync(entity.Id, model);
         return entity.Id;
-    }
-
-    public async Task<bool> HasReportsAsync(int projectId)
-    {
-        return await _context.MutationTestingReports.AnyAsync(x => x.ProjectId == projectId);
-    }
-
-    public async Task<double?> GetLatestSourceProjectBaselineScoreAsync(
-        int projectId,
-        int? experimentRunId,
-        string sourceProjectPath,
-        string testProjectPath,
-        string? targetFramework,
-        CancellationToken cancellationToken = default)
-    {
-        var scope = MutationTestingReportScope.SourceProject(
-            true,
-            experimentRunId,
-            sourceProjectPath,
-            testProjectPath,
-            targetFramework);
-
-        var query = _context.MutationTestingReports
-            .Where(x =>
-                x.ProjectId == projectId &&
-                x.ScopeKind == scope.ScopeKind &&
-                x.ReportRole == TestMap.Models.Testing.TestReportRole.TargetedBaseline &&
-                x.SourceProjectPath == scope.SourceProjectPath &&
-                x.TestProjectPath == scope.TestProjectPath &&
-                x.TargetFramework == scope.TargetFramework);
-
-        if (experimentRunId.HasValue)
-            query = query.Where(x => x.ExperimentRunId == experimentRunId);
-
-        return await query
-            .OrderByDescending(x => x.CreatedAt)
-            .Select(x => (double?)x.MutationScore)
-            .FirstOrDefaultAsync(cancellationToken);
     }
 
     private static bool HasChanged(
@@ -133,6 +79,7 @@ public class MutationTestingReportRepository
                entity.SourceProjectPath != scope.SourceProjectPath ||
                entity.TestProjectPath != scope.TestProjectPath ||
                entity.TargetFramework != scope.TargetFramework ||
+               entity.ReportPath != model.SavedReportPath ||
                entity.SchemaVersion != model.schemaVersion ||
                entity.ProjectRoot != model.projectRoot;
     }

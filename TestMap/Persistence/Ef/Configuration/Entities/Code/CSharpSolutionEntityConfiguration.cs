@@ -13,7 +13,6 @@ public class CSharpSolutionEntityConfiguration : IEntityTypeConfiguration<CSharp
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Id).HasColumnName("id");
-        builder.Property(x => x.ProjectId).HasColumnName("project_id").IsRequired();
         builder.Property(x => x.FilePath).HasColumnName("file_path").IsRequired();
         builder.Property(x => x.ContentHash).HasColumnName("content_hash");
     }

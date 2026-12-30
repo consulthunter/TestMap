@@ -59,7 +59,6 @@ public sealed class ProjectMappingExtensionsTests
             LastAnalyzedCommit = "abc123",
             ContentHash = "deadbeef",
             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-            UpdatedAt = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc)
         };
 
         var model = entity.ToDomain();

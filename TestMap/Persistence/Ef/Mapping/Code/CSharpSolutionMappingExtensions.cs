@@ -5,11 +5,10 @@ namespace TestMap.Persistence.Ef.Mapping.Code;
 
 public static class CSharpSolutionMappingExtensions
 {
-    public static CSharpSolutionEntity ToEntity(this CSharpSolutionModel model, int projectId)
+    public static CSharpSolutionEntity ToEntity(this CSharpSolutionModel model)
     {
         return new CSharpSolutionEntity
         {
-            ProjectId = projectId,
             FilePath = model.FilePath,
             ContentHash = model.ContentHash
         };
@@ -20,7 +19,6 @@ public static class CSharpSolutionMappingExtensions
         return new CSharpSolutionModel(
             new List<string>(),
             entity.Id,
-            entity.ProjectId,
             entity.FilePath);
     }
 }

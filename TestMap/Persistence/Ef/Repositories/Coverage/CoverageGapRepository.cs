@@ -28,30 +28,4 @@ public class CoverageGapRepository
 
         await _context.SaveChangesAsync();
     }
-
-    public async Task<List<CoverageGapModel>> GetByMemberAsync(int memberId, int coverageReportId)
-    {
-        var entities = await _context.CoverageGaps
-            .Where(x => x.MemberId == memberId && x.CoverageReportId == coverageReportId)
-            .OrderBy(x => x.LineNumber)
-            .ThenBy(x => x.GapKind)
-            .ToListAsync();
-
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
-
-    public async Task<List<CoverageGapModel>> GetLatestByMemberAsync(int memberId)
-    {
-        var latestReportId = await (
-                from gap in _context.CoverageGaps
-                join report in _context.CoverageReports on gap.CoverageReportId equals report.Id
-                where gap.MemberId == memberId
-                orderby report.Timestamp descending, report.CreatedAt descending, gap.Id descending
-                select (int?)gap.CoverageReportId)
-            .FirstOrDefaultAsync();
-
-        if (latestReportId == null) return [];
-
-        return await GetByMemberAsync(memberId, latestReportId.Value);
-    }
 }

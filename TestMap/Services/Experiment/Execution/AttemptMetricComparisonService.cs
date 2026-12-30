@@ -40,8 +40,7 @@ public sealed class AttemptMetricComparisonService(TestMapDbContext dbContext)
             postMutation?.Score,
             mutationComparable ? postMutation!.Score - baselineMutation!.Score : null,
             mutationStatus,
-            BuildImpactStatus(coverageStatus, mutationStatus),
-            BuildReason(coverageStatus, mutationStatus));
+            BuildImpactStatus(coverageStatus, mutationStatus));
     }
 
     private async Task<CoverageObservation?> GetMemberCoverageAsync(
@@ -137,11 +136,6 @@ public sealed class AttemptMetricComparisonService(TestMapDbContext dbContext)
         coverageStatus == "Paired" && mutationStatus == "Paired" ? "Complete" :
         coverageStatus == "Paired" || mutationStatus == "Paired" ? "Partial" : "Missing";
 
-    private static string BuildReason(string coverageStatus, string mutationStatus) =>
-        coverageStatus == "Paired" && mutationStatus == "Paired"
-            ? string.Empty
-            : $"Coverage={coverageStatus}; Mutation={mutationStatus}";
-
     private sealed record MutationObservation(
         double Score,
         string ScopeKind,
@@ -166,5 +160,4 @@ public sealed record AttemptMetricComparison(
     double? MutationScoreAfter,
     double? MutationScoreDelta,
     string MutationStatus,
-    string ImpactStatus,
-    string FailureReason);
+    string ImpactStatus);

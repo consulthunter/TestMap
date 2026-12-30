@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
+using TestMap.Persistence.Ef.Entities;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 
 namespace TestMap.UnitTests.Persistence;
@@ -26,61 +27,10 @@ public sealed class ExperimentRunRepositoryTests
         await using var db = await CreateDbAsync(connection);
         var repo = new ExperimentRunRepository(db);
 
-        var id = await repo.InsertAsync(MakeRun(projectId: 1));
+        var id = await repo.InsertAsync(MakeRun());
 
         Assert.True(id > 0);
         Assert.Equal(1, await db.ExperimentRuns.CountAsync());
-    }
-
-    /// <summary>
-    /// GetByProjectIdAsync returns only the runs belonging to the given project,
-    /// ordered by StartTime descending.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetByProjectIdAsync_ReturnsProjectRunsOrderedByStartTimeDesc()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new ExperimentRunRepository(db);
-
-        var earlier = MakeRun(projectId: 10, startedAt: new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-        var later   = MakeRun(projectId: 10, startedAt: new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc));
-        var other   = MakeRun(projectId: 99);
-        await repo.InsertAsync(earlier);
-        await repo.InsertAsync(later);
-        await repo.InsertAsync(other);
-
-        var runs = await repo.GetByProjectIdAsync(projectId: 10);
-
-        Assert.Equal(2, runs.Count);
-        // Most recent first
-        Assert.True(runs[0].StartedAt >= runs[1].StartedAt);
-        Assert.All(runs, r => Assert.Equal(10, r.ProjectId));
-    }
-
-    /// <summary>
-    /// GetActiveExperimentsAsync returns only runs whose EndTime is null, i.e. not yet completed.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetActiveExperimentsAsync_ExcludesCompletedRuns()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new ExperimentRunRepository(db);
-
-        var active    = MakeRun(projectId: 1);
-        var completed = MakeRun(projectId: 1, completedAt: DateTime.UtcNow);
-        await repo.InsertAsync(active);
-        await repo.InsertAsync(completed);
-
-        var actives = await repo.GetActiveExperimentsAsync();
-
-        Assert.Single(actives);
-        Assert.Null(actives[0].CompletedAt);
     }
 
     /// <summary>
@@ -94,7 +44,7 @@ public sealed class ExperimentRunRepositoryTests
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new ExperimentRunRepository(db);
-        var run = MakeRun(projectId: 1);
+        var run = MakeRun();
         run.Id = await repo.InsertAsync(run);
 
         run.ResultsFilePath = "/results/exp1.csv";
@@ -119,7 +69,7 @@ public sealed class ExperimentRunRepositoryTests
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new ExperimentRunRepository(db);
-        var run = MakeRun(projectId: 1);
+        var run = MakeRun();
         run.Id = await repo.InsertAsync(run);
 
         run.Status = string.Empty;
@@ -127,6 +77,29 @@ public sealed class ExperimentRunRepositoryTests
 
         var entity = await db.ExperimentRuns.FindAsync(run.Id);
         Assert.Equal("Completed", entity!.Status);
+    }
+
+    /// <summary>What names the target is saved once, with the project, and a run that is read back has it.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task GetByIdAsync_TakesTheTargetFromTheProject()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        db.Projects.Add(new ProjectEntity
+        {
+            Owner = "owner", RepoName = "repo", TargetId = "target", RepositoryIdentity = "owner/repo",
+            RequestedCommit = "asked", ResolvedCommit = "found"
+        });
+        await db.SaveChangesAsync();
+        var repo = new ExperimentRunRepository(db);
+        var id = await repo.InsertAsync(MakeRun());
+
+        var run = await repo.GetByIdAsync(id);
+
+        Assert.Equal(("target", "owner/repo", "asked", "found"),
+            (run!.TargetId, run.RepositoryIdentity, run.RequestedCommit, run.ResolvedCommit));
     }
 
     // ─── Infrastructure ───────────────────────────────────────────────────────
@@ -140,11 +113,9 @@ public sealed class ExperimentRunRepositoryTests
     }
 
     private static ExperimentRun MakeRun(
-        int projectId = 1,
         DateTime? startedAt = null,
         DateTime? completedAt = null) => new()
     {
-        ProjectId = projectId,
         StartedAt = startedAt ?? DateTime.UtcNow,
         CompletedAt = completedAt,
         Objective = "TestSuiteExpansion",

@@ -9,6 +9,7 @@ using TestMap.Persistence.Ef.Repositories.AgentTools;
 using TestMap.Services.Experiment.Execution;
 using TestMap.Services.TestExecution;
 using TestMap.Services.TestGeneration.TargetSelection;
+using TestMap.Persistence.Ef.Mapping.AgentTools;
 
 namespace TestMap.UnitTests.AgentTools;
 
@@ -212,7 +213,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
 
         // Verify attempt was updated in DB.
         db.ChangeTracker.Clear();
-        var updated = await repo.GetByIdAsync(attempt.Id);
+        var updated = (await db.ToolAttempts.AsNoTracking().SingleAsync(x => x.Id == attempt.Id)).ToDomain();
         Assert.Equal(7, updated!.PostAttemptTestRunId);
         Assert.Equal(ToolObservedOutcome.ValidatedEvidencePositive, updated.ObservedOutcome);
         Assert.Equal(ToolValidationOutcome.Passed, updated.ValidationOutcome);
@@ -235,7 +236,6 @@ public sealed class ToolPostAttemptMeasurementServiceTests
     {
         var run = new ExperimentRunEntity
         {
-            ProjectId = 1,
             StartTime = DateTime.UtcNow,
             Objective = "TestSuiteExpansion",
             CandidateSelectionStrategy = "Existing",
@@ -317,8 +317,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
             mutationAfter,
             mutationDelta,
             mutationDelta.HasValue ? "Paired" : "MissingBoth",
-            coverageDelta.HasValue || mutationDelta.HasValue ? "Complete" : "Missing",
-            string.Empty);
+            coverageDelta.HasValue || mutationDelta.HasValue ? "Complete" : "Missing");
     }
 
     private sealed class FixedMetricComparisonService(

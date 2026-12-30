@@ -17,6 +17,6 @@ public class CollectTestSmellsStep : IPipelineStep
         if (context == null || context.Project.DbId == 0) return;
 
         foreach (var solution in context.Project.Solutions)
-            await _testSmellService.CollectAsync(solution.FilePath, context.Project.DbId);
+            await _testSmellService.CollectAsync(solution.FilePath);
     }
 }

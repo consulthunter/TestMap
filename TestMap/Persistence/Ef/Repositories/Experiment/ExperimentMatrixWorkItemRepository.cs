@@ -31,17 +31,6 @@ public sealed class ExperimentMatrixWorkItemRepository
         return false;
     }
 
-    public async Task<List<ExperimentMatrixWorkItem>> GetByExperimentRunAsync(
-        int experimentRunId,
-        CancellationToken cancellationToken = default)
-    {
-        var entities = await _context.ExperimentMatrixWorkItems
-            .Where(x => x.ExperimentRunId == experimentRunId)
-            .OrderBy(x => x.Id)
-            .ToListAsync(cancellationToken);
-        return entities.Select(x => x.ToDomain()).ToList();
-    }
-
     public async Task<int> UpsertAsync(
         ExperimentMatrixWorkItem item,
         CancellationToken cancellationToken = default)

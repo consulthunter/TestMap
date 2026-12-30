@@ -10,7 +10,6 @@ public interface IRoslynSourceTestTraceService
     /// versions an analysis pass observed in the current workspace.
     /// </summary>
     Task<List<SourceTestMappingEntity>?> TraceAsync(
-        int projectId,
         int solutionId,
         IReadOnlySet<int> indexMemberIds,
         IReadOnlySet<int> testMemberIds,

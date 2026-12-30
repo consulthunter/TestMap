@@ -497,11 +497,12 @@ def load_mappings(conn: sqlite3.Connection) -> pd.DataFrame:
             mappings[column] = pd.Series(pd.NA, index=mappings.index, dtype="Int64")
         return mappings
 
+    # Every step is a call that Roslyn found, so a mapping with steps has one kind and one source.
     steps = _query(conn, """
         SELECT source_test_mapping_id AS observation_id,
                COUNT(*) AS trace_steps,
-               COUNT(DISTINCT relationship_kind) AS distinct_relationship_kinds,
-               COUNT(DISTINCT edge_source) AS distinct_edge_sources
+               1 AS distinct_relationship_kinds,
+               1 AS distinct_edge_sources
         FROM source_test_mapping_trace_steps
         GROUP BY source_test_mapping_id
     """)
