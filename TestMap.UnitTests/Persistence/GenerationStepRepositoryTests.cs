@@ -22,7 +22,7 @@ public sealed class GenerationStepRepositoryTests
     [Trait("Category", "Unit")]
     public async Task InsertAsync_PersistsStep_ReturnsPositiveId()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new GenerationStepRepository(db);
@@ -38,7 +38,7 @@ public sealed class GenerationStepRepositoryTests
     [Trait("Category", "Unit")]
     public async Task InsertAndRead_PreservesSplitUsageAndNullableTotal()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new GenerationStepRepository(db);
@@ -70,7 +70,7 @@ public sealed class GenerationStepRepositoryTests
     [Trait("Category", "Unit")]
     public async Task BulkInsertAsync_InsertsAllSteps()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new GenerationStepRepository(db);

@@ -43,7 +43,7 @@ public class MapCoverageService(
         var members = await memberRepository.GetAllAsync();
         var files = await fileRepository.GetAllAsync();
         var existingCoverageGaps = await dbContext.CoverageGaps
-            .Where(x => x.CoverageReportId == reportId)
+            .Where(x => x.MemberCoverage!.CoverageReportId == reportId)
             .ToListAsync();
         var membersByObjectId = members
             .Where(x => x.ObjectEntityId > 0)
@@ -73,9 +73,7 @@ public class MapCoverageService(
             .Where(x => x.FileId > 0 && filePathById.ContainsKey(x.FileId))
             .GroupBy(x => NormalizePath(Path.GetFileName(filePathById[x.FileId])), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(x => x.Key, x => x.ToList(), StringComparer.OrdinalIgnoreCase);
-        var gapsByMember = existingCoverageGaps
-            .GroupBy(x => x.MemberId)
-            .ToDictionary(x => x.Key, x => x.ToList());
+        var gapsByMemberCoverage = existingCoverageGaps.ToLookup(x => x.MemberCoverageId);
         var fileLinesCache = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
 
         var rawObjects = await PersistRawObservationsAsync(report, reportId);
@@ -189,16 +187,12 @@ public class MapCoverageService(
                 SetMemberOutcome(memberEntity, "Mapped", string.Empty);
                 var coverageGaps = BuildCoverageGaps(
                     memberCoverage,
-                    memberModel,
+                    memberEntity.Id,
                     objectModel.FileId,
-                    reportId,
                     filePathById,
                     fileLinesCache);
-                ReplaceCoverageGaps(
-                    dbContext,
-                    memberModel.Id,
-                    coverageGaps,
-                    gapsByMember);
+                dbContext.CoverageGaps.RemoveRange(gapsByMemberCoverage[memberEntity.Id]);
+                dbContext.CoverageGaps.AddRange(coverageGaps.Select(x => x.ToEntity()));
             }
         }
 
@@ -395,9 +389,8 @@ public class MapCoverageService(
 
     private static List<CoverageGapModel> BuildCoverageGaps(
         MemberCoverageModel memberCoverage,
-        Models.Code.MemberModel memberModel,
+        int memberCoverageId,
         int fileId,
-        int coverageReportId,
         IReadOnlyDictionary<int, string> filePathById,
         IDictionary<string, string[]> fileLinesCache)
     {
@@ -411,8 +404,7 @@ public class MapCoverageService(
 
             gaps.Add(new CoverageGapModel
             {
-                MemberId = memberModel.Id,
-                CoverageReportId = coverageReportId,
+                MemberCoverageId = memberCoverageId,
                 LineNumber = line.Number,
                 Hits = line.Hits,
                 ConditionCoverage = line.ConditionCoverage,
@@ -424,7 +416,7 @@ public class MapCoverageService(
         }
 
         return gaps
-            .GroupBy(x => new { x.MemberId, x.CoverageReportId, x.LineNumber, x.GapKind })
+            .GroupBy(x => new { x.LineNumber, x.GapKind })
             .Select(x => x.First())
             .OrderBy(x => x.LineNumber)
             .ThenBy(x => x.GapKind)
@@ -757,20 +749,5 @@ public class MapCoverageService(
         var entity = model.ToEntity(memberId, reportId);
         dbContext.MemberCoverages.Add(entity);
         cache[key] = entity;
-    }
-
-    private static void ReplaceCoverageGaps(
-        TestMapDbContext dbContext,
-        int memberId,
-        IReadOnlyCollection<CoverageGapModel> gaps,
-        IDictionary<int, List<CoverageGapEntity>> gapsByMember)
-    {
-        if (gapsByMember.TryGetValue(memberId, out var existing) && existing.Count > 0)
-            dbContext.CoverageGaps.RemoveRange(existing);
-
-        var newEntities = gaps.Select(x => x.ToEntity()).ToList();
-        if (newEntities.Count > 0) dbContext.CoverageGaps.AddRange(newEntities);
-
-        gapsByMember[memberId] = newEntities;
     }
 }

@@ -14,6 +14,7 @@ public sealed class ExperimentEvaluationWorkItemContext
 {
     public ExperimentMatrixWorkItem WorkItem { get; init; } = new();
     public CandidateMethod Candidate { get; init; } = new();
+    public int AttemptNumber { get; init; } = 1;
     public int? TargetedBaselineId { get; init; }
 
     /// <summary>

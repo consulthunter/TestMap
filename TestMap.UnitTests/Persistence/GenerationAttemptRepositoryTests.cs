@@ -24,7 +24,7 @@ public sealed class GenerationAttemptRepositoryTests
     [Trait("Category", "Unit")]
     public async Task InsertAsync_PersistsAttempt_ReturnsPositiveId()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new GenerationAttemptRepository(db);
@@ -44,7 +44,7 @@ public sealed class GenerationAttemptRepositoryTests
     [Trait("Category", "Unit")]
     public async Task GetByCandidateMethodIdAsync_ReturnsAttemptsOrderedByStartTime()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new GenerationAttemptRepository(db);
@@ -70,7 +70,7 @@ public sealed class GenerationAttemptRepositoryTests
     [Trait("Category", "Unit")]
     public async Task UpdateAsync_ModifiesExistingAttempt()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new GenerationAttemptRepository(db);
@@ -97,7 +97,7 @@ public sealed class GenerationAttemptRepositoryTests
     [Trait("Category", "Unit")]
     public async Task InsertAndRead_PreservesCompleteTokenUsage()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new GenerationAttemptRepository(db);

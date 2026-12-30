@@ -79,6 +79,6 @@ public class GenerationAttemptEntityConfiguration : IEntityTypeConfiguration<Gen
             .HasForeignKey<GeneratedTestExecutionEntity>(x => x.GenerationAttemptId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasIndex(x => x.ExperimentMatrixWorkItemId);
+        builder.HasIndex(x => new { x.ExperimentMatrixWorkItemId, x.AttemptNumber }).IsUnique();
     }
 }

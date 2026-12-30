@@ -14,7 +14,6 @@ public static class TestSmellMappingExtensions
             SmellId = model.SmellId,
             SmellName = model.SmellName,
             Message = model.Message,
-            FilePath = model.FilePath,
             Line = model.Line,
             Column = model.Column,
             ContainingTypeName = model.ContainingTypeName,

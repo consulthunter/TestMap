@@ -17,7 +17,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from analysis.db import connect, _has_table, _has_column, _optional_table, link_columns, project_join, usable_member_line_coverage
+from analysis.db import (
+    connect, _has_table, _has_column, _optional_table, get_coverage_gaps, link_columns, metric_entity, project_join,
+    usable_member_line_coverage,
+)
 from analysis.files import ensure_output_dir
 from analysis.schema import TRAINING_LABELS, TRAINING_MAPPING_FIELDS
 
@@ -114,10 +117,18 @@ def _attach_initial_measurements(conn, rows: pd.DataFrame) -> pd.DataFrame:
             out[column] = pd.NA
     out["coverage_observation_status"] = out["coverage_observation_status"].fillna("Unavailable")
 
-    gaps = _scoped_rows(conn, "coverage_gaps", "coverage_report_id", coverage_reports, "coverage_reports")
+    # Since version 4 a gap knows only the coverage of its method, and that knows the report.
+    gaps_by_method = _has_column(conn, "coverage_gaps", "member_coverage_id") and not _has_column(
+        conn, "coverage_gaps", "member_id")
+    if gaps_by_method:
+        gaps = get_coverage_gaps(conn)
+        gaps = gaps[gaps["coverage_report_id"].isin(coverage_reports["id"] if not coverage_reports.empty else [])]
+    else:
+        gaps = _scoped_rows(conn, "coverage_gaps", "coverage_report_id", coverage_reports, "coverage_reports")
     out["coverage_gap_count"] = pd.NA
     gaps_scoped = not modern or (
-        not coverage_reports.empty and _has_column(conn, "coverage_gaps", "coverage_report_id"))
+        not coverage_reports.empty and (
+            gaps_by_method or _has_column(conn, "coverage_gaps", "coverage_report_id")))
     if _has_table(conn, "coverage_gaps") and gaps_scoped:
         counts = (gaps.groupby("member_id")["line_number"].nunique()
                   if not gaps.empty and "line_number" in gaps else
@@ -164,6 +175,7 @@ def _baseline_test_filter(conn) -> str:
 
 def build_mapping_rows(conn) -> pd.DataFrame:
     """Build one row per source-test mapping enriched with coverage, mutation, and candidate data."""
+    metric_kind, metric_id = metric_entity(conn, "cm2")
     sql = f"""
         WITH smell_summary AS (
             SELECT
@@ -208,7 +220,7 @@ def build_mapping_rows(conn) -> pd.DataFrame:
         LEFT JOIN files f_tst ON f_tst.id = o_tst.file_id
         LEFT JOIN projects p ON {project_join(conn, "source_test_mappings", "stm")}
         LEFT JOIN candidate_inventory ci ON ci.source_test_mapping_id = stm.id
-        LEFT JOIN code_metrics cm2 ON cm2.entity_id = m_src.id AND lower(cm2.entity_type) = 'member'
+        LEFT JOIN code_metrics cm2 ON {metric_id} = m_src.id AND {metric_kind} = 'member'
         LEFT JOIN smell_summary ts ON ts.member_id = m_tst.id
     """
     rows = pd.read_sql_query(sql + _baseline_test_filter(conn), conn)

@@ -19,9 +19,10 @@ public class InvocationRepository
     /// query and compared in memory, and everything that is new is saved in one transaction.
     /// </summary>
     /// <remarks>
-    /// A call is the same one when the calling member, the called member, its text and where it starts are the same.
-    /// All of those are part of the content hash, so there is no need to look for the hash too. A call that is
-    /// already there keeps its row and how sure it was, also when it comes twice in <paramref name="models"/>.
+    /// A call is the same one when the calling member, the called member and its position are the same. Chained calls
+    /// start at the same place, so the position has the end too. A call that is already there keeps its row and how
+    /// sure it was, and gets the new text,
+    /// also when it comes twice in <paramref name="models"/>.
     /// </remarks>
     public async Task SaveAllAsync(IReadOnlyCollection<InvocationModel> models)
     {
@@ -41,7 +42,13 @@ public class InvocationRepository
             foreach (var model in models)
             {
                 var key = CallKey.Of(model);
-                if (known.ContainsKey(key)) continue;
+                if (known.TryGetValue(key, out var same))
+                {
+                    if (same.FullString == model.FullString) continue;
+                    same.FullString = model.FullString;
+                    same.ContentHash = model.ContentHash;
+                    continue;
+                }
 
                 var row = model.ToEntity();
                 known.Add(key, row);
@@ -59,18 +66,18 @@ public class InvocationRepository
     }
 
     private readonly record struct CallKey(
-        int MemberId, int? InvokedMemberId, string FullString, int StartLineNumber, int BodyStartPosition)
+        int MemberId, int? InvokedMemberId, int StartLine, int Start, int EndLine, int End)
     {
         public static CallKey Of(InvocationEntity row)
         {
-            return new CallKey(row.MemberId, row.InvokedMemberId, row.FullString,
-                row.Location.StartLineNumber, row.Location.BodyStartPosition);
+            return new CallKey(row.MemberId, row.InvokedMemberId, row.Location.StartLineNumber,
+                row.Location.BodyStartPosition, row.Location.EndLineNumber, row.Location.BodyEndPosition);
         }
 
         public static CallKey Of(InvocationModel model)
         {
-            return new CallKey(model.MemberId, model.InvokedMemberId, model.FullString,
-                model.Location.StartLineNumber, model.Location.BodyStartPosition);
+            return new CallKey(model.MemberId, model.InvokedMemberId, model.Location.StartLineNumber,
+                model.Location.BodyStartPosition, model.Location.EndLineNumber, model.Location.BodyEndPosition);
         }
     }
 }

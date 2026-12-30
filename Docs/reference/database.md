@@ -20,18 +20,58 @@ TestMap`.
 A database holds one repository at one commit. What names it is in `projects`, once. The other tables don't repeat it, and
 every row in them belongs to that project.
 
+## Links
+
+A column whose name ends in `_id` and that holds a number is the id of a row in another table. SQLite checks each of them,
+and each has an index. One isn't checked yet: `members.origin_attempt_id` means one of two tables until
+[#119](https://github.com/consulthunter/testmap/issues/119).
+
+**Unknown is empty,** never 0: a mutant outside of every method, or a result whose test wasn't found.
+
+**What a delete does:**
+
+- Rows that only describe another one go with it: the coverage in a report, the steps of an attempt, the methods of a type.
+- A measurement stays when the method or project it names goes, and that column becomes empty.
+- A row of a study stops the delete of what it names. A method that was chosen, or a run that an attempt was compared
+  with, can't be deleted before the study.
+
+**The same thing is saved once,** and a second row is refused:
+
+| Table | The same row when these are the same |
+|---|---|
+| `csharp_solutions`, `csharp_projects`, `files` | the path |
+| `objects` | file and `signature` |
+| `members` | type, `signature`, and the attempt it comes from |
+| `invocations` | calling method, position, and the method that it reaches |
+| `code_metrics` | the type or the method |
+| `test_results` | run, assembly, framework, `test_id`, result file and `repeat_number` |
+| `generation_attempts`, `tool_attempts` | item and `attempt_number` |
+
+An item that was stopped and starts again makes its attempts again. The earlier ones stay, but don't belong to the item
+any more: their item is empty.
+
+## Paths
+
+Paths start at the top of the repository, with `/` between folders, so they mean the same on another computer. TestMap
+makes full paths of them when it reads them. Two kinds stay as they are: `projects.directory_path` and
+`projects.database_path`, which say where the checkout and the database are, and paths that lead out of the repository,
+such as the logs of a run. A method's file is found through its type, a result's project by its id: other tables don't
+repeat those paths. Coverage and mutants keep the file that the report names, because it can be one that isn't in `files`.
+
 ## The repository
 
 | Table | One row for | Read by |
 |---|---|---|
 | `projects` | the repository, with its address and commit | everything |
 | `csharp_solutions` | a solution | tracing calls from tests to methods, prompts |
-| `csharp_projects` | a C# project, whether it holds tests, and what its project file says | choosing methods, prompts |
+| `csharp_projects` | a C# project, whether it holds tests, and what its project file says. `solution_id` is the solution it is analyzed with | choosing methods, prompts, the project of a result |
+| `solution_projects` | a project in a solution. A project can be in several | `Analysis/` |
+| `project_references` | a project that refers to another one of the repository | `Analysis/` |
 | `files` | a source file | choosing methods, prompts, code metrics |
 | `objects` | a class or another type in one file. A partial type has one for each file that declares it. `signature` is the compiler's id, with the outer types and the number of type parameters: ``T:Shop.Order.Line`1`` | choosing methods, prompts, code metrics |
 | `members` | a method, property or field, in the version an attempt left it in. `signature` is the compiler's id, and names the same method in the database of another run too. For a test: its framework and how it was found ([rules](rules.md#test)) | choosing methods, prompts, results |
 | `invocations` | a call in a method, and a method that it reaches. `link_kind` is `Possible` when it can also reach another | choosing methods, prompts, `Analysis/` |
-| `code_metrics` | the code metrics of a method or type | results, `Analysis/` |
+| `code_metrics` | the code metrics of a type or of a method. Only one of `object_id` and `member_id` is set | results, `Analysis/` |
 | `source_test_mappings` | a test and a method that it reaches, how the link was found, and whether Stryker's report agrees ([links](../components/measurements.md#links-from-tests-to-methods)) | choosing methods, prompts, `Analysis/` |
 | `source_test_mapping_trace_steps` | a step on the way from that test to the method | `Analysis/` |
 | `test_smells` | a smell in a test | prompts, results, `Analysis/` |
@@ -44,11 +84,11 @@ every row in them belongs to that project.
 | `environment_records` | an answer about the environment, with its source ([rules](rules.md#environment)) | `project-validation.csv`, experiments that use earlier results |
 | `test_detection_differences` | a test that ran and wasn't found, or was found and never ran ([rules](rules.md#found-tests)) | the log, and you |
 | `test_runs` | a run of tests | choosing methods, results, `Analysis/` |
-| `test_results` | a test in such a run | choosing methods, results, `Analysis/` |
+| `test_results` | a test in such a run, with its test project and framework. `test_id` is the id in the result file, and `repeat_number` counts results with the same id: NUnit gives cases with the same arguments one id | choosing methods, results, `Analysis/` |
 | `coverage_reports` | a coverage report | choosing methods, results, `Analysis/` |
 | `object_coverages` | the coverage of a type | `Analysis/` |
 | `member_coverages` | the coverage of a method | choosing methods, results, `Analysis/` |
-| `coverage_gaps` | a line without coverage | prompts, `Analysis/` |
+| `coverage_gaps` | a line without coverage, of one row in `member_coverages`. The `get` and the `set` of a property have their own | prompts, `Analysis/` |
 | `mutation_testing_reports` | a mutation report, and where [Stryker's own](#strykers-reports) is | results, `Analysis/` |
 | `mutants` | a mutant, with the tests that covered and killed it | prompts, results, `Analysis/` |
 
@@ -96,10 +136,10 @@ changed before it is saved again doesn't count.
 | `experiment_runs`: `candidate_limit`, `materialized_at_utc` | how a run was set up |
 | `experiment_matrix_work_items`: `completed_at` | when an item was done |
 | `candidate_cohorts`: `candidate_limit`, `random_seed`, `selection_strategy` | how a saved list of methods was made |
-| `candidate_inventory`: `ineligibility_reason`, `context_evidence_summary`, `existing_test_method_name`, `baseline_run_id`, `test_state_reason`, `expected_metric_delta`, `metric_guardrail_status`, `metric_selection_reason` | why a method could or couldn't be chosen |
+| `candidate_inventory`: `ineligibility_reason`, `context_evidence_summary`, `existing_test_method_name`, `baseline_test_run_id`, `test_state_reason`, `expected_metric_delta`, `metric_guardrail_status`, `metric_selection_reason` | why a method could or couldn't be chosen |
 | `candidate_methods`: `test_state_reason`, `expected_metric_delta`, `metric_guardrail_status`, `metric_selection_reason` | why a method was chosen |
 | `members`: `test_detection`, `test_detection_reason` | why something counts as a test |
-| `test_detection_differences`: `test_project` | where a test ran that wasn't found |
+| `test_detection_differences`: `test_assembly` | where a test ran that wasn't found |
 | `test_assertion_strengths`: `strength_rules`, `generated_test_execution_id` | which rules gave the label, and for which attempt |
 | `test_smells`: `analyzed_at_utc` | when the smells were looked for |
 | `coverage_reports`: `collection_metadata_json` | how coverage was collected |

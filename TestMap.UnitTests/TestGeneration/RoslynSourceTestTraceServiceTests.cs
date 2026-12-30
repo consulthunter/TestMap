@@ -196,6 +196,7 @@ public sealed class RoslynSourceTestTraceServiceTests
             Id = id,
             ObjectEntityId = objectId,
             Name = name,
+            Signature = name,
             Kind = "method",
             Modifiers = ["public"],
             IsTestMember = isTestMember,
@@ -238,7 +239,6 @@ public sealed class RoslynSourceTestTraceServiceTests
         {
             Id = 1,
             FilePath = "repo.sln",
-            ContentHash = "solution"
         });
         db.CSharpProjects.AddRange(
             new CSharpProjectEntity
@@ -247,7 +247,6 @@ public sealed class RoslynSourceTestTraceServiceTests
                 SolutionId = 1,
                 FilePath = SourceProjectPath,
                 BuildMetadata = new ProjectBuildMetadataModel { DefaultBuildTarget = "net10.0" },
-                ContentHash = "source-project"
             },
             new CSharpProjectEntity
             {
@@ -255,11 +254,10 @@ public sealed class RoslynSourceTestTraceServiceTests
                 SolutionId = 1,
                 FilePath = TestProjectPath,
                 BuildMetadata = new ProjectBuildMetadataModel { IsTestProject = true, DefaultBuildTarget = "net10.0" },
-                ContentHash = "test-project"
             });
         db.Files.AddRange(
-            new FileEntity { Id = 1, CSharpProjectId = 1, FilePath = SourceFilePath, ContentHash = "source-file" },
-            new FileEntity { Id = 2, CSharpProjectId = 2, FilePath = TestFilePath, ContentHash = "test-file" });
+            new FileEntity { Id = 1, CSharpProjectId = 1, FilePath = SourceFilePath },
+            new FileEntity { Id = 2, CSharpProjectId = 2, FilePath = TestFilePath });
         db.Objects.AddRange(
             new ObjectEntity
             {
@@ -267,6 +265,7 @@ public sealed class RoslynSourceTestTraceServiceTests
                 FileId = 1,
                 Namespace = "Source",
                 Name = "Svc",
+                Signature = "T:Source.Svc",
                 Kind = "class",
                 FullString = "public class Svc {}"
             },
@@ -276,6 +275,7 @@ public sealed class RoslynSourceTestTraceServiceTests
                 FileId = 2,
                 Namespace = "Source.Tests",
                 Name = "SvcTests",
+                Signature = "T:Source.Tests.SvcTests",
                 Kind = "class",
                 IsTestObject = true,
                 FullString = "public class SvcTests {}"
@@ -286,6 +286,7 @@ public sealed class RoslynSourceTestTraceServiceTests
                 Id = 10,
                 ObjectEntityId = 1,
                 Name = "Entry",
+                Signature = "Entry",
                 Kind = "method",
                 Modifiers = ["public"],
                 FullString = "public int Entry() => Deep();",
@@ -297,6 +298,7 @@ public sealed class RoslynSourceTestTraceServiceTests
                 Id = 11,
                 ObjectEntityId = 1,
                 Name = "Deep",
+                Signature = "Deep",
                 Kind = "method",
                 Modifiers = ["public"],
                 FullString = "public int Deep() => 1;",
@@ -308,6 +310,7 @@ public sealed class RoslynSourceTestTraceServiceTests
                 Id = 20,
                 ObjectEntityId = 2,
                 Name = "Entry_ReturnsValue",
+                Signature = "Entry_ReturnsValue",
                 Kind = "method",
                 IsTestMember = true,
                 FullString = "public void Entry_ReturnsValue() { Assert.Equal(1, new Source.Svc().Entry()); }",
@@ -577,7 +580,7 @@ public sealed class RoslynSourceTestTraceServiceTests
             [
                 new MemberEntity
                 {
-                    Id = 10, ObjectEntityId = 1, Name = "Work", Kind = "method",
+                    Id = 10, ObjectEntityId = 1, Name = "Work", Signature = "Work", Kind = "method",
                     Modifiers = ["public"], FullString = "public int Work() => 1;",
                     Location = new Location(4, 0, 4, 0), ContentHash = "work"
                 }
@@ -586,14 +589,14 @@ public sealed class RoslynSourceTestTraceServiceTests
             [
                 new MemberEntity
                 {
-                    Id = 20, ObjectEntityId = 2, Name = "Test_WorkViaHelper", Kind = "method",
+                    Id = 20, ObjectEntityId = 2, Name = "Test_WorkViaHelper", Signature = "Test_WorkViaHelper", Kind = "method",
                     IsTestMember = true,
                     FullString = "public void Test_WorkViaHelper() { InvokeWork(); }",
                     Location = new Location(7, 0, 7, 0), ContentHash = "test"
                 },
                 new MemberEntity
                 {
-                    Id = 30, ObjectEntityId = 2, Name = "InvokeWork", Kind = "method",
+                    Id = 30, ObjectEntityId = 2, Name = "InvokeWork", Signature = "InvokeWork", Kind = "method",
                     IsTestMember = false,
                     FullString = "private void InvokeWork() { new Source.Svc().Work(); }",
                     Location = new Location(4, 0, 4, 0), ContentHash = "helper"
@@ -609,7 +612,7 @@ public sealed class RoslynSourceTestTraceServiceTests
             [
                 new MemberEntity
                 {
-                    Id = 10, ObjectEntityId = 1, Name = "Work", Kind = "method",
+                    Id = 10, ObjectEntityId = 1, Name = "Work", Signature = "Work", Kind = "method",
                     Modifiers = ["public"], FullString = "public int Work() => 1;",
                     Location = new Location(4, 0, 4, 0), ContentHash = "work"
                 }
@@ -618,20 +621,20 @@ public sealed class RoslynSourceTestTraceServiceTests
             [
                 new MemberEntity
                 {
-                    Id = 20, ObjectEntityId = 2, Name = "Test_DeepPath", Kind = "method",
+                    Id = 20, ObjectEntityId = 2, Name = "Test_DeepPath", Signature = "Test_DeepPath", Kind = "method",
                     IsTestMember = true,
                     FullString = "public void Test_DeepPath() { OuterHelper(); }",
                     Location = new Location(9, 0, 9, 0), ContentHash = "test"
                 },
                 new MemberEntity
                 {
-                    Id = 30, ObjectEntityId = 2, Name = "InnerHelper", Kind = "method",
+                    Id = 30, ObjectEntityId = 2, Name = "InnerHelper", Signature = "InnerHelper", Kind = "method",
                     FullString = "private void InnerHelper() { new Source.Svc().Work(); }",
                     Location = new Location(4, 0, 4, 0), ContentHash = "inner-helper"
                 },
                 new MemberEntity
                 {
-                    Id = 40, ObjectEntityId = 2, Name = "OuterHelper", Kind = "method",
+                    Id = 40, ObjectEntityId = 2, Name = "OuterHelper", Signature = "OuterHelper", Kind = "method",
                     FullString = "private void OuterHelper() { InnerHelper(); }",
                     Location = new Location(6, 0, 6, 0), ContentHash = "outer-helper"
                 }
@@ -649,45 +652,43 @@ public sealed class RoslynSourceTestTraceServiceTests
         });
         db.CSharpSolutions.Add(new CSharpSolutionEntity
         {
-            Id = 1, FilePath = "repo.sln", ContentHash = "solution"
+            Id = 1, FilePath = "repo.sln"
         });
         db.CSharpProjects.AddRange(
             new CSharpProjectEntity
             {
                 Id = 1, SolutionId = 1, FilePath = SourceProjectPath,
                 BuildMetadata = new ProjectBuildMetadataModel { DefaultBuildTarget = "net10.0" },
-                ContentHash = "source-project"
             },
             new CSharpProjectEntity
             {
                 Id = 2, SolutionId = 1, FilePath = TestProjectPath,
                 BuildMetadata = new ProjectBuildMetadataModel { IsTestProject = true, DefaultBuildTarget = "net10.0" },
-                ContentHash = "test-project"
             });
         db.Files.AddRange(
-            new FileEntity { Id = 1, CSharpProjectId = 1, FilePath = SourceFilePath, ContentHash = "source-file" },
-            new FileEntity { Id = 2, CSharpProjectId = 2, FilePath = TestFilePath, ContentHash = "test-file" });
+            new FileEntity { Id = 1, CSharpProjectId = 1, FilePath = SourceFilePath },
+            new FileEntity { Id = 2, CSharpProjectId = 2, FilePath = TestFilePath });
         db.Objects.AddRange(
             new ObjectEntity
             {
-                Id = 1, FileId = 1, Namespace = "Source", Name = "Widget", Kind = "class",
+                Id = 1, FileId = 1, Namespace = "Source", Name = "Widget", Signature = "T:Source.Widget", Kind = "class",
                 FullString = "public class Widget {}"
             },
             new ObjectEntity
             {
-                Id = 2, FileId = 2, Namespace = "Source.Tests", Name = "WidgetTests", Kind = "class",
+                Id = 2, FileId = 2, Namespace = "Source.Tests", Name = "WidgetTests", Signature = "T:Source.Tests.WidgetTests", Kind = "class",
                 IsTestObject = true, FullString = "public class WidgetTests {}"
             });
         db.Members.AddRange(
             new MemberEntity
             {
-                Id = 10, ObjectEntityId = 1, Name = "Widget", Kind = "constructor",
+                Id = 10, ObjectEntityId = 1, Name = "Widget", Signature = "Widget", Kind = "constructor",
                 Modifiers = ["public"], FullString = "public Widget() { }",
                 Location = new Location(4, 0, 4, 0), ContentHash = "ctor"
             },
             new MemberEntity
             {
-                Id = 20, ObjectEntityId = 2, Name = "Test_ConstructsWidget", Kind = "method",
+                Id = 20, ObjectEntityId = 2, Name = "Test_ConstructsWidget", Signature = "Test_ConstructsWidget", Kind = "method",
                 IsTestMember = true,
                 FullString = "public void Test_ConstructsWidget() { var w = new Source.Widget(); }",
                 Location = new Location(5, 0, 5, 0), ContentHash = "test"
@@ -704,7 +705,7 @@ public sealed class RoslynSourceTestTraceServiceTests
             [
                 new MemberEntity
                 {
-                    Id = 10, ObjectEntityId = 1, Name = "Work", Kind = "method",
+                    Id = 10, ObjectEntityId = 1, Name = "Work", Signature = "Work", Kind = "method",
                     Modifiers = ["public"], FullString = "public int Work() => 1;",
                     Location = new Location(4, 0, 4, 0), ContentHash = "work"
                 }
@@ -713,20 +714,20 @@ public sealed class RoslynSourceTestTraceServiceTests
             [
                 new MemberEntity
                 {
-                    Id = 20, ObjectEntityId = 2, Name = "Test_NoCycle", Kind = "method",
+                    Id = 20, ObjectEntityId = 2, Name = "Test_NoCycle", Signature = "Test_NoCycle", Kind = "method",
                     IsTestMember = true,
                     FullString = "public void Test_NoCycle() { HelperA(); }",
                     Location = new Location(9, 0, 9, 0), ContentHash = "test"
                 },
                 new MemberEntity
                 {
-                    Id = 30, ObjectEntityId = 2, Name = "HelperA", Kind = "method",
+                    Id = 30, ObjectEntityId = 2, Name = "HelperA", Signature = "HelperA", Kind = "method",
                     FullString = "private void HelperA() { HelperB(); }",
                     Location = new Location(4, 0, 4, 0), ContentHash = "helper-a"
                 },
                 new MemberEntity
                 {
-                    Id = 40, ObjectEntityId = 2, Name = "HelperB", Kind = "method",
+                    Id = 40, ObjectEntityId = 2, Name = "HelperB", Signature = "HelperB", Kind = "method",
                     FullString = "private void HelperB() { HelperA(); }",
                     Location = new Location(6, 0, 6, 0), ContentHash = "helper-b"
                 }
@@ -741,7 +742,7 @@ public sealed class RoslynSourceTestTraceServiceTests
             [
                 new MemberEntity
                 {
-                    Id = 10, ObjectEntityId = 1, Name = "Work", Kind = "method",
+                    Id = 10, ObjectEntityId = 1, Name = "Work", Signature = "Work", Kind = "method",
                     Modifiers = ["public"], FullString = "public int Work() => 1;",
                     Location = new Location(4, 0, 4, 0), ContentHash = "work"
                 }
@@ -750,14 +751,14 @@ public sealed class RoslynSourceTestTraceServiceTests
             [
                 new MemberEntity
                 {
-                    Id = 20, ObjectEntityId = 2, Name = "TestA", Kind = "method",
+                    Id = 20, ObjectEntityId = 2, Name = "TestA", Signature = "TestA", Kind = "method",
                     IsTestMember = true,
                     FullString = "public void TestA() { new Source.Svc().Work(); }",
                     Location = new Location(5, 0, 5, 0), ContentHash = "test-a"
                 },
                 new MemberEntity
                 {
-                    Id = 21, ObjectEntityId = 2, Name = "TestB", Kind = "method",
+                    Id = 21, ObjectEntityId = 2, Name = "TestB", Signature = "TestB", Kind = "method",
                     IsTestMember = true,
                     FullString = "public void TestB() { new Source.Svc().Work(); }",
                     Location = new Location(8, 0, 8, 0), ContentHash = "test-b"
@@ -773,7 +774,7 @@ public sealed class RoslynSourceTestTraceServiceTests
             [
                 new MemberEntity
                 {
-                    Id = 10, ObjectEntityId = 1, Name = "Work", Kind = "method",
+                    Id = 10, ObjectEntityId = 1, Name = "Work", Signature = "Work", Kind = "method",
                     Modifiers = ["public"], FullString = "public int Work() => 1;",
                     Location = new Location(4, 0, 4, 0), ContentHash = "work"
                 }
@@ -782,7 +783,7 @@ public sealed class RoslynSourceTestTraceServiceTests
             [
                 new MemberEntity
                 {
-                    Id = 20, ObjectEntityId = 2, Name = "Test_CallsTwice", Kind = "method",
+                    Id = 20, ObjectEntityId = 2, Name = "Test_CallsTwice", Signature = "Test_CallsTwice", Kind = "method",
                     IsTestMember = true,
                     FullString = "public void Test_CallsTwice() { new Source.Svc().Work(); new Source.Svc().Work(); }",
                     Location = new Location(5, 0, 5, 0), ContentHash = "test"
@@ -803,33 +804,31 @@ public sealed class RoslynSourceTestTraceServiceTests
         });
         db.CSharpSolutions.Add(new CSharpSolutionEntity
         {
-            Id = 1, FilePath = "repo.sln", ContentHash = "solution"
+            Id = 1, FilePath = "repo.sln"
         });
         db.CSharpProjects.AddRange(
             new CSharpProjectEntity
             {
                 Id = 1, SolutionId = 1, FilePath = SourceProjectPath,
                 BuildMetadata = new ProjectBuildMetadataModel { DefaultBuildTarget = "net10.0" },
-                ContentHash = "source-project"
             },
             new CSharpProjectEntity
             {
                 Id = 2, SolutionId = 1, FilePath = TestProjectPath,
                 BuildMetadata = new ProjectBuildMetadataModel { IsTestProject = true, DefaultBuildTarget = "net10.0" },
-                ContentHash = "test-project"
             });
         db.Files.AddRange(
-            new FileEntity { Id = 1, CSharpProjectId = 1, FilePath = SourceFilePath, ContentHash = "source-file" },
-            new FileEntity { Id = 2, CSharpProjectId = 2, FilePath = TestFilePath, ContentHash = "test-file" });
+            new FileEntity { Id = 1, CSharpProjectId = 1, FilePath = SourceFilePath },
+            new FileEntity { Id = 2, CSharpProjectId = 2, FilePath = TestFilePath });
         db.Objects.AddRange(
             new ObjectEntity
             {
-                Id = 1, FileId = 1, Namespace = "Source", Name = "Svc", Kind = "class",
+                Id = 1, FileId = 1, Namespace = "Source", Name = "Svc", Signature = "T:Source.Svc", Kind = "class",
                 FullString = "public class Svc {}"
             },
             new ObjectEntity
             {
-                Id = 2, FileId = 2, Namespace = "Source.Tests", Name = "SvcTests", Kind = "class",
+                Id = 2, FileId = 2, Namespace = "Source.Tests", Name = "SvcTests", Signature = "T:Source.Tests.SvcTests", Kind = "class",
                 IsTestObject = true, FullString = "public class SvcTests {}"
             });
         db.Members.AddRange(sourceMembers);

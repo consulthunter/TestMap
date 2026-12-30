@@ -10,5 +10,7 @@ public class CSharpProjectEntity
     public List<string> BuildTargets { get; set; } = new();
     public string DefaultBuildTarget { get; set; } = string.Empty;
     public ProjectBuildMetadataModel BuildMetadata { get; set; } = new();
-    public string ContentHash { get; set; } = string.Empty;
+
+    /// <summary>The answer of the rule for test projects. Its reason is in the metadata.</summary>
+    public bool IsTestProject { get; set; }
 }

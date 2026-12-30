@@ -28,8 +28,8 @@ public sealed class TestResultRepositoryTests
         var runId = await InsertTestRunAsync(db);
         var results = new[]
         {
-            new TestResultModel { TestName = "Test_A", Outcome = "Passed", RunId = "r1" },
-            new TestResultModel { TestName = "Test_B", Outcome = "Failed", RunId = "r1" }
+            new TestResultModel { TestId = "a", TestName = "Test_A", Outcome = "Passed", RunId = "r1" },
+            new TestResultModel { TestId = "b", TestName = "Test_B", Outcome = "Failed", RunId = "r1" }
         };
         await repo.InsertAsync(results, testRunId: runId);
 

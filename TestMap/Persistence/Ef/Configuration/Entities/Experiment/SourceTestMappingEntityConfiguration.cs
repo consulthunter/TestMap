@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Persistence.Ef.Entities.Experiment;
+using TestMap.Persistence.Ef.Entities.Code;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.Experiment;
 
@@ -31,5 +32,7 @@ public class SourceTestMappingEntityConfiguration : IEntityTypeConfiguration<Sou
         builder.HasIndex(x => x.TestMemberId);
         builder.HasIndex(x => new { x.SourceMemberId, x.TestMemberId })
             .IsUnique();
+        builder.BelongsTo<MemberEntity>(
+            nameof(SourceTestMappingEntity.SourceMemberId), nameof(SourceTestMappingEntity.TestMemberId));
     }
 }

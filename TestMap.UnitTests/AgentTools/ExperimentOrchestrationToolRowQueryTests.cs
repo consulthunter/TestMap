@@ -52,7 +52,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
     [Trait("Category", "Unit")]
     public async Task GetTestRunMetrics_WithCoverageAndMutation_ReturnsBothValues()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
 
@@ -74,9 +74,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         db.MutationTestingReports.Add(new MutationTestingReportEntity
         {
             TestRunId = testRun.Id,
-            MutationScore = 0.55,
-            SourceProjectPath = "/src",
-            TestProjectPath = "/tests"
+            MutationScore = 0.55
         });
         await db.SaveChangesAsync();
 
@@ -92,7 +90,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
     [Trait("Category", "Unit")]
     public async Task GetTestRunMetrics_CoverageOnly_ReturnsCoverageNullMutation()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
 
@@ -122,7 +120,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
     [Trait("Category", "Unit")]
     public async Task GetMemberCoverageForTestRun_WithMemberCoverage_ReturnsMethodLineRate()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
 
@@ -192,7 +190,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
     [Trait("Category", "Unit")]
     public async Task GetPostAttemptTestResults_MultipleResults_ReturnsSortedByName()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
 
@@ -201,9 +199,9 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         await db.SaveChangesAsync();
 
         db.TestResults.AddRange(
-            new TestResultEntity { TestRunId = testRun.Id, RunId = "run3", RunDate = "2026-06-04", TestName = "Zeta_Test", Outcome = "Failed" },
-            new TestResultEntity { TestRunId = testRun.Id, RunId = "run3", RunDate = "2026-06-04", TestName = "Alpha_Test", Outcome = "Passed" },
-            new TestResultEntity { TestRunId = testRun.Id, RunId = "run3", RunDate = "2026-06-04", TestName = "Mu_Test", Outcome = "Passed" });
+            new TestResultEntity { TestRunId = testRun.Id, TestId = "Zeta_Test", TestName = "Zeta_Test", Outcome = "Failed" },
+            new TestResultEntity { TestRunId = testRun.Id, TestId = "Alpha_Test", TestName = "Alpha_Test", Outcome = "Passed" },
+            new TestResultEntity { TestRunId = testRun.Id, TestId = "Mu_Test", TestName = "Mu_Test", Outcome = "Passed" });
         await db.SaveChangesAsync();
 
         var svc = MakeService(db);
@@ -222,7 +220,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
     [Trait("Category", "Unit")]
     public async Task GetPostAttemptTestResults_WrongRunId_ReturnsEmpty()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
 
@@ -233,8 +231,6 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         db.TestResults.Add(new TestResultEntity
         {
             TestRunId = testRun.Id,
-            RunId = "run4",
-            RunDate = "2026-06-04",
             TestName = "SomeTest",
             Outcome = "Passed"
         });
@@ -252,7 +248,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
     [Trait("Category", "Unit")]
     public async Task GetPostAttemptTestDurations_SumsParameterizedCasesByName()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
 
@@ -269,8 +265,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
             new TestResultEntity
             {
                 TestRunId = testRun.Id,
-                RunId = testRun.RunId,
-                RunDate = testRun.RunDate,
+                RepeatNumber = 0,
                 TestName = "GeneratedTest(x: 1)",
                 Outcome = "Passed",
                 Duration = TimeSpan.FromMilliseconds(4.5)
@@ -278,8 +273,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
             new TestResultEntity
             {
                 TestRunId = testRun.Id,
-                RunId = testRun.RunId,
-                RunDate = testRun.RunDate,
+                RepeatNumber = 1,
                 TestName = "GeneratedTest(x: 1)",
                 Outcome = "Passed",
                 Duration = TimeSpan.FromMilliseconds(2.5)
@@ -310,7 +304,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
     [Trait("Category", "Unit")]
     public async Task GetLinkedTestMembers_WithLinks_ReturnsMemberIdAndNameSorted()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
 
@@ -326,8 +320,8 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         var obj = new ObjectEntity { FileId = file.Id, Name = "Tests", Kind = "class", IsTestObject = true };
         db.Objects.Add(obj);
         await db.SaveChangesAsync();
-        var memberZ = new MemberEntity { ObjectEntityId = obj.Id, Name = "ZetaTest", Kind = "method", IsTestMember = true };
-        var memberA = new MemberEntity { ObjectEntityId = obj.Id, Name = "AlphaTest", Kind = "method", IsTestMember = true };
+        var memberZ = new MemberEntity { ObjectEntityId = obj.Id, Name = "ZetaTest", Signature = "ZetaTest", Kind = "method", IsTestMember = true };
+        var memberA = new MemberEntity { ObjectEntityId = obj.Id, Name = "AlphaTest", Signature = "AlphaTest", Kind = "method", IsTestMember = true };
         db.Members.AddRange(memberZ, memberA);
         await db.SaveChangesAsync();
         db.ToolAttemptGeneratedTests.AddRange(
@@ -394,11 +388,11 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         };
 
         Assert.Null(ExperimentOrchestrationService.ResolvePostAttemptResultMemberId(
-            0, "TestMap_Example.Tests.StudentTest.TestStudentConstructor", linkedMembers));
+            null, "TestMap_Example.Tests.StudentTest.TestStudentConstructor", linkedMembers));
         Assert.Equal(10, ExperimentOrchestrationService.ResolvePostAttemptResultMemberId(
-            0, "ProgramTest.TestStartAddStudent", linkedMembers));
+            null, "ProgramTest.TestStartAddStudent", linkedMembers));
         Assert.Equal(11, ExperimentOrchestrationService.ResolvePostAttemptResultMemberId(
-            0, "ProgramTest.TestStartInvalidChoice(value: 9)", linkedMembers));
+            null, "ProgramTest.TestStartInvalidChoice(value: 9)", linkedMembers));
     }
 
     // ─── GetLinkedTestMemberNamesAsync ────────────────────────────────────────
@@ -419,7 +413,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
     [Trait("Category", "Unit")]
     public async Task GetLinkedTestMemberNames_WithLinks_ReturnsMemberNamesSorted()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
 
@@ -439,8 +433,8 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         db.Objects.Add(obj);
         await db.SaveChangesAsync();
 
-        var memberZ = new MemberEntity { ObjectEntityId = obj.Id, Name = "ZetaTest", Kind = "method", IsTestMember = true };
-        var memberA = new MemberEntity { ObjectEntityId = obj.Id, Name = "AlphaTest", Kind = "method", IsTestMember = true };
+        var memberZ = new MemberEntity { ObjectEntityId = obj.Id, Name = "ZetaTest", Signature = "ZetaTest", Kind = "method", IsTestMember = true };
+        var memberA = new MemberEntity { ObjectEntityId = obj.Id, Name = "AlphaTest", Signature = "AlphaTest", Kind = "method", IsTestMember = true };
         db.Members.AddRange(memberZ, memberA);
         await db.SaveChangesAsync();
 
@@ -462,7 +456,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
 
     private static async Task<TestMapDbContext> CreateDbAsync(SqliteConnection? connection = null)
     {
-        connection ??= new SqliteConnection("Data Source=:memory:");
+        connection ??= new SqliteConnection(TestDatabase.WithoutParents);
         if (connection.State != System.Data.ConnectionState.Open)
             await connection.OpenAsync();
 

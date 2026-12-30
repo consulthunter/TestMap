@@ -55,6 +55,22 @@ public sealed class ExperimentMatrixWorkItemRepository
         return existing.Id;
     }
 
+    /// <summary>
+    /// An item that starts again makes its attempts again, from number 1. Those of the stopped start stay, but no longer
+    /// belong to the item.
+    /// </summary>
+    private async Task UnlinkEarlierAttemptsAsync(int id, CancellationToken cancellationToken)
+    {
+        await foreach (var attempt in _context.GenerationAttempts
+                           .Where(x => x.ExperimentMatrixWorkItemId == id).AsAsyncEnumerable()
+                           .WithCancellation(cancellationToken))
+            attempt.ExperimentMatrixWorkItemId = null;
+        await foreach (var attempt in _context.ToolAttempts
+                           .Where(x => x.MatrixWorkItemId == id).AsAsyncEnumerable()
+                           .WithCancellation(cancellationToken))
+            attempt.MatrixWorkItemId = null;
+    }
+
     public async Task UpdateStatusAsync(
         int id,
         string status,
@@ -62,6 +78,8 @@ public sealed class ExperimentMatrixWorkItemRepository
         CancellationToken cancellationToken = default)
     {
         var entity = await _context.ExperimentMatrixWorkItems.FirstAsync(x => x.Id == id, cancellationToken);
+        if (status is ExperimentMatrixWorkItemStatus.Running or ExperimentMatrixWorkItemStatus.Skipped)
+            await UnlinkEarlierAttemptsAsync(id, cancellationToken);
         entity.Status = status;
         entity.LastHeartbeatAt = DateTime.UtcNow;
 

@@ -1,4 +1,4 @@
-﻿using LibGit2Sharp;
+using LibGit2Sharp;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
@@ -322,7 +322,7 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
     public async Task LoadResumedCandidatesAsync_ReusesRecordedCandidatesOnlyWhenResuming(
         bool resumeEnabled, CandidateCohortMode cohortMode, int candidateLimit, int expected)
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = new TestMapDbContext(
             new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).Options);
@@ -381,7 +381,7 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
     public async Task RequireSameMeasurementAsync_StopsAnExperimentThatWasMeasuredWithOtherThings(
         string? earlier, string group, string commit, string? expected)
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = new TestMapDbContext(
             new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).Options);
@@ -421,7 +421,7 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
     [InlineData(false)]
     public async Task RequireSameMeasurementAsync_WithoutAnyBaseline_StopsOnlyWhenAttemptsAreThere(bool hasAttempts)
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = new TestMapDbContext(
             new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).Options);

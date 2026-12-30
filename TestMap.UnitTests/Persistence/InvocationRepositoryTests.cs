@@ -18,7 +18,7 @@ public sealed class InvocationRepositoryTests
     [Trait("Category", "Unit")]
     public async Task SaveAllAsync_NewCall_AddsARow()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
 
@@ -33,7 +33,7 @@ public sealed class InvocationRepositoryTests
     [Trait("Category", "Unit")]
     public async Task SaveAllAsync_SameCallAgain_AddsNothing()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new InvocationRepository(db);
@@ -47,17 +47,17 @@ public sealed class InvocationRepositoryTests
     }
 
     /// <summary>
-    /// Until #113, each call was looked up in the whole table and saved on its own. The rows have to be the same, with
-    /// the same ids: for new calls, for the same ones again, and for calls that come twice, end elsewhere or have no target.
+    /// Saving all together gives the same rows with the same ids as looking up and saving each call on its own: for new
+    /// calls, for the same ones again, and for calls that come twice, end elsewhere, have a new text or have no target.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task SaveAllAsync_GivesTheRowsThatSavingOneByOneGave()
+    public async Task SaveAllAsync_GivesTheRowsThatSavingOneByOneGives()
     {
-        await using var oneByOneConnection = new SqliteConnection("Data Source=:memory:");
+        await using var oneByOneConnection = new SqliteConnection(TestDatabase.WithoutParents);
         await oneByOneConnection.OpenAsync();
         await using var oneByOne = await CreateDbAsync(oneByOneConnection);
-        await using var togetherConnection = new SqliteConnection("Data Source=:memory:");
+        await using var togetherConnection = new SqliteConnection(TestDatabase.WithoutParents);
         await togetherConnection.OpenAsync();
         await using var together = await CreateDbAsync(togetherConnection);
         var random = new Random(113);
@@ -65,7 +65,7 @@ public sealed class InvocationRepositoryTests
         for (var pass = 0; pass < 4; pass++)
         {
             var calls = Enumerable.Range(0, 300).Select(_ => RandomCall(random)).ToList();
-            foreach (var call in calls) await SaveOneAsBeforeAsync(oneByOne, call);
+            foreach (var call in calls) await SaveOneAsync(oneByOne, call);
             await new InvocationRepository(together).SaveAllAsync(calls);
 
             var expected = await ReadRowsAsync(oneByOne);
@@ -80,7 +80,7 @@ public sealed class InvocationRepositoryTests
     [InlineData(500)]
     public async Task SaveAllAsync_KnownCalls_TakeOneQueryAndNoWrite(int count)
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using (var db = await CreateDbAsync(connection))
             await new InvocationRepository(db).SaveAllAsync(Calls());
@@ -104,7 +104,7 @@ public sealed class InvocationRepositoryTests
     [Trait("Category", "Unit")]
     public async Task SaveAllAsync_WhenOneCallFails_SavesNone()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var broken = MakeInvocation(memberId: 2, line: 2);
@@ -119,36 +119,23 @@ public sealed class InvocationRepositoryTests
 
     // ─── Infrastructure ───────────────────────────────────────────────────────
 
-    /// <summary>How each call was saved until #113, word for word.</summary>
-    private static async Task SaveOneAsBeforeAsync(TestMapDbContext db, InvocationModel model)
+    /// <summary>One look-up and one save for each call.</summary>
+    private static async Task SaveOneAsync(TestMapDbContext db, InvocationModel model)
     {
-        var existing = await db.Invocations.FirstOrDefaultAsync(x => x.ContentHash == model.ContentHash);
+        var sameEnds = await db.Invocations
+            .Where(x => x.MemberId == model.MemberId && x.InvokedMemberId == model.InvokedMemberId)
+            .ToListAsync();
+        var existing = sameEnds.SingleOrDefault(x => Position(x.Location) == Position(model.Location));
         if (existing == null)
         {
-            var candidates = await db.Invocations
-                .Where(x =>
-                    x.MemberId == model.MemberId &&
-                    x.InvokedMemberId == model.InvokedMemberId &&
-                    x.FullString == model.FullString)
-                .ToListAsync();
-
-            existing = candidates.FirstOrDefault(x =>
-                x.Location.StartLineNumber == model.Location.StartLineNumber &&
-                x.Location.BodyStartPosition == model.Location.BodyStartPosition);
+            db.Invocations.Add(model.ToEntity());
         }
-
-        if (existing != null)
+        else
         {
-            if (existing.ContentHash != model.ContentHash)
-            {
-                existing.ContentHash = model.ContentHash;
-                await db.SaveChangesAsync();
-            }
-
-            return;
+            existing.FullString = model.FullString;
+            existing.ContentHash = model.ContentHash;
         }
 
-        db.Invocations.Add(model.ToEntity());
         await db.SaveChangesAsync();
     }
 
@@ -171,7 +158,12 @@ public sealed class InvocationRepositoryTests
 
     private static string Describe(InvocationEntity x)
     {
-        return string.Join('|', x.Id, x.MemberId, x.InvokedMemberId, x.FullString, x.Location, x.ContentHash);
+        return string.Join('|', x.Id, x.MemberId, x.InvokedMemberId, x.FullString, Position(x.Location), x.ContentHash);
+    }
+
+    private static (int, int, int, int) Position(Location x)
+    {
+        return (x.StartLineNumber, x.BodyStartPosition, x.EndLineNumber, x.BodyEndPosition);
     }
 
     private static async Task<TestMapDbContext> CreateDbAsync(SqliteConnection connection)

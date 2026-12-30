@@ -22,7 +22,6 @@ public class TestSmellRepository
                 x.MemberId == model.MemberId &&
                 x.ObjectId == model.ObjectId &&
                 x.SmellId == model.SmellId &&
-                x.FilePath == model.FilePath &&
                 x.Line == model.Line &&
                 x.Column == model.Column,
             cancellationToken);

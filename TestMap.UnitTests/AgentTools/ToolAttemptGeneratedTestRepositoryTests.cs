@@ -20,7 +20,7 @@ public sealed class ToolAttemptGeneratedTestRepositoryTests
     public async Task InsertAsync_Persists_ReturnsPositiveId()
     {
         // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (runId, candidateId) = await SeedExperimentGraphAsync(db);
@@ -44,7 +44,7 @@ public sealed class ToolAttemptGeneratedTestRepositoryTests
     public async Task InsertManyAsync_InsertsAllRows_SkipsEmpty()
     {
         // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (runId, candidateId) = await SeedExperimentGraphAsync(db);
@@ -79,7 +79,7 @@ public sealed class ToolAttemptGeneratedTestRepositoryTests
     public async Task InsertAsync_RoundTrips_MappingIdNullAndNonNull()
     {
         // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (runId, candidateId) = await SeedExperimentGraphAsync(db);

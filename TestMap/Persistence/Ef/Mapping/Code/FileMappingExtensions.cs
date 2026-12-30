@@ -11,8 +11,7 @@ public static class FileMappingExtensions
         {
             CSharpProjectId = model.AnalysisProjectId,
             FilePath = model.FilePath,
-            UsingStatements = model.UsingStatements,
-            ContentHash = model.ContentHash
+            UsingStatements = model.UsingStatements
         };
     }
 

@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Persistence.Ef.Entities.AgentTools;
+using TestMap.Persistence.Ef.Entities.Experiment;
+using TestMap.Persistence.Ef.Entities.Code;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.AgentTools;
 
@@ -24,5 +26,7 @@ public class ToolAttemptGeneratedTestEntityConfiguration
 
         builder.HasIndex(x => x.ToolAttemptId);
         builder.HasIndex(x => x.MemberId);
+        builder.Needs<MemberEntity>(nameof(ToolAttemptGeneratedTestEntity.MemberId));
+        builder.MayKnow<SourceTestMappingEntity>(nameof(ToolAttemptGeneratedTestEntity.MappingId));
     }
 }

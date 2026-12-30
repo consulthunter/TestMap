@@ -9,7 +9,9 @@ public static class MutationTestingReportMappingExtensions
     public static MutationTestingReportEntity ToEntity(this StrykerMutationResults model,
         int? testRunId,
         double mutationScore,
-        MutationTestingReportScope? scope)
+        MutationTestingReportScope? scope,
+        int? sourceProjectId,
+        int? testProjectId)
     {
         scope ??= MutationTestingReportScope.SolutionBaseline();
         return new MutationTestingReportEntity
@@ -19,8 +21,8 @@ public static class MutationTestingReportMappingExtensions
             ScopeKind = scope.ScopeKind,
             IsBaseline = scope.IsBaseline,
             ReportRole = scope.ReportRole,
-            SourceProjectPath = scope.SourceProjectPath,
-            TestProjectPath = scope.TestProjectPath,
+            SourceProjectId = sourceProjectId,
+            TestProjectId = testProjectId,
             TargetFramework = scope.TargetFramework,
             SchemaVersion = model.schemaVersion,
             ProjectRoot = model.projectRoot,

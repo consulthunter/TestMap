@@ -64,11 +64,18 @@ public sealed class MetricDrivenCandidateSelectionStrategy : ICandidateSelection
             .GroupBy(x => x.MemberId!.Value)
             .ToDictionary(x => x.Key, x => x.ToList());
 
-        var coverageGapsByMemberId = await _dbContext.CoverageGaps
-            .Where(x => memberIds.Contains(x.MemberId))
+        // The get and the set of a property each have their own gaps. One on the same line counts once.
+        var coverageGaps = await _dbContext.CoverageGaps
+            .Where(x => x.MemberCoverage!.MemberId != null)
+            .Select(x => new
+            {
+                MemberId = x.MemberCoverage!.MemberId!.Value, x.MemberCoverage.CoverageReportId, x.LineNumber, x.GapKind
+            })
+            .Distinct()
             .GroupBy(x => x.MemberId)
             .Select(x => new { MemberId = x.Key, Count = x.Count() })
-            .ToDictionaryAsync(x => x.MemberId, x => x.Count, cancellationToken);
+            .ToListAsync(cancellationToken);
+        var coverageGapsByMemberId = coverageGaps.ToDictionary(x => x.MemberId, x => x.Count);
 
         var directTestSignalsByMemberId = await GetDirectTestSignalsAsync(memberIds, cancellationToken);
         var totalMutants = await _dbContext.Mutants.CountAsync(x => x.MemberId != null, cancellationToken);
@@ -80,7 +87,7 @@ public sealed class MetricDrivenCandidateSelectionStrategy : ICandidateSelection
                   x.Status == "noCoverage" ||
                   x.Status == "nocoverage"),
             cancellationToken);
-        var totalCoverageGaps = await _dbContext.CoverageGaps.CountAsync(cancellationToken);
+        var totalCoverageGaps = coverageGaps.Sum(x => x.Count);
         var latestCoverageRows = latestCoverageByMemberId.Values.ToList();
         var poolLinesValid = Math.Max(1, latestCoverageRows.Sum(x => x.LinesValid));
         var poolBranchesValid = Math.Max(1, latestCoverageRows.Sum(x => x.BranchesValid));

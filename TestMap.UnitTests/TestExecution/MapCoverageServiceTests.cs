@@ -54,7 +54,7 @@ public sealed class MapCoverageServiceTests
     [Trait("Category", "Unit")]
     public async Task MapAsync_PersistsEveryRawObservationMapsConstructorsAndReconcilesOnRetry()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var seeded = await SeedWidgetAsync(db);
@@ -94,7 +94,7 @@ public sealed class MapCoverageServiceTests
         Assert.Equal(CoverageReportModel.CorrectedPolicyVersion, storedReport.MeasurementPolicyVersion);
 
         var gap = await db.CoverageGaps.SingleAsync();
-        Assert.Equal(seeded.StringConstructorId, gap.MemberId);
+        Assert.Equal(members.Single(x => x.MemberId == seeded.StringConstructorId).Id, gap.MemberCoverageId);
         Assert.Equal(15, gap.LineNumber);
     }
 
@@ -102,7 +102,7 @@ public sealed class MapCoverageServiceTests
     [Trait("Category", "Unit")]
     public async Task MapAsync_UnresolvedConstructorTie_IsPersistedAsAmbiguousWithoutGap()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var seeded = await SeedWidgetAsync(db);
@@ -110,6 +110,7 @@ public sealed class MapCoverageServiceTests
         {
             ObjectEntityId = seeded.ObjectId,
             Name = ".ctor",
+            Signature = "Widget(string other)",
             Kind = "constructor",
             FullString = "Widget(string other)",
             Location = new Location(14, 0, 16, 0),
@@ -159,7 +160,7 @@ public sealed class MapCoverageServiceTests
     [Trait("Category", "Unit")]
     public async Task MapAsync_InterruptedAfterRawSave_LeavesAuditablePendingRows()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         await SeedWidgetAsync(db);
@@ -204,7 +205,7 @@ public sealed class MapCoverageServiceTests
     [Trait("Category", "Unit")]
     public async Task MapAsync_ClassOutcomes_DistinguishUnsupportedUnmatchedAndAmbiguous()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var seeded = await SeedWidgetAsync(db);
@@ -212,13 +213,13 @@ public sealed class MapCoverageServiceTests
         {
             CSharpProjectId = 1,
             FilePath = "C:/fixture/src/Orphan.cs",
-            ContentHash = "orphan-file"
         });
         db.Objects.Add(new ObjectEntity
         {
-            FileId = (await db.Files.SingleAsync(x => x.ContentHash == "widget-file")).Id,
+            FileId = (await db.Files.SingleAsync(x => x.FilePath == "C:/fixture/src/Widget.cs")).Id,
             Namespace = "Fixture.Project",
             Name = "Widget",
+            Signature = "another",
             Kind = "class",
             FullString = "class Widget",
             Location = new Location(0, 0, 50, 0)
@@ -257,7 +258,7 @@ public sealed class MapCoverageServiceTests
     [Trait("Category", "Unit")]
     public async Task MapAsync_ImpossibleObjectCounters_ArePersistedAsUnsupported()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         await SeedWidgetAsync(db);
@@ -293,10 +294,10 @@ public sealed class MapCoverageServiceTests
     [Trait("Category", "Unit")]
     public async Task MapAsync_TypesThatShareANameInOneFile_GetTheirOwnCoverage()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
-        db.Files.Add(new FileEntity { Id = 1, CSharpProjectId = 1, FilePath = "C:/fixture/src/Types.cs", ContentHash = "f" });
+        db.Files.Add(new FileEntity { Id = 1, CSharpProjectId = 1, FilePath = "C:/fixture/src/Types.cs" });
         (string Id, int Start)[] types =
             [("T:N.Result", 0), ("T:N.Result`1", 10), ("T:N.Order.Line", 21), ("T:N.Invoice.Line", 31), ("T:N.Line", 40)];
         foreach (var (id, start) in types)
@@ -352,6 +353,35 @@ public sealed class MapCoverageServiceTests
         return db;
     }
 
+    /// <summary>The report names the get and the set of a property on their own. Neither replaces the other's gaps.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task MapAsync_GetAndSetOfAProperty_KeepTheirOwnGaps()
+    {
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var seeded = await SeedWidgetAsync(db);
+        var property = NewMember(seeded.ObjectId, "Size", "property", "int Size { get; set; }", 40, 42, "size");
+        db.Members.Add(property);
+        await db.SaveChangesAsync();
+        var report = CreateCoverageReport("run-property");
+        report.Packages[0].Classes[0].Methods =
+        [
+            NewCoverageMember("get_Size", "System.Int32()", 42, 0),
+            NewCoverageMember("set_Size", "System.Void(System.Int32)", 43, 0)
+        ];
+
+        await CreateService(db).MapAsync(report);
+
+        var gaps = await db.CoverageGaps
+            .Where(x => x.MemberCoverage!.MemberId == property.Id)
+            .OrderBy(x => x.LineNumber)
+            .Select(x => new { x.LineNumber, x.MemberCoverage!.Name })
+            .ToListAsync();
+        Assert.Equal(["42 get_Size", "43 set_Size"], gaps.Select(x => $"{x.LineNumber} {x.Name}"));
+    }
+
     private static MapCoverageService CreateService(TestMapDbContext db)
     {
         var context = new ProjectContext(new ProjectModel { DbId = 7 });
@@ -370,7 +400,6 @@ public sealed class MapCoverageServiceTests
         {
             CSharpProjectId = 1,
             FilePath = "C:/fixture/src/Widget.cs",
-            ContentHash = "widget-file"
         };
         db.Files.Add(file);
         await db.SaveChangesAsync();
@@ -406,6 +435,7 @@ public sealed class MapCoverageServiceTests
     {
         ObjectEntityId = objectId,
         Name = name,
+        Signature = fullString,
         Kind = kind,
         FullString = fullString,
         Location = new Location(startLine, 0, endLine, 0),

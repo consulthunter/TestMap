@@ -62,8 +62,8 @@ public sealed class AttemptMetricComparisonService(TestMapDbContext dbContext)
             select new CoverageObservation(
                 coverage.LineRate,
                 report.ScopeKind,
-                report.SourceProjectPath,
-                report.TestProjectPath,
+                report.SourceProjectId,
+                report.TestProjectId,
                 report.TargetFramework)
         ).FirstOrDefaultAsync(cancellationToken);
     }
@@ -87,8 +87,8 @@ public sealed class AttemptMetricComparisonService(TestMapDbContext dbContext)
             .Select(x => new MutationObservation(
                 x.MutationScore,
                 x.ScopeKind,
-                x.SourceProjectPath,
-                x.TestProjectPath,
+                x.SourceProjectId,
+                x.TestProjectId,
                 x.TargetFramework))
             .FirstOrDefaultAsync(cancellationToken);
     }
@@ -102,21 +102,20 @@ public sealed class AttemptMetricComparisonService(TestMapDbContext dbContext)
 
     private static bool SameScope(MutationObservation before, MutationObservation after) =>
         string.Equals(before.ScopeKind, after.ScopeKind, StringComparison.OrdinalIgnoreCase) &&
-        SamePath(before.SourceProjectPath, after.SourceProjectPath) &&
-        SamePath(before.TestProjectPath, after.TestProjectPath) &&
+        SameProject(before.ScopeKind, before.SourceProjectId, after.SourceProjectId) &&
+        SameProject(before.ScopeKind, before.TestProjectId, after.TestProjectId) &&
         string.Equals(before.TargetFramework, after.TargetFramework, StringComparison.OrdinalIgnoreCase);
 
     private static bool SameScope(CoverageObservation before, CoverageObservation after) =>
         string.Equals(before.ScopeKind, after.ScopeKind, StringComparison.OrdinalIgnoreCase) &&
-        SamePath(before.SourceProjectPath, after.SourceProjectPath) &&
-        SamePath(before.TestProjectPath, after.TestProjectPath) &&
+        SameProject(before.ScopeKind, before.SourceProjectId, after.SourceProjectId) &&
+        SameProject(before.ScopeKind, before.TestProjectId, after.TestProjectId) &&
         string.Equals(before.TargetFramework, after.TargetFramework, StringComparison.OrdinalIgnoreCase);
 
-    private static bool SamePath(string left, string right)
+    /// <summary>Only a report of the whole solution has no project. For another one, unknown isn't the same as unknown.</summary>
+    private static bool SameProject(string scopeKind, int? before, int? after)
     {
-        if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right))
-            return string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
-        return string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase);
+        return before == after && (before != null || scopeKind.Equals("Solution", StringComparison.OrdinalIgnoreCase));
     }
 
     private static string PairStatus<T>(T? before, T? after) where T : class =>
@@ -139,15 +138,15 @@ public sealed class AttemptMetricComparisonService(TestMapDbContext dbContext)
     private sealed record MutationObservation(
         double Score,
         string ScopeKind,
-        string SourceProjectPath,
-        string TestProjectPath,
+        int? SourceProjectId,
+        int? TestProjectId,
         string TargetFramework);
 
     private sealed record CoverageObservation(
         double LineRate,
         string ScopeKind,
-        string SourceProjectPath,
-        string TestProjectPath,
+        int? SourceProjectId,
+        int? TestProjectId,
         string TargetFramework);
 }
 

@@ -5,6 +5,7 @@ using TestMap.Models.MutationTesting;
 using TestMap.Models.Results;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
 using TestMap.Persistence.Ef.Mappings;
+using TestMap.Persistence.Ef.Repositories.Code;
 
 namespace TestMap.Persistence.Ef.Repositories.MutationTesting;
 
@@ -24,13 +25,15 @@ public class MutationTestingReportRepository
         MutationTestingReportScope? scope = null)
     {
         scope ??= MutationTestingReportScope.SolutionBaseline();
+        var sourceProjectId = await _context.FindProjectIdAsync(scope.SourceProjectPath);
+        var testProjectId = await _context.FindProjectIdAsync(scope.TestProjectPath);
         var existing = await _context.MutationTestingReports.FirstOrDefaultAsync(x =>
             x.TestRunId == testRunId &&
             x.ExperimentRunId == scope.ExperimentRunId &&
             x.ScopeKind == scope.ScopeKind &&
             x.ReportRole == scope.ReportRole &&
-            x.SourceProjectPath == scope.SourceProjectPath &&
-            x.TestProjectPath == scope.TestProjectPath &&
+            x.SourceProjectId == sourceProjectId &&
+            x.TestProjectId == testProjectId &&
             x.TargetFramework == scope.TargetFramework &&
             x.SchemaVersion == model.schemaVersion &&
             x.ProjectRoot == model.projectRoot);
@@ -45,8 +48,6 @@ public class MutationTestingReportRepository
                 existing.ScopeKind = scope.ScopeKind;
                 existing.IsBaseline = scope.IsBaseline;
                 existing.ReportRole = scope.ReportRole;
-                existing.SourceProjectPath = scope.SourceProjectPath;
-                existing.TestProjectPath = scope.TestProjectPath;
                 existing.TargetFramework = scope.TargetFramework;
                 existing.ReportPath = model.SavedReportPath;
                 await _context.SaveChangesAsync();
@@ -56,7 +57,7 @@ public class MutationTestingReportRepository
             return existing.Id;
         }
 
-        var entity = model.ToEntity(testRunId, mutationScore, scope);
+        var entity = model.ToEntity(testRunId, mutationScore, scope, sourceProjectId, testProjectId);
         _context.MutationTestingReports.Add(entity);
         await _context.SaveChangesAsync();
         await PersistMutantsAsync(entity.Id, model);
@@ -76,8 +77,6 @@ public class MutationTestingReportRepository
                entity.ScopeKind != scope.ScopeKind ||
                entity.IsBaseline != scope.IsBaseline ||
                entity.ReportRole != scope.ReportRole ||
-               entity.SourceProjectPath != scope.SourceProjectPath ||
-               entity.TestProjectPath != scope.TestProjectPath ||
                entity.TargetFramework != scope.TargetFramework ||
                entity.ReportPath != model.SavedReportPath ||
                entity.SchemaVersion != model.schemaVersion ||
@@ -162,7 +161,7 @@ public class MutationTestingReportRepository
             MutationTestingReportId = reportId,
             MemberId = memberId,
             StrykerMutantId = mutant.id ?? string.Empty,
-            FilePath = filePath,
+            FilePath = InRepository(filePath, projectRoot),
             MutatorName = mutant.mutatorName ?? string.Empty,
             OriginalCode = originalCode,
             Replacement = mutant.replacement ?? string.Empty,
@@ -257,6 +256,13 @@ public class MutationTestingReportRepository
             Math.Max(0, (location?.start?.column ?? 1) - 1),
             Math.Max(0, (location?.end?.line ?? 1) - 1),
             Math.Max(0, (location?.end?.column ?? 1) - 1));
+    }
+
+    /// <summary>Stryker may name a file from the folder of its project. The database has it from the top of the repository.</summary>
+    private static string InRepository(string path, string projectRoot)
+    {
+        var isWhole = path.StartsWith('/') || Path.IsPathFullyQualified(path) || (path.Length > 1 && path[1] == ':');
+        return isWhole || string.IsNullOrWhiteSpace(projectRoot) ? path : $"{projectRoot.TrimEnd('/', '\\')}/{path}";
     }
 
     private static string NormalizePath(string path, string projectRoot)

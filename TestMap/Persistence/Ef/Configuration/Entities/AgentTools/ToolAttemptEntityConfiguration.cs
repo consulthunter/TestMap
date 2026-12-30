@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Persistence.Ef.Entities.AgentTools;
+using TestMap.Persistence.Ef.Entities.Testing;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.AgentTools;
 
@@ -82,6 +83,9 @@ public class ToolAttemptEntityConfiguration : IEntityTypeConfiguration<ToolAttem
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(x => x.CandidateMethodId);
+        builder.HasIndex(x => new { x.MatrixWorkItemId, x.AttemptNumber }).IsUnique();
         builder.HasIndex(x => new { x.ExperimentRunId, x.ToolId });
+        builder.Needs<TestRunEntity>(
+            nameof(ToolAttemptEntity.TargetedBaselineId), nameof(ToolAttemptEntity.PostAttemptTestRunId));
     }
 }

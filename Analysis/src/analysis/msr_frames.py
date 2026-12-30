@@ -27,7 +27,7 @@ from typing import Iterator, Optional
 
 import pandas as pd
 
-from analysis.db import link_columns
+from analysis.db import _has_column, link_columns, metric_entity
 from analysis.files import glob_paths
 
 
@@ -145,8 +145,10 @@ def load_files(conn: sqlite3.Connection) -> pd.DataFrame:
     """Return the file table, referenced by ``file_id`` from the entity spine."""
     if not _has_table(conn, "files"):
         return pd.DataFrame()
-    return _query(conn, """
-        SELECT id AS file_id, csharp_project_id, file_path, content_hash
+    # Version 4 has no hash of a file: the commit says what it holds.
+    content_hash = "content_hash" if _has_column(conn, "files", "content_hash") else "NULL AS content_hash"
+    return _query(conn, f"""
+        SELECT id AS file_id, csharp_project_id, file_path, {content_hash}
         FROM files
     """)
 
@@ -202,10 +204,11 @@ def load_entities(conn: sqlite3.Connection) -> pd.DataFrame:
 def load_code_metrics(conn: sqlite3.Connection) -> pd.DataFrame:
     if not _has_table(conn, "code_metrics"):
         return pd.DataFrame()
-    return _query(conn, """
+    kind, entity = metric_entity(conn, "code_metrics")
+    return _query(conn, f"""
         SELECT id AS observation_id,
-               entity_type AS entity_kind,
-               entity_id,
+               {kind} AS entity_kind,
+               {entity} AS entity_id,
                maintainability_index,
                cyclomatic_complexity,
                class_coupling,
@@ -219,19 +222,23 @@ def load_code_metrics(conn: sqlite3.Connection) -> pd.DataFrame:
 def load_test_smells(conn: sqlite3.Connection) -> pd.DataFrame:
     if not _has_table(conn, "test_smells"):
         return pd.DataFrame()
-    return _query(conn, """
+    # Version 4 doesn't repeat the file: it is the one of the smell's type.
+    file_path = ("s.file_path" if _has_column(conn, "test_smells", "file_path") else """(
+                   SELECT f.file_path FROM objects o JOIN files f ON f.id = o.file_id
+                   WHERE o.id = COALESCE(s.object_id, (SELECT m.object_id FROM members m WHERE m.id = s.member_id)))""")
+    return _query(conn, f"""
         SELECT id AS observation_id,
                member_id,
                object_id,
                smell_id,
                smell_name,
-               file_path AS claimed_file_path,
+               {file_path} AS claimed_file_path,
                line      AS claimed_line,
                column    AS claimed_column,
                containing_type_name,
                test_method_name,
                LENGTH(message) AS message_chars
-        FROM test_smells
+        FROM test_smells s
     """)
 
 
@@ -446,9 +453,8 @@ def load_raw_mutant_locations(conn: sqlite3.Connection) -> pd.DataFrame:
 def load_test_results(conn: sqlite3.Connection) -> pd.DataFrame:
     """Return one row per executed test.
 
-    ``method_id`` is NOT NULL but carries 0 when the runner's test name could not
-    be resolved to a member, so an unattributed result is a zero rather than a
-    null. ``duration`` is a .NET TimeSpan string and is converted to seconds.
+    ``method_id`` is empty when the runner's test name could not be resolved to a
+    member. A version 3 database has 0 there. ``duration`` is a .NET TimeSpan string and is converted to seconds.
     """
     if not _has_table(conn, "test_results"):
         return pd.DataFrame()

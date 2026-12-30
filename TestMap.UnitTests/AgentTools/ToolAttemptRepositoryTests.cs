@@ -23,7 +23,7 @@ public sealed class ToolAttemptRepositoryTests
     public async Task InsertAsync_PersistsAttempt_ReturnsPositiveId()
     {
         // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new ToolAttemptRepository(db);
@@ -45,7 +45,7 @@ public sealed class ToolAttemptRepositoryTests
     public async Task InsertAsync_RoundTripsDomainFields()
     {
         // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new ToolAttemptRepository(db);
@@ -71,7 +71,7 @@ public sealed class ToolAttemptRepositoryTests
     [Trait("Category", "Unit")]
     public async Task InsertAndRead_PreservesUsageClassificationAndDerivedTotal()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new ToolAttemptRepository(db);
@@ -102,7 +102,7 @@ public sealed class ToolAttemptRepositoryTests
     public async Task UpdateStatusAsync_ChangesStatus_OtherFieldsUnchanged()
     {
         // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new ToolAttemptRepository(db);
@@ -129,7 +129,7 @@ public sealed class ToolAttemptRepositoryTests
     public async Task UpdateAsync_PersistsAllChanges()
     {
         // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new ToolAttemptRepository(db);

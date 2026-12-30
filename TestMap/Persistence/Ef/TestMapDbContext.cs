@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using TestMap.Persistence.Ef.Entities;
 using TestMap.Persistence.Ef.Entities.AgentTools;
 using TestMap.Persistence.Ef.Entities.Code;
@@ -6,19 +7,31 @@ using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
 using TestMap.Persistence.Ef.Entities.Testing;
+using TestMap.Persistence.Ef.Paths;
 
 namespace TestMap.Persistence.Ef;
 
 public class TestMapDbContext : DbContext
 {
     public TestMapDbContext(DbContextOptions<TestMapDbContext> options)
-        : base(options)
+        : this(options, new RepositoryPaths(null))
     {
     }
+
+    /// <param name="paths">Changes the paths of the code into the ones of the database.</param>
+    public TestMapDbContext(DbContextOptions<TestMapDbContext> options, RepositoryPaths paths)
+        : base(options)
+    {
+        Paths = paths;
+    }
+
+    public RepositoryPaths Paths { get; }
 
     public DbSet<ProjectEntity> Projects => Set<ProjectEntity>();
     public DbSet<CodeMetricEntity> CodeMetrics => Set<CodeMetricEntity>();
     public DbSet<CSharpProjectEntity> CSharpProjects => Set<CSharpProjectEntity>();
+    public DbSet<SolutionProjectEntity> SolutionProjects => Set<SolutionProjectEntity>();
+    public DbSet<ProjectReferenceEntity> ProjectReferences => Set<ProjectReferenceEntity>();
     public DbSet<CSharpSolutionEntity> CSharpSolutions => Set<CSharpSolutionEntity>();
     public DbSet<FileEntity> Files => Set<FileEntity>();
     public DbSet<InvocationEntity> Invocations => Set<InvocationEntity>();
@@ -54,5 +67,11 @@ public class TestMapDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(TestMapDbContext).Assembly);
+        RepositoryPathModel.Apply(modelBuilder, Paths);
+    }
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    {
+        optionsBuilder.ReplaceService<IModelCacheKeyFactory, RepositoryModelCacheKeyFactory>();
     }
 }

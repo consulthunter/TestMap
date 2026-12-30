@@ -475,7 +475,7 @@ public class ExperimentAnalysisService : IExperimentAnalysisService
         if (!memberId.HasValue) return string.Empty;
 
         var metric = await _dbContext.CodeMetrics
-            .Where(x => x.EntityType == "member" && x.EntityId == memberId.Value)
+            .Where(x => x.MemberId == memberId.Value)
             .OrderByDescending(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);
 

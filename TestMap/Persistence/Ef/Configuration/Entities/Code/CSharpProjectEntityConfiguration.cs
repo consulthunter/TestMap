@@ -31,6 +31,8 @@ public class CSharpProjectEntityConfiguration : IEntityTypeConfiguration<CSharpP
                 v => JsonSerializer.Deserialize<ProjectBuildMetadataModel>(v, (JsonSerializerOptions?)null) ??
                      new ProjectBuildMetadataModel())
             .IsRequired();
-        builder.Property(x => x.ContentHash).HasColumnName("content_hash");
+        builder.Property(x => x.IsTestProject).HasColumnName("is_test_project").IsRequired();
+        builder.BelongsTo<CSharpSolutionEntity>(nameof(CSharpProjectEntity.SolutionId));
+        builder.HasIndex(x => x.FilePath).IsUnique();
     }
 }

@@ -96,6 +96,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
             ExperimentRunId = context.WorkItem.ExperimentRunId,
             MatrixWorkItemId = context.WorkItem.Id,
             CandidateMethodId = context.Candidate.Id,
+            AttemptNumber = context.AttemptNumber,
             TargetedBaselineId = context.TargetedBaselineId,
             ToolId = tool.Id,
             ImageKey = tool.Family,

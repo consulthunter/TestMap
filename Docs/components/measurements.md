@@ -81,7 +81,8 @@ Constructors match only constructors. `get_` and `set_` methods match their prop
 - **Branches** come from the `(covered/total)` in the file, or else from its list of conditions. When neither can
   be read, the branch numbers are empty and the line numbers stay.
 - **Coverage gaps**, the lines and branches that no test reaches, are stored only for matched methods. So a method
-  without gaps is fully covered only if its own row is `Mapped` in a usable report.
+  without gaps is fully covered only if its own row is `Mapped` in a usable report. The `get` and the `set` of a property
+  have their own gaps. Together they are those of the property, and a line that both miss counts once.
 
 ### Who uses them
 
@@ -291,6 +292,7 @@ Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and 
 | `tests-2` | `tests-1` | yes, for which methods are tests. No for `found-tests`: inner test classes with one name in different outer classes counted as one |
 | any version 4 database with `objects.signature` | one without it | not opened. Types that shared a name in one file had one row, with the text, metrics and coverage of either |
 | `roslyn-source-test-trace-v2` | links of an earlier version | no. A call through an interface was linked to every class that implements it, and counted as a direct one |
+| `selection-4` | `selection-3` | yes, except for a property. The lines without coverage of its `get` and its `set` both count now, and before only those of the one that the report named last. So its place among the chosen methods and the lines that a prompt names can differ |
 | `selection-3` | `selection-2` | no, for which methods are chosen and which example a prompt shows. A config of an earlier version that still has `ContextMappingMode` works. The setting is ignored |
 | `tests-1` | results without a `tests-` version | no, for which methods are tests, their framework, and which methods can be chosen. Before it, tests were found by a list of names in the configuration |
 | `collect-tests` from `environment-3` on | `collect-tests` before it | no, for tests, coverage and mutation. They run on another .NET version, without a network and in another image. The `image` answer in `environment_records` says which |

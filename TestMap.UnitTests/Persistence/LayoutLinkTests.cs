@@ -1,0 +1,254 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using TestMap.Models.Code;
+using TestMap.Persistence.Ef;
+using TestMap.Persistence.Ef.Entities.Code;
+using TestMap.Persistence.Ef.Entities.Coverage;
+using TestMap.Persistence.Ef.Entities.Experiment;
+using TestMap.Persistence.Ef.Entities.MutationTesting;
+using TestMap.Persistence.Ef.Entities.Testing;
+
+namespace TestMap.UnitTests.Persistence;
+
+/// <summary>What the layout refuses, and what goes when something is deleted. The layout is the one of the migration.</summary>
+[Trait("Category", "Unit")]
+public sealed class LayoutLinkTests : IAsyncLifetime
+{
+    private const int Type = 1, Method = 10, Test = 20, Report = 1, Run = 1, Item = 1, Candidate = 1;
+
+    /// <summary>It means one of two tables until #119.</summary>
+    private const string WithoutLink = "members.origin_attempt_id";
+
+    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private TestMapDbContext _db = null!;
+
+    public async Task InitializeAsync()
+    {
+        await _connection.OpenAsync();
+        _db = new TestMapDbContext(new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(_connection).Options);
+        await _db.Database.MigrateAsync();
+        await SeedAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _db.DisposeAsync();
+        await _connection.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task EveryColumnWithAnId_HasALinkAndAnIndex()
+    {
+        var withoutLink = new List<string>();
+        var withoutIndex = new List<string>();
+        foreach (var table in await ReadAsync("SELECT name FROM sqlite_master WHERE type = 'table'"))
+        {
+            var links = await ReadAsync($"SELECT \"from\" FROM pragma_foreign_key_list('{table}')");
+            var indexed = await ReadAsync(
+                $"SELECT c.name FROM pragma_index_list('{table}') i, pragma_index_info(i.name) c WHERE c.seqno = 0");
+            foreach (var column in await ReadAsync(
+                         $"SELECT name FROM pragma_table_info('{table}') WHERE name LIKE '%\\_id' ESCAPE '\\' AND type = 'INTEGER'"))
+            {
+                if (!links.Contains(column)) withoutLink.Add($"{table}.{column}");
+                else if (!indexed.Contains(column)) withoutIndex.Add($"{table}.{column}");
+            }
+        }
+
+        Assert.Equal([WithoutLink], withoutLink);
+        Assert.Empty(withoutIndex);
+    }
+
+    public static TheoryData<string, object, string> Refused => new()
+    {
+        { "a method in a type that doesn't exist", Member(99, 99, "M"), "FOREIGN KEY" },
+        { "a mutant of a missing method", Mutant(99, 99), "FOREIGN KEY" },
+        { "a test result for method 0", Result("x", 0), "FOREIGN KEY" },
+        { "the same test result twice in a run", Result("a", Test), "UNIQUE" },
+        { "the same attempt twice", Attempt(99), "UNIQUE" },
+        { "the same file twice", new FileEntity { CSharpProjectId = 1, FilePath = "src/A.cs" }, "UNIQUE" },
+        {
+            "the same type twice",
+            new ObjectEntity { FileId = 1, Name = "Again", Kind = "class", Signature = "T:A" }, "UNIQUE"
+        },
+        { "the same method twice", Member(99, Type, "M:A.M"), "UNIQUE" },
+        { "the same call twice", Call(Method), "UNIQUE" },
+        { "the same call without a target twice", Call(null), "UNIQUE" },
+        { "the metrics of a method twice", new CodeMetricEntity { MemberId = Method }, "UNIQUE" },
+        { "metrics of nothing", new CodeMetricEntity(), "CHECK" },
+        { "metrics of a type and a method", new CodeMetricEntity { ObjectId = Type, MemberId = Test }, "CHECK" }
+    };
+
+    [Theory]
+    [MemberData(nameof(Refused))]
+    public async Task Add_WhatCannotBe_IsRefused(string what, object row, string constraint)
+    {
+        _db.Add(row);
+
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => _db.SaveChangesAsync());
+
+        Assert.True(error.InnerException!.Message.Contains(constraint), $"{what}: {error.InnerException.Message}");
+    }
+
+    /// <summary>What differs in one part of the key is another row.</summary>
+    [Fact]
+    public async Task Add_WhatOnlyLooksTheSame_IsSaved()
+    {
+        var repeated = Result("a", Test);
+        repeated.RepeatNumber = 1;
+        var otherFramework = Result("a", Test);
+        otherFramework.TargetFramework = "net8.0";
+        var ofAnAttempt = Member(99, Type, "M:A.M");
+        ofAnAttempt.OriginKind = MemberOrigin.ToolAttempt;
+        ofAnAttempt.OriginAttemptId = 7;
+        var withoutItem = Attempt(98);
+        withoutItem.ExperimentMatrixWorkItemId = null;
+        _db.AddRange(repeated, otherFramework, ofAnAttempt, withoutItem, Call(Test));
+
+        await _db.SaveChangesAsync();
+
+        Assert.Empty(await ReadAsync("SELECT \"table\" FROM pragma_foreign_key_check"));
+    }
+
+    [Fact]
+    public async Task DeleteReport_LeavesNothingBehind()
+    {
+        await _db.CoverageReports.Where(x => x.Id == Report).ExecuteDeleteAsync();
+        await _db.MutationTestingReports.Where(x => x.Id == Report).ExecuteDeleteAsync();
+
+        foreach (var table in new[] { "object_coverages", "member_coverages", "coverage_gaps", "mutants" })
+            Assert.Equal(["0"], await ReadAsync($"SELECT CAST(COUNT(*) AS TEXT) FROM {table}"));
+    }
+
+    [Fact]
+    public async Task DeleteMethodOfAStudy_IsRefused()
+    {
+        var error = await Assert.ThrowsAsync<SqliteException>(() =>
+            _db.Members.Where(x => x.Id == Method).ExecuteDeleteAsync());
+
+        Assert.Contains("FOREIGN KEY", error.Message);
+    }
+
+    [Fact]
+    public async Task DeleteMethod_LeavesItsMeasurementsWithoutOne()
+    {
+        _db.Add(Mutant(2, Test));
+        await _db.SaveChangesAsync();
+
+        await _db.Members.Where(x => x.Id == Test).ExecuteDeleteAsync();
+
+        _db.ChangeTracker.Clear();
+        Assert.Null((await _db.TestResults.SingleAsync()).MethodId);
+        Assert.Null((await _db.Mutants.SingleAsync(x => x.Id == 2)).MemberId);
+        Assert.Empty(await _db.SourceTestMappings.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Mutant_FindsItsMethodCoverageAndResultsByIds()
+    {
+        var rows = await ReadAsync("""
+            SELECT member.name || '|' || coverage.line_rate || '|' || gap.line_number || '|' || result.outcome || '|' || project.file_path
+            FROM mutants mutant
+            JOIN members member ON member.id = mutant.member_id
+            JOIN member_coverages coverage ON coverage.member_id = member.id
+            JOIN coverage_gaps gap ON gap.member_coverage_id = coverage.id
+            JOIN source_test_mappings link ON link.source_member_id = member.id
+            JOIN test_results result ON result.method_id = link.test_member_id
+            JOIN csharp_projects project ON project.id = result.test_project_id
+            """);
+
+        Assert.Equal(["M:A.M|0.5|4|Passed|tests/T.csproj"], rows);
+    }
+
+    private async Task SeedAsync()
+    {
+        _db.AddRange(
+            new CSharpSolutionEntity { Id = 1, FilePath = "a.sln" },
+            new CSharpProjectEntity { Id = 1, SolutionId = 1, FilePath = "src/A.csproj" },
+            new CSharpProjectEntity { Id = 2, SolutionId = 1, FilePath = "tests/T.csproj", IsTestProject = true });
+        await _db.SaveChangesAsync();
+        _db.AddRange(
+            new FileEntity { Id = 1, CSharpProjectId = 1, FilePath = "src/A.cs" },
+            new FileEntity { Id = 2, CSharpProjectId = 2, FilePath = "tests/T.cs" });
+        await _db.SaveChangesAsync();
+        _db.AddRange(
+            new ObjectEntity { Id = Type, FileId = 1, Name = "A", Kind = "class", Signature = "T:A" },
+            new ObjectEntity { Id = 2, FileId = 2, Name = "T", Kind = "class", Signature = "T:T" });
+        await _db.SaveChangesAsync();
+        _db.AddRange(Member(Method, Type, "M:A.M"), Member(Test, 2, "M:T.X"));
+        await _db.SaveChangesAsync();
+        _db.AddRange(
+            Call(Method), Call(null), new CodeMetricEntity { MemberId = Method },
+            new SourceTestMappingEntity { Id = 1, SourceMemberId = Method, TestMemberId = Test, ResolverVersion = "1" },
+            new TestRunEntity { Id = Run, RunId = "run" },
+            new ExperimentRunEntity { Id = 1 });
+        await _db.SaveChangesAsync();
+        _db.AddRange(
+            Result("a", Test),
+            new CoverageReportEntity { Id = Report, TestRunId = Run, RunId = "run" },
+            new MutationTestingReportEntity { Id = Report, TestRunId = Run },
+            new CandidateMethodEntity { Id = Candidate, ExperimentRunId = 1, SourceMemberId = Method });
+        await _db.SaveChangesAsync();
+        _db.AddRange(
+            new ObjectCoverageEntity { Id = 1, CoverageReportId = Report, ObjectId = Type, SourceOrdinal = 0 },
+            Mutant(1, Method),
+            new ExperimentMatrixWorkItemEntity
+                { Id = Item, ExperimentRunId = 1, CandidateMethodId = Candidate, MemberId = Method, StableKey = "k" });
+        await _db.SaveChangesAsync();
+        _db.AddRange(
+            new MemberCoverageEntity
+            {
+                Id = 1, CoverageReportId = Report, ObjectCoverageId = 1, MemberId = Method, SourceOrdinal = 0,
+                LineRate = 0.5
+            },
+            Attempt(1));
+        await _db.SaveChangesAsync();
+        _db.Add(new CoverageGapEntity { MemberCoverageId = 1, LineNumber = 4, GapKind = "UncoveredLine" });
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+    }
+
+    private static MemberEntity Member(int id, int type, string signature)
+    {
+        return new MemberEntity { Id = id, ObjectEntityId = type, Name = signature, Kind = "method", Signature = signature };
+    }
+
+    private static InvocationEntity Call(int? target)
+    {
+        return new InvocationEntity
+            { MemberId = Test, InvokedMemberId = target, FullString = "a.M()", Location = new Location(3, 0, 3, 5) };
+    }
+
+    private static TestResultEntity Result(string testId, int method)
+    {
+        return new TestResultEntity
+        {
+            TestRunId = Run, MethodId = method, TestProjectId = 2, TestAssembly = "T.dll", TargetFramework = "net10.0",
+            TestId = testId, ResultFile = "a.trx", TestName = "T.X", Outcome = "Passed"
+        };
+    }
+
+    private static MutantEntity Mutant(int id, int method)
+    {
+        return new MutantEntity
+        {
+            Id = id, MutationTestingReportId = Report, MemberId = method, StrykerMutantId = id.ToString(),
+            FilePath = "src/A.cs", ContentHash = id.ToString()
+        };
+    }
+
+    private static GenerationAttemptEntity Attempt(int id)
+    {
+        return new GenerationAttemptEntity
+            { Id = id, CandidateMethodId = Candidate, ExperimentMatrixWorkItemId = Item, AttemptNumber = 1 };
+    }
+
+    private async Task<List<string>> ReadAsync(string sql)
+    {
+        await using var command = _connection.CreateCommand();
+        command.CommandText = sql;
+        await using var reader = await command.ExecuteReaderAsync();
+        var values = new List<string>();
+        while (await reader.ReadAsync()) values.Add(reader.GetString(0));
+        return values;
+    }
+}

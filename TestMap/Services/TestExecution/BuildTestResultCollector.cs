@@ -129,9 +129,9 @@ public sealed class BuildTestResultCollector
     }
 
     /// <summary>Compares the tests that were found in the code with the ones that gave a result.</summary>
-    public Task CheckFoundTestsAsync(string runId)
+    public Task CheckFoundTestsAsync(int testRunId)
     {
-        return _foundTestsCheck.SaveAsync(runId);
+        return _foundTestsCheck.SaveAsync(testRunId);
     }
 
     public Task LinkCoverageReportAsync(int testRunId, CoverageReportModel? coverageReport)

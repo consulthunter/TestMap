@@ -23,7 +23,7 @@ public sealed class TestExecutionRepositoryTests
     [Trait("Category", "Unit")]
     public async Task InsertAsync_PersistsExecution_ReturnsPositiveId()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new TestExecutionRepository(db);
@@ -42,7 +42,7 @@ public sealed class TestExecutionRepositoryTests
     [Trait("Category", "Unit")]
     public async Task GetByAttemptIdAsync_ReturnsMatchingExecution()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new TestExecutionRepository(db);

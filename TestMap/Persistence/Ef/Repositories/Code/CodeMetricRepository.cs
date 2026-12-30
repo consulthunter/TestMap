@@ -23,7 +23,7 @@ public class CodeMetricRepository
     public async Task<int> InsertOrUpdateAsync(CodeMetricsModel model)
     {
         var existing = await _context.CodeMetrics.FirstOrDefaultAsync(x =>
-            x.EntityId == model.EntityId && x.EntityType == model.EntityType);
+            x.ObjectId == model.ObjectId && x.MemberId == model.MemberId);
 
         if (existing != null)
         {
@@ -41,9 +41,7 @@ public class CodeMetricRepository
             return existing.Id;
         }
 
-        var entityId = model.EntityId;
-        var entityType = model.EntityType;
-        var entity = model.ToEntity(entityId, entityType);
+        var entity = model.ToEntity();
         _context.CodeMetrics.Add(entity);
         await _context.SaveChangesAsync();
         return entity.Id;

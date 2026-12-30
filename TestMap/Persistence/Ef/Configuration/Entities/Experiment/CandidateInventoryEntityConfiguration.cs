@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Persistence.Ef.Entities.Experiment;
+using TestMap.Persistence.Ef.Entities.Testing;
+using TestMap.Persistence.Ef.Entities.Code;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.Experiment;
 
@@ -32,7 +34,7 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(x => x.RecommendedAction).HasColumnName("recommended_action");
         builder.Property(x => x.TestStateReason).HasColumnName("test_state_reason");
         builder.Property(x => x.SelectionTime).HasColumnName("selection_time").IsRequired();
-        builder.Property(x => x.BaselineRunId).HasColumnName("baseline_run_id");
+        builder.Property(x => x.BaselineTestRunId).HasColumnName("baseline_test_run_id");
         builder.Property(x => x.ContextEvidenceKind).HasColumnName("context_evidence_kind");
         builder.Property(x => x.ContextEvidenceSummary).HasColumnName("context_evidence_summary");
         builder.Property(x => x.AccessPathStrategy).HasColumnName("access_path_strategy");
@@ -47,5 +49,8 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
             .WithMany()
             .HasForeignKey(x => x.SourceTestMappingId)
             .OnDelete(DeleteBehavior.SetNull);
+        builder.Needs<MemberEntity>(
+            nameof(CandidateInventoryEntity.SourceMemberId), nameof(CandidateInventoryEntity.ExistingTestMemberId));
+        builder.Needs<TestRunEntity>(nameof(CandidateInventoryEntity.BaselineTestRunId));
     }
 }

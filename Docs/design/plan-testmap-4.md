@@ -319,7 +319,7 @@ rows, and another 53 columns hold an id that nothing checks.** Of the 34 tables,
 - **Types told apart** ([#115](https://github.com/consulthunter/testmap/issues/115)), built. `Result` and `Result<T>` in one
   file shared a row, and so did inner classes with one name. Now a type is saved and looked up by the compiler's id.
   Metrics, coverage, test results and the list of tests that ran go to the right one of them.
-- **Links and doubles** ([#116](https://github.com/consulthunter/testmap/issues/116)). Every id is a checked link,
+- **Links and doubles** ([#116](https://github.com/consulthunter/testmap/issues/116)), built. Every id is a checked link,
   unknown is empty, and a second row for the same thing is refused. From a mutant to its method, coverage and test
   results, a query uses ids only. Paths start at the top of the repository.
 - **Rows that stay** ([#117](https://github.com/consulthunter/testmap/issues/117)). A row without an attempt is never

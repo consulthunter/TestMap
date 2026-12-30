@@ -5,12 +5,12 @@ namespace TestMap.Persistence.Ef.Mapping.Code;
 
 public static class CodeMetricMappingExtensions
 {
-    public static CodeMetricEntity ToEntity(this CodeMetricsModel model, int entityId, string entityType)
+    public static CodeMetricEntity ToEntity(this CodeMetricsModel model)
     {
         return new CodeMetricEntity
         {
-            EntityId = entityId,
-            EntityType = entityType,
+            ObjectId = model.ObjectId,
+            MemberId = model.MemberId,
             MaintainabilityIndex = model.MaintainabilityIndex,
             CyclomaticComplexity = model.CyclomaticComplexity,
             ClassCoupling = model.ClassCoupling,

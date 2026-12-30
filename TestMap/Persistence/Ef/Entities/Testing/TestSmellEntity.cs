@@ -8,7 +8,6 @@ public class TestSmellEntity
     public string SmellId { get; set; } = string.Empty;
     public string SmellName { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
-    public string FilePath { get; set; } = string.Empty;
     public int? Line { get; set; }
     public int? Column { get; set; }
     public string ContainingTypeName { get; set; } = string.Empty;

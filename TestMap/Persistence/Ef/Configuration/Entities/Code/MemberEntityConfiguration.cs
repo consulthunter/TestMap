@@ -58,7 +58,12 @@ public class MemberEntityConfiguration : IEntityTypeConfiguration<MemberEntity>
         builder.Property(x => x.Signature).HasColumnName("signature").HasDefaultValue(string.Empty).IsRequired();
         builder.Property(x => x.OriginKind).HasColumnName("origin_kind").HasDefaultValue(MemberOrigin.Baseline).IsRequired();
         builder.Property(x => x.OriginAttemptId).HasColumnName("origin_attempt_id");
-        builder.HasIndex(x => new { x.ObjectEntityId, x.Signature, x.OriginKind, x.OriginAttemptId });
+        builder.HasIndex(x => new { x.ObjectEntityId, x.Signature, x.OriginKind, x.OriginAttemptId }).IsUnique();
         builder.HasIndex(x => x.Name);
+        builder.BelongsTo<ObjectEntity>(nameof(MemberEntity.ObjectEntityId));
+        // SQLite takes two empty values for different ones, so the repository's own rows need an index of their own.
+        builder.HasIndex(x => new { x.ObjectEntityId, x.Signature }, "IX_members_object_id_signature_baseline")
+            .IsUnique()
+            .HasFilter("origin_kind = 'Baseline'");
     }
 }

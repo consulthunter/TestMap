@@ -174,7 +174,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
     public async Task MeasureAsync_SuccessfulRun_UpdatesAttemptAndReturnsMeasured()
     {
         // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = new TestMapDbContext(
             new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).Options);
@@ -225,7 +225,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
     {
         var db = new TestMapDbContext(
             new DbContextOptionsBuilder<TestMapDbContext>()
-                .UseSqlite(new SqliteConnection("Data Source=:memory:"))
+                .UseSqlite(new SqliteConnection(TestDatabase.WithoutParents))
                 .Options);
         await db.Database.EnsureCreatedAsync();
         return db;

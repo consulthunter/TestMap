@@ -32,8 +32,8 @@ public class CoverageReportEntity
     public string ScopeKind { get; set; } = "Solution";
     public string ReportRole { get; set; } = TestMap.Models.Testing.TestReportRole.RepositoryBaseline;
     public int? ExperimentRunId { get; set; }
-    public string SourceProjectPath { get; set; } = string.Empty;
-    public string TestProjectPath { get; set; } = string.Empty;
+    public int? SourceProjectId { get; set; }
+    public int? TestProjectId { get; set; }
     public string TargetFramework { get; set; } = string.Empty;
 
     public virtual TestMap.Persistence.Ef.Entities.Testing.TestRunEntity? TestRun { get; set; }

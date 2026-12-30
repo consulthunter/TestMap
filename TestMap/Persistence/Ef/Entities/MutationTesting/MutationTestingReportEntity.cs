@@ -8,8 +8,8 @@ public class MutationTestingReportEntity
     public string ScopeKind { get; set; } = "Solution";
     public bool IsBaseline { get; set; }
     public string ReportRole { get; set; } = TestMap.Models.Testing.TestReportRole.RepositoryBaseline;
-    public string SourceProjectPath { get; set; } = string.Empty;
-    public string TestProjectPath { get; set; } = string.Empty;
+    public int? SourceProjectId { get; set; }
+    public int? TestProjectId { get; set; }
     public string TargetFramework { get; set; } = string.Empty;
     public string SchemaVersion { get; set; } = string.Empty;
     public string ProjectRoot { get; set; } = string.Empty;

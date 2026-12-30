@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Models.Coverage;
 using TestMap.Persistence.Ef.Entities.Coverage;
+using TestMap.Persistence.Ef.Entities.Experiment;
+using TestMap.Persistence.Ef.Entities.Code;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.Coverage;
 
@@ -43,19 +45,22 @@ public class CoverageReportEntityConfiguration : IEntityTypeConfiguration<Covera
         builder.Property(x => x.ReportRole).HasColumnName("report_role")
             .HasDefaultValue(TestMap.Models.Testing.TestReportRole.RepositoryBaseline).IsRequired();
         builder.Property(x => x.ExperimentRunId).HasColumnName("experiment_run_id");
-        builder.Property(x => x.SourceProjectPath).HasColumnName("source_project_path").HasDefaultValue(string.Empty).IsRequired();
-        builder.Property(x => x.TestProjectPath).HasColumnName("test_project_path").HasDefaultValue(string.Empty).IsRequired();
+        builder.Property(x => x.SourceProjectId).HasColumnName("source_project_id");
+        builder.Property(x => x.TestProjectId).HasColumnName("test_project_id");
         builder.Property(x => x.TargetFramework).HasColumnName("target_framework").HasDefaultValue(string.Empty).IsRequired();
 
         builder.HasOne(x => x.TestRun)
             .WithMany(x => x.CoverageReports)
             .HasForeignKey(x => x.TestRunId)
-            .OnDelete(DeleteBehavior.SetNull);
+            .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(x => x.TestRunId);
         builder.HasIndex(x => new { x.ReportRole, x.ScopeKind });
         builder.HasIndex(x => x.RunId)
             .IsUnique()
             .HasFilter("run_id <> ''");
+        builder.BelongsTo<ExperimentRunEntity>(nameof(CoverageReportEntity.ExperimentRunId));
+        builder.MayKnow<CSharpProjectEntity>(
+            nameof(CoverageReportEntity.SourceProjectId), nameof(CoverageReportEntity.TestProjectId));
     }
 }

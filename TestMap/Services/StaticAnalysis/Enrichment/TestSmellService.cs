@@ -193,7 +193,6 @@ public class TestSmellService : ITestSmellService
             SmellId = finding.SmellId,
             SmellName = finding.SmellName,
             Message = finding.Message,
-            FilePath = finding.FileLocation.FilePath,
             Line = finding.FileLocation.Line,
             Column = finding.FileLocation.Column,
             ContainingTypeName = finding.TestMethod?.ContainingTypeName ?? string.Empty,
@@ -254,7 +253,6 @@ public class TestSmellService : ITestSmellService
             entity.MemberId,
             entity.ObjectId,
             entity.SmellId,
-            entity.FilePath,
             entity.Line,
             entity.Column);
     }
@@ -265,7 +263,6 @@ public class TestSmellService : ITestSmellService
             model.MemberId,
             model.ObjectId,
             model.SmellId,
-            model.FilePath,
             model.Line,
             model.Column);
     }
@@ -281,7 +278,6 @@ public class TestSmellService : ITestSmellService
         int? memberId,
         int? objectId,
         string smellId,
-        string filePath,
         int? line,
         int? column)
     {
@@ -289,8 +285,7 @@ public class TestSmellService : ITestSmellService
             "|",
             memberId?.ToString() ?? string.Empty,
             objectId?.ToString() ?? string.Empty,
-            smellId,
-            filePath);
+            smellId);
     }
 
     private sealed record MemberCandidate(

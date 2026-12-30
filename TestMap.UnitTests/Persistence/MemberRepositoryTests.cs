@@ -11,7 +11,7 @@ public sealed class MemberRepositoryTests
     [Fact]
     public async Task InsertOrUpdateAsync_BaselineBodyChange_UpdatesStableMemberInPlace()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repository = new MemberRepository(db);
@@ -27,7 +27,7 @@ public sealed class MemberRepositoryTests
     [Fact]
     public async Task InsertOrUpdateAsync_AttemptAnalysis_DoesNotRewriteBaseline()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repository = new MemberRepository(db);

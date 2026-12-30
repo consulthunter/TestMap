@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TestMap.App;
 using TestMap.Execution.Steps;
 using TestMap.Persistence.Ef;
+using TestMap.Persistence.Ef.Paths;
 using TestMap.Persistence.Ef.Repositories;
 using TestMap.Persistence.Ef.Repositories.Code;
 using TestMap.Persistence.Ef.Repositories.Coverage;
@@ -199,13 +200,13 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ProjectRepository>();
         services.AddScoped<CSharpSolutionRepository>();
         services.AddScoped<CSharpProjectRepository>();
+        services.AddScoped<ProjectStructureRepository>();
         services.AddScoped<FileRepository>();
         services.AddScoped<ObjectRepository>();
         services.AddScoped<MemberRepository>();
         services.AddScoped<InvocationRepository>();
         services.AddScoped<CodeMetricRepository>();
         services.AddScoped<CoverageReportRepository>();
-        services.AddScoped<CoverageGapRepository>();
         services.AddScoped<ObjectCoverageRepository>();
         services.AddScoped<MemberCoverageRepository>();
         services.AddScoped<MutationTestingReportRepository>();
@@ -318,6 +319,7 @@ public static class ServiceCollectionExtensions
         this IServiceCollection services,
         ProjectContext context)
     {
+        services.AddSingleton(new RepositoryPaths(context.Project.DirectoryPath));
         services.AddDbContext<TestMapDbContext>((sp, options) =>
         {
             var dbPath = context.Project.DatabasePath;

@@ -54,6 +54,7 @@ public class ObjectEntityConfiguration : IEntityTypeConfiguration<ObjectEntity>
         });
         builder.Property(x => x.Signature).HasColumnName("signature").HasDefaultValue(string.Empty).IsRequired();
 
-        builder.HasIndex(x => new { x.FileId, x.Signature });
+        builder.HasIndex(x => new { x.FileId, x.Signature }).IsUnique();
+        builder.BelongsTo<FileEntity>(nameof(ObjectEntity.FileId));
     }
 }
