@@ -514,7 +514,7 @@ Each group has a version, which goes up when one of its rules decides differentl
 
 | Rules | Version |
 |---|---|
-| Finding tests | `tests-1` |
+| Finding tests | `tests-2` |
 | Environment | `environment-6` |
 | Choosing methods | `selection-2` |
 | Results | `outcome-2` |

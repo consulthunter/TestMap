@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using TestMap.App;
 using TestMap.Models.Results;
 using TestMap.Persistence.Ef;
+using TestMap.Services.StaticAnalysis;
 
 namespace TestMap.Services.TestExecution.Collection;
 
@@ -90,8 +91,8 @@ public class CollectTestResultsService(ProjectContext context, TestMapDbContext 
                 select new TestMemberRow(
                     member.Id,
                     member.Name,
-                    obj.Namespace,
-                    obj.Name))
+                    TypeId.MetadataName(obj.Signature, obj.Namespace, obj.Name),
+                    TypeId.FullName(obj.Signature, obj.Namespace, obj.Name)))
             .ToListAsync();
 
         return new TestMemberIndex(rows);
@@ -158,9 +159,8 @@ public class CollectTestResultsService(ProjectContext context, TestMapDbContext 
 
             foreach (var row in rows)
             {
-                var qualifiedClassName = BuildQualifiedClassName(row.Namespace, row.ClassName);
-                AddUnique(_byQualifiedName, $"{qualifiedClassName}.{row.MethodName}", row.MemberId);
-                AddUnique(_byClassAndMethod, $"{NormalizeClassName(qualifiedClassName)}.{row.MethodName}", row.MemberId);
+                AddUnique(_byQualifiedName, $"{row.ClassName}.{row.MethodName}", row.MemberId);
+                AddUnique(_byClassAndMethod, $"{row.ClassNameWithoutArity}.{row.MethodName}", row.MemberId);
                 AddUnique(_byMethodName, row.MethodName, row.MemberId);
             }
         }
@@ -195,18 +195,13 @@ public class CollectTestResultsService(ProjectContext context, TestMapDbContext 
             map[key] = memberId;
         }
 
-        private static string BuildQualifiedClassName(string ns, string className)
-        {
-            return string.IsNullOrWhiteSpace(ns) ? className : $"{ns}.{className}";
-        }
-
         private static string NormalizeClassName(string className)
         {
             return className.Replace('+', '.').Trim();
         }
     }
 
-    private sealed record TestMemberRow(int MemberId, string MethodName, string Namespace, string ClassName);
+    private sealed record TestMemberRow(int MemberId, string MethodName, string ClassName, string ClassNameWithoutArity);
 
     private sealed record TestMethodIdentity(string ClassName, string MethodName);
 }

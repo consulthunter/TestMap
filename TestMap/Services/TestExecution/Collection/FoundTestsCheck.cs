@@ -7,6 +7,7 @@ using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Testing;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Rules;
+using TestMap.Services.StaticAnalysis;
 using TestMap.Services.TestExecution.Images;
 using TestMap.Services.TestExecution.Plan;
 
@@ -71,7 +72,7 @@ public sealed class FoundTestsCheck(
                 join file in database.Files.AsNoTracking() on type.FileId equals file.Id
                 join project in database.CSharpProjects.AsNoTracking() on file.CSharpProjectId equals project.Id
                 where type.Kind == "class" || type.Kind == "record"
-                select new { type.Id, type.Namespace, type.Name, type.Modifiers, type.FullString, project.FilePath, project.BuildMetadata })
+                select new { type.Id, type.Signature, type.Namespace, type.Name, type.Modifiers, type.FullString, project.FilePath, project.BuildMetadata })
             .ToListAsync(cancellationToken);
         var methods = (await (
                     from member in database.Members.AsNoTracking()
@@ -82,7 +83,7 @@ public sealed class FoundTestsCheck(
 
         return classes
             .Select(x => new AnalyzedClass(
-                x.Namespace,
+                TypeId.FullName(x.Signature, x.Namespace, x.Name),
                 x.Name,
                 x.Modifiers.Contains("abstract"),
                 ReadBases(x.FullString),

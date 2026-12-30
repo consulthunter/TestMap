@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using TestMap.Services.StaticAnalysis;
 using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.Services.TestGeneration.Editing;
@@ -63,7 +64,7 @@ public sealed class TestCodeEditService : ITestCodeEditService
         }
 
         var root = ParseRoot(context.TestFilePath);
-        var classNode = FindClass(root, context.TestClassName);
+        var classNode = TypeId.Find<ClassDeclarationSyntax>(root, context.TestClassId, context.TestClassName);
         if (classNode == null)
         {
             return Failure($"Target test class '{context.TestClassName}' was not found.");
@@ -86,7 +87,7 @@ public sealed class TestCodeEditService : ITestCodeEditService
             !TryParseMethod(replacementTestMethodCode, out var replacementMethod)) return false;
 
         var root = ParseRoot(context.TestFilePath);
-        var classNode = FindClass(root, context.TestClassName);
+        var classNode = TypeId.Find<ClassDeclarationSyntax>(root, context.TestClassId, context.TestClassName);
         if (classNode == null) return false;
 
         var existingMethod = classNode.Members
@@ -105,13 +106,6 @@ public sealed class TestCodeEditService : ITestCodeEditService
     {
         var sourceText = File.ReadAllText(filePath);
         return CSharpSyntaxTree.ParseText(sourceText).GetCompilationUnitRoot();
-    }
-
-    private static ClassDeclarationSyntax? FindClass(CompilationUnitSyntax root, string className)
-    {
-        return root.DescendantNodes()
-            .OfType<ClassDeclarationSyntax>()
-            .FirstOrDefault(c => c.Identifier.Text == className);
     }
 
     private static bool TryParseMethod(string testMethodCode, out MethodDeclarationSyntax? method)

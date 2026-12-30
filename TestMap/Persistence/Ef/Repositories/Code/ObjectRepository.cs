@@ -19,15 +19,16 @@ public class ObjectRepository
         return entities.Select(x => x.ToDomain()).ToList();
     }
 
+    /// <summary>A type has one row for each file that declares it. The name alone doesn't tell <c>Result</c> from <c>Result&lt;T&gt;</c>.</summary>
     public async Task<int> InsertOrUpdateAsync(ObjectModel model)
     {
-        var existing = await _context.Objects.FirstOrDefaultAsync(x => x.ContentHash == model.ContentHash);
+        var existing = await _context.Objects.FirstOrDefaultAsync(x =>
+            x.FileId == model.FileId && x.Signature == model.Signature);
 
         if (existing != null)
         {
             if (HasChanged(existing, model))
             {
-                existing.FileId = model.FileId;
                 existing.Namespace = model.Namespace;
                 existing.Name = model.Name;
                 existing.Kind = model.Kind;
@@ -37,7 +38,6 @@ public class ObjectRepository
                 existing.IsTestObject = model.IsTestObject;
                 existing.TestFramework = model.TestFramework;
                 existing.Location = model.Location;
-                existing.ContentHash = model.ContentHash;
                 await _context.SaveChangesAsync();
             }
 
@@ -45,7 +45,6 @@ public class ObjectRepository
         }
 
         var entity = model.ToEntity();
-        entity.ContentHash = model.ContentHash;
         _context.Objects.Add(entity);
         await _context.SaveChangesAsync();
         return entity.Id;
@@ -53,8 +52,7 @@ public class ObjectRepository
 
     private static bool HasChanged(Entities.Code.ObjectEntity entity, ObjectModel model)
     {
-        return entity.FileId != model.FileId ||
-               entity.Namespace != model.Namespace ||
+        return entity.Namespace != model.Namespace ||
                entity.Name != model.Name ||
                entity.Kind != model.Kind ||
                !entity.Attributes.SequenceEqual(model.Attributes) ||
@@ -65,7 +63,6 @@ public class ObjectRepository
                entity.Location.StartLineNumber != model.Location.StartLineNumber ||
                entity.Location.BodyStartPosition != model.Location.BodyStartPosition ||
                entity.Location.EndLineNumber != model.Location.EndLineNumber ||
-               entity.Location.BodyEndPosition != model.Location.BodyEndPosition ||
-               entity.ContentHash != model.ContentHash;
+               entity.Location.BodyEndPosition != model.Location.BodyEndPosition;
     }
 }

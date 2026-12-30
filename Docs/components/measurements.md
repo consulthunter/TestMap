@@ -232,6 +232,8 @@ Decided in `TestRules`, `ProjectRules` and `FoundTestRules`.
 | before `token-accounting-v1` | later token counts | no. The counts covered other parts |
 | one `strength-` version | another | no |
 | one version of a group in `rules_version` | another | no, for what that group decides |
+| `tests-2` | `tests-1` | yes, for which methods are tests. No for `found-tests`: inner test classes with one name in different outer classes counted as one |
+| any version 4 database with `objects.signature` | one without it | not opened. Types that shared a name in one file had one row, with the text, metrics and coverage of either |
 | `tests-1` | results without a `tests-` version | no, for which methods are tests, their framework, and which methods can be chosen. Before it, tests were found by a list of names in the configuration |
 | `collect-tests` from `environment-3` on | `collect-tests` before it | no, for tests, coverage and mutation. They run on another .NET version, without a network and in another image. The `image` answer in `environment_records` says which |
 | `experiment` from `environment-4` on | `experiment` before it | no, for the same reason. A resumed experiment stops instead of mixing them |

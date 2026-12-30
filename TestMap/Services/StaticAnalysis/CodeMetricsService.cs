@@ -48,7 +48,7 @@ public class CodeMetricsService : ICodeMetricsService
     {
         if (string.IsNullOrWhiteSpace(analysisSolution.FilePath) || !File.Exists(analysisSolution.FilePath))
         {
-            _context.Logger.Warning("Skipping code metrics. Solution file was not found: {SolutionFilePath}",
+            _context.Logger?.Warning("Skipping code metrics. Solution file was not found: {SolutionFilePath}",
                 analysisSolution.FilePath);
             return;
         }
@@ -76,7 +76,7 @@ public class CodeMetricsService : ICodeMetricsService
     {
         if (string.IsNullOrWhiteSpace(analysisProject.FilePath) || !File.Exists(analysisProject.FilePath))
         {
-            _context.Logger.Warning("Skipping code metrics. Project file was not found: {ProjectFilePath}",
+            _context.Logger?.Warning("Skipping code metrics. Project file was not found: {ProjectFilePath}",
                 analysisProject.FilePath);
             return;
         }
@@ -108,7 +108,7 @@ public class CodeMetricsService : ICodeMetricsService
 
         if (projectIds.Count == 0)
         {
-            _context.Logger.Warning(
+            _context.Logger?.Warning(
                 "Skipping code metrics persistence. No persisted project IDs were found for {TargetPath}", targetPath);
             return;
         }
@@ -198,14 +198,14 @@ public class CodeMetricsService : ICodeMetricsService
             AddSkippedSample(skippedSamples, metricResult, "entity");
         }
 
-        _context.Logger.Information(
+        _context.Logger?.Information(
             "Collected {PersistedCount} code metric rows for {ProjectFilePath}. Skipped {SkippedCount} unmatched metrics.",
             persistedCount,
             targetPath,
             skippedCount);
 
         foreach (var skippedSample in skippedSamples)
-            _context.Logger.Warning("Unmatched code metric sample: {SkippedMetric}", skippedSample);
+            _context.Logger?.Warning("Unmatched code metric sample: {SkippedMetric}", skippedSample);
 
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
@@ -235,6 +235,13 @@ public class CodeMetricsService : ICodeMetricsService
         objectModel = null!;
 
         if (!objectsByFile.TryGetValue(fileId, out var candidates) || metricResult.Location == null) return false;
+
+        var sameType = candidates.FirstOrDefault(candidate => candidate.Signature == metricResult.SymbolId);
+        if (sameType != null)
+        {
+            objectModel = sameType;
+            return true;
+        }
 
         var metricLine = ToZeroBasedLine(metricResult.Location.StartLine);
         var metricEndLine = ToZeroBasedLine(metricResult.Location.EndLine);
@@ -280,6 +287,10 @@ public class CodeMetricsService : ICodeMetricsService
         foreach (var containingObject in containingObjects)
         {
             if (!membersByObjectId.TryGetValue(containingObject.Id, out var members)) continue;
+
+            // An attempt's version of a method has the same id, so the lines still decide between versions.
+            var sameMember = members.Where(candidate => candidate.Signature == metricResult.SymbolId).ToList();
+            if (sameMember.Count > 0) members = sameMember;
 
             var match = members
                             .Where(candidate => Overlaps(candidate.Location, metricLine, metricEndLine))

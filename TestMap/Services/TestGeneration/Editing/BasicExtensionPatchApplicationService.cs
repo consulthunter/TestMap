@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using TestMap.Models.Generation;
+using TestMap.Services.StaticAnalysis;
 using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.Services.TestGeneration.Editing;
@@ -49,9 +50,7 @@ public sealed class BasicExtensionPatchApplicationService : IBasicExtensionPatch
         var root = CSharpSyntaxTree.ParseText(originalContents).GetCompilationUnitRoot();
 
         // Step 4 — find target class
-        var classNode = root.DescendantNodes()
-            .OfType<ClassDeclarationSyntax>()
-            .FirstOrDefault(c => c.Identifier.Text == context.TestClassName);
+        var classNode = TypeId.Find<ClassDeclarationSyntax>(root, context.TestClassId, context.TestClassName);
 
         if (classNode == null)
         {
@@ -138,9 +137,7 @@ public sealed class BasicExtensionPatchApplicationService : IBasicExtensionPatch
             : root;
 
         // Re-find class in the updated tree (using additions shift node identity).
-        var updatedClass = updatedRoot.DescendantNodes()
-            .OfType<ClassDeclarationSyntax>()
-            .First(c => c.Identifier.Text == context.TestClassName);
+        var updatedClass = TypeId.Find<ClassDeclarationSyntax>(updatedRoot, context.TestClassId, context.TestClassName)!;
 
         var membersToAdd = helperMethods
             .Cast<MemberDeclarationSyntax>()

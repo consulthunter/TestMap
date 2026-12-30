@@ -272,7 +272,8 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             kind: CSharpAnalysisRules.GetObjectKind(symbol),
             fullString: declaration.ToFullString().Trim(),
             isTestObject: tests.Any(x => x.IsTest),
-            testFramework: TestRules.FrameworkOfClass(tests));
+            testFramework: TestRules.FrameworkOfClass(tests),
+            signature: GetSymbolKey(symbol));
     }
 
     private static IEnumerable<PendingMember> CreateMembers(

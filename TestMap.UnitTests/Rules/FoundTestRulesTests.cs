@@ -11,7 +11,7 @@ public sealed class FoundTestRulesTests
     [Theory]
     [Trait("Category", "Unit")]
     [InlineData("N.ParserTests.Reads", "N", "ParserTests")]
-    [InlineData("N.Outer+ParserTests.Reads", "N", "ParserTests")]
+    [InlineData("N.Outer+ParserTests.Reads", "N.Outer", "ParserTests")]
     [InlineData("N.ParserTests<Int32>.Reads", "N", "ParserTests")]
     [InlineData("N.ParserTests`1[[System.Int32, System]].Reads", "N", "ParserTests")]
     [InlineData("ParserTests.Reads", "", "ParserTests")]
@@ -36,6 +36,20 @@ public sealed class FoundTestRulesTests
 
         Assert.Equal(1, comparison.RanAndFound);
         Assert.Empty(comparison.Differences);
+    }
+
+    /// <summary>Inner classes often share a name, such as one for each method that is tested.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Compare_InnerClassesThatShareAName_AreToldApartByTheirOuterClass()
+    {
+        var reader = Class("Empty", "N.ReaderTests", methods: Test("Throws"));
+        var writer = Class("Empty", "N.WriterTests", methods: Test("Throws"));
+
+        var comparison = FoundTestRules.Compare([Ran("N.WriterTests+Empty.Throws")], [reader, writer]);
+
+        var difference = Assert.Single(comparison.Differences);
+        Assert.Equal(("N.ReaderTests.Empty.Throws", reader.Methods[0].MemberId), (difference.Test, difference.MemberId!.Value));
     }
 
     [Fact]
@@ -151,6 +165,6 @@ public sealed class FoundTestRulesTests
         bool isInTestProject = true,
         params AnalyzedMethod[] methods)
     {
-        return new AnalyzedClass(ns, name, isAbstract, bases == null ? [] : [bases], project, isInTestProject, ["net8.0"], methods);
+        return new AnalyzedClass(ns.Length == 0 ? name : $"{ns}.{name}", name, isAbstract, bases == null ? [] : [bases], project, isInTestProject, ["net8.0"], methods);
     }
 }

@@ -119,6 +119,38 @@ public sealed class CollectTestResultsServiceTests : IDisposable
         Assert.Equal(memberId, result.MethodId);
     }
 
+    /// <summary>Results name the outer class, so a test in an inner class is found also when another has its name.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task CollectAsync_InnerClassesThatShareAName_FindTheirOwnTests()
+    {
+        var projectDirectory = CreateTemporaryDirectory();
+        var coverageDirectory = Directory.CreateDirectory(Path.Combine(projectDirectory, "coverage")).FullName;
+        string[] classes = ["Demo.ReaderTests+Empty", "Demo.WriterTests+Empty", "Demo.CaseTests`1", "Demo.CaseTests"];
+        await File.WriteAllTextAsync(
+            Path.Combine(coverageDirectory, "results.trx"),
+            $"""
+             <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+               <Results>
+                 {string.Concat(classes.Select((x, i) => $"<UnitTestResult testId=\"{i}\" testName=\"{x}\" outcome=\"Passed\" duration=\"00:00:01\" />"))}
+               </Results>
+               <TestDefinitions>
+                 {string.Concat(classes.Select((x, i) => $"<UnitTest id=\"{i}\"><TestMethod className=\"{x}\" name=\"Throws\" /></UnitTest>"))}
+               </TestDefinitions>
+             </TestRun>
+             """);
+        await using var db = CreateDbContext();
+        var expected = new List<int>();
+        foreach (var name in classes)
+            expected.Add(await SeedTestMemberAsync(
+                db, "Demo", name.Split('.', '+')[^1].Split('`')[0], "Throws", "T:" + name.Replace('+', '.')));
+
+        var (results, _) = await new CollectTestResultsService(CreateContext(projectDirectory), db)
+            .CollectAsync("run-1", "2026-04-28");
+
+        Assert.Equal(expected, results.Select(x => x.MethodId));
+    }
+
     public void Dispose()
     {
         foreach (var directory in Enumerable.Reverse(_directoriesToDelete))
@@ -164,7 +196,8 @@ public sealed class CollectTestResultsServiceTests : IDisposable
         TestMapDbContext db,
         string ns,
         string className,
-        string methodName)
+        string methodName,
+        string signature = "")
     {
         var file = new FileEntity
         {
@@ -178,6 +211,7 @@ public sealed class CollectTestResultsServiceTests : IDisposable
             FileId = file.Id,
             Namespace = ns,
             Name = className,
+            Signature = signature,
             Kind = "class",
             Location = new Location(1, 1, 10, 10),
             IsTestObject = true

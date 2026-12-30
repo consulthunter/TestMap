@@ -1190,8 +1190,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Namespace = "Source",
                 Name = "TargetService",
                 Kind = "class",
-                FullString = "namespace Source; public class TargetService { public int Target() => 1; }",
-                ContentHash = "source-object"
+                FullString = "namespace Source; public class TargetService { public int Target() => 1; }"
             },
             new ObjectEntity
             {
@@ -1202,8 +1201,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Kind = "class",
                 IsTestObject = true,
                 TestFramework = "xUnit",
-                FullString = "namespace Source.Tests; public class TargetServiceTests { [Fact] public void Target_InvokesProductionMethod() { new Source.TargetService().Target(); } }",
-                ContentHash = "test-object"
+                FullString = "namespace Source.Tests; public class TargetServiceTests { [Fact] public void Target_InvokesProductionMethod() { new Source.TargetService().Target(); } }"
             });
         db.Members.AddRange(
             new MemberEntity
@@ -1254,8 +1252,7 @@ public sealed class MethodSelectionServiceContextMappingTests
             Namespace = "Source",
             Name = "DirectService",
             Kind = "class",
-            FullString = "namespace Source; public class DirectService { public int DirectTarget() => 1; }",
-            ContentHash = "direct-source-object"
+            FullString = "namespace Source; public class DirectService { public int DirectTarget() => 1; }"
         });
         db.Members.Add(new MemberEntity
         {
@@ -1445,8 +1442,7 @@ public sealed class MethodSelectionServiceContextMappingTests
             Namespace = "Api",
             Name = "ApiEntrypoint",
             Kind = "class",
-            FullString = "namespace Api; public class ApiEntrypoint { public int CallCore() => new Source.TargetService().Target(); }",
-            ContentHash = "api-object"
+            FullString = "namespace Api; public class ApiEntrypoint { public int CallCore() => new Source.TargetService().Target(); }"
         });
         db.Members.Add(new MemberEntity
         {

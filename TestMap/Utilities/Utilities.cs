@@ -65,17 +65,6 @@ public static class Utilities
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
-    public static string ComputeObjectIdentityHash(int fileId, string @namespace, string name, string kind)
-    {
-        return ComputeSha256(
-            string.Join(
-                "|",
-                fileId,
-                NormalizeIdentityPart(@namespace),
-                NormalizeIdentityPart(name),
-                NormalizeIdentityPart(kind)));
-    }
-
     /// <summary>
     /// Identifies a member by where it is declared, what it is called, its signature, and its
     /// body.

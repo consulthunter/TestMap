@@ -6,6 +6,7 @@ using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Mappings;
 using TestMap.Persistence.Ef.Repositories.Code;
 using TestMap.Persistence.Ef.Repositories.Coverage;
+using TestMap.Services.StaticAnalysis;
 
 namespace TestMap.Services.TestExecution.Mapping;
 
@@ -462,9 +463,7 @@ public class MapCoverageService(
 
     private static string BuildQualifiedObjectName(Models.Code.ObjectModel model)
     {
-        return string.IsNullOrWhiteSpace(model.Namespace)
-            ? model.Name
-            : $"{model.Namespace}.{model.Name}";
+        return TypeId.FullName(model.Signature, model.Namespace, model.Name);
     }
 
     private static bool TryMatchByFilePath(
@@ -587,10 +586,22 @@ public class MapCoverageService(
             .OrderByDescending(x => x.Score)
             .ThenByDescending(x => x.Candidate.Id)
             .ToList();
-        var bestScore = scored[0].Score;
-        return scored.Count(x => x.Score == bestScore) > 1
-            ? new ObjectMatch(null, true)
-            : new ObjectMatch(scored[0].Candidate, false);
+        var best = scored.TakeWhile(x => x.Score == scored[0].Score).Select(x => x.Candidate).ToList();
+        if (best.Count == 1) return new ObjectMatch(best[0], false);
+
+        // Types of one file can share their name, such as Result and Result<T>. The report's name doesn't tell them
+        // apart: a collector writes Result<T> also for a generic method of Result. The lines do.
+        var byLine = best.Select(x => x.FileId).Distinct().Count() == 1
+            ? best.Where(x => HoldsEveryLine(x, objectCoverage)).ToList()
+            : [];
+        return byLine.Count == 1 ? new ObjectMatch(byLine[0], false) : new ObjectMatch(null, true);
+    }
+
+    private static bool HoldsEveryLine(Models.Code.ObjectModel type, ObjectCoverageModel coverage)
+    {
+        var lines = coverage.Lines.Concat(coverage.Methods.SelectMany(x => x.Lines)).ToList();
+        return lines.Count > 0 && lines.All(line =>
+            line.Number > type.Location.StartLineNumber && line.Number <= type.Location.EndLineNumber + 1);
     }
 
     private static int ScoreObjectCandidate(

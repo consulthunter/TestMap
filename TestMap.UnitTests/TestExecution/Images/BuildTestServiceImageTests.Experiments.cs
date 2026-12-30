@@ -373,7 +373,7 @@ public sealed partial class BuildTestServiceImageTests
         _db.Objects.Add(new ObjectEntity
         {
             FileId = file.Id, Namespace = "N", Name = "Widget", Kind = "class", FullString = "class Widget",
-            Location = new Location(0, 0, 50, 0), ContentHash = "o"
+            Location = new Location(0, 0, 50, 0)
         });
         await _db.SaveChangesAsync();
     }

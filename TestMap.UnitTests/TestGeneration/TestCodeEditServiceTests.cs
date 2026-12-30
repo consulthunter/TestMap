@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using TestMap.Models.Experiment;
+using TestMap.Models.Generation;
 using TestMap.Services.TestGeneration.Editing;
 using TestMap.Services.TestGeneration.TargetSelection;
 
@@ -97,7 +98,38 @@ public sealed class TestCodeEditServiceTests
         }
     }
 
-    private static CandidateMethodContext CreateContext(string testFilePath)
+    /// <summary>Both ways of writing a test into a file take the class that was chosen, not the first with its name.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void InnerTestClassesThatShareAName_TestGoesIntoTheChosenOne()
+    {
+        var folder = Directory.CreateTempSubdirectory("testmap-edit-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "Tests.cs");
+            File.WriteAllText(path, """
+                namespace Demo.Tests;
+                public class ReaderTests { public class CalculatorTests { } }
+                public class WriterTests { public class CalculatorTests { } }
+                """);
+            var context = CreateContext(path, "T:Demo.Tests.WriterTests.CalculatorTests");
+
+            Assert.True(new TestCodeEditService().AppendTestMethod(context, "public void Appended() { }"));
+            Assert.True(new BasicExtensionPatchApplicationService().Apply(
+                context, new BasicExtensionPatch { UsingsToAdd = ["System"], TestMethod = "public void Patched() { }" }).Success);
+
+            var methods = CSharpSyntaxTree.ParseText(File.ReadAllText(path)).GetRoot()
+                .DescendantNodes().OfType<MethodDeclarationSyntax>()
+                .Select(x => $"{((ClassDeclarationSyntax)x.Parent!.Parent!).Identifier.Text}.{x.Identifier.Text}");
+            Assert.Equal(["WriterTests.Appended", "WriterTests.Patched"], methods);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    private static CandidateMethodContext CreateContext(string testFilePath, string testClassId = "")
     {
         return new CandidateMethodContext
         {
@@ -113,6 +145,7 @@ public sealed class TestCodeEditServiceTests
             ContainingClass = "Calculator",
             TestNamespace = "Demo.Tests",
             TestClassName = "CalculatorTests",
+            TestClassId = testClassId,
             TestFilePath = testFilePath,
             SourceFilePath = "Calculator.cs",
             SourceLocation = new CandidateSourceLocation

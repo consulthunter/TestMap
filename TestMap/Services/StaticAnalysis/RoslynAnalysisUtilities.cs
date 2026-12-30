@@ -78,7 +78,8 @@ internal static class RoslynAnalysisUtilities
 
     /// <summary>
     /// Whether the declaration sits inside the type the member row names. A row with no recorded
-    /// type name carries no constraint to apply, so it matches anything.
+    /// type name carries no constraint to apply, so it matches anything. The compiler's id also tells apart
+    /// types that share their name.
     /// </summary>
     private static bool DeclaringTypeMatches(SyntaxNode node, RoslynMemberSymbolRow member)
     {
@@ -86,7 +87,8 @@ internal static class RoslynAnalysisUtilities
 
         var declaringType = node.Ancestors().OfType<BaseTypeDeclarationSyntax>().FirstOrDefault();
         return declaringType != null &&
-               declaringType.Identifier.Text == member.ObjectName;
+               declaringType.Identifier.Text == member.ObjectName &&
+               (member.ObjectSignature.Length == 0 || TypeId.Of(declaringType) == member.ObjectSignature);
     }
 
     public static MemberDeclarationSyntax? TryGetTargetDeclaration(

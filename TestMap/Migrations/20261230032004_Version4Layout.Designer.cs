@@ -11,7 +11,7 @@ using TestMap.Persistence.Ef;
 namespace TestMap.Migrations
 {
     [DbContext(typeof(TestMapDbContext))]
-    [Migration("20261230020626_Version4Layout")]
+    [Migration("20261230032004_Version4Layout")]
     partial class Version4Layout
     {
         /// <inheritdoc />
@@ -608,11 +608,6 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("attributes");
 
-                    b.Property<string>("ContentHash")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("content_hash");
-
                     b.Property<int>("FileId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("file_id");
@@ -646,6 +641,13 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("namespace");
 
+                    b.Property<string>("Signature")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("")
+                        .HasColumnName("signature");
+
                     b.Property<string>("TestFramework")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -653,7 +655,7 @@ namespace TestMap.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("FileId");
+                    b.HasIndex("FileId", "Signature");
 
                     b.ToTable("objects", (string)null);
                 });
