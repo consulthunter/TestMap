@@ -25,5 +25,6 @@ public class CoverageGapEntityConfiguration : IEntityTypeConfiguration<CoverageG
 
         builder.HasIndex(x => new { x.CoverageReportId, x.MemberId, x.LineNumber, x.GapKind })
             .IsUnique();
+        builder.HasIndex(x => new { x.MemberId, x.CoverageReportId });
     }
 }

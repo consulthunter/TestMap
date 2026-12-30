@@ -26,7 +26,6 @@ public class SourceTestMappingTraceStepEntityConfiguration : IEntityTypeConfigur
             .HasForeignKey(x => x.SourceTestMappingId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasIndex(x => x.SourceTestMappingId);
         builder.HasIndex(x => new { x.SourceTestMappingId, x.StepIndex }).IsUnique();
         builder.HasIndex(x => new { x.FromMemberId, x.ToMemberId });
     }

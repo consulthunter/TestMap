@@ -28,5 +28,6 @@ public class TestResultEntityConfiguration : IEntityTypeConfiguration<TestResult
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(x => x.TestRunId);
+        builder.HasIndex(x => new { x.MethodId, x.TestRunId });
     }
 }

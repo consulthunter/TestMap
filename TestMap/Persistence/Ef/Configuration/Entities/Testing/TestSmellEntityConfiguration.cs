@@ -27,7 +27,6 @@ public class TestSmellEntityConfiguration : IEntityTypeConfiguration<TestSmellEn
         builder.Property(x => x.AnalyzedAtUtc).HasColumnName("analyzed_at_utc").IsRequired();
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
 
-        builder.HasIndex(x => x.ProjectId);
         builder.HasIndex(x => x.MemberId);
         builder.HasIndex(x => x.ObjectId);
         builder.HasIndex(x => x.SmellId);

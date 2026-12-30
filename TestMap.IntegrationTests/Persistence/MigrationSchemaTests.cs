@@ -78,6 +78,60 @@ public sealed class MigrationSchemaTests
         });
     }
 
+    /// <summary>What is looked up for each method or report has an index, and SQLite uses it.</summary>
+    [Theory]
+    [InlineData("invocations", "member_id = 1", "IX_invocations_member_id")]
+    [InlineData("invocations", "invoked_member_id = 1", "IX_invocations_invoked_member_id_member_id")]
+    [InlineData("member_coverages", "member_id = 1", "IX_member_coverages_member_id_coverage_report_id")]
+    [InlineData("member_coverages", "coverage_report_id = 1", "IX_member_coverages_coverage_report_id")]
+    [InlineData("mutants", "member_id = 1", "IX_mutants_member_id_mutation_testing_report_id")]
+    [InlineData("coverage_gaps", "member_id = 1", "IX_coverage_gaps_member_id_coverage_report_id")]
+    [InlineData("test_results", "method_id = 1", "IX_test_results_method_id_test_run_id")]
+    [InlineData("members", "name = 'A'", "IX_members_name")]
+    [InlineData("objects", "file_id = 1", "IX_objects_file_id")]
+    [InlineData("files", "csharp_project_id = 1", "IX_files_csharp_project_id")]
+    [InlineData("candidate_inventory", "project_id = 1", "IX_candidate_inventory_project_id_selection_strategy_")]
+    [InlineData("candidate_inventory", "project_id = 1 AND selection_strategy = 'A'", "IX_candidate_inventory_project_id_selection_strategy_")]
+    [InlineData("source_test_mappings", "project_id = 1", "IX_source_test_mappings_project_id_source_member_id_")]
+    [InlineData("source_test_mapping_trace_steps", "source_test_mapping_id = 1", "IX_source_test_mapping_trace_steps_source_test_mapping_id_step_index")]
+    [InlineData("test_smells", "project_id = 1", "IX_test_smells_project_id_member_id_")]
+    [InlineData("tool_attempts", "experiment_run_id = 1", "IX_tool_attempts_experiment_run_id_tool_id")]
+    public async Task MigrateAsync_IndexesWhatIsLookedUp(string table, string condition, string index)
+    {
+        await WithTempDatabaseAsync(async (db, _) =>
+        {
+            await db.Database.MigrateAsync();
+
+            var connection = db.Database.GetDbConnection();
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"EXPLAIN QUERY PLAN SELECT * FROM {table} WHERE {condition}";
+            await using var reader = await command.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            Assert.Contains($"USING INDEX {index}", reader.GetString(3));
+        });
+    }
+
+    /// <summary>An index whose columns are the first ones of a longer index only costs time and space.</summary>
+    [Fact]
+    public async Task MigrateAsync_HasNoIndexThatALongerOneReplaces()
+    {
+        await WithTempDatabaseAsync(async (db, _) =>
+        {
+            await db.Database.MigrateAsync();
+
+            foreach (var table in db.Model.GetEntityTypes())
+            {
+                var indexes = table.GetIndexes().ToList();
+                foreach (var index in indexes.Where(x => !x.IsUnique))
+                    Assert.DoesNotContain(indexes, other =>
+                        other != index && other.Properties.Count > index.Properties.Count &&
+                        other.GetFilter() == null &&
+                        other.Properties.Take(index.Properties.Count).SequenceEqual(index.Properties));
+            }
+        });
+    }
+
     [Fact]
     public async Task MigrateAsync_CreatesAnalysisOriginsReportRolesAndCoverageScope()
     {

@@ -40,5 +40,7 @@ public class MemberCoverageEntityConfiguration : IEntityTypeConfiguration<Member
         builder.HasIndex(x => new { x.ObjectCoverageId, x.SourceOrdinal })
             .IsUnique()
             .HasFilter("object_coverage_id IS NOT NULL AND source_ordinal >= 0");
+        builder.HasIndex(x => new { x.MemberId, x.CoverageReportId });
+        builder.HasIndex(x => x.CoverageReportId);
     }
 }

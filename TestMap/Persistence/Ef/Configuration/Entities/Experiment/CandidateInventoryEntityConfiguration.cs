@@ -46,8 +46,6 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(x => x.TraceJson).HasColumnName("trace_json");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
 
-        builder.HasIndex(x => x.ProjectId);
-        builder.HasIndex(x => new { x.ProjectId, x.SelectionStrategy });
         builder.HasIndex(x => new { x.ProjectId, x.SelectionStrategy, x.IsExperimentEligible });
         builder.HasIndex(x => new { x.ProjectId, x.SelectionStrategy, x.ContextEvidenceKind });
         builder.HasIndex(x => x.SourceTestMappingId);

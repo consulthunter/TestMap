@@ -55,5 +55,6 @@ public class MutantEntityConfiguration : IEntityTypeConfiguration<MutantEntity>
                 x.ContentHash
             })
             .IsUnique();
+        builder.HasIndex(x => new { x.MemberId, x.MutationTestingReportId });
     }
 }
