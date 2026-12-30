@@ -95,7 +95,7 @@ mutant that lies in no known method.
 |---|---|---|
 | `projects` | the repository, with its address and commit | everything |
 | `csharp_solutions` | a solution | tracing calls from tests to methods, prompts |
-| `csharp_projects` | a C# project, whether it holds tests, and what its project file says. `solution_id` is the solution it is analyzed with | choosing methods, prompts, the project of a result |
+| `csharp_projects` | a C# project, whether it holds tests, and what its project says. `build_targets` are all its target frameworks on Linux, and `default_build_target` is the one that [its code is read for](rules.md#project-framework). `solution_id` is the solution it is analyzed with | choosing methods, prompts, the project of a result |
 | `solution_projects` | a project in a solution. A project can be in several | `Analysis/` |
 | `project_references` | a project that refers to another one of the repository | `Analysis/` |
 | `files` | a source file, of the repository or added by an attempt | choosing methods, prompts, code metrics |

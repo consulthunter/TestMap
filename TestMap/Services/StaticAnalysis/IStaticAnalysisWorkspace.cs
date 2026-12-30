@@ -13,6 +13,17 @@ public interface IStaticAnalysisWorkspace
 
     void ClearWorkspaceFailures();
 
+    /// <summary>
+    /// Says for which target framework each project is read, by the path of its file. From then on a project is in a
+    /// solution once, and no longer once for each framework that it lists.
+    ///
+    /// The exception is a library that another project uses in another framework. It stays, so that the code of that one
+    /// compiles, but without a path: it is only there to follow calls through it.
+    /// </summary>
+    void ReadFor(IReadOnlyDictionary<string, string> frameworks)
+    {
+    }
+
     Task<Solution> OpenSolutionAsync(string solutionPath, CancellationToken cancellationToken = default);
     Task<Project> OpenProjectAsync(string projectPath, CancellationToken cancellationToken = default);
     Task<Project> RefreshProjectAsync(string projectPath, CancellationToken cancellationToken = default);

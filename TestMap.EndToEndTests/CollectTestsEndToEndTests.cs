@@ -6,6 +6,7 @@ using LibGit2Sharp;
 using TestMap.App;
 using TestMap.Execution;
 using TestMap.Execution.Steps;
+using TestMap.Models;
 using TestMap.Models.Configuration;
 using TestMap.Models.Testing;
 using TestMap.Persistence.Ef;
@@ -37,45 +38,7 @@ public sealed class CollectTestsEndToEndTests : IDisposable
             Directory.Exists(fixturePath),
             $"The TestMap-Example fixture repository was not found at {fixturePath}.");
 
-        var rootPath = CreateTemporaryDirectory();
-        var logsPath = Path.Combine(rootPath, "Logs");
-        var tempPath = Path.Combine(rootPath, "Temp");
-        var outputPath = Path.Combine(rootPath, "Output");
-        var dataPath = Path.Combine(rootPath, "Data");
-        Directory.CreateDirectory(logsPath);
-        Directory.CreateDirectory(tempPath);
-        Directory.CreateDirectory(outputPath);
-        Directory.CreateDirectory(dataPath);
-
-        var targetRepoPath = Path.Combine(tempPath, "TestMap-Example");
-        CopyDirectory(fixturePath, targetRepoPath);
-        InitializeGitRepository(targetRepoPath);
-
-        var targetFilePath = Path.Combine(dataPath, "targets.txt");
-        await File.WriteAllTextAsync(
-            targetFilePath,
-            "https://github.com/testmap-fixtures/TestMap-Example.git");
-
-        var config = CreateConfig(targetFilePath, logsPath, tempPath, outputPath);
-        var configurationService = new ConfigurationService(config)
-        {
-            RunMode = RunMode.CollectTests
-        };
-        await configurationService.ConfigureRunAsync();
-
-        var project = Assert.Single(configurationService.ProjectModels);
-        project.EnsureProjectLogDir();
-        Assert.Contains(
-            Path.Combine(configurationService.RunDate, $"{configurationService.RunStartedAtUtc:HH-mm-ss}_testmap-fixtures-testmap-example"),
-            project.LogsFilePath,
-            StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(project.ProjectId + ".log", Path.GetFileName(project.LogsFilePath));
-        project.EnsureProjectOutputDir();
-        if (project.Logger is IDisposable loggerDisposable) _disposables.Add(loggerDisposable);
-        var context = new ProjectContext(project);
-
-        await using var provider = BuildServiceProvider(configurationService, config, context);
-        await InitializeDatabaseAsync(provider);
+        var (project, context, provider, outputPath) = await PrepareAsync(path => CopyDirectory(fixturePath, path));
 
         // The real run can be put together, with the step that builds an image. This test doesn't start that step.
         Assert.NotNull(provider.GetRequiredService<CollectTestsRun>());
@@ -120,6 +83,116 @@ public sealed class CollectTestsEndToEndTests : IDisposable
         Assert.Equal("e2e-seeded-baseline", validationRow["BaselineRunId"]);
     }
 
+    /// <summary>
+    /// The tests of this repository run as net10.0, the last one that the project lists. It lists others for Windows alone,
+    /// with the name of the first list in it. The code has to be read for net10.0 too (#126, #127).
+    /// </summary>
+    [Fact]
+    [Trait("Category", "EndToEnd")]
+    [Trait("Execution", "LocalOnly")]
+    public async Task CollectTestsPipeline_ProjectsForSeveralFrameworks_ReadsTheCodeThatTheTestsRun()
+    {
+        RegisterMSBuildDefaults();
+        var (project, context, provider, _) = await PrepareAsync(path =>
+        {
+            void Write(string file, string content)
+            {
+                var target = Path.Combine(path, file);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.WriteAllText(target, content);
+            }
+
+            Write("nuget.config", "<configuration><packageSources><clear /></packageSources></configuration>");
+            Write("All.slnx", """
+                <Solution>
+                  <Project Path="Shop/Shop.csproj" /><Project Path="Tax/Tax.csproj" /><Project Path="Shop.Tests/Shop.Tests.csproj" />
+                </Solution>
+                """);
+            Write("Shop/Shop.csproj", """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup><TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks></PropertyGroup>
+                </Project>
+                """);
+            Write("Shop/Order.cs", """
+                namespace Shop;
+                public class Order
+                {
+                    public static int Price() { return 1; }
+                #if NET
+                    public static int NewPrice() { return 2; }
+                #else
+                    public static int OldPrice() { return 3; }
+                #endif
+                }
+                """);
+            Write("Tax/Tax.csproj", """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup><TargetFramework>netstandard2.0</TargetFramework></PropertyGroup>
+                  <ItemGroup><ProjectReference Include="../Shop/Shop.csproj" /></ItemGroup>
+                </Project>
+                """);
+            Write("Tax/Rate.cs", "namespace Tax; public class Rate { public static int Of() { return Shop.Order.Price(); } }");
+            Write("Shop.Tests/Shop.Tests.csproj", """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFrameworks>net472;net10.0</TargetFrameworks>
+                    <TargetFrameworks Condition=" '$(OS)' == 'Windows_NT' ">net48;$(TargetFrameworks)</TargetFrameworks>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="xunit" Version="2.9.3" />
+                    <ProjectReference Include="../Shop/Shop.csproj" />
+                    <ProjectReference Include="../Tax/Tax.csproj" />
+                  </ItemGroup>
+                </Project>
+                """);
+            Write("Shop.Tests/OrderTests.cs", """
+                using Xunit;
+                namespace Shop.Tests;
+                public class OrderTests
+                {
+                    [Fact] public void Always() { Assert.Equal(1, Order.Price()); }
+                    [Fact] public void OfTax() { Assert.Equal(1, Tax.Rate.Of()); }
+                #if NET
+                    [Fact] public void OnlyNew() { Assert.Equal(2, Order.NewPrice()); }
+                #else
+                    [Fact] public void OnlyOld() { Assert.Equal(3, Order.OldPrice()); }
+                #endif
+                }
+                """);
+        });
+
+        await new ProjectPipelineExecutor(context, new RunPipeline(
+        [
+            provider.GetRequiredService<CloneRepoStep>(),
+            provider.GetRequiredService<LoadDatabaseStep>(),
+            provider.GetRequiredService<ExtractInfoStep>(),
+            provider.GetRequiredService<InsertProjectInfoStep>(),
+            provider.GetRequiredService<AnalyzeProjectStep>(),
+            provider.GetRequiredService<CollectCodeMetricsStep>(),
+            provider.GetRequiredService<CollectTestSmellsStep>()
+        ])).RunAsync();
+
+        var db = provider.GetRequiredService<TestMapDbContext>();
+        var projects = await db.CSharpProjects.ToDictionaryAsync(x => Path.GetFileNameWithoutExtension(x.FilePath));
+        Assert.Equal(["net472", "net10.0"], projects["Shop.Tests"].BuildTargets);
+        Assert.Equal(
+            ("net10.0", "net10.0", "netstandard2.0"),
+            (projects["Shop.Tests"].DefaultBuildTarget, projects["Shop"].DefaultBuildTarget, projects["Tax"].DefaultBuildTarget));
+        var members = await db.Members.ToListAsync();
+        Assert.Equal(["Always", "OfTax", "OnlyNew"], members.Where(x => x.IsTestMember).Select(x => x.Name).Order());
+        Assert.Equal(["NewPrice", "Of", "Price"], members.Where(x => !x.IsTestMember).Select(x => x.Name).Order());
+        // Every method once, also one that is read a second time because Tax uses it as .NET Standard.
+        var measured = await db.CodeMetrics.Where(x => x.MemberId != null).Select(x => x.MemberId!.Value).ToListAsync();
+        Assert.Equal(members.Select(x => x.Id).Order(), measured.Order());
+        string NameOf(int id) => members.Single(x => x.Id == id).Name;
+        var calls = await db.Invocations.Where(x => x.InvokedMemberId != null).ToListAsync();
+        Assert.Contains("Of Price", calls.Select(x => $"{NameOf(x.MemberId)} {NameOf(x.InvokedMemberId!.Value)}"));
+        var links = await db.SourceTestMappings.ToListAsync();
+        Assert.Equal(
+            ["Always Price", "OfTax Of", "OnlyNew NewPrice"],
+            links.Select(x => $"{NameOf(x.TestMemberId)} {NameOf(x.SourceMemberId)}").Order());
+    }
+
     public void Dispose()
     {
         foreach (var disposable in Enumerable.Reverse(_disposables))
@@ -137,6 +210,53 @@ public sealed class CollectTestsEndToEndTests : IDisposable
                 Directory.Delete(directory, true);
             }
         }
+    }
+
+    /// <summary>A repository at a commit of its own, cloned and set up as a run of <c>collect-tests</c> does it.</summary>
+    private async Task<(ProjectModel Project, ProjectContext Context, ServiceProvider Provider, string OutputPath)> PrepareAsync(
+        Action<string> writeRepository)
+    {
+        var rootPath = CreateTemporaryDirectory();
+        var logsPath = Path.Combine(rootPath, "Logs");
+        var tempPath = Path.Combine(rootPath, "Temp");
+        var outputPath = Path.Combine(rootPath, "Output");
+        var dataPath = Path.Combine(rootPath, "Data");
+        Directory.CreateDirectory(logsPath);
+        Directory.CreateDirectory(tempPath);
+        Directory.CreateDirectory(outputPath);
+        Directory.CreateDirectory(dataPath);
+
+        var targetRepoPath = Path.Combine(tempPath, "TestMap-Example");
+        writeRepository(targetRepoPath);
+        InitializeGitRepository(targetRepoPath);
+
+        var targetFilePath = Path.Combine(dataPath, "targets.txt");
+        await File.WriteAllTextAsync(
+            targetFilePath,
+            "https://github.com/testmap-fixtures/TestMap-Example.git");
+
+        var config = CreateConfig(targetFilePath, logsPath, tempPath, outputPath);
+        var configurationService = new ConfigurationService(config)
+        {
+            RunMode = RunMode.CollectTests
+        };
+        await configurationService.ConfigureRunAsync();
+
+        var project = Assert.Single(configurationService.ProjectModels);
+        project.EnsureProjectLogDir();
+        Assert.Contains(
+            Path.Combine(configurationService.RunDate, $"{configurationService.RunStartedAtUtc:HH-mm-ss}_testmap-fixtures-testmap-example"),
+            project.LogsFilePath,
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(project.ProjectId + ".log", Path.GetFileName(project.LogsFilePath));
+        project.EnsureProjectOutputDir();
+        if (project.Logger is IDisposable loggerDisposable) _disposables.Add(loggerDisposable);
+        var context = new ProjectContext(project);
+
+        var provider = BuildServiceProvider(configurationService, config, context);
+        _disposables.Add(provider);
+        await InitializeDatabaseAsync(provider);
+        return (project, context, provider, outputPath);
     }
 
     private static void RegisterMSBuildDefaults()

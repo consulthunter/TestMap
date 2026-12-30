@@ -170,6 +170,8 @@
           "/app/project/tests/A.Tests/A.Tests.csproj",
           "--test-project",
           "/app/project/tests/B.Tests/B.Tests.csproj",
+          "--target-framework",
+          "net8.0",
           "--disable-bail",
           "--concurrency",
           "4",

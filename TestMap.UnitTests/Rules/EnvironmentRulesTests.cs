@@ -47,7 +47,7 @@ public sealed class EnvironmentRulesTests : IDisposable
     }
 
     /// <summary>
-    /// Each environment rule has one answer, under its own name and in the page's order. The last four are
+    /// Each environment rule has one answer, under its own name and in the page's order. The last five are
     /// asked elsewhere, once something runs.
     /// </summary>
     [Fact]
@@ -57,7 +57,7 @@ public sealed class EnvironmentRulesTests : IDisposable
         var environment = EnvironmentRules.Decide(Input());
 
         Assert.Equal(
-            RuleCatalog.All.Where(x => x.Rule.Group == RuleGroup.Environment).SkipLast(4).Select(x => x.Rule.Id),
+            RuleCatalog.All.Where(x => x.Rule.Group == RuleGroup.Environment).SkipLast(5).Select(x => x.Rule.Id),
             environment.Answers.Select(x => x.Question));
     }
 
@@ -249,6 +249,24 @@ public sealed class EnvironmentRulesTests : IDisposable
         Assert.Equal(
             "dotnet test Sample.sln --framework net10.0",
             Answer(environment, EnvironmentRules.TestCommandId).Value);
+    }
+
+    /// <summary>
+    /// What the tests run as, then what the build takes for that, then the newest. An integration test asks the build itself.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("net9.0", "net472;net8.0;net9.0;net10.0", "net9.0")]
+    [InlineData("net9.0", "net472;net8.0;net10.0", "net8.0")]
+    [InlineData("net9.0", "net462;net472", "net472")]
+    [InlineData("net472", "net461;net462;net46", "net462")]
+    [InlineData(EnvironmentRules.EveryFramework, "net472;net8.0;net10.0", "net10.0")]
+    [InlineData("net9.0", "", "")]
+    public void ProjectFramework_FollowsTheTests(string ofTests, string listed, string expected)
+    {
+        var frameworks = listed.Split(';', StringSplitOptions.RemoveEmptyEntries).ToList();
+
+        Assert.Equal(expected, EnvironmentRules.ProjectFramework(new CSharpProjectModel([], [], frameworks), ofTests));
     }
 
     [Fact]

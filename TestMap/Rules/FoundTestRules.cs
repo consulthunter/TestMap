@@ -59,8 +59,9 @@ internal static partial class FoundTestRules
             "Results with a name of their own, such as NUnit's `TestName`, don't say which method they belong to. A name that " +
             "could be one of a method is listed as `ran-not-found`. When a class has results that match no method, the reason " +
             "of its tests without a result says so.",
-            "TestMap reads the code of a project for one of its target frameworks. A test that another one has, such as after " +
-            "`#if NET8_0_OR_GREATER`, isn't found, and the reason says that this can be why.",
+            "TestMap reads the code of a project for [one of its target frameworks](#project-framework). When the tests run for " +
+            "every framework, a test that only another one has, such as after `#if NETFRAMEWORK`, isn't found, and the reason " +
+            "says that this can be why.",
             "Without any result there is nothing to compare, and the reason says that."
         ],
         Recorded = "`test_detection_differences`, one row for each such test with its reason, and the counts in " +

@@ -26,7 +26,7 @@ internal sealed record ProjectFileAnalysis(
                 .GroupBy(x => x.Name.LocalName, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(
                     x => x.Key,
-                    x => new ProjectFileValue(x.Last().Value.Trim(), LineOf(x.Last())),
+                    x => ValueOf(x.Key, x.ToList()),
                     StringComparer.OrdinalIgnoreCase);
             var packageReferences = doc.Descendants()
                 .Where(x => x.Name.LocalName == "PackageReference")
@@ -54,6 +54,23 @@ internal sealed record ProjectFileAnalysis(
     public int? GetPropertyLine(string name)
     {
         return Properties.TryGetValue(name, out var property) ? property.Line : null;
+    }
+
+    /// <summary>
+    /// The last one, as MSBuild does it. Of several lists of target frameworks the last without a condition, since the others
+    /// are often only for Windows.
+    /// </summary>
+    private static ProjectFileValue ValueOf(string name, IReadOnlyList<XElement> elements)
+    {
+        var element = name.StartsWith("TargetFramework", StringComparison.OrdinalIgnoreCase)
+            ? elements.LastOrDefault(x => !HasCondition(x)) ?? elements[^1]
+            : elements[^1];
+        return new ProjectFileValue(element.Value.Trim(), LineOf(element));
+    }
+
+    private static bool HasCondition(XElement property)
+    {
+        return property.Attribute("Condition") != null || property.Parent?.Attribute("Condition") != null;
     }
 
     private static int? LineOf(XElement element)

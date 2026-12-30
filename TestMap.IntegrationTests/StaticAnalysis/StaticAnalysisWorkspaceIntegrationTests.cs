@@ -115,12 +115,48 @@ public sealed class StaticAnalysisWorkspaceIntegrationTests
         }
     }
 
+    /// <summary>Each project is there once, in the framework that it is read for, with what it uses there (#126).</summary>
+    [Theory]
+    [Trait("Category", "Integration")]
+    [InlineData("net9.0", "net472;netstandard2.0;net8.0;net10.0", "net8.0")]
+    [InlineData("net8.0", "netcoreapp3.1;netstandard2.1;net6.0", "net6.0")]
+    public async Task ReadFor_LeavesOneVersionOfAProject(string ofTests, string ofLibrary, string expected)
+    {
+        RegisterMSBuild();
+        var root = Directory.CreateTempSubdirectory("testmap-workspace-").FullName;
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(root, "nuget.config"), "<configuration><packageSources><clear /></packageSources></configuration>");
+            var library = WriteProject(root, "Library", references: [], frameworks: ofLibrary);
+            var tests = WriteProject(root, "Checks", references: [library], frameworks: $"net10.0;{ofTests}");
+            using var workspace = new StaticAnalysisWorkspace();
+            Assert.True((await workspace.OpenProjectAsync(tests)).Solution.ProjectIds.Count > 2);
+
+            workspace.ReadFor(new Dictionary<string, string> { [tests] = ofTests, [library] = expected });
+
+            string[] names = [$"Checks({ofTests})", $"Library({expected})"];
+            var opened = await workspace.OpenProjectAsync(tests);
+            Assert.Equal(names, opened.Solution.Projects.Select(x => x.Name).Order());
+            Assert.Equal(names[0], opened.Name);
+            Assert.Equal(names[1], (await workspace.OpenProjectAsync(library)).Name);
+            var refreshed = await workspace.RefreshProjectAsync(tests);
+            Assert.Equal(names, refreshed.Solution.Projects.Select(x => x.Name).Order());
+            var used = Assert.Single(refreshed.ProjectReferences);
+            Assert.Equal(names[1], refreshed.Solution.GetProject(used.ProjectId)!.Name);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static void RegisterMSBuild()
     {
         if (!MSBuildLocator.IsRegistered) MSBuildLocator.RegisterDefaults();
     }
 
-    private static string WriteProject(string root, string name, IReadOnlyList<string> references)
+    private static string WriteProject(string root, string name, IReadOnlyList<string> references, string frameworks = "net10.0")
     {
         var directory = Path.Combine(root, name);
         Directory.CreateDirectory(directory);
@@ -131,7 +167,7 @@ public sealed class StaticAnalysisWorkspaceIntegrationTests
         File.WriteAllText(projectPath, $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
-                <TargetFramework>net10.0</TargetFramework>
+                {(frameworks.Contains(';') ? $"<TargetFrameworks>{frameworks}</TargetFrameworks>" : $"<TargetFramework>{frameworks}</TargetFramework>")}
               </PropertyGroup>
               <ItemGroup>
             {projectReferences}

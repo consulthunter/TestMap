@@ -24,6 +24,7 @@ public sealed class ProjectRulesTests
                 ["IsTestProject"] = isTestProject,
                 ["IsTestingPlatformApplication"] = runsItself
             },
+            ["net10.0"],
             [package],
             [],
             []);

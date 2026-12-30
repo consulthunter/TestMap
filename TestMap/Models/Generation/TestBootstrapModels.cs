@@ -19,6 +19,10 @@ public sealed class TestBootstrapDetectionResult
 public sealed class TestBootstrapRequest
 {
     public required string SourceProjectPath { get; init; }
+
+    /// <summary>The target framework that the code of the source project is read for. The test project gets it too.</summary>
+    public required string TargetFramework { get; init; }
+
     public string? SolutionPath { get; init; }
     public required string Framework { get; init; }
     public required string TestProjectSuffix { get; init; }

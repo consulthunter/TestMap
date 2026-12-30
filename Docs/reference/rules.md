@@ -10,7 +10,7 @@ which writes it again.
 ## Contents
 
 - **Finding tests:** [test](#test), [test-projects](#test-projects), [found-tests](#found-tests), [result-method](#result-method)
-- **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [what-to-test](#what-to-test), [coverage-tool](#coverage-tool), [what-to-mutate](#what-to-mutate), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [what-to-mutate-for-a-method](#what-to-mutate-for-a-method), [time-limit](#time-limit), [collection](#collection)
+- **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [what-to-test](#what-to-test), [coverage-tool](#coverage-tool), [what-to-mutate](#what-to-mutate), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [project-framework](#project-framework), [what-to-mutate-for-a-method](#what-to-mutate-for-a-method), [time-limit](#time-limit), [collection](#collection)
 - **Choosing methods:** [candidate-method](#candidate-method), [gap](#gap), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test)
 - **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test)
 - **[Tasks](#tasks):** [add-tests](#add-tests)
@@ -46,7 +46,7 @@ Saved in: `members`: `is_test_member`, `test_framework`, `test_detection` (`type
 3. MSBuild sets `IsTestProject` to true and it uses SpecFlow or Reqnroll, which write the tests during the build: yes.
 4. Otherwise no. So a helper library that uses a test framework and holds no test isn't a test project.
 
-- MSBuild's answers are those of the finished project, after `Directory.Build.props` and all other imported files. For several target frameworks, it is asked about the first. When MSBuild can't read a project, only the project file counts, and `ProjectSourceReason` says so.
+- MSBuild's answers are those of the finished project, after `Directory.Build.props` and all other imported files. For several target frameworks, it is asked about the newest. When MSBuild can't read a project, only the project file counts, and `ProjectSourceReason` says so.
 - MSBuild alone isn't enough: the package `xunit.core` calls every library that uses it a test project.
 - No method of a project that uses a test framework is chosen for an experiment, whether it is a test project or not.
 
@@ -64,7 +64,7 @@ Saved in: `csharp_projects.build_metadata`: `IsTestProject`, `TestProjectReason`
 - This only lists. No test is added to the ones that were found, and none is taken away.
 - Methods with the same name in one class count as one, because the results don't name the parameters.
 - Results with a name of their own, such as NUnit's `TestName`, don't say which method they belong to. A name that could be one of a method is listed as `ran-not-found`. When a class has results that match no method, the reason of its tests without a result says so.
-- TestMap reads the code of a project for one of its target frameworks. A test that another one has, such as after `#if NET8_0_OR_GREATER`, isn't found, and the reason says that this can be why.
+- TestMap reads the code of a project for [one of its target frameworks](#project-framework). When the tests run for every framework, a test that only another one has, such as after `#if NETFRAMEWORK`, isn't found, and the reason says that this can be why.
 - Without any result there is nothing to compare, and the reason says that.
 
 Saved in: `test_detection_differences`, one row for each such test with its reason, and the counts in `environment_records` under `found-tests`. Decided by: `FoundTestRules.Compare`.
@@ -140,6 +140,7 @@ Saved in: `environment_records`. Decided by: `CiRules.TestProjects`.
 3. **Default:** Linux.
 
 - One such project is enough, also when it isn't a test project.
+- A framework that a project lists only on Windows doesn't count, as long as it lists others.
 - When the CI tests only on Windows or macOS and no project needs Windows, TestMap takes Linux and the reason names the job. It doesn't try Windows afterwards.
 - In a repository's own image, the later runs for one method follow this answer too. In the shared image it decides only for the baseline run of the whole repository, and the later runs use the Docker context of the config (`DefaultContext`), whatever this rule says.
 
@@ -181,8 +182,9 @@ Saved in: `environment_records`. Decided by: `EnvironmentRules.Runtime`.
 2. **Project files:** the newest framework that every test project lists. .NET 5 and later come before .NET Core and .NET Standard, and the old .NET Framework comes last.
 3. **Default:** when the test projects share no framework, `dotnet test` gets none and runs every framework that a project lists.
 
-- This decides for the baseline run of the whole repository. The later runs for one method, which are its own baseline and every attempt, use the **first** framework that its test project lists. That can be another one.
-- A framework set in `Directory.Build.props` isn't seen. A project without one of its own counts as sharing none.
+- Which ones a project lists is what MSBuild says about the finished project, after `Directory.Build.props` and all other imported files, for Linux: a project can list more for Windows alone. Only a project that has none on Linux gets those for Windows. When MSBuild can't read a project, its file alone counts.
+- A condition with `IsOSPlatform` asks the machine that TestMap runs on, not the container. So on a Windows machine such a project can still have frameworks that are only for Windows.
+- This decides for everything that is measured in the whole repository: its tests, their coverage and mutation testing. [project-framework](#project-framework) says what follows for each project.
 
 Saved in: `environment_records`. Decided by: `EnvironmentRules.TargetFramework`.
 
@@ -241,7 +243,7 @@ Saved in: `environment_records`; `coverage_reports.successful_collector`, and ea
 3. **Nothing**, when the test projects reference no source project and no solution holds them.
 
 - Stryker runs all tests that reach a mutant, also after one has failed (`--disable-bail`), so not only the first test that kills it is known. That holds for baselines and attempts.
-- Stryker builds the projects itself, as Debug, whatever the CI tests.
+- Stryker builds the projects itself, as Debug, whatever the CI tests. It gets the framework that the tests run as ([target-framework](#target-framework)). Without one it picks a framework by itself, and so it does for a project that doesn't list this one.
 - **The score of the repository** counts the mutants of all runs together: detected ones by all that count. It isn't the average of the runs, since a project with three mutants would then weigh as much as one with three hundred.
 - Each run of Stryker leaves a report of its own in `mutation_testing_reports`.
 
@@ -295,6 +297,20 @@ Saved in: `environment_records`. Decided by: `ImageRules.DotNet`.
 - The build that checks a generated test starts at the top of the repository, like the build of the image. In the shared image it starts in the project's folder.
 
 Saved in: the log of the attempt. Decided by: `ImageRules.NeedsPackages`.
+
+### project-framework
+
+**For which target framework is a project's code read?**
+
+1. The one that the tests run as, by [target-framework](#target-framework), when the project lists it.
+2. Otherwise the one that MSBuild builds for tests of that framework: the newest of the same family that isn't newer, then .NET Core, then .NET Standard.
+3. Otherwise the newest that the project lists. That is so when the test projects share no framework.
+
+- Code after a condition such as `#if NET8_0_OR_GREATER` is there for some frameworks only. So everything that has to do with a project uses this one: its methods, tests, metrics and smells, and the links between them.
+- **The runs for one method**, which are its own baseline and every attempt, test and mutate with this framework of the test project. So they build the code that the method was chosen from.
+- A library that another one uses in another framework, such as one for .NET Standard, is read in that one as well, but only to follow calls through it.
+
+Saved in: `csharp_projects.default_build_target`, and all that the project lists in `build_targets`. Decided by: `EnvironmentRules.ProjectFramework`.
 
 ### what-to-mutate-for-a-method
 
@@ -587,8 +603,8 @@ Each group has a version, which goes up when one of its rules decides differentl
 
 | Rules | Version |
 |---|---|
-| Finding tests | `tests-3` |
-| Environment | `environment-7` |
+| Finding tests | `tests-4` |
+| Environment | `environment-8` |
 | Choosing methods | `selection-6` |
 | Results | `outcome-3` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |

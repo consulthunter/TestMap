@@ -81,6 +81,7 @@ public sealed class TestBootstrapService : ITestBootstrapService
         var request = new TestBootstrapRequest
         {
             SourceProjectPath = sourceProject.FilePath,
+            TargetFramework = ResolveTargetFramework(sourceProject),
             SolutionPath = _context.Project.Solutions.FirstOrDefault()?.FilePath,
             Framework = bootstrapConfig.DefaultFramework,
             TestProjectSuffix = bootstrapConfig.TestProjectSuffix,
@@ -99,7 +100,6 @@ public sealed class TestBootstrapService : ITestBootstrapService
 
         if (applyChanges)
         {
-            var targetFramework = ResolveTargetFramework(sourceProject);
             var dependencies =
                 BuildDependencies(bootstrapConfig.DefaultFramework, bootstrapConfig.AddCoverletCollector);
             _context.TestBootstrapState = new TestBootstrapRuntimeState
@@ -110,11 +110,11 @@ public sealed class TestBootstrapService : ITestBootstrapService
                 TestClassName = initialScaffold.TestClassName,
                 TestFilePath = initialScaffold.TestFilePath,
                 Framework = initialScaffold.Framework,
-                TargetFramework = targetFramework,
+                TargetFramework = request.TargetFramework,
                 Dependencies = dependencies
             };
 
-            AddBootstrapProjectToContext(sourceProject, projectBootstrap, initialScaffold, targetFramework);
+            AddBootstrapProjectToContext(sourceProject, projectBootstrap, initialScaffold, request.TargetFramework);
             // Its coverage and mutants are only compared when the database knows the project.
             await _structure.SaveAsync(_context.Project.Solutions, _context.Project.Projects, cancellationToken);
         }

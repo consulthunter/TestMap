@@ -29,6 +29,7 @@ internal static class RoslynAnalysisUtilities
     {
         var normalized = NormalizePath(filePath);
         return solution.Projects
+            .Where(project => project.FilePath != null)
             .SelectMany(project => project.Documents)
             .FirstOrDefault(document =>
                 document.FilePath != null &&
