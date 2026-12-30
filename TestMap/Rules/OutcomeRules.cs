@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Models.Results;
-using TestMap.Services.TestGeneration.Validation;
+using TestMap.Services.Tasks;
 
 namespace TestMap.Rules;
 
@@ -67,7 +67,7 @@ public static class OutcomeRules
         };
     }
 
-    [Rule(RuleGroup.Outcome, 4, "outcome", "What does an attempt count as?",
+    [Rule(RuleGroup.Outcome, 4, "outcome", "What does an attempt to add tests count as?",
         Steps =
         [
             "`ValidationFailed`: the test didn't compile.",
@@ -82,36 +82,37 @@ public static class OutcomeRules
         [
             "The rule [impact](#impact) says what better means.",
             "All tests of the test project run, not only the new one.",
-            "An agent's attempt gets the same labels from `ToolPostAttemptMeasurementService.Classify`, with one " +
-            "difference in what passing means: there a skipped test is fine, and for a model's test it counts as " +
-            "not passed."
+            "The same rule judges models and agents, with one difference in what passing means: for an agent a skipped " +
+            "test is fine, and for a model's test it counts as not passed.",
+            "This is the rule of the task `add-tests`. Another [task](#tasks) has its own, with the same labels: there " +
+            "\"evidence positive\" means that the attempt did what that task asks for."
         ],
         Recorded = "`attempts.outcome`")]
-    public static (GeneratedTestClassification Classification, string Reason) Outcome(
-        GenerationValidationResult validation)
+    public static TaskVerdict Outcome(AttemptEvidence attempt)
     {
-        if (!validation.CompilationSucceeded)
-            return (GeneratedTestClassification.ValidationFailed, "The test didn't compile.");
+        if (!attempt.Compiled)
+            return new(GeneratedTestClassification.ValidationFailed, "The test didn't compile.");
 
-        var allPassed = validation.TestsExecuted && validation.AllTestsPassed;
-        if (allPassed && validation.HasUsefulMetricSignal)
-            return (GeneratedTestClassification.ValidatedEvidencePositive,
+        var improved = attempt.CoverageImproved || attempt.MutationScoreImproved;
+        var allPassed = attempt.TestsRan && attempt.AllTestsPassed;
+        if (allPassed && improved)
+            return new(GeneratedTestClassification.ValidatedEvidencePositive,
                 "Every test passes, and coverage or the mutation score got better.");
 
-        if (validation.TestsExecuted && validation.HasUsefulMetricSignal)
-            return (GeneratedTestClassification.FailedEvidencePositive,
+        if (attempt.TestsRan && improved)
+            return new(GeneratedTestClassification.FailedEvidencePositive,
                 "Coverage or the mutation score got better, but not every test passes.");
 
-        if (allPassed && validation.ImpactEvaluable)
-            return (GeneratedTestClassification.ValidatedLowImpact,
+        if (allPassed && attempt.Measured)
+            return new(GeneratedTestClassification.ValidatedLowImpact,
                 "Every test passes, and neither coverage nor the mutation score got better.");
 
         if (allPassed)
-            return (GeneratedTestClassification.ValidatedImpactUnknown,
+            return new(GeneratedTestClassification.ValidatedImpactUnknown,
                 "Every test passes, and neither coverage nor the mutation score could be measured.");
 
-        return (GeneratedTestClassification.ValidationFailed,
-            validation.TestsExecuted ? "Not every test passes." : "No test ran.");
+        return new(GeneratedTestClassification.ValidationFailed,
+            attempt.TestsRan ? "Not every test passes." : "No test ran.");
     }
 
     /// <returns>Why the test is thrown away, or null when it is kept.</returns>
@@ -129,19 +130,19 @@ public static class OutcomeRules
             "An experiment keeps no test. There the [outcome](#outcome) counts."
         ],
         Recorded = "the log. A test that is kept is committed in the working copy")]
-    public static string? RejectionReason(GenerationValidationResult validation, TestAcceptanceConfig config)
+    public static string? RejectionReason(AttemptEvidence attempt, TestAcceptanceConfig config)
     {
-        if (config.RequireCompilationSuccess && !validation.CompilationSucceeded)
+        if (config.RequireCompilationSuccess && !attempt.Compiled)
             return "Compilation did not succeed.";
-        if (config.RequireTestsToRun && !validation.TestsExecuted)
+        if (config.RequireTestsToRun && !attempt.TestsRan)
             return "No tests were executed.";
-        if (config.RequireAllTestsPass && !validation.AllTestsPassed)
+        if (config.RequireAllTestsPass && !attempt.AllTestsPassed)
             return "One or more tests failed.";
         if (!config.RequireCoverageImprovement) return null;
-        if (!validation.CoverageImproved)
+        if (!attempt.CoverageImproved)
             return "Coverage did not improve.";
 
-        return validation.CoverageImprovement > config.MinCoverageImprovement
+        return attempt.CoverageChange > config.MinCoverageImprovement
             ? null
             : "Coverage did not improve enough.";
     }

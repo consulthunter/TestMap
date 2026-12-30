@@ -21,6 +21,7 @@ using TestMap.Models.Experiment;
 using TestMap.Models.Testing;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Services.StaticAnalysis;
+using TestMap.Services.Tasks;
 using TestMap.Services.TestGeneration.TargetSelection;
 using TestMap.Services.TestGeneration.TargetSelection.Strategies;
 using Location = TestMap.Models.Code.Location;
@@ -757,7 +758,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         {
             CandidateLimit = 1,
             MaxCoverageThreshold = 1.0
-        }, requirePassingExistingTest: true);
+        }, onlyEligible: true);
 
         Assert.Empty(selected);
         var inventoryItem = await db.CandidateInventory.SingleAsync();
@@ -806,7 +807,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         var db = await CreateDatabaseAsync(connection);
         await SeedSelectionProjectAsync(db);
         var service = await CreateServiceAsync(db);
-        ListedMethod target = Listed("Target"), direct = Listed("DirectTarget");
+        ListedCandidate target = Listed("Target"), direct = Listed("DirectTarget");
 
         // The limit has no say: the list has as many as it has.
         var config = new ExperimentConfig { CandidateLimit = 1, MaxCoverageThreshold = 1.0 };
@@ -839,10 +840,10 @@ public sealed class MethodSelectionServiceContextMappingTests
             new ExperimentConfig { CandidateLimit = 5, MaxCoverageThreshold = 1.0 }, true, null,
             [
                 Listed("DirectTarget"), Listed("Target"), Listed("Gone"), Listed("Unmeasured"),
-                new ListedMethod { Path = "src/Other.cs", Id = "DirectTarget" }
+                new ListedCandidate { Path = "src/Other.cs", Id = "DirectTarget" }
             ]));
 
-        Assert.Contains("4 of the 5 method(s)", error.Message);
+        Assert.Contains("4 of the 5 candidate(s)", error.Message);
         Assert.Contains("Target in src/Source/TargetService.cs: No paired existing test", error.Message);
         Assert.Contains("Gone in src/Source/TargetService.cs: it isn't in the code", error.Message);
         Assert.Contains("Unmeasured in src/Source/TargetService.cs: it has no measured coverage", error.Message);
@@ -850,12 +851,12 @@ public sealed class MethodSelectionServiceContextMappingTests
         Assert.DoesNotContain("DirectTarget in src/Source", error.Message);
     }
 
-    private static ListedMethod Listed(string id)
+    private static ListedCandidate Listed(string id)
     {
-        return new ListedMethod { Path = "src/Source/TargetService.cs", Id = id };
+        return new ListedCandidate { Path = "src/Source/TargetService.cs", Id = id };
     }
 
-    private static async Task SeedTestRunAsync(TestMapDbContext db, int id, string role, string outcome)
+    internal static async Task SeedTestRunAsync(TestMapDbContext db, int id, string role, string outcome)
     {
         db.TestRuns.Add(new TestRunEntity { Id = id, RunId = $"run{id}", ReportRole = role, CreatedAt = EvidenceTime(id) });
         db.TestResults.Add(new TestResultEntity
@@ -1011,7 +1012,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         await db.SaveChangesAsync();
     }
 
-    private static async Task<TestMapDbContext> CreateDatabaseAsync(SqliteConnection connection)
+    internal static async Task<TestMapDbContext> CreateDatabaseAsync(SqliteConnection connection)
     {
         var options = new DbContextOptionsBuilder<TestMapDbContext>()
             .UseSqlite(connection)
@@ -1138,9 +1139,10 @@ public sealed class MethodSelectionServiceContextMappingTests
         return steps;
     }
 
-    private static async Task<MethodSelectionService> CreateServiceAsync(
+    internal static async Task<MethodSelectionService> CreateServiceAsync(
         TestMapDbContext db,
-        int? maxIndirectInvocationDepth = null)
+        int? maxIndirectInvocationDepth = null,
+        TaskCatalog? tasks = null)
     {
         await RefreshSourceTestMappingsAsync(db);
         var config = new TestMapConfig();
@@ -1184,7 +1186,8 @@ public sealed class MethodSelectionServiceContextMappingTests
             projectContext,
             db,
             selector,
-            new CandidateInventoryRepository(db));
+            new CandidateInventoryRepository(db),
+            tasks: tasks);
     }
 
     private static async Task SeedProjectAsync(TestMapDbContext db, bool includeDirectInvocation)
@@ -1299,7 +1302,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         await db.SaveChangesAsync();
     }
 
-    private static async Task SeedSelectionProjectAsync(TestMapDbContext db)
+    internal static async Task SeedSelectionProjectAsync(TestMapDbContext db)
     {
         await SeedProjectAsync(db, includeDirectInvocation: false);
 

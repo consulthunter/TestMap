@@ -111,7 +111,7 @@ public sealed class ExperimentResultsWriterTests
             var text = await File.ReadAllTextAsync(path);
 
             Assert.Contains("results_schema_version,row_kind,attempt_id,experiment_run_id,experiment_run_uid,experiment_series_id,candidate_list,candidate_list_sha256,producer_lane", text);
-            Assert.Contains("5.2,attempt,attempt-42,42,run-42,model-study,study/owner_repo@abc.yaml,f00d,testmap", text);
+            Assert.Contains("5.3,attempt,attempt-42,42,run-42,model-study,study/owner_repo@abc.yaml,f00d,testmap", text);
             Assert.DoesNotContain("metrics_path", text);
             Assert.Contains("source_method_mi,source_method_cc,source_method_coupling,source_method_dit,source_method_sloc,source_method_eloc", text);
             Assert.Contains("baseline_test_mi,baseline_test_cc,baseline_test_coupling,baseline_test_dit,baseline_test_sloc,baseline_test_eloc", text);
@@ -488,7 +488,7 @@ public sealed class ExperimentResultsWriterTests
             Assert.Contains(
                 "assertion_count,assertion_strength,assertion_kinds,assertion_basis,assertion_strength_rules", text);
             Assert.Contains(",3,S3,value=2;error=1,Project,strength-1,", text);
-            Assert.Contains("\"results_schema_version\": \"5.2\"", manifest);
+            Assert.Contains("\"results_schema_version\": \"5.3\"", manifest);
             Assert.Contains("\"assertion_strength_rules\": \"strength-1\"", manifest);
         }
         finally

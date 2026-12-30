@@ -31,6 +31,29 @@ public class ExperimentRunRepository
         return run;
     }
 
+    /// <summary>
+    /// The first run that worked on something under a key with one of these beginnings, or null when none did. That is the
+    /// run a resumed one goes on with.
+    /// </summary>
+    public async Task<ExperimentRun?> GetFirstOfGroupAsync(
+        IReadOnlyList<string> stableKeyPrefixes, CancellationToken cancellationToken = default)
+    {
+        int? first = null;
+        foreach (var prefix in stableKeyPrefixes)
+        {
+            var started = await _context.ExperimentMatrixWorkItems.AsNoTracking()
+                .Where(x => x.StableKey.StartsWith(prefix) && x.ExperimentRun != null)
+                .MinAsync(x => (int?)x.ExperimentRunId, cancellationToken);
+            var measured = await _context.CandidateBaselines.AsNoTracking()
+                .Where(x => x.StableKey.StartsWith(prefix))
+                .MinAsync(x => (int?)x.ExperimentRunId, cancellationToken);
+            foreach (var run in new[] { started, measured })
+                if (run < (first ?? int.MaxValue)) first = run;
+        }
+
+        return first == null ? null : await GetByIdAsync(first.Value, cancellationToken);
+    }
+
     public async Task<int> InsertAsync(ExperimentRun run, CancellationToken cancellationToken = default)
     {
         var entity = run.ToEntity();
@@ -52,7 +75,7 @@ public class ExperimentRunRepository
         trackedEntity.StartTime = run.StartedAt;
         trackedEntity.RunUid = run.RunUid;
         trackedEntity.EndTime = run.CompletedAt;
-        trackedEntity.Objective = run.Objective;
+        trackedEntity.Task = run.Task;
         trackedEntity.CandidateSelectionStrategy = run.CandidateSelectionStrategy;
         trackedEntity.Configuration = run.ConfigurationJson;
         trackedEntity.ResultsFilePath = run.ResultsFilePath;

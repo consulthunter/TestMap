@@ -19,7 +19,6 @@ public sealed class GenerationValidationService : IGenerationValidationService
         var coverageImproved = impact.CoverageImproved;
         var mutationImproved = impact.MutationImproved;
         var mutantKilled = mutationImproved;
-        var usefulMetricSignal = coverageImproved || mutationImproved || mutantKilled;
 
         return new GenerationValidationResult
         {
@@ -34,7 +33,6 @@ public sealed class GenerationValidationService : IGenerationValidationService
             CoverageImproved = coverageImproved,
             MutationScoreImproved = mutationImproved,
             MutantKilled = mutantKilled,
-            HasUsefulMetricSignal = usefulMetricSignal,
             ImpactEvaluable = impact.ImpactEvaluable,
             CoverageImprovement = execution.CoverageImprovement,
             MutationScoreImprovement = execution.MutationScoreImprovement,

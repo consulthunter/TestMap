@@ -1,3 +1,4 @@
+using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Testing.Generation;
 
 namespace TestMap.Models.Experiment;
@@ -8,6 +9,18 @@ public class CandidateInventoryItem
 
     /// <summary>The experiment that looked at the method. Null when no experiment did, but a collection.</summary>
     public int? ExperimentRunId { get; set; }
+
+    /// <summary>The name of the task that it was chosen for.</summary>
+    public string Task { get; set; } = TaskNames.AddTests;
+    public SubjectKind SubjectKind { get; set; } = SubjectKind.Method;
+
+    /// <summary>What a group of tests or a bug is called. Null for a method and a test, which have an id of their own.</summary>
+    public string? SubjectName { get; set; }
+
+    /// <summary>The tests of a group.</summary>
+    public IReadOnlyList<int> SubjectTestMemberIds { get; set; } = [];
+
+    /// <summary>The method under test. 0 when there is none, as for a bug.</summary>
     public int SourceMemberId { get; set; }
     public int? SourceTestMappingId { get; set; }
     public int? ExistingTestMemberId { get; set; }

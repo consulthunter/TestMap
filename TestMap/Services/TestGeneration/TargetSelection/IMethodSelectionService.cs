@@ -5,30 +5,29 @@ using TestMap.Models.Experiment;
 namespace TestMap.Services.TestGeneration.TargetSelection;
 
 /// <summary>
-/// Service for selecting candidate methods for test generation experiments.
+/// Chooses what a task works on: methods, or tests or something else with the method they are measured with.
 /// </summary>
 public interface IMethodSelectionService
 {
     /// <summary>
-    /// Selects candidate methods based on coverage criteria specified in the experiment configuration.
+    /// Asks the task for everything it could work on, saves what is known about each, and draws from those.
     /// </summary>
-    /// <param name="config">Experiment configuration with selection criteria</param>
-    /// <param name="requirePassingExistingTest">Whether a method needs an existing test that passed in the baseline.</param>
+    /// <param name="config">The task, the settings for choosing, and how many to take</param>
+    /// <param name="onlyEligible">Whether to take only those that the task calls eligible, as an experiment does.</param>
     /// <param name="experimentRunId">
     /// The experiment that chooses, which keeps the selection. Null for a selection of no experiment, which the next one
     /// like it replaces.
     /// </param>
     /// <param name="onlyThese">
-    /// Takes exactly these methods in this order, instead of choosing. One that can't be taken stops the run, with the
+    /// Takes exactly these in this order, instead of choosing. One that can't be taken stops the run, with the
     /// reason for each.
     /// </param>
     /// <param name="cancellationToken">Cancellation token</param>
-    /// <returns>List of candidate methods ready for test generation</returns>
     Task<List<CandidateMethod>> SelectCandidateMethodsAsync(
         ExperimentConfig config,
-        bool requirePassingExistingTest = false,
+        bool onlyEligible = false,
         int? experimentRunId = null,
-        IReadOnlyList<ListedMethod>? onlyThese = null,
+        IReadOnlyList<ListedCandidate>? onlyThese = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -41,10 +40,15 @@ public interface IMethodSelectionService
     /// of its group's first run, so every arm is prompted from the same baseline. Null uses the
     /// latest baseline.
     /// </param>
+    /// <param name="testMemberId">
+    /// The test that was chosen, when the task works on tests. It is then the example, and not the one that fits the
+    /// method best.
+    /// </param>
     /// <param name="cancellationToken">Cancellation token</param>
     Task<CandidateMethodContext?> GetMethodContextAsync(
         int memberId,
         DateTime? baselineRecordedBefore = null,
+        int? testMemberId = null,
         CancellationToken cancellationToken = default);
 }
 

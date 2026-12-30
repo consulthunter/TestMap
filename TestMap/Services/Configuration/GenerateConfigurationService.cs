@@ -53,7 +53,7 @@ public class GenerateConfigurationService(string configurationFilePath, string b
         config.RuntimeConfig.Project.KeepProjectFiles = true;
 
         // Testing Configuration
-        config.TestingConfig.GenerationConfig.Objective = TestGenerationObjective.TestSuiteExpansion;
+        config.TestingConfig.GenerationConfig.Task = TaskNames.AddTests;
         config.TestingConfig.GenerationConfig.Provider = AiProvider.OpenAi;
         config.TestingConfig.GenerationConfig.Mode = AiProviderMode.Chat;
         config.TestingConfig.GenerationConfig.Strategy = TestGenerationApproach.MetricsDriven;
@@ -105,7 +105,7 @@ public class GenerateConfigurationService(string configurationFilePath, string b
         };
 
         // Experiment Configuration
-        config.ExperimentConfig.Objective = TestGenerationObjective.TestSuiteExpansion;
+        config.ExperimentConfig.Task = TaskNames.AddTests;
         config.ExperimentConfig.CandidateSelectionStrategy = TargetSelectionStrategy.MetricDrivenImprovement;
         config.ExperimentConfig.Approaches =
         [

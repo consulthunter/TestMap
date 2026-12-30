@@ -1,6 +1,5 @@
 using System.Text.Json;
 using TestMap.Models.Configuration;
-using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 
 namespace TestMap.Services.Experiment.Execution;
@@ -11,7 +10,7 @@ public sealed class ExperimentResumeService : IExperimentResumeService
         string resumeGroupId,
         string repositoryIdentity,
         string commitHash,
-        TestGenerationObjective objective,
+        string task,
         CandidateMethod candidateMethod,
         GenerationExperimentMatrixItem matrixItem)
     {
@@ -20,7 +19,7 @@ public sealed class ExperimentResumeService : IExperimentResumeService
             Normalize(resumeGroupId),
             Normalize(repositoryIdentity),
             Normalize(commitHash),
-            objective,
+            task,
             BuildCandidateIdentity(candidateMethod),
             matrixItem.Provider,
             Normalize(matrixItem.ModelName),
@@ -46,7 +45,7 @@ public sealed class ExperimentResumeService : IExperimentResumeService
         string resumeGroupId,
         string repositoryIdentity,
         string commitHash,
-        TestGenerationObjective objective,
+        string task,
         CandidateMethod candidateMethod,
         GenerationExperimentMatrixItem matrixItem)
     {
@@ -55,11 +54,11 @@ public sealed class ExperimentResumeService : IExperimentResumeService
             ExperimentRunId = experimentRunId,
             CandidateMethodId = candidateMethod.Id,
             MemberId = candidateMethod.MemberId,
-            StableKey = BuildStableKey(resumeGroupId, repositoryIdentity, commitHash, objective, candidateMethod, matrixItem),
+            StableKey = BuildStableKey(resumeGroupId, repositoryIdentity, commitHash, task, candidateMethod, matrixItem),
             Status = ExperimentMatrixWorkItemStatus.Pending,
             Provider = matrixItem.Provider,
             ModelName = matrixItem.ModelName,
-            Objective = objective,
+            Task = task,
             Approach = matrixItem.Approach,
             MetricsPath = matrixItem.MetricsPath,
             ContextMode = matrixItem.ContextMode,
@@ -144,26 +143,23 @@ public sealed class ExperimentResumeService : IExperimentResumeService
     /// <summary>
     /// The leading part of every work-item key in a resume group, for the LLM lane and the tool
     /// lane. It ends just before the candidate identity, so it matches all of the group's
-    /// candidates for this commit and objective and no other group's ("1" never matches "10").
+    /// candidates for this commit and task and no other group's ("1" never matches "10").
     /// </summary>
+    /// <param name="task">Without it, the keys of every task match, and those of the group's baselines.</param>
     public static IReadOnlyList<string> BuildResumeGroupKeyPrefixes(
         string resumeGroupId,
         string repositoryIdentity,
         string commitHash,
-        TestGenerationObjective objective)
+        string? task = null)
     {
-        var prefix = string.Join(
-            "|",
-            Normalize(resumeGroupId),
-            Normalize(repositoryIdentity),
-            Normalize(commitHash),
-            objective) + "|";
+        var prefix = BuildCandidateBaselineKeyPrefix(resumeGroupId, repositoryIdentity, commitHash);
+        if (task != null) prefix += $"{task}|";
         return [prefix, $"tool|{prefix}"];
     }
 
     /// <summary>
     /// Identifies a candidate's shared targeted baseline. It omits the matrix values because one
-    /// baseline serves every arm and tool for the candidate, and the objective because the
+    /// baseline serves every arm and tool for the candidate, and the task because the
     /// baseline measures the unmodified workspace. It ends in what the baseline was measured with.
     /// </summary>
     public static string BuildCandidateBaselineKey(
@@ -193,6 +189,11 @@ public sealed class ExperimentResumeService : IExperimentResumeService
 
     internal static string BuildCandidateIdentity(CandidateMethod candidateMethod)
     {
-        return $"source-member:{candidateMethod.MemberId}";
+        return candidateMethod.SubjectKind switch
+        {
+            SubjectKind.Method => $"source-member:{candidateMethod.MemberId}",
+            SubjectKind.Test => $"test-member:{candidateMethod.ExistingTestMemberId}",
+            _ => $"{candidateMethod.SubjectKind}:{candidateMethod.SubjectName}"
+        };
     }
 }

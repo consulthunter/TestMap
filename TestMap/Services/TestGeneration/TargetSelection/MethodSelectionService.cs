@@ -18,14 +18,12 @@ using TestMap.Persistence.Ef.Mapping.Code;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Rules;
 using TestMap.Services.StaticAnalysis;
+using TestMap.Services.Tasks;
 using TestMap.Services.TestGeneration.Context;
 
 namespace TestMap.Services.TestGeneration.TargetSelection;
 
-/// <summary>
-/// Service for selecting candidate methods for test generation experiments.
-/// Queries the database for methods with coverage within specified thresholds.
-/// </summary>
+/// <inheritdoc />
 public class MethodSelectionService : IMethodSelectionService
 {
     private readonly ProjectContext _context;
@@ -34,6 +32,7 @@ public class MethodSelectionService : IMethodSelectionService
     private readonly CandidateInventoryRepository _candidateInventoryRepository;
     private readonly IStaticAnalysisWorkspace? _staticAnalysisWorkspace;
     private readonly IConstructorSignatureService _constructorSignatureService;
+    private readonly TaskCatalog _tasks;
 
     public MethodSelectionService(
         ProjectContext context,
@@ -41,7 +40,8 @@ public class MethodSelectionService : IMethodSelectionService
         CandidateMethodSelector candidateMethodSelector,
         CandidateInventoryRepository candidateInventoryRepository,
         IStaticAnalysisWorkspace? staticAnalysisWorkspace = null,
-        IConstructorSignatureService? constructorSignatureService = null)
+        IConstructorSignatureService? constructorSignatureService = null,
+        TaskCatalog? tasks = null)
     {
         _context = context;
         _dbContext = dbContext;
@@ -49,16 +49,19 @@ public class MethodSelectionService : IMethodSelectionService
         _candidateInventoryRepository = candidateInventoryRepository;
         _staticAnalysisWorkspace = staticAnalysisWorkspace;
         _constructorSignatureService = constructorSignatureService ?? new ConstructorSignatureService();
+        _tasks = tasks ?? TaskCatalog.BuiltIn;
     }
 
     public async Task<List<CandidateMethod>> SelectCandidateMethodsAsync(
         ExperimentConfig config,
-        bool requirePassingExistingTest = false,
+        bool onlyEligible = false,
         int? experimentRunId = null,
-        IReadOnlyList<ListedMethod>? onlyThese = null,
+        IReadOnlyList<ListedCandidate>? onlyThese = null,
         CancellationToken cancellationToken = default)
     {
-        var candidates = await _candidateMethodSelector.SelectAsync(config, cancellationToken);
+        var task = _tasks.Get(config.Task);
+        var candidates = await task.FindCandidatesAsync(
+            new CandidateSearch(config, _dbContext, _candidateMethodSelector), cancellationToken);
         var latestBaseline = await LoadLatestBaselineTestOutcomesAsync(cancellationToken);
         var inventory = new List<CandidateInventoryItem>();
         var enrichedCandidates = new List<EnrichedCandidateSelection>();
@@ -70,18 +73,24 @@ public class MethodSelectionService : IMethodSelectionService
             var context = await GetMethodContextAsync(
                 candidate.MemberId,
                 null,
+                candidate.SubjectKind == SubjectKind.Test ? candidate.ExistingTestMemberId : null,
                 callers,
                 cancellationToken);
             if (context == null) continue;
 
-            candidate.ExistingTestMemberId = context.Method.ExistingTestMemberId;
-            candidate.ExistingTestMethodName = context.Method.ExistingTestMethodName;
+            if (candidate.SubjectKind == SubjectKind.Method)
+            {
+                candidate.ExistingTestMemberId = context.Method.ExistingTestMemberId;
+                candidate.ExistingTestMethodName = context.Method.ExistingTestMethodName;
+            }
+
             candidate.TestState = context.Method.TestState;
             candidate.RecommendedAction = context.Method.RecommendedAction;
             candidate.TestStateReason = context.Method.TestStateReason;
 
             var inventoryItem = CreateInventoryItem(
                 config,
+                task,
                 candidate,
                 context,
                 latestBaseline);
@@ -96,24 +105,22 @@ public class MethodSelectionService : IMethodSelectionService
 
         var persistedInventory = await _candidateInventoryRepository.SaveSelectionAsync(
             experimentRunId, inventory, cancellationToken);
-        var inventoryIdsBySourceMemberId = persistedInventory.ToDictionary(x => x.SourceMemberId, x => x.Id);
-        foreach (var enrichedCandidate in enrichedCandidates)
-            enrichedCandidate.Candidate.CandidateInventoryId =
-                inventoryIdsBySourceMemberId[enrichedCandidate.Candidate.MemberId];
+        foreach (var (enriched, saved) in enrichedCandidates.Zip(persistedInventory))
+            enriched.Candidate.CandidateInventoryId = saved.Id;
 
         if (onlyThese != null)
-            return await TakeListedAsync(onlyThese, enrichedCandidates, requirePassingExistingTest, cancellationToken);
+            return await TakeListedAsync(task, onlyThese, enrichedCandidates, onlyEligible, cancellationToken);
 
         var selectionLimit = ResolveFinalSelectionLimit(config);
         var eligibleCandidates = enrichedCandidates
-            .Where(x => !requirePassingExistingTest || x.InventoryItem.IsExperimentEligible)
+            .Where(x => !onlyEligible || x.InventoryItem.IsExperimentEligible)
             .ToList();
         var orderedCandidates = await OrderCandidatesAsync(config, eligibleCandidates, cancellationToken);
         _context.Project.Logger?.Information(
             "Selecting {Selected} of {Pool} {PoolKind} candidate(s).",
             Math.Min(selectionLimit, orderedCandidates.Count),
             orderedCandidates.Count,
-            requirePassingExistingTest ? "experiment-eligible" : "unfiltered");
+            onlyEligible ? "experiment-eligible" : "unfiltered");
 
         return orderedCandidates
             .Take(selectionLimit)
@@ -121,19 +128,21 @@ public class MethodSelectionService : IMethodSelectionService
             .ToList();
     }
 
-    /// <summary>Finds each method of the list among those that were looked at. The reasons of all that can't be used go in one message.</summary>
+    /// <summary>Finds each candidate of the list among those that were looked at. The reasons of all that can't be used go in one message.</summary>
     private async Task<List<CandidateMethod>> TakeListedAsync(
-        IReadOnlyList<ListedMethod> listed,
+        ITaskDefinition task,
+        IReadOnlyList<ListedCandidate> listed,
         IReadOnlyList<EnrichedCandidateSelection> lookedAt,
-        bool requirePassingExistingTest,
+        bool onlyEligible,
         CancellationToken cancellationToken)
     {
-        var names = await ListedMethods.LoadAsync(
-            _dbContext, lookedAt.Select(x => x.Candidate.MemberId).ToList(), cancellationToken);
+        var names = await ListedCandidates.LoadAsync(
+            _dbContext, lookedAt.Select(x => x.Candidate).ToList(), cancellationToken);
         // A type that is declared twice in a file, for two frameworks, has the id twice.
         var byName = lookedAt
-            .GroupBy(x => (names[x.Candidate.MemberId].Path, names[x.Candidate.MemberId].Id))
-            .ToDictionary(x => x.Key, x => x.OrderBy(y => y.Candidate.MemberId).First());
+            .Zip(names)
+            .GroupBy(x => (x.Second.Path, x.Second.Id), x => x.First)
+            .ToDictionary(x => x.Key, x => x.OrderBy(y => y.Candidate.SubjectMemberId).First());
         var ids = listed.Select(x => x.Id).ToList();
         var inCode = (await _dbContext.Members.AsNoTracking()
                 .Where(x => EF.Parameter(ids).Contains(x.Signature) && x.OriginKind == MemberOrigin.Baseline)
@@ -146,12 +155,12 @@ public class MethodSelectionService : IMethodSelectionService
         foreach (var method in listed)
         {
             var problem = !byName.TryGetValue((method.Path, method.Id), out var found)
-                ? !inCode.Contains(method.Id)
+                ? task.WorksOn is SubjectKind.Method or SubjectKind.Test && !inCode.Contains(method.Id)
                     ? "it isn't in the code."
-                    : lookedAt.Any(x => names[x.Candidate.MemberId].Id == method.Id)
+                    : names.Any(x => x.Id == method.Id)
                         ? "it is in another file."
-                        : "it has no measured coverage in the allowed range, or is test code."
-                : requirePassingExistingTest && !found.InventoryItem.IsExperimentEligible
+                        : task.NotFoundReason
+                : onlyEligible && !found.InventoryItem.IsExperimentEligible
                     ? found.InventoryItem.IneligibilityReason
                     : null;
             if (problem == null) taken.Add(found!.Candidate);
@@ -160,10 +169,10 @@ public class MethodSelectionService : IMethodSelectionService
 
         if (problems.Count > 0)
             throw new InvalidOperationException(
-                $"{problems.Count} of the {listed.Count} method(s) in the saved list can't be used here, so no attempt was " +
+                $"{problems.Count} of the {listed.Count} candidate(s) in the saved list can't be used here, so no attempt was " +
                 $"started:{string.Concat(problems.Select(x => $"\n  {x}"))}");
 
-        _context.Project.Logger?.Information("Took the {Count} method(s) of the saved list.", taken.Count);
+        _context.Project.Logger?.Information("Took the {Count} candidate(s) of the saved list.", taken.Count);
         return taken;
     }
 
@@ -197,14 +206,11 @@ public class MethodSelectionService : IMethodSelectionService
 
         var seed = config.CandidateCohort.RandomSeed ??
                    TestMap.Models.Configuration.Experiment.CandidateCohortConfig.DefaultRandomSeed;
-        var stableIdentities = await LoadStableIdentitiesAsync(
-            candidates.Select(x => x.Candidate),
-            cancellationToken);
+        var identities = await LoadStableIdentitiesAsync(candidates, cancellationToken);
         _context.Project.Logger?.Information("The order of the candidates is random, with seed {Seed}.", seed);
         return candidates
-            .OrderBy(x => BuildRandomOrderKey(seed, stableIdentities[x.Candidate.MemberId]),
-                StringComparer.Ordinal)
-            .ThenBy(x => x.Candidate.MemberId)
+            .OrderBy(x => BuildRandomOrderKey(seed, identities[x]), StringComparer.Ordinal)
+            .ThenBy(x => x.Candidate.SubjectMemberId)
             .ToList();
     }
 
@@ -225,22 +231,21 @@ public class MethodSelectionService : IMethodSelectionService
             : $"{candidate.MethodName}|{candidate.Signature}";
     }
 
-    private async Task<Dictionary<int, string>> LoadStableIdentitiesAsync(
-        IEnumerable<CandidateMethod> candidates,
+    private async Task<Dictionary<EnrichedCandidateSelection, string>> LoadStableIdentitiesAsync(
+        IReadOnlyList<EnrichedCandidateSelection> candidates,
         CancellationToken cancellationToken)
     {
-        var candidateList = candidates.ToList();
-        var memberIds = candidateList.Select(x => x.MemberId).Distinct().ToList();
+        var memberIds = candidates.Select(x => x.Candidate.SubjectMemberId).OfType<int>().Distinct().ToList();
         var signatures = await _dbContext.Members.AsNoTracking()
             .Where(member => memberIds.Contains(member.Id))
             .Select(member => new { member.Id, member.Signature })
             .ToDictionaryAsync(member => member.Id, member => member.Signature, cancellationToken);
 
-        return candidateList
-            .GroupBy(x => x.MemberId)
-            .ToDictionary(
-                group => group.Key,
-                group => BuildStableIdentity(signatures.GetValueOrDefault(group.Key), group.First()));
+        return candidates.ToDictionary(
+            x => x,
+            x => x.Candidate.SubjectMemberId is { } id
+                ? BuildStableIdentity(signatures.GetValueOrDefault(id), x.Candidate)
+                : x.Candidate.SubjectName ?? string.Empty);
     }
 
     private static bool ShouldRandomizeSelection(ExperimentConfig config)
@@ -305,23 +310,27 @@ public class MethodSelectionService : IMethodSelectionService
 
     private CandidateInventoryItem CreateInventoryItem(
         ExperimentConfig config,
+        ITaskDefinition task,
         CandidateMethod candidate,
         CandidateMethodContext context,
         LatestBaselineTestOutcomes latestBaseline)
     {
         var existingTestMemberId = candidate.ExistingTestMemberId;
-        var hasExistingTest = existingTestMemberId.HasValue;
         var existingTestOutcome = existingTestMemberId.HasValue &&
                                   latestBaseline.OutcomesByTestMemberId.TryGetValue(
                                       existingTestMemberId.Value,
                                       out var outcome)
             ? outcome
             : string.Empty;
-        var ineligibility = SelectionRules.IneligibilityReason(
-            hasExistingTest, latestBaseline.RunId, existingTestOutcome);
+        var ineligibility = task.IneligibilityReason(
+            new CandidateFacts(candidate, latestBaseline.RunId, existingTestOutcome));
 
         return new CandidateInventoryItem
         {
+            Task = task.Name,
+            SubjectKind = candidate.SubjectKind,
+            SubjectName = candidate.SubjectName,
+            SubjectTestMemberIds = candidate.SubjectTestMemberIds,
             SourceMemberId = candidate.MemberId,
             SourceTestMappingId = context.SourceTestMappingId,
             ExistingTestMemberId = candidate.ExistingTestMemberId,
@@ -412,15 +421,17 @@ public class MethodSelectionService : IMethodSelectionService
     public Task<CandidateMethodContext?> GetMethodContextAsync(
         int memberId,
         DateTime? baselineRecordedBefore = null,
+        int? testMemberId = null,
         CancellationToken cancellationToken = default)
     {
         return GetMethodContextAsync(
-            memberId, baselineRecordedBefore, new BaselineCallers(), cancellationToken);
+            memberId, baselineRecordedBefore, testMemberId, new BaselineCallers(), cancellationToken);
     }
 
     private async Task<CandidateMethodContext?> GetMethodContextAsync(
         int memberId,
         DateTime? baselineRecordedBefore,
+        int? testMemberId,
         BaselineCallers callers,
         CancellationToken cancellationToken)
     {
@@ -508,6 +519,7 @@ public class MethodSelectionService : IMethodSelectionService
             member.Name,
             sourceObject,
             project,
+            testMemberId,
             callers,
             cancellationToken);
         var testSignals = await GetReachableTestSignalCountAsync(memberId, callers, cancellationToken);
@@ -994,6 +1006,7 @@ public class MethodSelectionService : IMethodSelectionService
         string sourceMemberName,
         ObjectModel sourceObject,
         CSharpProjectModel sourceProject,
+        int? onlyTestMemberId,
         BaselineCallers callers,
         CancellationToken cancellationToken)
     {
@@ -1011,6 +1024,7 @@ public class MethodSelectionService : IMethodSelectionService
                 join testFile in _dbContext.Files.AsNoTracking() on testObject.FileId equals testFile.Id
                 join testProject in _dbContext.CSharpProjects.AsNoTracking() on testFile.CSharpProjectId equals testProject.Id
                 where EF.Parameter(reached).Contains(mapping.SourceMemberId)
+                      && (onlyTestMemberId == null || mapping.TestMemberId == onlyTestMemberId)
                       // Attempt-time mappings persist alongside the baseline ones. Context comes only from
                       // the repository's own tests, never from a test an earlier attempt generated.
                       && testMember.OriginKind == MemberOrigin.Baseline

@@ -55,7 +55,7 @@ public sealed class GenerateConfigurationServiceTests : IDisposable
         Assert.False(config.RuntimeConfig.Docker.Images.AgentTools.ContainsKey("antigravity"));
         Assert.True(config.RuntimeConfig.Project.KeepProjectFiles);
         Assert.Equal(5, config.RuntimeConfig.MaxConcurrency);
-        Assert.Equal(TestGenerationObjective.TestSuiteExpansion, config.TestingConfig.GenerationConfig.Objective);
+        Assert.Equal(TaskNames.AddTests, config.TestingConfig.GenerationConfig.Task);
         Assert.Equal(AiProvider.OpenAi, config.TestingConfig.GenerationConfig.Provider);
         Assert.Equal(AiProviderMode.Chat, config.TestingConfig.GenerationConfig.Mode);
         Assert.Equal(TestGenerationApproach.MetricsDriven, config.TestingConfig.GenerationConfig.Strategy);
@@ -73,7 +73,7 @@ public sealed class GenerateConfigurationServiceTests : IDisposable
         Assert.Equal("http://localhost:11434/", config.AiProviderConfig.CustomOpenAi.Endpoint);
         Assert.Equal("gemini-1.5-flash", config.AiProviderConfig.GoogleGemini.Model);
         Assert.Equal("us-central1", config.AiProviderConfig.GoogleCloud.Location);
-        Assert.Equal(TestGenerationObjective.TestSuiteExpansion, config.ExperimentConfig.Objective);
+        Assert.Equal(TaskNames.AddTests, config.ExperimentConfig.Task);
         Assert.Equal(TargetSelectionStrategy.MetricDrivenImprovement, config.ExperimentConfig.CandidateSelectionStrategy);
         Assert.Equal([TestGenerationApproach.Naive, TestGenerationApproach.MetricsDriven], config.ExperimentConfig.Approaches);
         Assert.Equal(

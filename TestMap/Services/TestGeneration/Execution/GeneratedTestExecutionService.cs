@@ -71,15 +71,12 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
         CandidateMethodContext context,
         string generatedTest,
         string testMethodName,
-        TestActionExecutorMode? mode = null,
+        TestActionExecutorMode mode,
         int? experimentRunId = null,
         int? baselineTestRunId = null,
         int? attemptId = null,
         CancellationToken cancellationToken = default)
     {
-        var executionMode = mode ??
-                            GenerationObjectivePolicy.ResolveExecutor(_config.TestingConfig.GenerationConfig.Objective);
-
         if (string.IsNullOrWhiteSpace(generatedTest) || string.IsNullOrWhiteSpace(testMethodName))
         {
             return new GeneratedTestExecutionResult
@@ -160,7 +157,7 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
                 context,
                 generatedTest,
                 testMethodName,
-                executionMode,
+                mode,
                 cancellationToken);
 
             if (!actionResult.Success)

@@ -7,12 +7,14 @@ public class ExperimentMatrixWorkItemEntity
     public int Id { get; set; }
     public int ExperimentRunId { get; set; }
     public int CandidateMethodId { get; set; }
-    public int MemberId { get; set; }
+
+    /// <summary>The method under test. Null when what was chosen has none.</summary>
+    public int? MemberId { get; set; }
     [MaxLength(500)] public string StableKey { get; set; } = string.Empty;
     [MaxLength(50)] public string Status { get; set; } = string.Empty;
     [MaxLength(100)] public string ProviderName { get; set; } = string.Empty;
     [MaxLength(100)] public string ModelName { get; set; } = string.Empty;
-    [MaxLength(100)] public string Objective { get; set; } = string.Empty;
+    [MaxLength(100)] public string Task { get; set; } = string.Empty;
     [MaxLength(100)] public string Approach { get; set; } = string.Empty;
     [MaxLength(100)] public string MetricsPath { get; set; } = string.Empty;
     [MaxLength(100)] public string ContextMode { get; set; } = string.Empty;

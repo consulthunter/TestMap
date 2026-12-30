@@ -17,17 +17,17 @@ namespace TestMap.Services.Experiment.Execution;
 public sealed record SavedCandidateList(string Label, string Sha256, CandidateList List);
 
 /// <summary>
-/// Saved lists of methods. A list is a folder with one file for each repository, so that repositories that run at the
+/// Saved lists of what experiments work on. A list is a folder with one file for each repository, so that repositories that run at the
 /// same time don't write the same file, and the checksum of a file never changes once it is written.
 /// </summary>
 public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConfig rootConfig)
 {
     public const string DefaultFolderName = "candidate-lists";
 
-    private const int SchemaVersion = 1;
+    private const int SchemaVersion = 2;
 
     private const string Header =
-        "# A saved list of methods. TestMap writes it once and doesn't change it: see \"Candidate Cohorts\" in Docs/CONFIG.md.\n";
+        "# A saved list of what an experiment works on. TestMap writes it once and doesn't change it: see \"Candidate Cohorts\" in Docs/CONFIG.md.\n";
 
     private static readonly ISerializer Serializer = new SerializerBuilder()
         .WithNamingConvention(UnderscoredNamingConvention.Instance)
@@ -67,7 +67,7 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
         var name = NameOf(config);
         if (methods.Count == 0)
             throw new InvalidOperationException(
-                $"The list '{name}' can't be saved, because no method was chosen.");
+                $"The list '{name}' can't be saved, because nothing was chosen.");
         if (methods.FirstOrDefault(x => !x.ExistingTestMemberId.HasValue) is { } without)
             throw new InvalidOperationException(
                 $"The list '{name}' can't have '{without.MethodName}', because it has no link to a test. " +
@@ -81,7 +81,7 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
             Commit = commit,
             SavedAtUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"),
             Selection = SelectionOf(config),
-            Methods = await DescribeAsync(methods, cancellationToken)
+            Candidates = await DescribeAsync(methods, cancellationToken)
         };
         var path = PathOf(config, repository, commit);
         var content = Encoding.UTF8.GetBytes(Header + Serializer.Serialize(list));
@@ -122,7 +122,7 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
         [
             .. Difference("the repository", list.Repository, repository, StringComparison.OrdinalIgnoreCase),
             .. Difference("the commit", list.Commit, commit, StringComparison.OrdinalIgnoreCase),
-            .. Difference("Objective", list.Selection.Objective, asked.Objective),
+            .. Difference("Task", list.Selection.Task, asked.Task),
             .. Difference("CandidateSelectionStrategy", list.Selection.Strategy, asked.Strategy),
             .. Difference("CandidateLimit", list.Selection.CandidateLimit, asked.CandidateLimit),
             .. Difference("MinCoverageThreshold", list.Selection.MinCoverage, asked.MinCoverage),
@@ -146,19 +146,19 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
         }
         catch (YamlException ex)
         {
-            throw new InvalidDataException($"The list of methods {path} can't be read: {ex.Message}", ex);
+            throw new InvalidDataException($"The list {path} can't be read: {ex.Message}", ex);
         }
 
-        if (list == null) throw new InvalidDataException($"The list of methods {path} is empty.");
+        if (list == null) throw new InvalidDataException($"The list {path} is empty.");
         if (list.SchemaVersion != SchemaVersion)
             throw new InvalidDataException(
-                $"The list of methods {path} has version {list.SchemaVersion}, and this TestMap reads version {SchemaVersion}.");
-        if (list.Selection == null || list.Methods is not { Count: > 0 } ||
-            list.Methods.Any(x => string.IsNullOrWhiteSpace(x?.Path) || string.IsNullOrWhiteSpace(x.Id)))
+                $"The list {path} has version {list.SchemaVersion}, and this TestMap reads version {SchemaVersion}.");
+        if (list.Selection == null || list.Candidates is not { Count: > 0 } ||
+            list.Candidates.Any(x => string.IsNullOrWhiteSpace(x?.Id)))
             throw new InvalidDataException(
-                $"The list of methods {path} needs a selection, and methods that each have a path and an id.");
-        if (list.Methods.GroupBy(x => (x.Path, x.Id)).FirstOrDefault(x => x.Count() > 1) is { } twice)
-            throw new InvalidDataException($"The list of methods {path} has {twice.Key.Id} twice.");
+                $"The list {path} needs a selection, and candidates that each have an id.");
+        if (list.Candidates.GroupBy(x => (x.Path, x.Id)).FirstOrDefault(x => x.Count() > 1) is { } twice)
+            throw new InvalidDataException($"The list {path} has {twice.Key.Id} twice.");
         return list;
     }
 
@@ -166,7 +166,7 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
     {
         return new CandidateListSelection
         {
-            Objective = config.Objective.ToString(),
+            Task = config.Task,
             Strategy = (config.CandidateSelectionStrategy ??
                         rootConfig.TestingConfig.GenerationConfig.TargetSelection.Strategy).ToString(),
             CandidateLimit = config.CandidateLimit,
@@ -177,16 +177,15 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
         };
     }
 
-    private async Task<List<ListedMethod>> DescribeAsync(
+    private async Task<List<ListedCandidate>> DescribeAsync(
         IReadOnlyList<CandidateMethod> methods, CancellationToken cancellationToken)
     {
-        var ids = methods.Select(x => x.MemberId).ToList();
-        var known = await ListedMethods.LoadAsync(dbContext, ids, cancellationToken);
+        var names = await ListedCandidates.LoadAsync(dbContext, methods, cancellationToken);
         return methods
-            .Select(x => known.TryGetValue(x.MemberId, out var method) && method.Id.Length > 0
-                ? method
+            .Zip(names, (candidate, name) => name.Id.Length > 0
+                ? name
                 : throw new InvalidOperationException(
-                    $"'{x.MethodName}' can't be in a list, because the compiler gave it no id."))
+                    $"'{candidate.MethodName}' can't be in a list, because the compiler gave it no id."))
             .ToList();
     }
 
@@ -221,7 +220,7 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
     {
         return new InvalidOperationException(
             $"The list '{NameOf(config)}' already has a file for this repository and commit: {path}. Use " +
-            "CandidateCohort.Mode 'reuse' to work on its methods, or choose another CandidateCohort.Id.");
+            "CandidateCohort.Mode 'reuse' to work on what it lists, or choose another CandidateCohort.Id.");
     }
 
     private static IEnumerable<string> Difference(

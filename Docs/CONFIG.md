@@ -173,7 +173,7 @@ Config values win over environment values. If the JSON field is non-empty, TestM
 
 Core fields:
 
-- `Objective`: usually `test-suite-expansion`.
+- `Task`: what models and agents are asked to do, by [name](#tasks). The default is `add-tests`.
 - `CandidateSelectionStrategy`: how candidate methods are ordered: `existing` (as they are read from the database) or
   `metric-driven-improvement`. `risk-weighted` was removed in version 4, and a config that names it stops
   with a message.
@@ -192,10 +192,11 @@ Core fields:
   recorded failures (timeouts, crashes) as outcomes and run only the remaining work.
   A resumed run keeps the candidates its group's first run chose, in the same order, instead of
   selecting again. A lower `CandidateLimit` keeps the first ones; a higher one adds none and logs
-  a warning. A run that uses a saved list of methods takes the methods of the list instead. Prompts are rebuilt from
+  a warning. A run that uses a saved list takes what is in the list instead. Prompts are rebuilt from
   the repository baseline the first run started from, never from evidence recorded by attempts.
   A run whose image, tools, `StrykerConcurrency` or rules differ from the ones its group was measured
-  with [stops before its first attempt](SETUP.md#experiments-from-a-saved-image).
+  with [stops before its first attempt](SETUP.md#experiments-from-a-saved-image). So does one with another `Task`, or
+  with a TestMap in which that task has changed.
 - `CandidateCohort`: saves the chosen methods as a list in a file, or uses such a list.
 - `OutputPath`: CSV path or output directory.
 - `Evaluation.TestMap.Enabled`: built-in LLM lane.
@@ -206,6 +207,28 @@ Experiment mode uses `ExperimentConfig` for matrix dimensions, provider inclusio
 tool selection, and output. It uses `TestingConfig.GenerationConfig` for the generation profile
 details that are not matrix dimensions, including step toggles, executor behavior, target-selection
 defaults, and acceptance policy.
+
+### Tasks
+
+`ExperimentConfig.Task` and `TestingConfig.GenerationConfig.Task` say what to do. An experiment uses the first one, and
+`generate-tests` the second. A run has one task.
+
+| Task | Works on | In |
+|---|---|---|
+| `add-tests` | a method that its tests don't check completely | experiments, `generate-tests` |
+
+The [page of rules](reference/rules.md#tasks) says what each one can choose, what an attempt may change, and when it
+succeeded. A config can't change any of that. To compare other rules, make another task: write a class in `Services/Tasks`
+and add it to `TaskCatalog.BuiltIn`.
+
+TestMap stops before it runs anything, and says what to change, when
+
+- it doesn't know the task,
+- `generate-tests` gets a task that is only for experiments,
+- the config names a setting for choosing that the task doesn't use. A setting that isn't in the config is no problem.
+
+Version 3 had the setting `Objective`, with the one value `test-suite-expansion`, which is now the task `add-tests`.
+TestMap doesn't read `Objective` any more.
 
 ### Candidate Cohorts And Chained Runs
 
@@ -244,7 +267,7 @@ Later runs:
 ```
 
 `reuse` takes the methods of the list, in its order. Do not specify `RandomSeed` in reuse mode. TestMap
-stops, and names each difference, when the repository, commit, objective, selection strategy, candidate limit, or
+stops, and names each difference, when the repository, commit, task, selection strategy, candidate limit, or
 coverage thresholds differ. It also stops when a method of the list isn't in the code or can't be chosen any more,
 and names each one with the reason. Provider, model, budget,
 evaluation-lane, and tool settings may differ because they are the dimensions being compared.
@@ -261,14 +284,14 @@ side. The folder is `candidate-lists/<Id>` in the output folder, or `Folder` whe
 and never changed:
 
 ```yaml
-schema_version: 1
+schema_version: 2
 name: custom-model-study-cohort-a
 repository: owner/repo
 commit: 0f1e2d3c4b5a69788796a5b4c3d2e1f001234567
 selection:
-  objective: TestSuiteExpansion
+  task: add-tests
   candidate_limit: 10
-methods:
+candidates:
 - path: src/Shop/Order.cs
   id: M:Shop.Order.Add(System.Int32)
 ```

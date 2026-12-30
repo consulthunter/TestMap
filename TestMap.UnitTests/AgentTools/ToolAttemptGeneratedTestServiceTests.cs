@@ -384,7 +384,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
         var run = new ExperimentRunEntity
         {
             StartTime = DateTime.UtcNow,
-            Objective = "TestSuiteExpansion",
+            Task = "add-tests",
             CandidateSelectionStrategy = "Existing",
             Configuration = "{}",
             ResultsFilePath = string.Empty,

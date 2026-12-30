@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TestMap.App;
@@ -10,10 +11,13 @@ using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.AgentTools;
 using TestMap.Services.AgentTools;
+using TestMap.Services.Configuration;
 using TestMap.Services.Experiment.Evaluation;
 using TestMap.Services.Experiment.Evaluation.AgentTools;
 using TestMap.Services.Experiment.TaskCards;
+using TestMap.Services.Tasks;
 using TestMap.Services.TestGeneration.TargetSelection;
+using TestMap.UnitTests.Tasks;
 using TestMap.Models.Targets;
 using TestMap.Services.Targets;
 
@@ -60,7 +64,7 @@ public sealed class AgentToolEvaluationLaneTests
         var run = new ExperimentRunEntity
         {
             StartTime = DateTime.UtcNow,
-            Objective = "TestSuiteExpansion",
+            Task = "add-tests",
             CandidateSelectionStrategy = "Existing",
             Configuration = "{}",
             ResultsFilePath = string.Empty,
@@ -241,9 +245,12 @@ public sealed class AgentToolEvaluationLaneTests
         Assert.Equal(0, attempt.ProductionFilesChanged);
     }
 
-    [Fact]
+    /// <summary>What to do comes from the task, and where from the candidate.</summary>
+    [Theory]
     [Trait("Category", "Unit")]
-    public async Task ExecuteAsync_TaskPromptUsesContainerWorkspacePaths()
+    [InlineData(false, "Task: add or extend tests for the target method. Keep changes focused.", "Do not remove existing tests.")]
+    [InlineData(true, "Task: make the target test find more mistakes.", "Change nothing but that test.")]
+    public async Task ExecuteAsync_TaskPromptUsesContainerWorkspacePaths(bool forATest, string instruction, string limits)
     {
         var workspace = Directory.CreateTempSubdirectory("testmap-agent-workspace-");
         var output = Directory.CreateTempSubdirectory("testmap-agent-output-");
@@ -262,8 +269,11 @@ public sealed class AgentToolEvaluationLaneTests
             {
                 Id = candidateId,
                 MethodName = "Start",
-                Signature = "public static void Start(TextReader reader, TextWriter writer)"
+                Signature = "public static void Start(TextReader reader, TextWriter writer)",
+                SubjectKind = forATest ? SubjectKind.Test : SubjectKind.Method,
+                ExistingTestMethodName = "Existing"
             };
+            ITaskDefinition task = forATest ? new StrengthenTestTask() : new AddTestsTask();
             var context = new ExperimentEvaluationWorkItemContext
             {
                 WorkItem = new ExperimentMatrixWorkItem
@@ -319,13 +329,23 @@ public sealed class AgentToolEvaluationLaneTests
                 [new ExperimentToolConfig { Id = "copilot", TimeoutMinutes = 45 }],
                 new ProjectContext(project),
                 new TestMapConfig(),
-                new TaskCardWriter());
+                new TaskCardWriter(),
+                task);
 
             var result = await lane.ExecuteAsync(context, default);
 
             Assert.True(result.Success);
             var promptPath = Path.Combine(workspace.FullName, ".testmap", "prompt.md");
             var prompt = await File.ReadAllTextAsync(promptPath);
+            Assert.Contains(instruction, prompt);
+            Assert.Contains(limits, prompt);
+            Assert.Equal(forATest, prompt.Contains("Target test: Existing"));
+            Assert.Contains("Target method: Start", prompt);
+            var card = JsonSerializer.Deserialize<TaskCard>(
+                await File.ReadAllTextAsync(Path.Combine(workspace.FullName, ".testmap", "task-card.json")),
+                ConfigJsonSerializer.CreateOptions())!;
+            Assert.Equal(task.Name, card.Task);
+            Assert.Equal(task.MayChange.Constraints, card.Constraints);
             Assert.Contains("Source file: /workspace/src/Program.cs", prompt);
             Assert.Contains("Source project: /workspace/src/App.csproj", prompt);
             Assert.Contains("Test project: /workspace/tests/App.Tests.csproj", prompt);

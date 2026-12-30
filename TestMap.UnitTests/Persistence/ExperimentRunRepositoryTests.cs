@@ -118,7 +118,7 @@ public sealed class ExperimentRunRepositoryTests
     {
         StartedAt = startedAt ?? DateTime.UtcNow,
         CompletedAt = completedAt,
-        Objective = "TestSuiteExpansion",
+        Task = "add-tests",
         CandidateSelectionStrategy = "Existing",
         ConfigurationJson = "{}",
         ResultsFilePath = string.Empty,

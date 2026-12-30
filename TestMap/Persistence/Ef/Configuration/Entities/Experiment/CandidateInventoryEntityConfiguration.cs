@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Entities.Testing;
 using TestMap.Persistence.Ef.Entities.Code;
@@ -10,13 +11,23 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
 {
     public void Configure(EntityTypeBuilder<CandidateInventoryEntity> builder)
     {
-        builder.ToTable("candidate_inventory");
+        // What was looked at has to be there: the method, the test, or the name of the rest.
+        builder.ToTable("candidate_inventory", table => table.HasCheckConstraint(
+            "CK_candidate_inventory_subject",
+            $"""
+             (subject_kind = '{SubjectKind.Method}' AND source_member_id IS NOT NULL AND subject_name IS NULL)
+             OR (subject_kind = '{SubjectKind.Test}' AND existing_test_member_id IS NOT NULL AND subject_name IS NULL)
+             OR (subject_kind IN ('{SubjectKind.TestGroup}', '{SubjectKind.Bug}') AND subject_name IS NOT NULL)
+             """));
 
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.ExperimentRunId).HasColumnName("experiment_run_id");
-        builder.Property(x => x.SourceMemberId).HasColumnName("source_member_id").IsRequired();
+        builder.Property(x => x.Task).HasColumnName("task").IsRequired();
+        builder.Property(x => x.SubjectKind).HasColumnName("subject_kind").IsRequired();
+        builder.Property(x => x.SubjectName).HasColumnName("subject_name");
+        builder.Property(x => x.SourceMemberId).HasColumnName("source_member_id");
         builder.Property(x => x.SourceTestMappingId).HasColumnName("source_test_mapping_id");
         builder.Property(x => x.ExistingTestMemberId).HasColumnName("existing_test_member_id");
         builder.Property(x => x.SourceMethodName).HasColumnName("source_method_name").IsRequired();
@@ -41,13 +52,30 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(x => x.AccessPathStrategy).HasColumnName("access_path_strategy");
         builder.Property(x => x.TraceJson).HasColumnName("trace_json");
 
-        builder.HasIndex(x => new { x.ExperimentRunId, x.SourceMemberId }).IsUnique();
+        // A selection has each thing once. Several tests can have the same method.
+        builder.HasIndex(x => x.ExperimentRunId);
+        builder.HasIndex(x => new { x.ExperimentRunId, x.SourceMemberId })
+            .HasDatabaseName("IX_candidate_inventory_method")
+            .IsUnique()
+            .HasFilter($"subject_kind = '{SubjectKind.Method}'");
+        builder.HasIndex(x => new { x.ExperimentRunId, x.ExistingTestMemberId })
+            .HasDatabaseName("IX_candidate_inventory_test")
+            .IsUnique()
+            .HasFilter($"subject_kind = '{SubjectKind.Test}'");
+        builder.HasIndex(x => new { x.ExperimentRunId, x.SubjectName })
+            .HasDatabaseName("IX_candidate_inventory_subject_name")
+            .IsUnique()
+            .HasFilter("subject_name IS NOT NULL");
         builder.HasIndex(x => x.SourceTestMappingId);
 
         builder.HasOne(x => x.SourceTestMapping)
             .WithMany()
             .HasForeignKey(x => x.SourceTestMappingId)
             .OnDelete(DeleteBehavior.SetNull);
+        builder.HasMany(x => x.Tests)
+            .WithOne()
+            .HasForeignKey(x => x.CandidateInventoryId)
+            .OnDelete(DeleteBehavior.Cascade);
         builder.BelongsTo<ExperimentRunEntity>(nameof(CandidateInventoryEntity.ExperimentRunId));
         builder.Needs<MemberEntity>(
             nameof(CandidateInventoryEntity.SourceMemberId), nameof(CandidateInventoryEntity.ExistingTestMemberId));

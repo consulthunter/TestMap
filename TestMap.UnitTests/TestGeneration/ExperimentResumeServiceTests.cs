@@ -30,14 +30,14 @@ public sealed class ExperimentResumeServiceTests
             "run",
             "owner/repo",
             "abc",
-            TestGenerationObjective.TestSuiteExpansion,
+            TaskNames.AddTests,
             candidate,
             matrixItem);
         var second = service.BuildStableKey(
             "run",
             "owner/repo",
             "abc",
-            TestGenerationObjective.TestSuiteExpansion,
+            TaskNames.AddTests,
             candidate,
             matrixItem);
 
@@ -62,9 +62,9 @@ public sealed class ExperimentResumeServiceTests
             Steps = new GenerationStepConfig { VariantId = "baseline" }
         };
         var first = service.BuildStableKey("run", "owner/repo",
-            "0123456789abcdef0123456789abcdef01234567", TestGenerationObjective.TestSuiteExpansion, candidate, matrixItem);
+            "0123456789abcdef0123456789abcdef01234567", TaskNames.AddTests, candidate, matrixItem);
         var second = service.BuildStableKey("run", "owner/repo",
-            "89abcdef0123456789abcdef0123456789abcdef", TestGenerationObjective.TestSuiteExpansion, candidate, matrixItem);
+            "89abcdef0123456789abcdef0123456789abcdef", TaskNames.AddTests, candidate, matrixItem);
         Assert.NotEqual(first, second);
     }
 
@@ -157,7 +157,7 @@ public sealed class ExperimentResumeServiceTests
     public void BuildResumeGroupKeyPrefixes_MatchesGeneratedStableKey()
     {
         var key = new ExperimentResumeService().BuildStableKey(
-            "1", "owner/repo", "abc", TestGenerationObjective.TestSuiteExpansion,
+            "1", "owner/repo", "abc", TaskNames.AddTests,
             new CandidateMethod { MemberId = 123 },
             new GenerationExperimentMatrixItem
             {
@@ -171,7 +171,7 @@ public sealed class ExperimentResumeServiceTests
             });
 
         var prefixes = ExperimentResumeService.BuildResumeGroupKeyPrefixes(
-            "1", "owner/repo", "abc", TestGenerationObjective.TestSuiteExpansion);
+            "1", "owner/repo", "abc", TaskNames.AddTests);
 
         Assert.StartsWith(prefixes[0] + "source-member:123", key);
         Assert.Equal("tool|" + prefixes[0], prefixes[1]);

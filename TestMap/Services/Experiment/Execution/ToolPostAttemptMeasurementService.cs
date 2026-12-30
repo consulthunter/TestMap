@@ -2,6 +2,7 @@ using TestMap.Models.Code;
 using TestMap.Models.AgentTools;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef.Repositories.AgentTools;
+using TestMap.Services.Tasks;
 using TestMap.Services.TestExecution;
 using TestMap.Services.TestGeneration.TargetSelection;
 
@@ -34,7 +35,9 @@ public interface IToolPostAttemptMeasurementService
     /// reclassifies <see cref="ToolValidationOutcome"/> and <see cref="ToolObservedOutcome"/>.
     /// Updates the attempt in the database with the new outcomes and test run id.
     /// </summary>
+    /// <param name="task">Decides what the attempt counts as.</param>
     Task<ToolPostAttemptMeasurementResult> MeasureAsync(
+        ITaskDefinition task,
         ToolAttempt attempt,
         CandidateMethod candidate,
         CandidateMethodContext methodContext,
@@ -63,6 +66,7 @@ public sealed class ToolPostAttemptMeasurementService : IToolPostAttemptMeasurem
     }
 
     public async Task<ToolPostAttemptMeasurementResult> MeasureAsync(
+        ITaskDefinition task,
         ToolAttempt attempt,
         CandidateMethod candidate,
         CandidateMethodContext methodContext,
@@ -95,7 +99,7 @@ public sealed class ToolPostAttemptMeasurementService : IToolPostAttemptMeasurem
             attempt.TargetedBaselineId,
             testRunId,
             cancellationToken);
-        var (validationOutcome, observedOutcome) = Classify(run, comparison);
+        var (validationOutcome, observedOutcome) = Classify(task, run, comparison);
 
         attempt.PostAttemptTestRunId = testRunId;
         attempt.CoverageBefore = comparison.CoverageBefore;
@@ -126,6 +130,7 @@ public sealed class ToolPostAttemptMeasurementService : IToolPostAttemptMeasurem
     /// </summary>
     internal static (ToolValidationOutcome Validation, ToolObservedOutcome Observed)
         Classify(
+            ITaskDefinition task,
             TestMap.Models.Testing.TestRunModel run,
             AttemptMetricComparison comparison)
     {
@@ -134,23 +139,33 @@ public sealed class ToolPostAttemptMeasurementService : IToolPostAttemptMeasurem
             comparison.CoverageDelta,
             comparison.MutationScoreDelta);
 
-        if (!run.Success)
+        // A failed run doesn't say whether the build or a test failed. When the build did, nothing was measured, so an
+        // attempt that didn't compile never counts as one that improved something.
+        var verdict = task.Judge(new AttemptEvidence
         {
-            // Tests failed or build failed — determine which.
-            var validationOutcome = run.Results.Any(r =>
-                    !string.Equals(r.Outcome, "Passed", StringComparison.OrdinalIgnoreCase))
+            Compiled = true,
+            TestsRan = true,
+            AllTestsPassed = run.Success,
+            CoverageChange = comparison.CoverageDelta,
+            MutationScoreChange = comparison.MutationScoreDelta,
+            CoverageImproved = impact.CoverageImproved,
+            MutationScoreImproved = impact.MutationImproved,
+            Measured = impact.ImpactEvaluable
+        });
+        var validation = run.Success
+            ? ToolValidationOutcome.Passed
+            : run.Results.Any(r => !string.Equals(r.Outcome, "Passed", StringComparison.OrdinalIgnoreCase))
                 ? ToolValidationOutcome.TestsFailed
                 : ToolValidationOutcome.BuildFailed;
-            return (validationOutcome, impact.MetricImproved
-                ? ToolObservedOutcome.FailedEvidencePositive
-                : ToolObservedOutcome.ValidationFailed);
-        }
 
-        if (impact.ValidatedEvidencePositive)
-            return (ToolValidationOutcome.Passed, ToolObservedOutcome.ValidatedEvidencePositive);
-        if (impact.ValidatedLowImpact)
-            return (ToolValidationOutcome.Passed, ToolObservedOutcome.ValidatedLowImpact);
-        return (ToolValidationOutcome.Passed, ToolObservedOutcome.ValidatedImpactUnknown);
+        return (validation, verdict.Outcome switch
+        {
+            GeneratedTestClassification.ValidatedEvidencePositive => ToolObservedOutcome.ValidatedEvidencePositive,
+            GeneratedTestClassification.ValidatedLowImpact => ToolObservedOutcome.ValidatedLowImpact,
+            GeneratedTestClassification.ValidatedImpactUnknown => ToolObservedOutcome.ValidatedImpactUnknown,
+            GeneratedTestClassification.FailedEvidencePositive => ToolObservedOutcome.FailedEvidencePositive,
+            _ => ToolObservedOutcome.ValidationFailed
+        });
     }
 
     private static ToolPostAttemptMeasurementResult Skip(string reason) =>

@@ -1,19 +1,18 @@
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Testing.Generation;
-using TestMap.Services.TestGeneration;
+using TestMap.Services.Tasks;
 
 namespace TestMap.Services.Experiment.Execution;
 
 public static class ExperimentConfigurationValidator
 {
-    public static void ValidateMatrixSettings(ExperimentConfig config)
+    /// <returns>The task that the experiment is about.</returns>
+    public static ITaskDefinition ValidateMatrixSettings(ExperimentConfig config, TaskCatalog? tasks = null)
     {
         ArgumentNullException.ThrowIfNull(config);
-        GenerationObjectivePolicy.Validate(
-            config.Objective,
-            config.Approaches ?? [],
-            GenerationObjectivePolicy.ResolveExecutor(config.Objective));
+        var task = (tasks ?? TaskCatalog.BuiltIn).ForExperiment(config);
+        RequireApproaches(task, config.Approaches ?? []);
 
         if (config.Approaches == null || config.Approaches.Count == 0)
             throw new InvalidOperationException("ExperimentConfig.Approaches must contain at least one approach.");
@@ -51,6 +50,8 @@ public static class ExperimentConfigurationValidator
             config.CandidateCohort.RandomSeed.HasValue)
             throw new InvalidOperationException(
                 "ExperimentConfig.CandidateCohort.RandomSeed has no meaning in reuse mode, because the saved list has the order. Remove it.");
+
+        return task;
     }
 
     /// <summary>
@@ -102,10 +103,23 @@ public static class ExperimentConfigurationValidator
     }
 
     public static void ValidateGenerationConfig(
-        TestGenerationObjective objective,
+        ITaskDefinition task,
         TestGenerationApproach approach,
         TestActionExecutorMode configuredExecutor)
     {
-        GenerationObjectivePolicy.Validate(objective, [approach], configuredExecutor);
+        if (configuredExecutor != task.MayChange.Executor)
+            throw new InvalidOperationException(
+                $"The task '{task.Name}' needs the executor '{task.MayChange.Executor}', and the config has " +
+                $"'{configuredExecutor}'.");
+
+        RequireApproaches(task, [approach]);
+    }
+
+    private static void RequireApproaches(ITaskDefinition task, IEnumerable<TestGenerationApproach> approaches)
+    {
+        foreach (var approach in approaches)
+            if (!task.MayChange.Approaches.Contains(approach))
+                throw new InvalidOperationException(
+                    $"The approach '{approach}' can't be used for the task '{task.Name}'.");
     }
 }

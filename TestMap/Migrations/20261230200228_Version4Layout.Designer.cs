@@ -11,7 +11,7 @@ using TestMap.Persistence.Ef;
 namespace TestMap.Migrations
 {
     [DbContext(typeof(TestMapDbContext))]
-    [Migration("20261230175718_Version4Layout")]
+    [Migration("20261230200228_Version4Layout")]
     partial class Version4Layout
     {
         /// <inheritdoc />
@@ -1314,7 +1314,7 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("failure_reason");
 
-                    b.Property<int>("MemberId")
+                    b.Property<int?>("MemberId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("member_id");
 
@@ -1442,7 +1442,7 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("selection_time");
 
-                    b.Property<int>("SourceMemberId")
+                    b.Property<int?>("SourceMemberId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("source_member_id");
 
@@ -1461,6 +1461,23 @@ namespace TestMap.Migrations
                     b.Property<int?>("SourceTestMappingId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("source_test_mapping_id");
+
+                    b.Property<string>("SubjectKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("subject_kind");
+
+                    b.Property<string>("SubjectName")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("subject_name");
+
+                    b.Property<string>("Task")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("task");
 
                     b.Property<string>("TestState")
                         .IsRequired()
@@ -1484,14 +1501,31 @@ namespace TestMap.Migrations
 
                     b.HasIndex("ExistingTestMemberId");
 
+                    b.HasIndex("ExperimentRunId");
+
                     b.HasIndex("SourceMemberId");
 
                     b.HasIndex("SourceTestMappingId");
 
-                    b.HasIndex("ExperimentRunId", "SourceMemberId")
-                        .IsUnique();
+                    b.HasIndex("ExperimentRunId", "ExistingTestMemberId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_candidate_inventory_test")
+                        .HasFilter("subject_kind = 'Test'");
 
-                    b.ToTable("candidate_inventory", (string)null);
+                    b.HasIndex("ExperimentRunId", "SourceMemberId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_candidate_inventory_method")
+                        .HasFilter("subject_kind = 'Method'");
+
+                    b.HasIndex("ExperimentRunId", "SubjectName")
+                        .IsUnique()
+                        .HasDatabaseName("IX_candidate_inventory_subject_name")
+                        .HasFilter("subject_name IS NOT NULL");
+
+                    b.ToTable("candidate_inventory", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_candidate_inventory_subject", "(subject_kind = 'Method' AND source_member_id IS NOT NULL AND subject_name IS NULL)\nOR (subject_kind = 'Test' AND existing_test_member_id IS NOT NULL AND subject_name IS NULL)\nOR (subject_kind IN ('TestGroup', 'Bug') AND subject_name IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.CandidateMethodEntity", b =>
@@ -1517,6 +1551,23 @@ namespace TestMap.Migrations
                         .IsUnique();
 
                     b.ToTable("candidate_methods", (string)null);
+                });
+
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.CandidateTestEntity", b =>
+                {
+                    b.Property<int>("CandidateInventoryId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("candidate_inventory_id");
+
+                    b.Property<int>("TestMemberId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("test_member_id");
+
+                    b.HasKey("CandidateInventoryId", "TestMemberId");
+
+                    b.HasIndex("TestMemberId");
+
+                    b.ToTable("candidate_tests", (string)null);
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.ExperimentMatrixWorkItemEntity", b =>
@@ -1579,7 +1630,7 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("last_heartbeat_at");
 
-                    b.Property<int>("MemberId")
+                    b.Property<int?>("MemberId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("member_id");
 
@@ -1594,12 +1645,6 @@ namespace TestMap.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT")
                         .HasColumnName("model_name");
-
-                    b.Property<string>("Objective")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("TEXT")
-                        .HasColumnName("objective");
 
                     b.Property<string>("ProviderName")
                         .IsRequired()
@@ -1627,6 +1672,12 @@ namespace TestMap.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("step_config_json");
+
+                    b.Property<string>("Task")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("task");
 
                     b.HasKey("Id");
 
@@ -1691,12 +1742,6 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("materialized_at_utc");
 
-                    b.Property<string>("Objective")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("TEXT")
-                        .HasColumnName("objective");
-
                     b.Property<string>("ProvenancePolicyVersion")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -1741,6 +1786,12 @@ namespace TestMap.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("TEXT")
                         .HasColumnName("target_source_sha256");
+
+                    b.Property<string>("Task")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("task");
 
                     b.Property<string>("WorkspaceIntegrityStatus")
                         .IsRequired()
@@ -2913,8 +2964,7 @@ namespace TestMap.Migrations
                     b.HasOne("TestMap.Persistence.Ef.Entities.Code.MemberEntity", null)
                         .WithMany()
                         .HasForeignKey("MemberId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("TestMap.Persistence.Ef.Entities.Testing.TestRunEntity", null)
                         .WithMany()
@@ -2942,8 +2992,7 @@ namespace TestMap.Migrations
                     b.HasOne("TestMap.Persistence.Ef.Entities.Code.MemberEntity", null)
                         .WithMany()
                         .HasForeignKey("SourceMemberId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("TestMap.Persistence.Ef.Entities.Experiment.SourceTestMappingEntity", "SourceTestMapping")
                         .WithMany()
@@ -2972,6 +3021,21 @@ namespace TestMap.Migrations
                     b.Navigation("ExperimentRun");
                 });
 
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.CandidateTestEntity", b =>
+                {
+                    b.HasOne("TestMap.Persistence.Ef.Entities.Experiment.CandidateInventoryEntity", null)
+                        .WithMany("Tests")
+                        .HasForeignKey("CandidateInventoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TestMap.Persistence.Ef.Entities.Code.MemberEntity", null)
+                        .WithMany()
+                        .HasForeignKey("TestMemberId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.ExperimentMatrixWorkItemEntity", b =>
                 {
                     b.HasOne("TestMap.Persistence.Ef.Entities.Experiment.CandidateMethodEntity", "CandidateMethod")
@@ -2989,8 +3053,7 @@ namespace TestMap.Migrations
                     b.HasOne("TestMap.Persistence.Ef.Entities.Code.MemberEntity", null)
                         .WithMany()
                         .HasForeignKey("MemberId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("CandidateMethod");
 
@@ -3186,6 +3249,11 @@ namespace TestMap.Migrations
                 {
                     b.Navigation("Steps");
 
+                    b.Navigation("Tests");
+                });
+
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.CandidateInventoryEntity", b =>
+                {
                     b.Navigation("Tests");
                 });
 

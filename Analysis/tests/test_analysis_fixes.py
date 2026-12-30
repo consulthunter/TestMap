@@ -79,7 +79,7 @@ def test_cost_summary_splits_components_and_status_counts():
 
 def _raw_rows() -> pd.DataFrame:
     provenance = {
-        "results_schema_version": "5.2",
+        "results_schema_version": "5.3",
         "target_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "repository_identity": "owner/repo",
         "requested_commit": "0123456789abcdef0123456789abcdef01234567",

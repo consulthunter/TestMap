@@ -33,7 +33,7 @@
   },
   "TestingConfig": {
     "GenerationConfig": {
-      "Objective": "test-suite-expansion",
+      "Task": "add-tests",
       "Provider": "custom-openai",
       "Mode": "chat",
       "MetricsPath": "coverage-and-mutation",
@@ -123,7 +123,7 @@
     }
   },
   "ExperimentConfig": {
-    "Objective": "test-suite-expansion",
+    "Task": "add-tests",
     "CandidateSelectionStrategy": "metric-driven-improvement",
     "GenerationApproach": "metrics-driven",
     "Executor": "basic-extension",

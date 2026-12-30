@@ -55,9 +55,9 @@ public sealed class CandidateListServiceTests : IDisposable
         var read = await Service(otherDb).ReadAsync(config, Repository, Commit);
 
         Assert.Equal(saved.Sha256, read.Sha256);
-        var listed = Assert.Single(read.List.Methods);
+        var listed = Assert.Single(read.List.Candidates);
         Assert.Equal(("src/App/Runner.cs", Id), (listed.Path, listed.Id));
-        var there = (await ListedMethods.LoadAsync(otherDb, [99], CancellationToken.None))[99];
+        var there = Assert.Single(await ListedCandidates.LoadAsync(otherDb, [Method(99)], CancellationToken.None));
         Assert.Equal((listed.Path, listed.Id), (there.Path, there.Id));
     }
 
@@ -87,6 +87,7 @@ public sealed class CandidateListServiceTests : IDisposable
 
     [Theory]
     [Trait("Category", "Unit")]
+    [InlineData("task", "Task is 'add-tests' in the list and 'other-task' in this run")]
     [InlineData("limit", "CandidateLimit is 3 in the list and 4 in this run")]
     [InlineData("coverage", "MaxCoverageThreshold is 0.99 in the list and 0.5 in this run")]
     [InlineData("strategy", "CandidateSelectionStrategy is 'Existing' in the list and 'MetricDrivenImprovement' in this run")]
@@ -97,6 +98,7 @@ public sealed class CandidateListServiceTests : IDisposable
         await using var db = await CreateDbAsync(connection, "/work/one", memberId: 10);
         await Service(db).CreateAsync(Config(CandidateCohortMode.Create), Repository, Commit, [Method(10)]);
         var config = Config(CandidateCohortMode.Reuse);
+        if (changed == "task") config.Task = "other-task";
         if (changed == "limit") config.CandidateLimit = 4;
         if (changed == "coverage") config.MaxCoverageThreshold = 0.5;
         if (changed == "strategy") config.CandidateSelectionStrategy = TargetSelectionStrategy.MetricDrivenImprovement;
@@ -126,9 +128,9 @@ public sealed class CandidateListServiceTests : IDisposable
     [Theory]
     [Trait("Category", "Unit")]
     [InlineData("commit: ABC123", "commit: other", "the commit is 'other'")]
-    [InlineData("schema_version: 1", "schema_version: 2", "version 2")]
-    [InlineData("- path: src/App/Runner.cs", "- path: ''", "a path and an id")]
-    [InlineData("methods:", "methodes:", "can't be read")]
+    [InlineData("schema_version: 2", "schema_version: 1", "version 1")]
+    [InlineData("id: M:App.Runner.Run(System.String)", "id: ''", "each have an id")]
+    [InlineData("candidates:", "candidate:", "can't be read")]
     public async Task ReadAsync_FileThatDoesNotFit_IsRefused(string text, string instead, string expected)
     {
         await using var connection = new SqliteConnection(TestDatabase.WithoutParents);

@@ -1,12 +1,14 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TestMap.Models.Code;
+using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
 using TestMap.Persistence.Ef.Entities.Testing;
+using TestMap.Persistence.Ef.Mapping.Experiment;
 
 namespace TestMap.UnitTests.Persistence;
 
@@ -82,7 +84,13 @@ public sealed class LayoutLinkTests : IAsyncLifetime
         { "the same call without a target twice", Call(null), "UNIQUE" },
         { "the metrics of a method twice", new CodeMetricEntity { MemberId = Method }, "UNIQUE" },
         { "metrics of nothing", new CodeMetricEntity(), "CHECK" },
-        { "metrics of a type and a method", new CodeMetricEntity { ObjectId = Type, MemberId = Test }, "CHECK" }
+        { "metrics of a type and a method", new CodeMetricEntity { ObjectId = Type, MemberId = Test }, "CHECK" },
+        { "the same method twice in a selection", Chosen("Method", Method), "UNIQUE" },
+        { "a chosen method without one", Chosen("Method"), "CHECK" },
+        { "a chosen test without one", Chosen("Test", Method), "CHECK" },
+        { "a group without a name", Chosen("TestGroup"), "CHECK" },
+        { "something else that was chosen", Chosen("Class", Method, name: "A"), "CHECK" },
+        { "a missing test of a group", new CandidateTestEntity { CandidateInventoryId = 1, TestMemberId = 99 }, "FOREIGN KEY" }
     };
 
     [Theory]
@@ -112,6 +120,39 @@ public sealed class LayoutLinkTests : IAsyncLifetime
         await _db.SaveChangesAsync();
 
         Assert.Empty(await ReadAsync("SELECT \"table\" FROM pragma_foreign_key_check"));
+    }
+
+    /// <summary>A selection can have two tests of the same method, a group of tests, and a bug that has no method yet.</summary>
+    [Fact]
+    public async Task Selection_HoldsEveryKindOfSubject()
+    {
+        _db.Members.Add(Member(21, 2, "M:T.Y"));
+        await _db.SaveChangesAsync();
+        var group = Chosen("TestGroup", name: "date parsing");
+        group.Tests = [new CandidateTestEntity { TestMemberId = Test }, new CandidateTestEntity { TestMemberId = 21 }];
+        var bug = Chosen("Bug", name: "issue 7");
+        _db.AddRange(Chosen("Test", Method, Test), Chosen("Test", Method, 21), group, bug);
+        await _db.SaveChangesAsync();
+        _db.CandidateMethods.Add(new CandidateMethodEntity { ExperimentRunId = 1, CandidateInventoryId = group.Id });
+        _db.CandidateMethods.Add(new CandidateMethodEntity { ExperimentRunId = 1, CandidateInventoryId = bug.Id });
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        var chosen = (await _db.CandidateMethods.AsNoTracking().Include(x => x.CandidateInventory!.Tests)
+                .OrderBy(x => x.Id).ToListAsync())
+            .Select(x => x.ToDomain()).ToList();
+
+        Assert.Equal([SubjectKind.Method, SubjectKind.TestGroup, SubjectKind.Bug], chosen.Select(x => x.SubjectKind));
+        Assert.Equal([null, "date parsing", "issue 7"], chosen.Select(x => x.SubjectName));
+        Assert.Equal([Test, 21], chosen[1].SubjectTestMemberIds.Order());
+        Assert.Equal([Method, 0, 0], chosen.Select(x => x.MemberId));
+        Assert.Equal([Method, null, null], chosen.Select(x => x.SubjectMemberId));
+
+        // The tests of a group go with it, and a test that was chosen can't go.
+        await _db.CandidateMethods.Where(x => x.CandidateInventoryId == group.Id).ExecuteDeleteAsync();
+        await _db.CandidateInventory.Where(x => x.Id == group.Id).ExecuteDeleteAsync();
+        Assert.Empty(await _db.CandidateTests.ToListAsync());
+        await Assert.ThrowsAsync<SqliteException>(() => _db.Members.Where(x => x.Id == 21).ExecuteDeleteAsync());
     }
 
     [Fact]
@@ -222,6 +263,14 @@ public sealed class LayoutLinkTests : IAsyncLifetime
         _db.Add(new CoverageGapEntity { MemberCoverageId = 1, LineNumber = 4, GapKind = "UncoveredLine" });
         await _db.SaveChangesAsync();
         _db.ChangeTracker.Clear();
+    }
+
+    private static CandidateInventoryEntity Chosen(string kind, int? method = null, int? test = null, string? name = null)
+    {
+        return new CandidateInventoryEntity
+        {
+            ExperimentRunId = 1, SubjectKind = kind, SourceMemberId = method, ExistingTestMemberId = test, SubjectName = name
+        };
     }
 
     private static MemberEntity Member(int id, int type, string signature)

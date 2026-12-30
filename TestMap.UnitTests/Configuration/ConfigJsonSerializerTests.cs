@@ -31,7 +31,6 @@ public sealed class ConfigJsonSerializerTests
     [InlineData(TargetSelectionStrategy.MetricDrivenImprovement, "\"metric-driven-improvement\"")]
     [InlineData(TestActionExecutorMode.BasicExtension, "\"basic-extension\"")]
     [InlineData(AiProviderMode.Chat, "\"chat\"")]
-    [InlineData(TestGenerationObjective.TestSuiteExpansion, "\"test-suite-expansion\"")]
     [InlineData(MetricsDrivenPath.CoverageAndMutation, "\"coverage-and-mutation\"")]
     [InlineData(GenerationContextMode.ChainedHistory, "\"chained-history\"")]
     [InlineData(GenerationBudgetMode.PassAt1RepairAt5, "\"pass-at1-repair-at5\"")]

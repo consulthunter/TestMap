@@ -10,8 +10,9 @@ public sealed class ExperimentResultFileRow
     /// <summary>
     /// 5.0 has the count and strength of the assertions in place of 4.0's tracing of them. 5.1 leaves out what prompts
     /// said about the branches of the method and how to build its inputs. 5.2 names the saved list of methods and its checksum, in place of ids in one database.
+    /// 5.3 names the task in place of the objective, what it worked on, and whether it succeeded.
     /// </summary>
-    public const string CurrentSchemaVersion = "5.2";
+    public const string CurrentSchemaVersion = "5.3";
 
     public string ResultsSchemaVersion { get; init; } = CurrentSchemaVersion;
     public string RowKind { get; init; } = "attempt";
@@ -47,7 +48,13 @@ public sealed class ExperimentResultFileRow
     public string ProvenancePolicyVersion { get; init; } = string.Empty;
     public string WorkspaceIntegrityStatus { get; init; } = string.Empty;
     public DateTime RunDate { get; init; }
-    public string Objective { get; init; } = string.Empty;
+
+    /// <summary>The name of the task.</summary>
+    public string Task { get; init; } = string.Empty;
+    public SubjectKind SubjectKind { get; init; } = SubjectKind.Method;
+
+    /// <summary>What a group of tests or a bug is called. The columns of the method and of its test name the others.</summary>
+    public string SubjectName { get; init; } = string.Empty;
     public string TargetSelectionStrategy { get; init; } = string.Empty;
     public TestGenerationApproach GenerationApproach { get; init; }
     public MetricsDrivenPath? MetricsPath { get; init; }
@@ -103,6 +110,9 @@ public sealed class ExperimentResultFileRow
     public double? MutationScoreDelta { get; init; }
     public bool? MutantKilled { get; init; }
     public string OutcomeClassification { get; init; } = string.Empty;
+
+    /// <summary>Whether the attempt did what its task asks for. The columns after it are about coverage and mutants alone.</summary>
+    public bool TaskSucceeded { get; init; }
     public bool ValidatedSuccess { get; init; }
     public bool ValidatedEvidencePositive { get; init; }
     public bool ValidatedLowImpact { get; init; }

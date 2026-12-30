@@ -201,7 +201,7 @@ public sealed class ExperimentMatrixWorkItemRepositoryTests
         var run = new ExperimentRunEntity
         {
             StartTime = DateTime.UtcNow,
-            Objective = "TestSuiteExpansion",
+            Task = "add-tests",
             CandidateSelectionStrategy = "Existing",
             Configuration = "{}",
             ResultsFilePath = string.Empty,
@@ -239,7 +239,7 @@ public sealed class ExperimentMatrixWorkItemRepositoryTests
         Status = status,
         Provider = Models.Configuration.AiProviders.AiProvider.OpenAi,
         ModelName = "gpt-4o",
-        Objective = Models.Configuration.Testing.Generation.TestGenerationObjective.TestSuiteExpansion,
+        Task = Models.Configuration.TaskNames.AddTests,
         Approach = Models.Configuration.Testing.Generation.TestGenerationApproach.MetricsDriven,
         ContextMode = Models.Configuration.Testing.Generation.GenerationContextMode.ChainedHistory,
         BudgetMode = Models.Configuration.Testing.Generation.GenerationBudgetMode.PassAt1,

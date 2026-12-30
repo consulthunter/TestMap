@@ -1,6 +1,6 @@
 # Plan: TestMap 4
 
-Status: live plan · last checked 2026-12-30 at 194c28e · left: in step 4 the candidates and tasks, one database for each repository and the rest of the images, and steps 5 to 8
+Status: live plan · last checked 2026-12-30 at abc592e · left: in step 4 the mutation gaps, one database for each repository and the rest of the images, and steps 5 to 8
 
 Approved on December 27, 2026. The steps are the sub-issues of
 [#35](https://github.com/consulthunter/testmap/issues/35), which says how far each one is. This page has the
@@ -352,16 +352,14 @@ version 4.
 
 ### Candidates and tasks, before a collection is kept
 
-After the tables and before #100. **Today** there is one task, adding tests, and it is spread over the code that chooses,
-edits and judges. A method qualifies by its line coverage, and mutants only change the order.
+After the tables and before #100. A method qualifies by its line coverage, and mutants only change the order.
 
-- **Every test that kills a mutant** ([#139](https://github.com/consulthunter/testmap/issues/139)). TestMap starts Stryker without
-  `--disable-bail`, and [Stryker then stops at the first failing
-  test](https://github.com/stryker-mutator/stryker-net/blob/master/docs/configuration.md). So the saved list of killing tests
-  can be incomplete, and redundant tests can't be found from it. How much longer a run takes is measured first.
-- **One definition for each task** ([#140](https://github.com/consulthunter/testmap/issues/140)): what it works on, what makes one
-  eligible, what an attempt may change, and when it succeeded. Adding tests is the first one and stays as it is. The layout
-  gets room for a test, a group of tests or a bug, where only a method fits now.
+- **Every test that kills a mutant** ([#139](https://github.com/consulthunter/testmap/issues/139)), built. Before, Stryker stopped at the
+  first failing test, so the saved list of killing tests was incomplete, and redundant tests couldn't be found from it. A
+  run of all tests took 9 % longer on the repository that was measured, and about two in a hundred are still missing.
+- **One definition for each task** ([#140](https://github.com/consulthunter/testmap/issues/140)), built: what it works on, what
+  makes one eligible, what an attempt may change, and when it succeeded. Adding tests is the first one and stays as it is.
+  The layout has room for a test, a group of tests or a bug, where only a method fitted before.
 - **A config picks a task by its name** and can't change what success means. An experiment has one task, fixed when it
   starts. `generate-tests` has one for each run, and adds tests when nothing is set.
 - **Mutation gaps** ([#141](https://github.com/consulthunter/testmap/issues/141)). A method whose lines are all covered, but whose
@@ -600,6 +598,5 @@ repositories fail and why: a few common causes are cheaper to fix in the recipe.
 - How many repositories build with the recipe of step 4. The trial will say.
 - How tests behave on their own .NET version compared with .NET 10.
 - An agent with a real model, a Python tool, and Docker Desktop with the image of the tools.
-- How much longer Stryker runs with `--disable-bail`, and whether every mutant keeps its status.
 - How many of the bugs of SWE-Sharp-Bench replay in TestMap's images, and the license of its data.
 - TestMap itself in a container. The design comes from its code and Docker's documentation.

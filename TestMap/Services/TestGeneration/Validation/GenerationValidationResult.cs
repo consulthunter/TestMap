@@ -1,4 +1,5 @@
 using TestMap.Models.Configuration.Testing.Generation;
+using TestMap.Services.Tasks;
 
 namespace TestMap.Services.TestGeneration.Validation;
 
@@ -15,7 +16,6 @@ public sealed class GenerationValidationResult
     public bool CoverageImproved { get; init; }
     public bool MutationScoreImproved { get; init; }
     public bool MutantKilled { get; init; }
-    public bool HasUsefulMetricSignal { get; init; }
     public bool ImpactEvaluable { get; init; }
     public double? CoverageImprovement { get; init; }
     public double? MutationScoreImprovement { get; init; }
@@ -28,4 +28,20 @@ public sealed class GenerationValidationResult
     public IReadOnlyList<RoslynDiagnosticSnapshot> RoslynDiagnosticsBefore { get; init; } = [];
     public IReadOnlyList<RoslynDiagnosticSnapshot> RoslynDiagnosticsAfter { get; init; } = [];
     public IReadOnlyList<RoslynDiagnosticSnapshot> NewRoslynDiagnostics { get; init; } = [];
+
+    /// <summary>The part that a task judges by.</summary>
+    public AttemptEvidence ToEvidence()
+    {
+        return new AttemptEvidence
+        {
+            Compiled = CompilationSucceeded,
+            TestsRan = TestsExecuted,
+            AllTestsPassed = AllTestsPassed,
+            CoverageChange = CoverageImprovement,
+            MutationScoreChange = MutationScoreImprovement,
+            CoverageImproved = CoverageImproved,
+            MutationScoreImproved = MutationScoreImproved,
+            Measured = ImpactEvaluable
+        };
+    }
 }

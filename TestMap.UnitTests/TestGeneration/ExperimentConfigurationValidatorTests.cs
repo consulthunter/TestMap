@@ -2,6 +2,7 @@ using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Services.Experiment.Execution;
+using TestMap.Services.Tasks;
 
 namespace TestMap.UnitTests.TestGeneration;
 
@@ -35,36 +36,36 @@ public sealed class ExperimentConfigurationValidatorTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public void ValidateGenerationConfig_RejectsActionAwareForTestSuiteExpansion()
+    public void ValidateGenerationConfig_RejectsActionAwareForAddingTests()
     {
         var ex = Assert.Throws<InvalidOperationException>(
             () => ExperimentConfigurationValidator.ValidateGenerationConfig(
-                TestGenerationObjective.TestSuiteExpansion,
+                new AddTestsTask(),
                 TestGenerationApproach.ActionAware,
                 TestActionExecutorMode.BasicExtension));
 
-        Assert.Contains("not supported", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("can't be used for the task 'add-tests'", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     [Trait("Category", "Unit")]
-    public void ValidateGenerationConfig_RejectsConfiguredActionAwareExecutorForTestSuiteExpansion()
+    public void ValidateGenerationConfig_RejectsConfiguredActionAwareExecutorForAddingTests()
     {
         var ex = Assert.Throws<InvalidOperationException>(
             () => ExperimentConfigurationValidator.ValidateGenerationConfig(
-                TestGenerationObjective.TestSuiteExpansion,
+                new AddTestsTask(),
                 TestGenerationApproach.MetricsDriven,
                 TestActionExecutorMode.ActionAware));
 
-        Assert.Contains("requires executor", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("needs the executor", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     [Trait("Category", "Unit")]
-    public void ValidateGenerationConfig_AllowsMetricsDrivenBasicExecutorForTestSuiteExpansion()
+    public void ValidateGenerationConfig_AllowsMetricsDrivenBasicExecutorForAddingTests()
     {
         ExperimentConfigurationValidator.ValidateGenerationConfig(
-            TestGenerationObjective.TestSuiteExpansion,
+            new AddTestsTask(),
             TestGenerationApproach.MetricsDriven,
             TestActionExecutorMode.BasicExtension);
     }

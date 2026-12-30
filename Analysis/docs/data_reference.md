@@ -6,12 +6,16 @@ Column and semantics reference for the datasets in `data/`. For the operational 
 ## Lanes and grain
 
 - `lane`: `llm` (direct LLM generation) or `agentic` (external tool).
-- Result schema 5.2 writes separate attempt, generated-test, and test-result CSVs with pinned target,
+- Result schema 5.3 writes separate attempt, generated-test, and test-result CSVs with pinned target,
   revision, manifest, and workspace-integrity provenance. Agentic attempts
   remain one row at attempt grain even when one tool invocation creates several tests.
 - `attempt_id` is a deterministic SHA-256 key over repository, experiment series/run, lane, stable
   work-item key, and attempt number. Local `generation_attempt_id` and `tool_attempt_id` values are
   retained for database joins but are not globally unique.
+- `task` — what was asked for, such as `add-tests` ([the tasks](../../Docs/reference/rules.md#tasks)). `subject_kind` is
+  what it works on: `Method`, `Test`, `TestGroup` or `Bug`, and `subject_name` the name of a group or a bug. Rows of two
+  tasks answer two questions, so don't pool them. `candidate_key` below names the method, which is enough as long as the
+  only task works on methods.
 - `candidate_key` = `repository_identity|resolved_commit|target_id|source_member_id`
   (lane-independent). `repository_key` = `repository_identity|resolved_commit`, where
   `repository_identity` is the canonical `owner/repo`.
@@ -27,6 +31,7 @@ Column and semantics reference for the datasets in `data/`. For the operational 
   `TestsFailed`, `TimedOut`, `ToolFailed`, `ConstraintViolation`, `NoChange`, `NotEvaluated`.
   [Rules](../../Docs/reference/rules.md#outcome) says how the validated ones are chosen. The manifest beside the results
   names the version of the rules in `rules_version`.
+- `task_succeeded` — whether the attempt did what its task asks for. It is true for VEP and no other label.
 - `validated_success` — VEP, VLI, or `ValidatedImpactUnknown` (validation passed).
 - `validated_evidence_positive` / `positive_impact` — VEP only (passed **and** metrics improved
   above the noise floor). This is the primary practical-impact measure.

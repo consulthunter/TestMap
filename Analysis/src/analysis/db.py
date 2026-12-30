@@ -38,6 +38,11 @@ def link_columns(conn: sqlite3.Connection, alias: str) -> str:
     return f"{alias}.evidence_kind AS link_kind, NULL AS stryker_agrees, NULL AS mutants_reached"
 
 
+def task_column(conn: sqlite3.Connection, alias: str) -> str:
+    """What an experiment asked for, as a column for a SELECT. A version 3 database has the name of its objective."""
+    return f"{alias}.{'task' if _has_column(conn, 'experiment_runs', 'task') else 'objective'} AS task"
+
+
 def _has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
     rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
     return any(r[1] == column for r in rows)

@@ -44,7 +44,7 @@ public class CandidateMethodRepository
         var entities = await _context.CandidateMethods
             .AsNoTracking()
             .Where(x => x.ExperimentRunId == firstRunId.Value)
-            .Include(x => x.CandidateInventory)
+            .Include(x => x.CandidateInventory!.Tests)
             .OrderBy(x => x.Id)
             .ToListAsync(cancellationToken);
         return entities.Select(x => x.ToDomain()).ToList();

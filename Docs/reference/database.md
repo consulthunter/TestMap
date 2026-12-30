@@ -131,8 +131,9 @@ mutant that lies in no known method.
 |---|---|---|
 | `experiment_runs` | an experiment on this repository | resuming, `Analysis/` |
 | `experiment_matrix_work_items` | a method with one model or tool and its settings | resuming, `Analysis/` |
-| `candidate_inventory` | a method that an experiment looked at when it [chose](#selections) its methods, and why it can or can't be chosen | choosing methods, `Analysis/` |
-| `candidate_methods` | a method that a run works on. It points to its row in `candidate_inventory` | resuming, results, `Analysis/` |
+| `candidate_inventory` | a method, a test or something else that an experiment looked at when it [chose](#selections) what to work on, and why it can or can't be chosen | choosing, `Analysis/` |
+| `candidate_tests` | a test of a group that was looked at | resuming |
+| `candidate_methods` | what a run works on, nearly always a method. It points to its row in `candidate_inventory` | resuming, results, `Analysis/` |
 | `candidate_baselines` | the measurements of a method before any attempt. `stable_key` ends in what it was measured with | resuming, results, `Analysis/` |
 | `attempts` | an [attempt](#attempts) of a model or an agent | resuming, `Analysis/` |
 | `attempt_steps` | a step of it: a prompt and its answer, or what an agent did | `Analysis/` |
@@ -140,9 +141,20 @@ mutant that lies in no known method.
 
 ## Selections
 
-Every experiment keeps what it looked at: `candidate_inventory` has one row for each method and `experiment_run_id`. The
+Every experiment keeps what it looked at: `candidate_inventory` has one row for each thing and `experiment_run_id`. The
 rows of a run never change after it chose. Without an `experiment_run_id` they are the last selection outside an
 experiment, of `collect-tests` or `generate-tests`, and the next one replaces only those.
+
+[The task](rules.md#tasks) decides what that is, and `task` has its name, here and in `experiment_runs` and
+`experiment_matrix_work_items`. `subject_kind` says what kind of thing the row is about:
+
+- **`Method`:** `source_member_id`. `existing_test_member_id` is the test that serves as its example.
+- **`Test`:** `existing_test_member_id`. `source_member_id` is the method that it is measured with.
+- **`TestGroup`:** `subject_name`, with its tests in `candidate_tests`.
+- **`Bug`:** `subject_name`, and `source_member_id` when the method is known.
+
+The only task so far works on methods, so every row is a `Method`. The other kinds have a place already, so that a
+new task doesn't make older databases unreadable.
 
 `candidate_methods` holds the choice and nothing else. A resumed run chooses nothing itself: it points to the rows of the
 run it goes on with. The reasons of one method in every experiment:

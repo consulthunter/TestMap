@@ -7,6 +7,7 @@ using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.AgentTools;
 using TestMap.Services.Experiment.Execution;
+using TestMap.Services.Tasks;
 using TestMap.Services.TestExecution;
 using TestMap.Services.TestGeneration.TargetSelection;
 
@@ -18,6 +19,8 @@ namespace TestMap.UnitTests.AgentTools;
 /// </summary>
 public sealed class ToolPostAttemptMeasurementServiceTests
 {
+    private static readonly AddTestsTask AddTests = new();
+
     // ─── Classify (static / pure) ─────────────────────────────────────────────
 
     /// <summary>
@@ -30,6 +33,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
         var run = new TestRunModel { Success = true, MutationScore = 0.12, Coverage = 0 };
 
         var (validation, observed) = ToolPostAttemptMeasurementService.Classify(
+            AddTests,
             run,
             Comparison(mutationDelta: 1.01));
 
@@ -47,6 +51,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
         var run = new TestRunModel { Success = true, MutationScore = 0, Coverage = 80 };
 
         var (validation, observed) = ToolPostAttemptMeasurementService.Classify(
+            AddTests,
             run,
             Comparison(coverageDelta: 0.0101));
 
@@ -63,7 +68,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
     {
         var run = new TestRunModel { Success = true, MutationScore = 0, Coverage = 0 };
 
-        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(run, Comparison());
+        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(AddTests, run, Comparison());
 
         Assert.Equal(ToolValidationOutcome.Passed, validation);
         Assert.Equal(ToolObservedOutcome.ValidatedLowImpact, observed);
@@ -76,6 +81,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
         var run = new TestRunModel { Success = true };
 
         var (validation, observed) = ToolPostAttemptMeasurementService.Classify(
+            AddTests,
             run,
             Comparison(coverageDelta: null, mutationDelta: null));
 
@@ -96,7 +102,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
             Results = [new TestResultModel { Outcome = "Failed" }]
         };
 
-        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(run, Comparison());
+        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(AddTests, run, Comparison());
 
         Assert.Equal(ToolValidationOutcome.TestsFailed, validation);
         Assert.Equal(ToolObservedOutcome.ValidationFailed, observed);
@@ -111,7 +117,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
     {
         var run = new TestRunModel { Success = false, Results = [] };
 
-        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(run, Comparison());
+        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(AddTests, run, Comparison());
 
         Assert.Equal(ToolValidationOutcome.BuildFailed, validation);
         Assert.Equal(ToolObservedOutcome.ValidationFailed, observed);
@@ -133,6 +139,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
         var attempt = new ToolAttempt { RunStatus = ToolRunStatus.TimedOut };
 
         var result = await service.MeasureAsync(
+            AddTests,
             attempt,
             new CandidateMethod { MethodName = "Foo" },
             MakeMethodContext());
@@ -157,6 +164,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
         var attempt = new ToolAttempt { RunStatus = ToolRunStatus.Completed };
 
         var result = await service.MeasureAsync(
+            AddTests,
             attempt,
             new CandidateMethod { MethodName = "Foo" },
             MakeMethodContext(testProjectPath: string.Empty));
@@ -200,6 +208,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
 
         // Act
         var result = await service.MeasureAsync(
+            AddTests,
             attempt,
             new CandidateMethod { MethodName = "Calculate" },
             MakeMethodContext());
@@ -237,7 +246,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
         var run = new ExperimentRunEntity
         {
             StartTime = DateTime.UtcNow,
-            Objective = "TestSuiteExpansion",
+            Task = "add-tests",
             CandidateSelectionStrategy = "Existing",
             Configuration = "{}",
             ResultsFilePath = string.Empty,

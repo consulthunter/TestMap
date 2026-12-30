@@ -1,8 +1,21 @@
+using System.Text.Json.Serialization;
+
 namespace TestMap.Models.Configuration.Testing.Generation;
 
 public class TargetSelectionConfig
 {
-    public TargetSelectionStrategy Strategy { get; set; } = TargetSelectionStrategy.Existing;
+    private TargetSelectionStrategy? _strategy;
+
+    public TargetSelectionStrategy Strategy
+    {
+        get => _strategy ?? TargetSelectionStrategy.Existing;
+        set => _strategy = value;
+    }
+
+    /// <summary>Whether the config sets the strategy, as opposed to leaving it at its default.</summary>
+    [JsonIgnore]
+    public bool NamesStrategy => _strategy != null;
+
     public int CandidateLimit { get; set; } = 20;
     public MetricDrivenImprovementConfig MetricDrivenImprovement { get; set; } = new();
     /// <summary>Max hops through test-support code before the BFS must reach a production member.</summary>

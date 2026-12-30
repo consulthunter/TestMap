@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TestMap.Models.Configuration.Testing.Generation;
+using TestMap.Models.Configuration;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Experiment;
@@ -84,8 +85,8 @@ public sealed class CandidateMethodRepositoryTests
         var zebra = await TestDatabase.AddCandidateAsync(db, firstRun, 100, "Zebra");
         await TestDatabase.AddCandidateAsync(db, firstRun, 101, "NeverStarted");
         var other = await TestDatabase.AddCandidateAsync(db, laterRun, 102, "Reselected");
-        await InsertWorkItemAsync(db, laterRun, other, "1|owner/repo|abc|TestSuiteExpansion|source-member:9|x");
-        await InsertWorkItemAsync(db, firstRun, zebra, "tool|1|owner/repo|abc|TestSuiteExpansion|source-member:100|x");
+        await InsertWorkItemAsync(db, laterRun, other, "1|owner/repo|abc|add-tests|source-member:9|x");
+        await InsertWorkItemAsync(db, firstRun, zebra, "tool|1|owner/repo|abc|add-tests|source-member:100|x");
 
         var candidates = await repo.GetForResumeGroupAsync(Prefixes("1"));
 
@@ -110,7 +111,7 @@ public sealed class CandidateMethodRepositoryTests
         var repo = new CandidateMethodRepository(db);
         var run = await InsertExperimentRunAsync(db);
         var candidate = await TestDatabase.AddCandidateAsync(db, run, 100, "Calculate");
-        await InsertWorkItemAsync(db, run, candidate, "1|owner/repo|abc|TestSuiteExpansion|source-member:100|x");
+        await InsertWorkItemAsync(db, run, candidate, "1|owner/repo|abc|add-tests|source-member:100|x");
 
         var candidates = await repo.GetForResumeGroupAsync(Prefixes(group, commit));
 
@@ -121,7 +122,7 @@ public sealed class CandidateMethodRepositoryTests
 
     private static IReadOnlyList<string> Prefixes(string group, string commit = "abc") =>
         ExperimentResumeService.BuildResumeGroupKeyPrefixes(
-            group, "owner/repo", commit, TestGenerationObjective.TestSuiteExpansion);
+            group, "owner/repo", commit, TaskNames.AddTests);
 
     private static async Task InsertWorkItemAsync(TestMapDbContext db, int runId, int candidateId, string stableKey)
     {
@@ -150,7 +151,7 @@ public sealed class CandidateMethodRepositoryTests
         var run = new ExperimentRunEntity
         {
             StartTime = DateTime.UtcNow,
-            Objective = "TestSuiteExpansion",
+            Task = "add-tests",
             CandidateSelectionStrategy = "Existing",
             Configuration = "{}",
             ResultsFilePath = string.Empty,
