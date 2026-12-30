@@ -165,7 +165,7 @@ public sealed class CandidateCohortServiceTests
                 "abc123",
                 [candidate]));
 
-        Assert.Contains("no grounded source-to-test mapping", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("has no link to a test", exception.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(await db.CandidateCohorts.ToListAsync());
     }
 

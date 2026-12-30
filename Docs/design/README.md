@@ -22,6 +22,7 @@ A pull request that finishes a step of a plan updates that plan's status line.
 | Page | About |
 |---|---|
 | [Decisions](decisions.md) | why targets, measurements and the study rules are the way they are |
+| [Links from tests to methods, checked](links-checked.md) | 140 links judged by reading the code, and what was wrong |
 
 ## Live plans
 

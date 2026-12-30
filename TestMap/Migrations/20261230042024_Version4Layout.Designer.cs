@@ -11,7 +11,7 @@ using TestMap.Persistence.Ef;
 namespace TestMap.Migrations
 {
     [DbContext(typeof(TestMapDbContext))]
-    [Migration("20261230032004_Version4Layout")]
+    [Migration("20261230042024_Version4Layout")]
     partial class Version4Layout
     {
         /// <inheritdoc />
@@ -480,6 +480,12 @@ namespace TestMap.Migrations
                     b.Property<int?>("InvokedMemberId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("invoked_member_id");
+
+                    b.Property<string>("LinkKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("link_kind");
 
                     b.Property<string>("Location")
                         .IsRequired()
@@ -1335,10 +1341,6 @@ namespace TestMap.Migrations
                         .HasColumnType("REAL")
                         .HasColumnName("expected_metric_delta");
 
-                    b.Property<bool>("HasGroundedTestContext")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("has_grounded_test_context");
-
                     b.Property<string>("IneligibilityReason")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -2193,23 +2195,19 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("access_path_strategy");
 
-                    b.Property<double>("Confidence")
-                        .HasColumnType("REAL")
-                        .HasColumnName("confidence");
-
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT")
                         .HasColumnName("created_at");
 
-                    b.Property<string>("EvidenceKind")
+                    b.Property<string>("LinkKind")
                         .IsRequired()
-                        .HasMaxLength(100)
+                        .HasMaxLength(20)
                         .HasColumnType("TEXT")
-                        .HasColumnName("evidence_kind");
+                        .HasColumnName("link_kind");
 
-                    b.Property<bool>("IsGrounded")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("is_grounded");
+                    b.Property<double?>("MutantsReached")
+                        .HasColumnType("REAL")
+                        .HasColumnName("mutants_reached");
 
                     b.Property<int>("PathLength")
                         .HasColumnType("INTEGER")
@@ -2225,6 +2223,10 @@ namespace TestMap.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("source_member_id");
 
+                    b.Property<bool?>("StrykerAgrees")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("stryker_agrees");
+
                     b.Property<string>("Summary")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -2238,7 +2240,7 @@ namespace TestMap.Migrations
 
                     b.HasIndex("TestMemberId");
 
-                    b.HasIndex("SourceMemberId", "TestMemberId", "EvidenceKind")
+                    b.HasIndex("SourceMemberId", "TestMemberId")
                         .IsUnique();
 
                     b.ToTable("source_test_mappings", (string)null);

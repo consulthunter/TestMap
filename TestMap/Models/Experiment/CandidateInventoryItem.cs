@@ -28,7 +28,6 @@ public class CandidateInventoryItem
     public string BaselineRunId { get; set; } = string.Empty;
     public string ContextEvidenceKind { get; set; } = "None";
     public string ContextEvidenceSummary { get; set; } = string.Empty;
-    public bool HasGroundedTestContext { get; set; }
     public string AccessPathStrategy { get; set; } = string.Empty;
     public string TraceJson { get; set; } = "{}";
 }

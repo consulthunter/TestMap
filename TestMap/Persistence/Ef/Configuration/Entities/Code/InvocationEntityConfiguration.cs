@@ -17,6 +17,11 @@ public class InvocationEntityConfiguration : IEntityTypeConfiguration<Invocation
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.MemberId).HasColumnName("member_id").IsRequired();
         builder.Property(x => x.InvokedMemberId).HasColumnName("invoked_member_id");
+        builder.Property(x => x.LinkKind)
+            .HasColumnName("link_kind")
+            .HasConversion<string>()
+            .HasMaxLength(20)
+            .IsRequired();
         builder.Property(x => x.FullString).HasColumnName("full_string").IsRequired();
         builder.Property(x => x.Location)
             .HasColumnName("location")

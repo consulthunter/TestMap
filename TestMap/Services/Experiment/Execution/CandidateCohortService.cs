@@ -62,7 +62,6 @@ public sealed class CandidateCohortService
         {
             config.Objective,
             Strategy = config.CandidateSelectionStrategy ?? targetSelection.Strategy,
-            ContextMode = config.ContextMappingMode ?? targetSelection.ContextMappingMode,
             config.CandidateLimit,
             config.MinCoverageThreshold,
             config.MaxCoverageThreshold
@@ -200,7 +199,7 @@ public sealed class CandidateCohortService
 
         throw new InvalidOperationException(
             $"Candidate cohort '{cohortKey}' cannot include member #{ordinal} " +
-            $"'{candidate.MethodName}' because it has no grounded source-to-test mapping. " +
+            $"'{candidate.MethodName}' because it has no link to a test. " +
             "Evaluation candidates require a paired existing test for baseline comparison.");
     }
 
@@ -227,7 +226,7 @@ public sealed class CandidateCohortService
         if (!string.Equals(cohort.SelectionConfigurationHash, selectionHash, StringComparison.Ordinal))
             throw new InvalidOperationException(
                 $"Candidate cohort '{cohort.CohortKey}' was created with different candidate-selection settings. " +
-                "Use the same objective, strategy, context mode, candidate limit, and coverage thresholds.");
+                "Use the same objective, strategy, candidate limit, and coverage thresholds.");
     }
 
     private async Task<Dictionary<int, SourceIdentity>> LoadSourceIdentitiesAsync(

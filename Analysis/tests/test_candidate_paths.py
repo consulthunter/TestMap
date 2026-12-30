@@ -21,6 +21,26 @@ def _write_inventory(path, rows):
     conn.close()
 
 
+def test_export_reads_the_kinds_of_version_4(tmp_path):
+    """The order of the kinds, not the one of the rows, decides. There is no column for grounded tests anymore."""
+    db = tmp_path / "owner" / "repo" / "abc123" / "analysis.db"
+    _write_inventory(db, [
+        (1, 10, 1, "None", 0, 0),
+        (2, 11, 1, "Possible", 0, 0),
+        (3, 12, 1, "Indirect", 1, 0),
+        (4, 13, 1, "Helper", 1, 0),
+        (5, 14, 1, "Direct", 0, 0),
+    ])
+    with sqlite3.connect(db) as conn:
+        conn.execute("ALTER TABLE candidate_inventory DROP COLUMN has_grounded_test_context")
+
+    df = export((str(tmp_path / "**" / "analysis.db"),), str(tmp_path / "out.csv"), per_repo=3)
+
+    ordered = df.sort_values("selection_priority")["source_member_id"].tolist()
+    assert ordered == [14, 13, 12, 11, 10]
+    assert sorted(df[df["selected_default"] == 1]["source_member_id"]) == [12, 13, 14]
+
+
 def test_export_replays_default_selection_order(tmp_path):
     # Inventory order is strategy rank; direct evidence outranks earlier indirect rows.
     db = tmp_path / "owner" / "repo" / "abc123" / "analysis.db"

@@ -272,7 +272,7 @@ public class MutationTestingReportRepository
             .ToUpperInvariant();
     }
 
-    private static bool PathsMatch(string storedPath, string reportedPath, string projectRoot)
+    internal static bool PathsMatch(string storedPath, string reportedPath, string projectRoot)
     {
         var stored = NormalizeForComparison(storedPath);
         var reported = NormalizeForComparison(reportedPath);

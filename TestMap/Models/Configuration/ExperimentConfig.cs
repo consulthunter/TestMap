@@ -11,7 +11,6 @@ public class ExperimentConfig
 {
     public TestGenerationObjective Objective { get; set; } = TestGenerationObjective.TestSuiteExpansion;
     public TargetSelectionStrategy? CandidateSelectionStrategy { get; set; }
-    public TestContextMappingMode? ContextMappingMode { get; set; }
     public List<TestGenerationApproach> Approaches { get; set; } =
     [
         TestGenerationApproach.MetricsDriven

@@ -27,6 +27,17 @@ def _query(conn: sqlite3.Connection, sql: str, params: tuple = ()) -> pd.DataFra
     return pd.read_sql_query(sql, conn, params=params)
 
 
+def link_columns(conn: sqlite3.Connection, alias: str) -> str:
+    """How a link from a test to a method was found, as columns for a SELECT.
+
+    Version 4 has ``Direct``, ``Helper`` and ``Possible``. A version 3 database keeps its own names in ``link_kind``,
+    because its links through interfaces aren't marked. It never compared them with Stryker's report.
+    """
+    if _has_column(conn, "source_test_mappings", "link_kind"):
+        return f"{alias}.link_kind, {alias}.stryker_agrees, {alias}.mutants_reached"
+    return f"{alias}.evidence_kind AS link_kind, NULL AS stryker_agrees, NULL AS mutants_reached"
+
+
 def _has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
     rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
     return any(r[1] == column for r in rows)

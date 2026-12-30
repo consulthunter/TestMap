@@ -98,7 +98,7 @@ SHEETS: dict[str, Sheet] = {
             "the member; 'incidental_or_setup' means it is only touched while getting "
             "somewhere else. Test-intent depth is out of scope."
         ),
-        strata=["baseline", "path_length_gt_1", "low_confidence"],
+        strata=["baseline", "path_length_gt_1", "possible"],
     ),
     "mapping_attribution": Sheet(
         sheet_id="mapping_attribution",
@@ -403,8 +403,8 @@ def assign_strata(units: pd.DataFrame, entities: pd.DataFrame, sheet: Sheet) -> 
 
     if "path_length_gt_1" in sheet.strata and "path_length" in out.columns:
         out.loc[out["path_length"] > 1, "stratum"] = "path_length_gt_1"
-    if "low_confidence" in sheet.strata and "confidence" in out.columns:
-        out.loc[out["confidence"] < 1.0, "stratum"] = "low_confidence"
+    if "possible" in sheet.strata and "link_kind" in out.columns:
+        out.loc[out["link_kind"] == "Possible", "stratum"] = "possible"
 
     return out
 

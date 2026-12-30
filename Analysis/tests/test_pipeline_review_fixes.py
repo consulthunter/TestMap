@@ -357,6 +357,29 @@ def test_mutation_profile_handles_blank_additive_provenance(database):
     assert build_mutation_operators([str(path)]).repository_key.tolist() == ["owner/repo|revision"]
 
 
+def test_mapping_readers_know_both_versions(database):
+    """A version 3 link keeps its own name for how it was found, and was never compared with Stryker."""
+    _, con = database
+    readers = [build_mapping_rows, build_pair_rows, load_mappings]
+    for read in readers:
+        row = read(con).iloc[0]
+        assert row.link_kind == "Direct"
+        assert pd.isna(row.stryker_agrees) and pd.isna(row.mutants_reached)
+
+    con.executescript("""
+    ALTER TABLE source_test_mappings DROP COLUMN evidence_kind;
+    ALTER TABLE source_test_mappings DROP COLUMN is_grounded;
+    ALTER TABLE source_test_mappings DROP COLUMN confidence;
+    ALTER TABLE source_test_mappings ADD COLUMN link_kind TEXT;
+    ALTER TABLE source_test_mappings ADD COLUMN stryker_agrees INTEGER;
+    ALTER TABLE source_test_mappings ADD COLUMN mutants_reached REAL;
+    UPDATE source_test_mappings SET link_kind='Possible', stryker_agrees=1, mutants_reached=0.5;
+    """)
+    for read in readers:
+        row = read(con).iloc[0]
+        assert (row.link_kind, row.stryker_agrees, row.mutants_reached) == ("Possible", 1, 0.5)
+
+
 @pytest.mark.parametrize("versioned", [True, False])
 def test_mapping_readers_keep_only_baseline_tests(database, versioned):
     """Attempt-time mappings persist beside the baseline ones; the readers keep the repo's own tests."""

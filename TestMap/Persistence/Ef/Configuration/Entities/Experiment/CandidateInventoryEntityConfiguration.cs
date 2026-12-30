@@ -35,7 +35,6 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(x => x.BaselineRunId).HasColumnName("baseline_run_id");
         builder.Property(x => x.ContextEvidenceKind).HasColumnName("context_evidence_kind");
         builder.Property(x => x.ContextEvidenceSummary).HasColumnName("context_evidence_summary");
-        builder.Property(x => x.HasGroundedTestContext).HasColumnName("has_grounded_test_context").IsRequired();
         builder.Property(x => x.AccessPathStrategy).HasColumnName("access_path_strategy");
         builder.Property(x => x.TraceJson).HasColumnName("trace_json");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();

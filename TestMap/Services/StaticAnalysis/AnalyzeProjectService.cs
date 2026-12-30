@@ -8,6 +8,7 @@ using TestMap.Persistence.Ef.Repositories.Code;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Rules;
 using TestMap.Services.StaticAnalysis.Assertions;
+using TestMap.Services.StaticAnalysis.Calls;
 using TestMap.Services.StaticAnalysis.TestDetection;
 
 namespace TestMap.Services.StaticAnalysis;
@@ -29,7 +30,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
     private readonly AssertionPatternCatalog _assertions;
     private readonly AssertionStrengthAnalyzer _assertionStrengthAnalyzer;
     private readonly TestAssertionStrengthRepository _assertionStrengthRepository;
-    private readonly Dictionary<string, HashSet<string>> _dispatchTargetAliases = new(StringComparer.Ordinal);
+    private readonly List<OpenCall> _openCalls = [];
 
     public AnalyzeProjectService(
         ProjectContext context,
@@ -90,7 +91,12 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             StringComparer.OrdinalIgnoreCase);
 
         var state = new AnalysisState(
-            projectDocumentPaths, sharedMemberIds, analysisProject.BuildMetadata.TestFrameworks);
+            projectDocumentPaths,
+            sharedMemberIds,
+            analysisProject.BuildMetadata.TestFrameworks,
+            analysisProject.FilePath,
+            analysisProject.BuildMetadata.IsTestCode || RoslynAnalysisUtilities.IsLikelyTestPath(analysisProject.FilePath),
+            tree => project.Solution.GetDocument(tree)?.GetSemanticModelAsync().GetAwaiter().GetResult());
 
         foreach (var document in project.Documents)
         {
@@ -107,17 +113,19 @@ public class AnalyzeProjectService : IAnalyzeProjectService
                 analysisProject.FilePath);
     }
 
-    public Task RefreshSourceTestMappingsAsync(
+    public async Task RefreshSourceTestMappingsAsync(
         IReadOnlyCollection<int> observedMemberIds,
         MemberAnalysisOrigin origin,
         CancellationToken cancellationToken = default)
     {
+        await SaveOpenCallsAsync(cancellationToken);
+
         var solutionIds = _context.Project.Solutions
             .Select(x => x.Id)
             .Where(x => x > 0)
             .Distinct()
             .ToList();
-        return _sourceTestMappingRefreshService.RefreshAsync(
+        await _sourceTestMappingRefreshService.RefreshAsync(
             solutionIds,
             observedMemberIds.ToHashSet(),
             origin,
@@ -206,7 +214,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
                         memberId,
                         _assertionStrengthAnalyzer.Analyze(memberDeclaration, semanticModel),
                         origin);
-                CollectDispatchAliases(pendingMember.Symbol, pendingMember.SymbolKey);
 
                 CollectCalls(
                     pendingMember.SymbolKey,
@@ -365,117 +372,170 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         SemanticModel semanticModel,
         AnalysisState state)
     {
-        foreach (var node in declaration.DescendantNodes())
+        foreach (var node in CallSites.In(declaration))
         {
-            if (node is not InvocationExpressionSyntax and not ObjectCreationExpressionSyntax) continue;
-
-            var symbol = ResolveReferencedSymbol(node, semanticModel);
+            var called = CallSites.MethodOf(node, semanticModel);
+            var symbol = RoslynAnalysisUtilities.NormalizeSymbol(called);
             if (isTestMember &&
                 node is InvocationExpressionSyntax assertionInvocation &&
                 (symbol == null || !state.IsProjectSymbol(symbol)) &&
                 _assertions.Match(assertionInvocation, symbol) != null)
             {
-                AddCall(null);
+                AddCall(null, LinkKind.Direct);
                 continue;
             }
 
-            // Also a method of another project of the solution, but none that has no source here.
-            if (symbol is not IMethodSymbol || !AnalysisState.IsSolutionSymbol(symbol)) continue;
+            if (called == null || symbol == null) continue;
 
-            AddCall(GetSymbolKey(symbol));
-            // Dispatch alias keys: interface/abstract → concrete implementations
-            // pre-built by CollectDispatchAliases; O(1) lookup, no type walk.
-            foreach (var targetKey in GetDispatchAliasKeys(symbol)) AddCall(targetKey);
+            var isInSolution = SymbolIds.IsInSource(symbol);
+            if (!CallTargets.DependsOnObject(called) || CallSites.ReceiverOf(node) is BaseExpressionSyntax)
+            {
+                // Also a method of another project of the solution, but none that has no source here.
+                if (isInSolution) AddCall(GetSymbolKey(symbol), LinkKind.Direct);
+                continue;
+            }
 
-            void AddCall(string? targetKey)
+            // The method that the call names is a target of its own when it has no code. Which others can run is known
+            // when all projects are read.
+            if (isInSolution && called.IsAbstract) AddCall(GetSymbolKey(symbol), LinkKind.Direct);
+            var objects = state.Objects.ObjectOf(node, called, semanticModel, CallerState.Unknown);
+            if (objects.Count == 0) continue;
+            if (!isInSolution && SymbolIds.IsDotNet(called) &&
+                !objects.Any(x => x.Type is INamedTypeSymbol type && SymbolIds.IsInSource(type)))
+                continue;
+
+            state.OpenCalls.Add(new OpenCall(
+                new PendingInvocation(
+                    memberKey, GetSymbolKey(symbol), node.ToFullString().Trim(), CreateLocation(node), LinkKind.Direct),
+                state.ProjectPath,
+                state.IsTestProject,
+                ReferenceTo(called.ContainingType),
+                objects.Select(x => (ReferenceTo(x.Type), x.IsExact)).ToList(),
+                state.MemberIds));
+
+            void AddCall(string? targetKey, LinkKind kind)
             {
                 state.Invocations.Add(new PendingInvocation(
-                    memberKey, targetKey, node.ToFullString().Trim(), CreateLocation(node)));
+                    memberKey, targetKey, node.ToFullString().Trim(), CreateLocation(node), kind));
             }
         }
     }
 
-    private async Task SaveCallsAsync(AnalysisState state)
+    private Task SaveCallsAsync(AnalysisState state)
+    {
+        _openCalls.AddRange(state.OpenCalls);
+        return SaveCallsAsync(state.Invocations, state.MemberIds);
+    }
+
+    private async Task SaveCallsAsync(
+        IEnumerable<PendingInvocation> calls, IReadOnlyDictionary<string, int> memberIds)
     {
         var invocations = new List<InvocationModel>();
-        foreach (var invocation in state.Invocations)
+        foreach (var invocation in calls)
         {
-            if (!state.MemberIds.TryGetValue(invocation.SourceKey, out var memberId)) continue;
+            if (!memberIds.TryGetValue(invocation.SourceKey, out var memberId)) continue;
 
             int? invokedMemberId = null;
             if (invocation.TargetKey != null &&
-                state.MemberIds.TryGetValue(invocation.TargetKey, out var resolvedMemberId))
+                memberIds.TryGetValue(invocation.TargetKey, out var resolvedMemberId))
                 invokedMemberId = resolvedMemberId;
 
             invocations.Add(new InvocationModel(
                 invocation.Location,
                 memberId: memberId,
                 invokedMemberId: invokedMemberId,
-                fullString: invocation.FullString));
+                fullString: invocation.FullString,
+                linkKind: invocation.Kind));
         }
 
         await _invocationRepository.SaveAllAsync(invocations);
     }
 
-    private void CollectDispatchAliases(ISymbol memberSymbol, string memberKey)
+    /// <summary>
+    /// Saves which methods the calls through interfaces and virtual methods can run. A class can implement an
+    /// interface of a project that was read before it, so this waits until all projects are read. The order of the
+    /// projects, or a second analysis, then doesn't change what is found.
+    /// </summary>
+    private async Task SaveOpenCallsAsync(CancellationToken cancellationToken)
     {
-        if (memberSymbol is not IMethodSymbol methodSymbol) return;
+        var open = _openCalls.ToList();
+        _openCalls.Clear();
+        if (open.Count == 0) return;
 
-        foreach (var explicitInterfaceImplementation in methodSymbol.ExplicitInterfaceImplementations)
-            AddDispatchAlias(GetSymbolKey(explicitInterfaceImplementation.OriginalDefinition), memberKey);
+        var paths = _context.Project.Projects
+            .Where(x => x.BuildMetadata.IsTestCode)
+            .Select(x => RoslynAnalysisUtilities.NormalizePath(x.FilePath))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        bool IsTestProject(string path) =>
+            paths.Contains(RoslynAnalysisUtilities.NormalizePath(path)) || RoslynAnalysisUtilities.IsLikelyTestPath(path);
 
-        if (methodSymbol.ContainingType != null)
-            foreach (var interfaceType in methodSymbol.ContainingType.AllInterfaces)
-            foreach (var interfaceMember in interfaceType.GetMembers(methodSymbol.Name).OfType<IMethodSymbol>())
-            {
-                var implementation = methodSymbol.ContainingType.FindImplementationForInterfaceMember(interfaceMember);
-                if (implementation is IMethodSymbol implementationMethod &&
-                    SymbolEqualityComparer.Default.Equals(
-                        implementationMethod.OriginalDefinition,
-                        methodSymbol.OriginalDefinition))
-                    AddDispatchAlias(GetSymbolKey(interfaceMember.OriginalDefinition), memberKey);
-            }
-
-        for (var overridden = methodSymbol.OverriddenMethod; overridden != null; overridden = overridden.OverriddenMethod)
-            AddDispatchAlias(GetSymbolKey(overridden.OriginalDefinition), memberKey);
-    }
-
-    private void AddDispatchAlias(string dispatchTargetKey, string implementationKey)
-    {
-        if (!_dispatchTargetAliases.TryGetValue(dispatchTargetKey, out var implementationKeys))
+        var remaining = open.GroupBy(x => x.ProjectPath, StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var solutionPath in _context.Project.Solutions.Select(x => x.FilePath).Distinct())
         {
-            implementationKeys = new HashSet<string>(StringComparer.Ordinal);
-            _dispatchTargetAliases[dispatchTargetKey] = implementationKeys;
+            if (remaining.Count == 0) break;
+
+            var solution = await _staticAnalysisWorkspace.OpenSolutionAsync(solutionPath, cancellationToken);
+            var solutionTypes = new SolutionTypes(solution, IsTestProject);
+            foreach (var calls in remaining.ToList())
+            {
+                var project = solution.Projects.FirstOrDefault(x => string.Equals(
+                    x.FilePath, calls.Key, StringComparison.OrdinalIgnoreCase));
+                if (project == null || await project.GetCompilationAsync(cancellationToken) is not { } compilation) continue;
+
+                var types = await solutionTypes.ForAsync(project, !calls.First().IsTestProject, cancellationToken);
+                var found = calls.SelectMany(x => Resolve(x, compilation, types)).ToHashSet();
+                await SaveCallsAsync(found, calls.First().MemberIds);
+                remaining.Remove(calls);
+            }
         }
 
-        implementationKeys.Add(implementationKey);
+        if (remaining.Count > 0)
+            _context.Logger?.Warning(
+                "The calls through interfaces of {Count} project(s) aren't saved, because no solution has the projects: {Projects}",
+                remaining.Count,
+                string.Join(", ", remaining.Select(x => x.Key)));
     }
 
-    private IReadOnlyCollection<string> GetDispatchAliasKeys(ISymbol dispatchTarget)
+    private static IEnumerable<PendingInvocation> Resolve(OpenCall call, Compilation compilation, KnownTypes types)
     {
-        return _dispatchTargetAliases.TryGetValue(GetSymbolKey(dispatchTarget), out var implementationKeys)
-            ? implementationKeys
-            : [];
+        if (DocumentationCommentId.GetFirstSymbolForDeclarationId(call.Call.TargetKey!, compilation) is not
+            IMethodSymbol method)
+            return [];
+
+        ITypeSymbol? TypeOf(string reference) =>
+            DocumentationCommentId.GetFirstSymbolForReferenceId(reference, compilation) as ITypeSymbol;
+
+        // IHandler<Order>.Handle, not the Handle of any IHandler.
+        if (TypeOf(call.DeclaringType) is INamedTypeSymbol declaring)
+            method = declaring.GetMembers(method.Name).OfType<IMethodSymbol>()
+                .FirstOrDefault(x => SymbolIds.Same(x, method)) ?? method;
+        var objects = call.Objects
+            .Select(x => TypeOf(x.Type) is { } type ? new ObjectType(type, x.IsExact) : null)
+            .OfType<ObjectType>()
+            .ToList();
+        if (objects.Count == 0) objects.Add(new ObjectType(method.ContainingType, false));
+
+        var targets = CallTargets.Of(method, objects, types);
+        var kind = targets.Count > 1 ? LinkKind.Possible : LinkKind.Direct;
+        return targets.Select(x => call.Call with { TargetKey = GetSymbolKey(x.OriginalDefinition), Kind = kind });
     }
 
-    private static ISymbol? ResolveReferencedSymbol(SyntaxNode node, SemanticModel semanticModel)
+    /// <summary>A name for a type that another compilation understands. What stands for <c>T</c> is left out.</summary>
+    private static string ReferenceTo(ITypeSymbol type)
     {
-        var info = semanticModel.GetSymbolInfo(node);
-        var symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
+        if (type is ITypeParameterSymbol parameter)
+            return parameter.ConstraintTypes.OfType<INamedTypeSymbol>().FirstOrDefault() is { } constraint
+                ? ReferenceTo(constraint)
+                : "T:System.Object";
 
-        return symbol switch
+        return DocumentationCommentId.CreateReferenceId(HasTypeParameter(type) ? type.OriginalDefinition : type);
+
+        static bool HasTypeParameter(ITypeSymbol type)
         {
-            // Extension method called in reduced form (e.g. "hello".Shout()).
-            // ReducedFrom gives the original static declaration, whose symbol key matches
-            // what was stored when the declaring project was analyzed.
-            IMethodSymbol { ReducedFrom: not null } reducedMethod
-                => reducedMethod.ReducedFrom.OriginalDefinition,
-            IMethodSymbol methodSymbol => methodSymbol.OriginalDefinition,
-            IPropertySymbol propertySymbol => propertySymbol,
-            IFieldSymbol fieldSymbol => fieldSymbol,
-            IEventSymbol eventSymbol => eventSymbol,
-            _ => null
-        };
+            return type is ITypeParameterSymbol ||
+                   (type is IArrayTypeSymbol array && HasTypeParameter(array.ElementType)) ||
+                   (type is INamedTypeSymbol named && named.TypeArguments.Any(HasTypeParameter));
+        }
     }
 
     private static SyntaxTokenList GetModifiers(MemberDeclarationSyntax declaration)
@@ -525,8 +585,14 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         public AnalysisState(
             HashSet<string> projectDocumentPaths,
             Dictionary<string, int> sharedMemberIds,
-            IReadOnlyCollection<string> testFrameworks)
+            IReadOnlyCollection<string> testFrameworks,
+            string projectPath,
+            bool isTestProject,
+            Func<SyntaxTree, SemanticModel?> modelOf)
         {
+            ProjectPath = projectPath;
+            IsTestProject = isTestProject;
+            Objects = new ObjectKnowledge(modelOf);
             _projectDocumentPaths = projectDocumentPaths;
             _sharedMemberIds = sharedMemberIds;
             TestFrameworks = testFrameworks;
@@ -534,6 +600,14 @@ public class AnalyzeProjectService : IAnalyzeProjectService
 
         /// <summary>The test frameworks that the project uses.</summary>
         public IReadOnlyCollection<string> TestFrameworks { get; }
+
+        public string ProjectPath { get; }
+
+        public bool IsTestProject { get; }
+
+        public ObjectKnowledge Objects { get; }
+
+        public List<OpenCall> OpenCalls { get; } = [];
 
         public int TestsFoundByName { get; set; }
 
@@ -561,16 +635,6 @@ public class AnalyzeProjectService : IAnalyzeProjectService
                 location.SourceTree?.FilePath != null &&
                 _projectDocumentPaths.Contains(location.SourceTree.FilePath));
         }
-
-        /// <summary>
-        /// Returns true if the symbol has any source location, meaning it belongs to a project
-        /// in the current solution rather than an external assembly (BCL, NuGet package).
-        /// BCL methods have no <see cref="Location.IsInSource"/> locations and are excluded.
-        /// </summary>
-        public static bool IsSolutionSymbol(ISymbol symbol)
-        {
-            return symbol.Locations.Any(location => location.IsInSource);
-        }
     }
 
     private sealed record PendingMember(string SymbolKey, ISymbol Symbol, MemberModel Model, DetectedTest Test);
@@ -579,5 +643,16 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         string SourceKey,
         string? TargetKey,
         string FullString,
-        CodeLocation Location);
+        CodeLocation Location,
+        LinkKind Kind);
+
+    /// <summary>A call whose object decides which method runs. The types are names, since the compilation doesn't stay.</summary>
+    /// <param name="Call">The call, with the method that it names.</param>
+    private sealed record OpenCall(
+        PendingInvocation Call,
+        string ProjectPath,
+        bool IsTestProject,
+        string DeclaringType,
+        IReadOnlyList<(string Type, bool IsExact)> Objects,
+        IReadOnlyDictionary<string, int> MemberIds);
 }

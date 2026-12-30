@@ -4,8 +4,6 @@ public class TargetSelectionConfig
 {
     public TargetSelectionStrategy Strategy { get; set; } = TargetSelectionStrategy.Existing;
     public int CandidateLimit { get; set; } = 20;
-    public TestContextMappingMode ContextMappingMode { get; set; } =
-        TestContextMappingMode.HeuristicWithGroundedPreference;
     public MetricDrivenImprovementConfig MetricDrivenImprovement { get; set; } = new();
     /// <summary>Max hops through test-support code before the BFS must reach a production member.</summary>
     public int MaxTestCodeDepth { get; set; } = 3;

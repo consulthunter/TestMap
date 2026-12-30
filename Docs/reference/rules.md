@@ -11,7 +11,7 @@ which writes it again.
 
 - **Finding tests:** [test](#test), [test-projects](#test-projects), [found-tests](#found-tests)
 - **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [what-to-test](#what-to-test), [coverage-tool](#coverage-tool), [what-to-mutate](#what-to-mutate), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [what-to-mutate-for-a-method](#what-to-mutate-for-a-method), [time-limit](#time-limit), [collection](#collection)
-- **Choosing methods:** [candidate-method](#candidate-method), [eligible-method](#eligible-method), [method-order](#method-order)
+- **Choosing methods:** [candidate-method](#candidate-method), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test)
 - **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test)
 - [Known failure messages](#known-failure-messages)
 - [Versions](#versions)
@@ -360,12 +360,28 @@ Saved in: `candidate_inventory.is_experiment_eligible`, with the reason in `inel
 **Which of the methods come first?**
 
 1. **Random** (`CandidateCohort.Randomize`, on by default): an order made from the seed and the method's own name, so the same commit always gives the same methods, and a higher limit keeps the ones that were already chosen.
-2. **Otherwise** methods whose test calls them directly come first, then those a test reaches through another method, then the rest. Within each, the order of `CandidateSelectionStrategy` holds.
+2. **Otherwise** by the kind of link to their [example](#example-test): `Direct`, `Helper`, `Indirect`, `Possible`, then methods without one. Within each, the order of `CandidateSelectionStrategy` holds.
 
 - The first `CandidateLimit` methods are taken.
 - A run that reuses a saved list of methods (`CandidateCohort.Mode` is `Reuse`) keeps that list and never uses the random order.
 
 Saved in: `candidate_methods`. Decided by: `MethodSelectionService.OrderCandidatesAsync`.
+
+### example-test
+
+**Which test of a method is its example?**
+
+1. The kind of link decides first: a test that calls the method itself (`Direct`), then one that calls it through code of the tests, such as a helper method or a fixture (`Helper`), then one that calls a method of production code that calls it in turn (`Indirect`), then one that may call it (`Possible`).
+2. Among equal kinds the one with the fewest calls in between.
+3. Then the one that ran the largest part of the method's mutants in the baseline's mutation testing. A test that Stryker's report says nothing about comes before one that ran none of them.
+4. Then the first by the compiler's id of the test.
+
+- Only tests of the repository count, never one that an attempt wrote.
+- A link is only possible when the call goes through an interface or a virtual method, and the code doesn't say which of several classes it reaches.
+- `MaxIndirectInvocationDepth` limits how many methods of production code can be in between.
+- A method without such a test has no example, and an experiment doesn't take it.
+
+Saved in: `candidate_inventory.context_evidence_kind`, `candidate_inventory.trace_json`. Decided by: `MethodSelectionService.FindBestTestContextAsync`.
 
 ## Results
 
@@ -516,6 +532,6 @@ Each group has a version, which goes up when one of its rules decides differentl
 |---|---|
 | Finding tests | `tests-2` |
 | Environment | `environment-6` |
-| Choosing methods | `selection-2` |
+| Choosing methods | `selection-3` |
 | Results | `outcome-2` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |

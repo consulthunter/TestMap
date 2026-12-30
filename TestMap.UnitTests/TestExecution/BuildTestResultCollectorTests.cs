@@ -116,6 +116,7 @@ public sealed class BuildTestResultCollectorTests : IDisposable
             new CollectTestResultsService(context, db),
             mapCoverage,
             new MapMutationService(context, new MutationTestingReportRepository(db)),
+            new TestLinkCheckService(context, db),
             new FoundTestsCheck(context, db, new EnvironmentRecordRepository(db)));
     }
 

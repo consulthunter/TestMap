@@ -424,7 +424,7 @@ public sealed class AnalyzeProjectServiceInvocationTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task AnalyzeProjectAsync_InterfaceDispatch_RecordsImplementationAlias()
+    public async Task AnalyzeProjectAsync_CallThroughInterface_RecordsTheInterfaceAndTheImplementation()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -464,6 +464,8 @@ public sealed class AnalyzeProjectServiceInvocationTests
 
         await service.AnalyzeProjectAsync(MakeProjectModel(sourceProjPath, projectReferences: []), sharedMemberIds);
         await service.AnalyzeProjectAsync(MakeProjectModel(testProjPath, projectReferences: [sourceProjPath]), sharedMemberIds);
+
+        await service.RefreshSourceTestMappingsAsync(sharedMemberIds.Values, MemberAnalysisOrigin.Baseline());
 
         var resolvedTargets = await (
                 from invocation in db.Invocations
@@ -590,7 +592,7 @@ public sealed class AnalyzeProjectServiceInvocationTests
         Assert.Equal("Compute_ReturnsExpectedValue", testMember.Name);
         Assert.True(testMember.IsTestMember);
         Assert.Equal(1, mapping.PathLength);
-        Assert.True(mapping.IsGrounded);
+        Assert.Equal(LinkKind.Direct, mapping.LinkKind);
     }
 
     // ─── helpers ─────────────────────────────────────────────────────────────

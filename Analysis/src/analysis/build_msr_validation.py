@@ -105,9 +105,9 @@ def candidate_units(sheet_id: str, frames: dict[str, pd.DataFrame]) -> pd.DataFr
         mappings = frames["mappings"]
         if mappings.empty:
             return mappings
-        grounded = mappings[mappings["is_grounded"] == 1].copy()
-        grounded["member_id"] = grounded["source_member_id"].astype(int)
-        return grounded
+        links = mappings.copy()
+        links["member_id"] = links["source_member_id"].astype(int)
+        return links
 
     if sheet_id == "mapping_recall":
         mappings = frames["mappings"]
@@ -157,9 +157,8 @@ def sheet_answer(sheet_id: str, unit: pd.Series, frames: dict) -> dict:
 
     if sheet_id in ("mapping_exercise", "mapping_attribution"):
         return {
-            "evidence_kind": unit.get("evidence_kind", ""),
+            "link_kind": unit.get("link_kind", ""),
             "path_length": unit.get("path_length", ""),
-            "confidence": unit.get("confidence", ""),
             "source_member_id": unit.get("source_member_id", ""),
             "test_member_id": unit.get("test_member_id", ""),
         }
@@ -278,9 +277,8 @@ def render_unit(sheet: Sheet, unit_id: str, unit: pd.Series, reader: SourceReade
             "",
             f"**Test end:** `{test_name}`  ",
             f"**Production end:** `{production}`  ",
-            f"**Evidence:** `{unit.get('evidence_kind', '')}`, "
-            f"path length `{unit.get('path_length', '')}`, "
-            f"confidence `{unit.get('confidence', '')}`",
+            f"**Kind of link:** `{unit.get('link_kind', '')}`, "
+            f"path length `{unit.get('path_length', '')}`",
             "",
         ]
         if steps:

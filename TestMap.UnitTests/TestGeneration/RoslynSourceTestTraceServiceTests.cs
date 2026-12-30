@@ -52,9 +52,8 @@ public sealed class RoslynSourceTestTraceServiceTests
         var mapping = Assert.Single(mappings);
         Assert.Equal(10, mapping.SourceMemberId);
         Assert.Equal(20, mapping.TestMemberId);
-        Assert.Equal("DirectMethodInvocation", mapping.EvidenceKind);
-        Assert.Equal("roslyn-source-test-trace-v1", mapping.ResolverVersion);
-        Assert.True(mapping.IsGrounded);
+        Assert.Equal(LinkKind.Direct, mapping.LinkKind);
+        Assert.Equal("roslyn-source-test-trace-v2", mapping.ResolverVersion);
 
         // Deep (member 11) is called by Entry internally but is NOT a mapping target —
         // source-test mapping stops at the first production hit.
@@ -388,11 +387,11 @@ public sealed class RoslynSourceTestTraceServiceTests
 
     /// <summary>
     /// A test method that invokes a test-class helper, which in turn calls a production method,
-    /// produces a HelperMediatedPath mapping that is still marked grounded (path.Count = 3 ≤ 3).
+    /// is linked through that helper.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task TraceAsync_HelperMediatedPath_IsGroundedAndReportsCorrectEvidenceKind()
+    public async Task TraceAsync_CallThroughAHelper_IsAHelperLink()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -410,19 +409,17 @@ public sealed class RoslynSourceTestTraceServiceTests
         var mapping = Assert.Single(mappings);
         Assert.Equal(10, mapping.SourceMemberId);
         Assert.Equal(20, mapping.TestMemberId);
-        Assert.Equal("HelperMediatedPath", mapping.EvidenceKind);
-        Assert.True(mapping.IsGrounded);
+        Assert.Equal(LinkKind.Helper, mapping.LinkKind);
         Assert.Equal(2, mapping.PathLength);
         Assert.Equal(2, mapping.TraceSteps.Count);
     }
 
     /// <summary>
-    /// A path through two test-support helpers (depth 3 = path.Count 4) is persisted but
-    /// marked ungrounded, because path.Count 4 exceeds the IsGrounded threshold of 3.
+    /// A second helper in between only makes the path longer.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task TraceAsync_TwoHelperHops_MarkedUngrounded()
+    public async Task TraceAsync_TwoHelpers_IsAHelperLinkWithThreeSteps()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -439,17 +436,17 @@ public sealed class RoslynSourceTestTraceServiceTests
         var mapping = Assert.Single(mappings);
         Assert.Equal(10, mapping.SourceMemberId);
         Assert.Equal(20, mapping.TestMemberId);
-        Assert.False(mapping.IsGrounded);
+        Assert.Equal(LinkKind.Helper, mapping.LinkKind);
         Assert.Equal(3, mapping.PathLength);
     }
 
     /// <summary>
     /// When a test method uses new T() syntax, the tracer records the constructor as the
-    /// mapped production member and classifies the evidence as DirectConstructorInvocation.
+    /// mapped production member, with a direct link.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task TraceAsync_ConstructorInvocation_EvidenceIsDirectConstructorInvocation()
+    public async Task TraceAsync_ConstructorInvocation_IsADirectLink()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -466,8 +463,7 @@ public sealed class RoslynSourceTestTraceServiceTests
         var mapping = Assert.Single(mappings);
         Assert.Equal(10, mapping.SourceMemberId);
         Assert.Equal(20, mapping.TestMemberId);
-        Assert.Equal("DirectConstructorInvocation", mapping.EvidenceKind);
-        Assert.True(mapping.IsGrounded);
+        Assert.Equal(LinkKind.Direct, mapping.LinkKind);
         Assert.Equal(1, mapping.PathLength);
     }
 
@@ -547,7 +543,7 @@ public sealed class RoslynSourceTestTraceServiceTests
 
     /// <summary>
     /// When a test method calls the same production method twice, deduplication ensures
-    /// only one mapping row is produced for the (source, test, evidenceKind) triple.
+    /// only one mapping row is produced for the pair of a method and a test.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]

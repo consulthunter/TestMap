@@ -45,7 +45,6 @@
       "TargetSelection": {
         "Strategy": "existing",
         "CandidateLimit": 20,
-        "ContextMappingMode": "heuristic-with-grounded-preference",
         "MaxTestCodeDepth": 3,
         "MaxProductionCallDepth": 3,
         "MaxIndirectInvocationDepth": 2
@@ -138,7 +137,6 @@
       "pass-at1",
       "pass-at1-repair-at5"
     ],
-    "ContextMappingMode": "heuristic-with-grounded-preference",
     "CompareHistoryModes": false,
     "ContextModes": [
       "chained-history"

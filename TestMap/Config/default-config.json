@@ -45,7 +45,6 @@
       "TargetSelection": {
         "Strategy": "existing",
         "CandidateLimit": 20,
-        "ContextMappingMode": "heuristic-with-grounded-preference",
         "MaxTestCodeDepth": 3,
         "MaxProductionCallDepth": 3,
         "MaxIndirectInvocationDepth": 2
@@ -137,7 +136,6 @@
     "BudgetModes": [
       "pass-at1"
     ],
-    "ContextMappingMode": "heuristic-with-grounded-preference",
     "CompareHistoryModes": false,
     "ContextModes": [
       "chained-history"
