@@ -265,14 +265,14 @@ Stryker lists for the method's mutants.
 | false | the report has the test, and it ran none of them |
 | empty | the report doesn't say |
 
-False doesn't always mean that the test never ran the method. Code that runs once for several tests is credited to one of
-them, and mutants that Stryker ignored don't count.
-
 It doesn't say when the method has no tested mutant, when Stryker didn't list the tests, when it doesn't say where the test
 is, or when the test ran no mutant of the report at all. Mutants that Stryker calls static are left out: any test can have
 run them. The comparison never removes a link. It says how good the links are, and decides between examples that
 are equal otherwise. Targeted runs in the middle of an experiment don't change it, so a resumed experiment finds the same
 examples.
+
+False doesn't always mean that the test never ran the method. Code that runs once for several tests is credited to one of
+them, and mutants that Stryker ignored don't count.
 
 A model and an agent get their methods and examples from the same links. Only the repository's own tests count for them.
 
