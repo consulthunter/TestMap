@@ -12,7 +12,7 @@ public sealed class ObjectCoverageRepositoryTests
     [Trait("Category", "Unit")]
     public async Task InsertOrUpdateAsync_RoundTripsRawIdentityCountersAndNullableAttribution()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = new TestMapDbContext(
             new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).Options);

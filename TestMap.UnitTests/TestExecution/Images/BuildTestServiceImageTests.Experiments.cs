@@ -364,10 +364,13 @@ public sealed partial class BuildTestServiceImageTests
     private async Task SeedWidgetAsync()
     {
         _docker.HasCoverage = true;
-        var project = new CSharpProjectEntity { FilePath = "src/A/A.csproj", ContentHash = "p" };
+        var solution = new CSharpSolutionEntity { FilePath = "A.sln" };
+        _db.CSharpSolutions.Add(solution);
+        await _db.SaveChangesAsync();
+        var project = new CSharpProjectEntity { SolutionId = solution.Id, FilePath = "src/A/A.csproj" };
         _db.CSharpProjects.Add(project);
         await _db.SaveChangesAsync();
-        var file = new FileEntity { CSharpProjectId = project.Id, FilePath = "/x/src/Widget.cs", ContentHash = "f" };
+        var file = new FileEntity { CSharpProjectId = project.Id, FilePath = "/x/src/Widget.cs" };
         _db.Files.Add(file);
         await _db.SaveChangesAsync();
         _db.Objects.Add(new ObjectEntity

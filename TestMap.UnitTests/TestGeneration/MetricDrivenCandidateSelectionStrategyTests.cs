@@ -16,7 +16,7 @@ public sealed class MetricDrivenCandidateSelectionStrategyTests
     [Trait("Category", "Unit")]
     public async Task SelectAsync_CountsUndetectedMutantsWithSqliteTranslatablePredicate()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var options = new DbContextOptionsBuilder<TestMapDbContext>()
             .UseSqlite(connection)
@@ -83,7 +83,7 @@ public sealed class MetricDrivenCandidateSelectionStrategyTests
     [Trait("Category", "Unit")]
     public async Task SelectAsync_LineCoverageMetric_RanksUncoveredMemberHigher()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var options = new DbContextOptionsBuilder<TestMapDbContext>()
             .UseSqlite(connection)
@@ -139,7 +139,7 @@ public sealed class MetricDrivenCandidateSelectionStrategyTests
     [Trait("Category", "Unit")]
     public async Task SelectAsync_GuardrailFailed_ScoreSetToZeroAndCandidateRankedLast()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var options = new DbContextOptionsBuilder<TestMapDbContext>()
             .UseSqlite(connection)
@@ -196,7 +196,7 @@ public sealed class MetricDrivenCandidateSelectionStrategyTests
     [Trait("Category", "Unit")]
     public async Task SelectAsync_InvalidWeightOutOfRange_ThrowsInvalidOperationException()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var options = new DbContextOptionsBuilder<TestMapDbContext>()
             .UseSqlite(connection)
@@ -237,7 +237,7 @@ public sealed class MetricDrivenCandidateSelectionStrategyTests
     [Trait("Category", "Unit")]
     public async Task SelectAsync_WeightsNotSummingToOne_ThrowsInvalidOperationException()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var options = new DbContextOptionsBuilder<TestMapDbContext>()
             .UseSqlite(connection)
@@ -279,7 +279,7 @@ public sealed class MetricDrivenCandidateSelectionStrategyTests
     [Trait("Category", "Unit")]
     public async Task SelectAsync_EmptyPool_ReturnsEmptyList()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var options = new DbContextOptionsBuilder<TestMapDbContext>()
             .UseSqlite(connection)

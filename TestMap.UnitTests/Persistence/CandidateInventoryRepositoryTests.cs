@@ -22,7 +22,7 @@ public sealed class CandidateInventoryRepositoryTests
     [Trait("Category", "Unit")]
     public async Task ReplaceForProjectStrategyAsync_InsertsItemsAndReturnsWithAssignedIds()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var db = await CreateDbAsync(connection);
         var repo = new CandidateInventoryRepository(db);
@@ -63,7 +63,7 @@ public sealed class CandidateInventoryRepositoryTests
     [Trait("Category", "Unit")]
     public async Task ReplaceForProjectStrategyAsync_SecondCallReplacesFirstBatch()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var db = await CreateDbAsync(connection);
         var repo = new CandidateInventoryRepository(db);
@@ -96,7 +96,7 @@ public sealed class CandidateInventoryRepositoryTests
     [Trait("Category", "Unit")]
     public async Task ReplaceForProjectStrategyAsync_DoesNotTouchOtherStrategyRows()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var db = await CreateDbAsync(connection);
         var repo = new CandidateInventoryRepository(db);
@@ -121,7 +121,7 @@ public sealed class CandidateInventoryRepositoryTests
     [Trait("Category", "Unit")]
     public async Task ReplaceForProjectStrategyAsync_EmptyListClearsAllExistingRows()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var db = await CreateDbAsync(connection);
         var repo = new CandidateInventoryRepository(db);
@@ -147,7 +147,7 @@ public sealed class CandidateInventoryRepositoryTests
     [Trait("Category", "Unit")]
     public async Task CountAsync_ReturnsCorrectCountForStrategy()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var db = await CreateDbAsync(connection);
         var repo = new CandidateInventoryRepository(db);
@@ -171,7 +171,7 @@ public sealed class CandidateInventoryRepositoryTests
     [Trait("Category", "Unit")]
     public async Task CountEligibleAsync_CountsOnlyEligibleItems()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var db = await CreateDbAsync(connection);
         var repo = new CandidateInventoryRepository(db);
@@ -196,7 +196,7 @@ public sealed class CandidateInventoryRepositoryTests
     [Trait("Category", "Unit")]
     public async Task ReplaceForProjectStrategyAsync_EnumFieldsRoundtripCorrectly()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var db = await CreateDbAsync(connection);
         var repo = new CandidateInventoryRepository(db);

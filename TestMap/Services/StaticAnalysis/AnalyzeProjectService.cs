@@ -19,8 +19,7 @@ using RoslynProject = Project;
 public class AnalyzeProjectService : IAnalyzeProjectService
 {
     private readonly ProjectContext _context;
-    private readonly CSharpProjectRepository _cSharpProjectRepository;
-    private readonly CSharpSolutionRepository _cSharpSolutionRepository;
+    private readonly ProjectStructureRepository _projectStructureRepository;
     private readonly FileRepository _fileRepository;
     private readonly ObjectRepository _objectRepository;
     private readonly MemberRepository _memberRepository;
@@ -31,11 +30,11 @@ public class AnalyzeProjectService : IAnalyzeProjectService
     private readonly AssertionStrengthAnalyzer _assertionStrengthAnalyzer;
     private readonly TestAssertionStrengthRepository _assertionStrengthRepository;
     private readonly List<OpenCall> _openCalls = [];
+    private readonly HashSet<string> _savedProjects = new(StringComparer.OrdinalIgnoreCase);
 
     public AnalyzeProjectService(
         ProjectContext context,
-        CSharpProjectRepository cSharpProjectRepository,
-        CSharpSolutionRepository cSharpSolutionRepository,
+        ProjectStructureRepository projectStructureRepository,
         FileRepository fileRepository,
         ObjectRepository objectRepository,
         MemberRepository memberRepository,
@@ -45,8 +44,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         TestAssertionStrengthRepository assertionStrengthRepository)
     {
         _context = context;
-        _cSharpProjectRepository = cSharpProjectRepository;
-        _cSharpSolutionRepository = cSharpSolutionRepository;
+        _projectStructureRepository = projectStructureRepository;
         _fileRepository = fileRepository;
         _objectRepository = objectRepository;
         _memberRepository = memberRepository;
@@ -146,15 +144,14 @@ public class AnalyzeProjectService : IAnalyzeProjectService
 
     private async Task EnsureProjectPersistedAsync(CSharpProjectModel analysisProject)
     {
-        var solutionModel =
-            _context.Project.Solutions.FirstOrDefault(x => x.Projects.Contains(analysisProject.FilePath));
-        if (solutionModel == null)
+        if (!_context.Project.Solutions.Any(x => x.Projects.Contains(analysisProject.FilePath)))
             throw new InvalidOperationException($"No solution mapping was found for {analysisProject.FilePath}.");
 
-        analysisProject.SolutionId = await _cSharpSolutionRepository.InsertOrUpdateAsync(solutionModel);
-        solutionModel.Id = analysisProject.SolutionId;
-
-        analysisProject.Id = await _cSharpProjectRepository.InsertOrUpdateAsync(analysisProject);
+        // All of them at once, because a project can refer to one that is analyzed later.
+        if (_savedProjects.Contains(analysisProject.FilePath)) return;
+        var projects = _context.Project.Projects.Union([analysisProject]).ToList();
+        await _projectStructureRepository.SaveAsync(_context.Project.Solutions, projects);
+        _savedProjects.UnionWith(projects.Select(x => x.FilePath));
     }
 
     private async Task AnalyzeDocumentAsync(

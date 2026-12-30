@@ -22,8 +22,9 @@ public class FileEntityConfiguration : IEntityTypeConfiguration<FileEntity>
                 v => JsonSerializer.Deserialize<List<string>>(v, (JsonSerializerOptions?)null) ?? new List<string>())
             .IsRequired();
         builder.Property(x => x.FilePath).HasColumnName("file_path").IsRequired();
-        builder.Property(x => x.ContentHash).HasColumnName("content_hash");
 
         builder.HasIndex(x => x.CSharpProjectId);
+        builder.BelongsTo<CSharpProjectEntity>(nameof(FileEntity.CSharpProjectId));
+        builder.HasIndex(x => x.FilePath).IsUnique();
     }
 }

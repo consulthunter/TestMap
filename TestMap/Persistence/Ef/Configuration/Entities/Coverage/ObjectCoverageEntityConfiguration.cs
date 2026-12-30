@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Persistence.Ef.Entities.Coverage;
+using TestMap.Persistence.Ef.Entities.Code;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.Coverage;
 
@@ -35,5 +36,7 @@ public class ObjectCoverageEntityConfiguration : IEntityTypeConfiguration<Object
         builder.HasIndex(x => new { x.CoverageReportId, x.SourceOrdinal })
             .IsUnique()
             .HasFilter("source_ordinal >= 0");
+        builder.MayKnow<ObjectEntity>(nameof(ObjectCoverageEntity.ObjectId));
+        builder.BelongsTo<CoverageReportEntity>(nameof(ObjectCoverageEntity.CoverageReportId));
     }
 }

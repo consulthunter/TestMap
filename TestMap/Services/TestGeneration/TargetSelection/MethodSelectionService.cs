@@ -220,17 +220,18 @@ public class MethodSelectionService : IMethodSelectionService
             .FirstOrDefaultAsync(cancellationToken);
 
         if (latestRun == null)
-            return new LatestBaselineTestOutcomes(string.Empty, new Dictionary<int, string>());
+            return new LatestBaselineTestOutcomes(null, string.Empty, new Dictionary<int, string>());
 
         var results = await _dbContext.TestResults
             .AsNoTracking()
-            .Where(x => x.TestRunId == latestRun.Id && x.MethodId > 0)
+            .Where(x => x.TestRunId == latestRun.Id && x.MethodId != null)
             .ToListAsync(cancellationToken);
 
         return new LatestBaselineTestOutcomes(
+            latestRun.Id,
             latestRun.RunId,
             results
-                .GroupBy(x => x.MethodId)
+                .GroupBy(x => x.MethodId!.Value)
                 .ToDictionary(x => x.Key, x => AggregateOutcome(x.Select(result => result.Outcome).ToList())));
     }
 
@@ -290,7 +291,7 @@ public class MethodSelectionService : IMethodSelectionService
             RecommendedAction = candidate.RecommendedAction,
             TestStateReason = candidate.TestStateReason,
             SelectionTime = candidate.SelectionTime == default ? DateTime.UtcNow : candidate.SelectionTime,
-            BaselineRunId = latestBaseline.RunId,
+            BaselineTestRunId = latestBaseline.TestRunId,
             ContextEvidenceKind = context.ContextEvidenceKind,
             ContextEvidenceSummary = context.ContextEvidenceSummary,
             AccessPathStrategy = ResolveInventoryAccessPathStrategy(context),
@@ -430,12 +431,17 @@ public class MethodSelectionService : IMethodSelectionService
             .FirstOrDefaultAsync(cancellationToken);
 
         var latestCoverageReportId = coverageEntity?.CoverageReportId;
+        // The get and the set of a property each have their own gaps, and can have one on the same line.
         var coverageGaps = latestCoverageReportId.HasValue
-            ? await _dbContext.CoverageGaps
-                .Where(x => x.MemberId == memberId && x.CoverageReportId == latestCoverageReportId.Value)
+            ? (await _dbContext.CoverageGaps
+                .Where(x => x.MemberCoverage!.MemberId == memberId &&
+                            x.MemberCoverage.CoverageReportId == latestCoverageReportId.Value)
                 .OrderBy(x => x.LineNumber)
                 .ThenBy(x => x.GapKind)
-                .ToListAsync(cancellationToken)
+                .ThenBy(x => x.Id)
+                .ToListAsync(cancellationToken))
+            .DistinctBy(x => (x.LineNumber, x.GapKind))
+            .ToList()
             : [];
 
         var member = memberEntity.ToDomain();
@@ -1812,6 +1818,7 @@ public class {testClassName}
         string Reason);
 
     private sealed record LatestBaselineTestOutcomes(
+        int? TestRunId,
         string RunId,
         IReadOnlyDictionary<int, string> OutcomesByTestMemberId);
 

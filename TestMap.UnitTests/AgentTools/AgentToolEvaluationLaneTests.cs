@@ -103,7 +103,7 @@ public sealed class AgentToolEvaluationLaneTests
     public async Task ExecuteAsync_SuccessfulRunWithChanges_PersistsCompletedAttempt()
     {
         // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (runId, workItemId, candidateId) = await SeedGraphAsync(db);
@@ -142,7 +142,7 @@ public sealed class AgentToolEvaluationLaneTests
     public async Task ExecuteAsync_NoChangedFiles_PersistsCompletedNoChangeAttempt()
     {
         // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (runId, workItemId, candidateId) = await SeedGraphAsync(db);
@@ -168,7 +168,7 @@ public sealed class AgentToolEvaluationLaneTests
     [Trait("Category", "Unit")]
     public async Task ExecuteAsync_OnlyAgentMetadataChanged_PersistsCompletedNoChangeAttempt()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (runId, workItemId, candidateId) = await SeedGraphAsync(db);
@@ -205,7 +205,7 @@ public sealed class AgentToolEvaluationLaneTests
     [Trait("Category", "Unit")]
     public async Task ExecuteAsync_MixedRepositoryAndMetadataChanges_CountsOnlyRepositoryFiles()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (runId, workItemId, candidateId) = await SeedGraphAsync(db);
@@ -245,7 +245,7 @@ public sealed class AgentToolEvaluationLaneTests
         var output = Directory.CreateTempSubdirectory("testmap-agent-output-");
         try
         {
-            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
             await connection.OpenAsync();
             await using var db = await CreateDbAsync(connection);
             var (runId, workItemId, candidateId) = await SeedGraphAsync(db);
@@ -345,7 +345,7 @@ public sealed class AgentToolEvaluationLaneTests
     public async Task ExecuteAsync_RunnerThrows_PersistsToolCrashedAttempt()
     {
         // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (runId, workItemId, candidateId) = await SeedGraphAsync(db);
@@ -376,7 +376,7 @@ public sealed class AgentToolEvaluationLaneTests
     public async Task ExecuteAsync_Timeout_PersistsTimedOutAttempt()
     {
         // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (runId, workItemId, candidateId) = await SeedGraphAsync(db);
@@ -405,7 +405,7 @@ public sealed class AgentToolEvaluationLaneTests
     public async Task ExecuteAsync_NonZeroExit_PersistsToolCrashedAttempt()
     {
         // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (runId, workItemId, candidateId) = await SeedGraphAsync(db);
@@ -968,7 +968,7 @@ public sealed class AgentToolEvaluationLaneTests
     [Trait("Category", "Unit")]
     public async Task ExecuteAsync_UsageJsonl_PersistsTokenUsage()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (runId, workItemId, candidateId) = await SeedGraphAsync(db);
@@ -1007,7 +1007,7 @@ public sealed class AgentToolEvaluationLaneTests
     [Trait("Category", "Unit")]
     public async Task ExecuteAsync_PartialUsage_PreservesComponentWithoutAvailability()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (runId, workItemId, candidateId) = await SeedGraphAsync(db);
@@ -1039,7 +1039,7 @@ public sealed class AgentToolEvaluationLaneTests
     [Trait("Category", "Unit")]
     public async Task ExecuteAsync_MalformedJsonl_DoesNotMarkJsonlAvailable()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (runId, workItemId, candidateId) = await SeedGraphAsync(db);

@@ -283,7 +283,7 @@ public sealed class CandidateMethodSelectorTests
         {
             db.CSharpSolutions.Add(new CSharpSolutionEntity
             {
-                Id = 1, FilePath = "repo.sln", ContentHash = "solution"
+                Id = 1, FilePath = "repo.sln"
             });
             db.Projects.Add(new ProjectEntity
             {
@@ -302,14 +302,12 @@ public sealed class CandidateMethodSelectorTests
                 IsTestProject = isTestProject,
                 DefaultBuildTarget = "net10.0"
             },
-            ContentHash = $"project-{projectId}"
         });
 
         var fileId = memberId + 200;
         db.Files.Add(new FileEntity
         {
             Id = fileId, CSharpProjectId = projectId, FilePath = sourceFilePath,
-            ContentHash = $"file-{fileId}"
         });
 
         db.Objects.Add(new ObjectEntity

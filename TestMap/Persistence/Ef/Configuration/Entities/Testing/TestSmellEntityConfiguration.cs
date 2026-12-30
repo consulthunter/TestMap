@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Persistence.Ef.Entities.Testing;
+using TestMap.Persistence.Ef.Entities.Code;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.Testing;
 
@@ -18,7 +19,6 @@ public class TestSmellEntityConfiguration : IEntityTypeConfiguration<TestSmellEn
         builder.Property(x => x.SmellId).HasColumnName("smell_id").IsRequired();
         builder.Property(x => x.SmellName).HasColumnName("smell_name").IsRequired();
         builder.Property(x => x.Message).HasColumnName("message").IsRequired();
-        builder.Property(x => x.FilePath).HasColumnName("file_path").IsRequired();
         builder.Property(x => x.Line).HasColumnName("line");
         builder.Property(x => x.Column).HasColumnName("column");
         builder.Property(x => x.ContainingTypeName).HasColumnName("containing_type_name");
@@ -28,6 +28,8 @@ public class TestSmellEntityConfiguration : IEntityTypeConfiguration<TestSmellEn
 
         builder.HasIndex(x => x.ObjectId);
         builder.HasIndex(x => x.SmellId);
-        builder.HasIndex(x => new { x.MemberId, x.SmellId, x.FilePath, x.Line, x.Column });
+        builder.HasIndex(x => new { x.MemberId, x.SmellId, x.Line, x.Column });
+        builder.BelongsTo<MemberEntity>(nameof(TestSmellEntity.MemberId));
+        builder.BelongsTo<ObjectEntity>(nameof(TestSmellEntity.ObjectId));
     }
 }

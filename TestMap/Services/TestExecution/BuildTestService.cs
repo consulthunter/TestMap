@@ -209,7 +209,7 @@ public class BuildTestService : IBuildTestService
         result.DbId = testRunId;
         await _resultCollector.LinkCoverageReportAsync(testRunId, LatestCoverageReport);
         if (LatestTestResults.Count > 0) await _testResultRepository.InsertAsync(LatestTestResults, testRunId);
-        if (request.IsBaseline) await _resultCollector.CheckFoundTestsAsync(_runId);
+        if (request.IsBaseline) await _resultCollector.CheckFoundTestsAsync(testRunId);
         if (_latestMutationReports.Count > 0)
             await _resultCollector.PersistMutationReportsAsync(
                 testRunId,

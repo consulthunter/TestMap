@@ -28,7 +28,7 @@ public sealed class SourceTestMappingPersistenceTests
     [Trait("Category", "Unit")]
     public async Task SaveAndLoad_SourceTestMapping_RoundtripsAllScalarFields()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var db = await CreateDbAsync(connection);
 
@@ -71,7 +71,7 @@ public sealed class SourceTestMappingPersistenceTests
     [Trait("Category", "Unit")]
     public async Task SaveAndLoad_SourceTestMappingWithTraceSteps_IncludeLoadsStepsInStepIndexOrder()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var db = await CreateDbAsync(connection);
 
@@ -127,7 +127,7 @@ public sealed class SourceTestMappingPersistenceTests
     [Trait("Category", "Unit")]
     public async Task RefreshAsync_InsertsMappingsFromTraceService()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var db = await CreateDbAsync(connection);
         await SeedTestMembersAsync(db, (200, MemberOrigin.Baseline, null));
@@ -149,7 +149,7 @@ public sealed class SourceTestMappingPersistenceTests
     [Trait("Category", "Unit")]
     public async Task RefreshAsync_RemovesOnlyStaleRowsOfTracedTests()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var db = await CreateDbAsync(connection);
         await SeedTestMembersAsync(db, (200, MemberOrigin.Baseline, null), (300, MemberOrigin.ToolAttempt, 9));
@@ -175,7 +175,7 @@ public sealed class SourceTestMappingPersistenceTests
     [Trait("Category", "Unit")]
     public async Task RefreshAsync_AttemptPass_TracesOnlyNonBaselineTests()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var db = await CreateDbAsync(connection);
         await SeedTestMembersAsync(db,
@@ -199,7 +199,7 @@ public sealed class SourceTestMappingPersistenceTests
     [Trait("Category", "Unit")]
     public async Task RefreshAsync_ExistingMapping_UpdatesFieldsAndStepsInPlace()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         var db = await CreateDbAsync(connection);
         await SeedTestMembersAsync(db, (200, MemberOrigin.Baseline, null));
@@ -255,16 +255,15 @@ public sealed class SourceTestMappingPersistenceTests
         params (int Id, string OriginKind, int? OriginAttemptId)[] members)
     {
         db.Projects.Add(new ProjectEntity { Id = 1, Owner = "owner", RepoName = "repo", DirectoryPath = ".", ContentHash = "p" });
-        db.CSharpSolutions.Add(new CSharpSolutionEntity { Id = 1, FilePath = "repo.sln", ContentHash = "s" });
+        db.CSharpSolutions.Add(new CSharpSolutionEntity { Id = 1, FilePath = "repo.sln" });
         db.CSharpProjects.Add(new CSharpProjectEntity
         {
             Id = 1,
             SolutionId = 1,
             FilePath = "tests/Tests.csproj",
             BuildMetadata = new ProjectBuildMetadataModel { IsTestProject = true },
-            ContentHash = "cp"
         });
-        db.Files.Add(new FileEntity { Id = 1, CSharpProjectId = 1, FilePath = "tests/Tests.cs", ContentHash = "f" });
+        db.Files.Add(new FileEntity { Id = 1, CSharpProjectId = 1, FilePath = "tests/Tests.cs" });
         db.Objects.Add(new ObjectEntity
         {
             Id = 1, FileId = 1, Namespace = "Tests", Name = "Tests", Kind = "class", IsTestObject = true,

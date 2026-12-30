@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Persistence.Ef.Entities.Experiment;
+using TestMap.Persistence.Ef.Entities.Code;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.Experiment;
 
@@ -25,5 +26,7 @@ public class SourceTestMappingTraceStepEntityConfiguration : IEntityTypeConfigur
 
         builder.HasIndex(x => new { x.SourceTestMappingId, x.StepIndex }).IsUnique();
         builder.HasIndex(x => new { x.FromMemberId, x.ToMemberId });
+        builder.BelongsTo<MemberEntity>(
+            nameof(SourceTestMappingTraceStepEntity.FromMemberId), nameof(SourceTestMappingTraceStepEntity.ToMemberId));
     }
 }

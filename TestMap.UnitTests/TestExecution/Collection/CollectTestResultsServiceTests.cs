@@ -140,7 +140,7 @@ public sealed class CollectTestResultsServiceTests : IDisposable
              </TestRun>
              """);
         await using var db = CreateDbContext();
-        var expected = new List<int>();
+        var expected = new List<int?>();
         foreach (var name in classes)
             expected.Add(await SeedTestMemberAsync(
                 db, "Demo", name.Split('.', '+')[^1].Split('`')[0], "Throws", "T:" + name.Replace('+', '.')));
@@ -149,6 +149,52 @@ public sealed class CollectTestResultsServiceTests : IDisposable
             .CollectAsync("run-1", "2026-04-28");
 
         Assert.Equal(expected, results.Select(x => x.MethodId));
+    }
+
+    /// <summary>
+    /// NUnit gives cases with the same arguments one id, and a test project with two frameworks reports each test twice.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task CollectAsync_SaysWhichProjectFrameworkAndRepeatAResultIsOf()
+    {
+        var projectDirectory = CreateTemporaryDirectory();
+        var coverageDirectory = Directory.CreateDirectory(Path.Combine(projectDirectory, "coverage")).FullName;
+        foreach (var framework in new[] { "net8.0", "net10.0" })
+            await File.WriteAllTextAsync(
+                Path.Combine(coverageDirectory, $"{framework}.trx"),
+                $"""
+                 <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+                   <Results>
+                     <UnitTestResult testId="a" testName="Case(1)" outcome="Passed" duration="00:00:01" />
+                     <UnitTestResult testId="a" testName="Case(1)" outcome="Failed" duration="00:00:01" />
+                   </Results>
+                   <TestDefinitions>
+                     <UnitTest id="a"><TestMethod codeBase="/app/project/tests/Two/Demo.Tests/bin/Release/{framework}/Demo.Tests.dll" className="Demo.T" name="Case" /></UnitTest>
+                   </TestDefinitions>
+                 </TestRun>
+                 """);
+        await using var db = CreateDbContext();
+        var projects = new[] { "One", "Two" }.Select(x => new CSharpProjectEntity
+        {
+            SolutionId = 1, FilePath = Path.Combine(projectDirectory, "tests", x, "Demo.Tests", "Demo.Tests.csproj")
+        }).ToList();
+        db.CSharpProjects.AddRange(projects);
+        await db.SaveChangesAsync();
+
+        var (results, _) = await new CollectTestResultsService(CreateContext(projectDirectory), db)
+            .CollectAsync("run-1", "2026-04-28");
+
+        Assert.Equal(
+            ["net10.0 0 Passed", "net10.0 1 Failed", "net8.0 0 Passed", "net8.0 1 Failed"],
+            results.Select(x => $"{x.TargetFramework} {x.RepeatNumber} {x.Outcome}").Order(StringComparer.Ordinal));
+        Assert.All(results, x =>
+        {
+            Assert.Null(x.MethodId);
+            Assert.Equal(projects[1].Id, x.TestProjectId);
+            Assert.Equal("Demo.Tests.dll", x.TestAssembly);
+            Assert.Equal("a", x.TestId);
+        });
     }
 
     public void Dispose()
@@ -180,7 +226,7 @@ public sealed class CollectTestResultsServiceTests : IDisposable
 
     private TestMapDbContext CreateDbContext()
     {
-        var connection = new SqliteConnection("DataSource=:memory:");
+        var connection = new SqliteConnection(TestDatabase.WithoutParents);
         connection.Open();
         _connectionsToDispose.Add(connection);
 
@@ -201,7 +247,7 @@ public sealed class CollectTestResultsServiceTests : IDisposable
     {
         var file = new FileEntity
         {
-            FilePath = Path.Combine("Demo.Tests", $"{className}.cs")
+            FilePath = Path.Combine("Demo.Tests", $"{className}{Guid.NewGuid():N}.cs")
         };
         db.Files.Add(file);
         await db.SaveChangesAsync();

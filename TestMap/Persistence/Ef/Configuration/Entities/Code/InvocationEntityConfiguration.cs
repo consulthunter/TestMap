@@ -31,7 +31,13 @@ public class InvocationEntityConfiguration : IEntityTypeConfiguration<Invocation
             .IsRequired();
         builder.Property(x => x.ContentHash).HasColumnName("content_hash");
 
-        builder.HasIndex(x => x.MemberId);
         builder.HasIndex(x => new { x.InvokedMemberId, x.MemberId });
+        builder.BelongsTo<MemberEntity>(nameof(InvocationEntity.MemberId));
+        builder.MayKnow<MemberEntity>(nameof(InvocationEntity.InvokedMemberId));
+        builder.HasIndex(x => new { x.MemberId, x.Location, x.InvokedMemberId }).IsUnique();
+        // Two empty values are different ones for SQLite.
+        builder.HasIndex(x => new { x.MemberId, x.Location }, "IX_invocations_member_id_location_unknown")
+            .IsUnique()
+            .HasFilter("invoked_member_id IS NULL");
     }
 }

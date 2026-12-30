@@ -14,7 +14,7 @@ public static class CSharpProjectMappingExtensions
             BuildTargets = model.BuildTargets,
             DefaultBuildTarget = model.DefaultBuildTarget,
             BuildMetadata = model.BuildMetadata,
-            ContentHash = model.ContentHash
+            IsTestProject = model.BuildMetadata.IsTestProject
         };
     }
 

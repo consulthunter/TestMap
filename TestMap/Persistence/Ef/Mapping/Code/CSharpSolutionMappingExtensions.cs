@@ -9,8 +9,7 @@ public static class CSharpSolutionMappingExtensions
     {
         return new CSharpSolutionEntity
         {
-            FilePath = model.FilePath,
-            ContentHash = model.ContentHash
+            FilePath = model.FilePath
         };
     }
 

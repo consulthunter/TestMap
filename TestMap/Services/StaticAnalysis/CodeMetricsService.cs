@@ -13,8 +13,6 @@ using CodeLocation = Location;
 
 public class CodeMetricsService : ICodeMetricsService
 {
-    private const string ObjectEntityType = "object";
-    private const string MemberEntityType = "member";
 
     private readonly ProjectContext _context;
     private readonly FileRepository _fileRepository;
@@ -147,10 +145,10 @@ public class CodeMetricsService : ICodeMetricsService
         var memberIds = members.Select(member => member.Id).ToList();
         var existingMetrics = await _dbContext.CodeMetrics
             .Where(x =>
-                (x.EntityType == ObjectEntityType && objectIds.Contains(x.EntityId)) ||
-                (x.EntityType == MemberEntityType && memberIds.Contains(x.EntityId)))
+                (x.ObjectId != null && objectIds.Contains(x.ObjectId.Value)) ||
+                (x.MemberId != null && memberIds.Contains(x.MemberId.Value)))
             .ToListAsync(cancellationToken);
-        var metricsByKey = existingMetrics.ToDictionary(x => CreateMetricKey(x.EntityType, x.EntityId));
+        var metricsByKey = existingMetrics.ToDictionary(x => (x.ObjectId, x.MemberId));
 
         var persistedCount = 0;
         var skippedCount = 0;
@@ -179,7 +177,7 @@ public class CodeMetricsService : ICodeMetricsService
                 if (TryFindObject(metricResult, fileId, objectsByFile, out var objectModel))
                 {
                     UpsertMetric(
-                        CreateMetricModel(metricResult, objectModel.Id, ObjectEntityType),
+                        CreateMetricModel(metricResult, objectModel.Id, null),
                         metricsByKey);
                     persistedCount++;
                     continue;
@@ -188,7 +186,7 @@ public class CodeMetricsService : ICodeMetricsService
             else if (TryFindMember(metricResult, fileId, objectsByFile, membersByObjectId, out var memberModel))
             {
                 UpsertMetric(
-                    CreateMetricModel(metricResult, memberModel.Id, MemberEntityType),
+                    CreateMetricModel(metricResult, null, memberModel.Id),
                     metricsByKey);
                 persistedCount++;
                 continue;
@@ -314,11 +312,11 @@ public class CodeMetricsService : ICodeMetricsService
         return false;
     }
 
-    private static CodeMetricsModel CreateMetricModel(CodeMetricResult metricResult, int entityId, string entityType)
+    private static CodeMetricsModel CreateMetricModel(CodeMetricResult metricResult, int? objectId, int? memberId)
     {
         return new CodeMetricsModel(
-            entityType,
-            entityId: entityId,
+            objectId,
+            memberId,
             maintainabilityIndex: metricResult.MaintainabilityIndex,
             cyclomaticComplexity: metricResult.CyclomaticComplexity,
             classCoupling: metricResult.ClassCoupling,
@@ -412,9 +410,9 @@ public class CodeMetricsService : ICodeMetricsService
 
     private void UpsertMetric(
         CodeMetricsModel model,
-        IDictionary<string, CodeMetricEntity> metricsByKey)
+        IDictionary<(int? ObjectId, int? MemberId), CodeMetricEntity> metricsByKey)
     {
-        var key = CreateMetricKey(model.EntityType, model.EntityId);
+        var key = (model.ObjectId, model.MemberId);
         if (metricsByKey.TryGetValue(key, out var existing))
         {
             if (CodeMetricRepository.HasChanged(existing, model)) CodeMetricRepository.Apply(existing, model);
@@ -422,13 +420,8 @@ public class CodeMetricsService : ICodeMetricsService
             return;
         }
 
-        var entity = model.ToEntity(model.EntityId, model.EntityType);
+        var entity = model.ToEntity();
         _dbContext.CodeMetrics.Add(entity);
         metricsByKey[key] = entity;
-    }
-
-    private static string CreateMetricKey(string entityType, int entityId)
-    {
-        return entityType + ":" + entityId;
     }
 }

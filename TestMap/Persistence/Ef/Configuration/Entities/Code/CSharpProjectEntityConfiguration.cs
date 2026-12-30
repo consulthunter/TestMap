@@ -26,11 +26,10 @@ public class CSharpProjectEntityConfiguration : IEntityTypeConfiguration<CSharpP
         builder.Property(x => x.DefaultBuildTarget).HasColumnName("default_build_target").IsRequired();
         builder.Property(x => x.BuildMetadata)
             .HasColumnName("build_metadata")
-            .HasConversion(
-                v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
-                v => JsonSerializer.Deserialize<ProjectBuildMetadataModel>(v, (JsonSerializerOptions?)null) ??
-                     new ProjectBuildMetadataModel())
             .IsRequired();
-        builder.Property(x => x.ContentHash).HasColumnName("content_hash");
+        // build_metadata holds a path, so RepositoryPathModel says how it is saved.
+        builder.Property(x => x.IsTestProject).HasColumnName("is_test_project").IsRequired();
+        builder.BelongsTo<CSharpSolutionEntity>(nameof(CSharpProjectEntity.SolutionId));
+        builder.HasIndex(x => x.FilePath).IsUnique();
     }
 }

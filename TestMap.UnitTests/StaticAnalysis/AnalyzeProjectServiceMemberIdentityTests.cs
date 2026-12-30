@@ -377,16 +377,15 @@ public sealed class AnalyzeProjectServiceMemberIdentityTests
 
             var types = await (
                     from metric in db.CodeMetrics
-                    join type in db.Objects on metric.EntityId equals type.Id
-                    where metric.EntityType == "object"
+                    join type in db.Objects on metric.ObjectId equals type.Id
                     select new { type.Signature, metric.CyclomaticComplexity })
                 .ToDictionaryAsync(x => x.Signature, x => x.CyclomaticComplexity);
             Assert.Equal(7, types.Count);
             Assert.True(types["T:Source.Result"] > 2, "Its Text has an if.");
             var methods = await (
                     from metric in db.CodeMetrics
-                    join member in db.Members on metric.EntityId equals member.Id
-                    where metric.EntityType == "member" && member.Name == "Text"
+                    join member in db.Members on metric.MemberId equals member.Id
+                    where member.Name == "Text"
                     select new { member.Signature, metric.CyclomaticComplexity })
                 .ToDictionaryAsync(x => x.Signature, x => x.CyclomaticComplexity);
             Assert.Equal(2, methods["M:Source.Result.Text(System.Int32)"]);
@@ -483,8 +482,7 @@ public sealed class AnalyzeProjectServiceMemberIdentityTests
 
         return new AnalyzeProjectService(
             context,
-            new CSharpProjectRepository(db),
-            new CSharpSolutionRepository(db),
+            new ProjectStructureRepository(db, new CSharpSolutionRepository(db), new CSharpProjectRepository(db)),
             new FileRepository(db),
             new ObjectRepository(db),
             new MemberRepository(db),

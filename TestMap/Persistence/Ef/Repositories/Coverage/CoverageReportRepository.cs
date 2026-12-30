@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using TestMap.Models.Coverage;
 using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Mappings;
+using TestMap.Persistence.Ef.Repositories.Code;
 
 namespace TestMap.Persistence.Ef.Repositories.Coverage;
 
@@ -26,10 +27,12 @@ public class CoverageReportRepository
         CoverageReportEntity? existing)
     {
         existing ??= await FindExistingAsync(model);
+        var sourceProjectId = await _context.FindProjectIdAsync(model.SourceProjectPath);
+        var testProjectId = await _context.FindProjectIdAsync(model.TestProjectPath);
 
         if (existing != null)
         {
-            if (HasChanged(existing, model))
+            if (HasChanged(existing, model, sourceProjectId, testProjectId))
             {
                 existing.LineRate = SanitizeDouble(model.LineRate);
                 existing.BranchRate = SanitizeDouble(model.BranchRate);
@@ -55,8 +58,8 @@ public class CoverageReportRepository
                 existing.ScopeKind = model.ScopeKind;
                 existing.ReportRole = model.ReportRole;
                 existing.ExperimentRunId = model.ExperimentRunId;
-                existing.SourceProjectPath = model.SourceProjectPath;
-                existing.TestProjectPath = model.TestProjectPath;
+                existing.SourceProjectId = sourceProjectId;
+                existing.TestProjectId = testProjectId;
                 existing.TargetFramework = model.TargetFramework;
                 await _context.SaveChangesAsync();
             }
@@ -64,13 +67,14 @@ public class CoverageReportRepository
             return existing.Id;
         }
 
-        var entity = model.ToEntity();
+        var entity = model.ToEntity(sourceProjectId, testProjectId);
         _context.CoverageReports.Add(entity);
         await _context.SaveChangesAsync();
         return entity.Id;
     }
 
-    private static bool HasChanged(CoverageReportEntity entity, CoverageReportModel model)
+    private static bool HasChanged(
+        CoverageReportEntity entity, CoverageReportModel model, int? sourceProjectId, int? testProjectId)
     {
         return entity.LineRate != SanitizeDouble(model.LineRate) ||
                entity.BranchRate != SanitizeDouble(model.BranchRate) ||
@@ -96,8 +100,8 @@ public class CoverageReportRepository
                entity.ScopeKind != model.ScopeKind ||
                entity.ReportRole != model.ReportRole ||
                entity.ExperimentRunId != model.ExperimentRunId ||
-               entity.SourceProjectPath != model.SourceProjectPath ||
-               entity.TestProjectPath != model.TestProjectPath ||
+               entity.SourceProjectId != sourceProjectId ||
+               entity.TestProjectId != testProjectId ||
                entity.TargetFramework != model.TargetFramework;
     }
 

@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
+using TestMap.Persistence.Ef.Entities.Experiment;
+using TestMap.Persistence.Ef.Entities.Code;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.MutationTesting;
 
@@ -19,8 +21,8 @@ public class MutationTestingReportEntityConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.IsBaseline).HasColumnName("is_baseline").IsRequired();
         builder.Property(x => x.ReportRole).HasColumnName("report_role")
             .HasDefaultValue(TestMap.Models.Testing.TestReportRole.RepositoryBaseline).IsRequired();
-        builder.Property(x => x.SourceProjectPath).HasColumnName("source_project_path").IsRequired();
-        builder.Property(x => x.TestProjectPath).HasColumnName("test_project_path").IsRequired();
+        builder.Property(x => x.SourceProjectId).HasColumnName("source_project_id");
+        builder.Property(x => x.TestProjectId).HasColumnName("test_project_id");
         builder.Property(x => x.TargetFramework).HasColumnName("target_framework").IsRequired();
         builder.Property(x => x.SchemaVersion).HasColumnName("schema_version").IsRequired();
         builder.Property(x => x.ProjectRoot).HasColumnName("project_root").IsRequired();
@@ -31,7 +33,7 @@ public class MutationTestingReportEntityConfiguration : IEntityTypeConfiguration
         builder.HasOne(x => x.TestRun)
             .WithMany(x => x.MutationTestingReports)
             .HasForeignKey(x => x.TestRunId)
-            .OnDelete(DeleteBehavior.SetNull);
+            .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasMany(x => x.Mutants)
             .WithOne(x => x.MutationTestingReport)
@@ -44,9 +46,12 @@ public class MutationTestingReportEntityConfiguration : IEntityTypeConfiguration
             x.ExperimentRunId,
             x.ScopeKind,
             x.ReportRole,
-            x.SourceProjectPath,
-            x.TestProjectPath,
+            x.SourceProjectId,
+            x.TestProjectId,
             x.TargetFramework
         });
+        builder.BelongsTo<ExperimentRunEntity>(nameof(MutationTestingReportEntity.ExperimentRunId));
+        builder.MayKnow<CSharpProjectEntity>(
+            nameof(MutationTestingReportEntity.SourceProjectId), nameof(MutationTestingReportEntity.TestProjectId));
     }
 }

@@ -10,9 +10,13 @@ public static class TestResultMappingExtensions
         return new TestResultEntity
         {
             TestRunId = testRunId,
-            RunId = model.RunId,
-            RunDate = model.RunDate,
             MethodId = model.MethodId,
+            TestProjectId = model.TestProjectId,
+            TestAssembly = model.TestAssembly,
+            TargetFramework = model.TargetFramework,
+            TestId = model.TestId,
+            ResultFile = model.ResultFile,
+            RepeatNumber = model.RepeatNumber,
             TestName = model.TestName,
             Outcome = model.Outcome,
             Duration = model.Duration,

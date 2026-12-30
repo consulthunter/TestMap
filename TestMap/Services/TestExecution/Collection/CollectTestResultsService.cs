@@ -21,13 +21,14 @@ public class CollectTestResultsService(ProjectContext context, TestMapDbContext 
         }
 
         var testMemberIndex = await LoadTestMemberIndexAsync();
+        var projects = await TestAssemblies.LoadAsync(dbContext);
         var rawResults = new List<string>();
         var trxFiles = Directory.GetFiles(trxDir, "*.trx");
 
         foreach (var trxFile in trxFiles)
         {
             context.Project.Logger?.Information($"Parsing TRX file: {trxFile}");
-            var (fileResults, raw) = ParseTrxFile(trxFile, runId, runDate, testMemberIndex);
+            var (fileResults, raw) = ParseTrxFile(trxFile, runId, runDate, testMemberIndex, projects);
             results.AddRange(fileResults);
 
             if (!string.IsNullOrWhiteSpace(raw)) rawResults.Add(raw);
@@ -38,12 +39,14 @@ public class CollectTestResultsService(ProjectContext context, TestMapDbContext 
 
     private static (List<TestResultModel> Results, string Raw) ParseTrxFile(string trxFilePath, string runId,
         string runDate,
-        TestMemberIndex testMemberIndex)
+        TestMemberIndex testMemberIndex,
+        TestAssemblies projects)
     {
         var results = new List<TestResultModel>();
         var doc = XDocument.Load(trxFilePath);
         var ns = doc.Root?.Name.Namespace ?? XNamespace.None;
         var testDefinitions = ParseTestDefinitions(doc, ns);
+        var repeats = new Dictionary<string, int>(StringComparer.Ordinal);
 
         var unitTestResults = doc.Descendants(ns + "UnitTestResult");
 
@@ -67,11 +70,22 @@ public class CollectTestResultsService(ProjectContext context, TestMapDbContext 
                 ?.Element(ns + "Message")
                 ?.Value;
 
+            // Without an id the name has to do.
+            var id = testId.Length > 0 ? testId : testName;
+            var repeat = repeats[id] = repeats.GetValueOrDefault(id, -1) + 1;
+            var assembly = methodIdentity.Assembly;
+
             results.Add(new TestResultModel
             {
                 RunId = runId,
                 RunDate = runDate,
                 MethodId = testMemberIndex.Resolve(methodIdentity),
+                TestProjectId = assembly.Length > 0 ? projects.Find(assembly) : null,
+                TestAssembly = TestAssemblies.NameOf(assembly),
+                TargetFramework = TestAssemblies.FrameworkOf(assembly),
+                TestId = id,
+                ResultFile = Path.GetFileName(trxFilePath),
+                RepeatNumber = repeat,
                 TestName = testName,
                 Outcome = outcome,
                 Duration = duration,
@@ -111,7 +125,8 @@ public class CollectTestResultsService(ProjectContext context, TestMapDbContext 
             var methodName = (string?)testMethod?.Attribute("name") ?? string.Empty;
             if (string.IsNullOrWhiteSpace(className) || string.IsNullOrWhiteSpace(methodName)) continue;
 
-            var identity = new TestMethodIdentity(className, methodName);
+            var assembly = (string?)testMethod?.Attribute("codeBase") ?? (string?)unitTest.Attribute("storage") ?? string.Empty;
+            var identity = new TestMethodIdentity(className, methodName, assembly);
             if (!string.IsNullOrWhiteSpace(testId)) definitions[testId] = identity;
             if (!string.IsNullOrWhiteSpace(executionId)) definitions[executionId] = identity;
         }
@@ -147,15 +162,15 @@ public class CollectTestResultsService(ProjectContext context, TestMapDbContext 
 
     private sealed class TestMemberIndex
     {
-        private readonly Dictionary<string, int> _byQualifiedName;
-        private readonly Dictionary<string, int> _byClassAndMethod;
-        private readonly Dictionary<string, int> _byMethodName;
+        private readonly Dictionary<string, int?> _byQualifiedName;
+        private readonly Dictionary<string, int?> _byClassAndMethod;
+        private readonly Dictionary<string, int?> _byMethodName;
 
         public TestMemberIndex(IReadOnlyCollection<TestMemberRow> rows)
         {
-            _byQualifiedName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            _byClassAndMethod = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            _byMethodName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            _byQualifiedName = new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase);
+            _byClassAndMethod = new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase);
+            _byMethodName = new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var row in rows)
             {
@@ -165,9 +180,10 @@ public class CollectTestResultsService(ProjectContext context, TestMapDbContext 
             }
         }
 
-        public int Resolve(TestMethodIdentity identity)
+        /// <returns>The method, or null when there is none or several fit.</returns>
+        public int? Resolve(TestMethodIdentity identity)
         {
-            if (string.IsNullOrWhiteSpace(identity.MethodName)) return 0;
+            if (string.IsNullOrWhiteSpace(identity.MethodName)) return null;
 
             var className = NormalizeClassName(identity.ClassName);
             if (!string.IsNullOrWhiteSpace(className))
@@ -177,18 +193,16 @@ public class CollectTestResultsService(ProjectContext context, TestMapDbContext 
                 if (_byClassAndMethod.TryGetValue(qualifiedKey, out var byClassAndMethod)) return byClassAndMethod;
             }
 
-            return _byMethodName.TryGetValue(identity.MethodName, out var byMethodName)
-                ? byMethodName
-                : 0;
+            return _byMethodName.GetValueOrDefault(identity.MethodName);
         }
 
-        private static void AddUnique(IDictionary<string, int> map, string key, int memberId)
+        private static void AddUnique(IDictionary<string, int?> map, string key, int memberId)
         {
             if (string.IsNullOrWhiteSpace(key)) return;
 
             if (map.ContainsKey(key))
             {
-                map[key] = 0;
+                map[key] = null;
                 return;
             }
 
@@ -203,5 +217,5 @@ public class CollectTestResultsService(ProjectContext context, TestMapDbContext 
 
     private sealed record TestMemberRow(int MemberId, string MethodName, string ClassName, string ClassNameWithoutArity);
 
-    private sealed record TestMethodIdentity(string ClassName, string MethodName);
+    private sealed record TestMethodIdentity(string ClassName, string MethodName, string Assembly = "");
 }

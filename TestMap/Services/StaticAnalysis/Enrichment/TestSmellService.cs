@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using TestMap.App;
 using TestMap.Models.Results;
 using TestMap.Persistence.Ef;
+using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Testing;
 using TestMap.Persistence.Ef.Mappings;
 using TestMap.Persistence.Ef.Repositories.Testing;
@@ -125,6 +126,10 @@ public class TestSmellService : ITestSmellService
                     finding.TestMethod.MethodName,
                     finding.FileLocation.FilePath,
                     finding.FileLocation.Line);
+            if (memberId == null && objectId == null && finding.TestMethod == null)
+                _context.Logger?.Warning(
+                    "Could not find the type of test smell {SmellId} in {FilePath}:{Line}",
+                    finding.SmellId, finding.FileLocation.FilePath, finding.FileLocation.Line);
 
             UpsertSmell(
                 CreateModel(finding, result.AnalyzedAtUtc, memberId, objectId),
@@ -165,7 +170,17 @@ public class TestSmellService : ITestSmellService
         TestSmellFinding finding,
         IReadOnlyDictionary<string, List<ObjectCandidate>> objectCandidatesByType)
     {
-        if (!objectCandidatesByType.TryGetValue(finding.ContainingTypeName(), out var candidates)) return null;
+        // A smell of a whole class names no test, and so no class either.
+        if (finding.TestMethod == null)
+            return finding.FileLocation.Line is int position
+                ? FindTypeAt(
+                    objectCandidatesByType.Values.SelectMany(x => x)
+                        .Where(x => NormalizePath(x.File.FilePath) == NormalizePath(finding.FileLocation.FilePath))
+                        .Select(x => x.Object),
+                    position - 1)
+                : null;
+
+        if (!objectCandidatesByType.TryGetValue(finding.TestMethod.ContainingTypeName, out var candidates)) return null;
 
         var normalizedFindingPath = NormalizePath(finding.FileLocation.FilePath);
         var lineZeroBased = finding.FileLocation.Line is int line ? line - 1 : (int?)null;
@@ -177,6 +192,17 @@ public class TestSmellService : ITestSmellService
                 : Math.Abs(x.Object.Location.StartLineNumber - lineZeroBased.Value))
             .ThenByDescending(x => x.Object.Id)
             .Select(x => (int?)x.Object.Id)
+            .FirstOrDefault();
+    }
+
+    /// <returns>The type of the file that has this line, counted from 0, or the innermost of several.</returns>
+    internal static int? FindTypeAt(IEnumerable<ObjectEntity> typesOfFile, int line)
+    {
+        return typesOfFile
+            .Where(x => x.Location.StartLineNumber <= line && line <= x.Location.EndLineNumber)
+            .OrderBy(x => x.Location.EndLineNumber - x.Location.StartLineNumber)
+            .ThenByDescending(x => x.Id)
+            .Select(x => (int?)x.Id)
             .FirstOrDefault();
     }
 
@@ -193,7 +219,6 @@ public class TestSmellService : ITestSmellService
             SmellId = finding.SmellId,
             SmellName = finding.SmellName,
             Message = finding.Message,
-            FilePath = finding.FileLocation.FilePath,
             Line = finding.FileLocation.Line,
             Column = finding.FileLocation.Column,
             ContainingTypeName = finding.TestMethod?.ContainingTypeName ?? string.Empty,
@@ -254,7 +279,6 @@ public class TestSmellService : ITestSmellService
             entity.MemberId,
             entity.ObjectId,
             entity.SmellId,
-            entity.FilePath,
             entity.Line,
             entity.Column);
     }
@@ -265,7 +289,6 @@ public class TestSmellService : ITestSmellService
             model.MemberId,
             model.ObjectId,
             model.SmellId,
-            model.FilePath,
             model.Line,
             model.Column);
     }
@@ -281,7 +304,6 @@ public class TestSmellService : ITestSmellService
         int? memberId,
         int? objectId,
         string smellId,
-        string filePath,
         int? line,
         int? column)
     {
@@ -289,24 +311,15 @@ public class TestSmellService : ITestSmellService
             "|",
             memberId?.ToString() ?? string.Empty,
             objectId?.ToString() ?? string.Empty,
-            smellId,
-            filePath);
+            smellId);
     }
 
     private sealed record MemberCandidate(
-        Persistence.Ef.Entities.Code.MemberEntity Member,
-        Persistence.Ef.Entities.Code.ObjectEntity Object,
-        Persistence.Ef.Entities.Code.FileEntity File);
+        MemberEntity Member,
+        ObjectEntity Object,
+        FileEntity File);
 
     private sealed record ObjectCandidate(
-        Persistence.Ef.Entities.Code.ObjectEntity Object,
-        Persistence.Ef.Entities.Code.FileEntity File);
-}
-
-internal static class TestSmellFindingExtensions
-{
-    public static string ContainingTypeName(this TestSmellFinding finding)
-    {
-        return finding.TestMethod?.ContainingTypeName ?? string.Empty;
-    }
+        ObjectEntity Object,
+        FileEntity File);
 }

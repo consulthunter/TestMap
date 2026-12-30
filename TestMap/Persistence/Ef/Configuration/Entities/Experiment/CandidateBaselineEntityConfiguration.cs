@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Persistence.Ef.Entities.Experiment;
+using TestMap.Persistence.Ef.Entities.Testing;
+using TestMap.Persistence.Ef.Entities.Code;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.Experiment;
 
@@ -23,5 +25,9 @@ public sealed class CandidateBaselineEntityConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
 
         builder.HasIndex(x => x.StableKey).IsUnique();
+        builder.BelongsTo<ExperimentRunEntity>(nameof(CandidateBaselineEntity.ExperimentRunId));
+        builder.BelongsTo<CandidateMethodEntity>(nameof(CandidateBaselineEntity.CandidateMethodId));
+        builder.Needs<MemberEntity>(nameof(CandidateBaselineEntity.MemberId));
+        builder.Needs<TestRunEntity>(nameof(CandidateBaselineEntity.TestRunId));
     }
 }

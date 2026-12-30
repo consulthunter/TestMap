@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Persistence.Ef.Entities.Experiment;
+using TestMap.Persistence.Ef.Entities.Testing;
+using TestMap.Persistence.Ef.Entities.Code;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.Experiment;
 
@@ -33,5 +35,8 @@ public class GeneratedTestExecutionEntityConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.MutationScoreDelta).HasColumnName("mutation_score_delta");
         builder.Property(x => x.TestClassification).HasColumnName("test_classification").IsRequired();
         builder.Property(x => x.StructuredErrors).HasColumnName("structured_errors");
+        builder.Needs<TestRunEntity>(
+            nameof(GeneratedTestExecutionEntity.TestRunId), nameof(GeneratedTestExecutionEntity.BaselineTestRunId));
+        builder.Needs<MemberEntity>(nameof(GeneratedTestExecutionEntity.MemberId));
     }
 }

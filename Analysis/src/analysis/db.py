@@ -53,6 +53,17 @@ def project_join(conn: sqlite3.Connection, table: str, alias: str) -> str:
             else f"{alias}.id IS NOT NULL")
 
 
+def metric_entity(conn: sqlite3.Connection, alias: str) -> tuple[str, str]:
+    """Return what a row of ``code_metrics`` is about, as SQL: ``member`` or ``object``, and its id.
+
+    Version 4 has a column for each. Earlier versions have the kind and the id.
+    """
+    if _has_column(conn, "code_metrics", "member_id"):
+        return (f"CASE WHEN {alias}.member_id IS NULL THEN 'object' ELSE 'member' END",
+                f"COALESCE({alias}.member_id, {alias}.object_id)")
+    return f"lower({alias}.entity_type)", f"{alias}.entity_id"
+
+
 def _has_table(conn: sqlite3.Connection, table: str) -> bool:
     row = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -133,7 +144,14 @@ def get_invocations(conn: sqlite3.Connection) -> pd.DataFrame:
 
 def get_coverage_gaps(conn: sqlite3.Connection) -> pd.DataFrame:
     """Uncovered lines per (coverage_report, source member)."""
-    return _query(conn, "SELECT id, coverage_report_id, member_id, line_number FROM coverage_gaps")
+    if _has_column(conn, "coverage_gaps", "member_id"):
+        return _query(conn, "SELECT id, coverage_report_id, member_id, line_number FROM coverage_gaps")
+    # Since version 4 a gap knows only the coverage of its method.
+    return _query(conn, """
+        SELECT g.id, mc.coverage_report_id, mc.member_id, g.line_number
+        FROM coverage_gaps g
+        JOIN member_coverages mc ON mc.id = g.member_coverage_id
+    """)
 
 
 def get_candidate_methods(conn: sqlite3.Connection) -> pd.DataFrame:

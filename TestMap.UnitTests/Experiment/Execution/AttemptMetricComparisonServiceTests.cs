@@ -15,14 +15,14 @@ public sealed class AttemptMetricComparisonServiceTests
     [Trait("Category", "Unit")]
     public async Task CompareAsync_UsesSameMemberAcrossBaselineAndPostRuns()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         await SeedRunsAsync(db);
         await AddCoverageAsync(db, 10, 77, 0.25, aggregateRate: 0.9);
         await AddCoverageAsync(db, 20, 77, 0.45, aggregateRate: 0.1);
-        await AddMutationAsync(db, 10, 55, "Project", "src/App.csproj");
-        await AddMutationAsync(db, 20, 60, "Project", "src/App.csproj");
+        await AddMutationAsync(db, 10, 55, "Project", 1);
+        await AddMutationAsync(db, 20, 60, "Project", 1);
 
         var result = await new AttemptMetricComparisonService(db).CompareAsync(77, 10, 20);
 
@@ -39,7 +39,7 @@ public sealed class AttemptMetricComparisonServiceTests
     [Trait("Category", "Unit")]
     public async Task CompareAsync_DoesNotSubstituteAggregateCoverageForMissingMemberCoverage()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         await SeedRunsAsync(db);
@@ -57,12 +57,12 @@ public sealed class AttemptMetricComparisonServiceTests
     [Trait("Category", "Unit")]
     public async Task CompareAsync_RejectsMutationScoresFromDifferentScopes()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         await SeedRunsAsync(db);
-        await AddMutationAsync(db, 10, 55, "Project", "src/App.csproj");
-        await AddMutationAsync(db, 20, 80, "Solution", "src/App.csproj");
+        await AddMutationAsync(db, 10, 55, "Project", 1);
+        await AddMutationAsync(db, 20, 80, "Solution", 1);
 
         var result = await new AttemptMetricComparisonService(db).CompareAsync(77, 10, 20);
 
@@ -74,17 +74,34 @@ public sealed class AttemptMetricComparisonServiceTests
     [Fact]
     public async Task CompareAsync_RejectsCoverageFromDifferentScopes()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         await SeedRunsAsync(db);
-        await AddCoverageAsync(db, 10, 77, 0.25, 0.25, "src/App.csproj");
-        await AddCoverageAsync(db, 20, 77, 0.50, 0.50, "src/Other.csproj");
+        await AddCoverageAsync(db, 10, 77, 0.25, 0.25, 1);
+        await AddCoverageAsync(db, 20, 77, 0.50, 0.50, 2);
 
         var result = await new AttemptMetricComparisonService(db).CompareAsync(77, 10, 20);
 
         Assert.Equal("ScopeMismatch", result.CoverageStatus);
         Assert.Null(result.CoverageDelta);
+    }
+
+    /// <summary>A project that isn't in the database doesn't make two scopes the same.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("SourceProject", "ScopeMismatch")]
+    [InlineData("Solution", "Paired")]
+    public async Task CompareAsync_WithoutProjects_OnlyPairsReportsOfTheWholeSolution(string scopeKind, string expected)
+    {
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        await SeedRunsAsync(db);
+        await AddCoverageAsync(db, 10, 77, 0.25, 0.25, scopeKind: scopeKind);
+        await AddCoverageAsync(db, 20, 77, 0.50, 0.50, scopeKind: scopeKind);
+
+        Assert.Equal(expected, (await new AttemptMetricComparisonService(db).CompareAsync(77, 10, 20)).CoverageStatus);
     }
 
     private static async Task<TestMapDbContext> CreateDbAsync(SqliteConnection connection)
@@ -110,7 +127,8 @@ public sealed class AttemptMetricComparisonServiceTests
         int memberId,
         double memberRate,
         double aggregateRate,
-        string sourceProjectPath = "")
+        int? sourceProjectId = null,
+        string scopeKind = "Solution")
     {
         var report = new CoverageReportEntity
         {
@@ -119,7 +137,8 @@ public sealed class AttemptMetricComparisonServiceTests
             MeasurementPolicyVersion = "coverage-integrity-v1",
             HasUsableCoverage = true,
             CollectionStatus = "Mapped",
-            SourceProjectPath = sourceProjectPath
+            ScopeKind = scopeKind,
+            SourceProjectId = sourceProjectId
         };
         db.CoverageReports.Add(report);
         await db.SaveChangesAsync();
@@ -138,15 +157,15 @@ public sealed class AttemptMetricComparisonServiceTests
         int testRunId,
         double score,
         string scopeKind,
-        string sourceProjectPath)
+        int? sourceProjectId)
     {
         db.MutationTestingReports.Add(new MutationTestingReportEntity
         {
             TestRunId = testRunId,
             MutationScore = score,
             ScopeKind = scopeKind,
-            SourceProjectPath = sourceProjectPath,
-            TestProjectPath = "tests/App.Tests.csproj",
+            SourceProjectId = sourceProjectId,
+            TestProjectId = 3,
             TargetFramework = "net10.0"
         });
         await db.SaveChangesAsync();

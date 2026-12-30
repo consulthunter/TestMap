@@ -45,7 +45,7 @@ public sealed class CandidateCohortServiceTests
     [Trait("Category", "Unit")]
     public async Task CreateAndReuseAsync_PreservesSnapshotAndResolvesReingestedMember()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         await SeedSourceMemberAsync(db, memberId: 10);
@@ -77,9 +77,7 @@ public sealed class CandidateCohortServiceTests
         Assert.Equal(1, await db.CandidateCohorts.CountAsync());
         Assert.Equal(1, await db.CandidateCohortMembers.CountAsync());
 
-        var oldMember = await db.Members.SingleAsync(x => x.Id == 10);
-        db.Members.Remove(oldMember);
-        await db.SaveChangesAsync();
+        await db.Members.Where(x => x.Id == 10).ExecuteDeleteAsync();
         await SeedMemberOnlyAsync(db, memberId: 99);
 
         var reused = await service.ReuseAsync(
@@ -100,7 +98,7 @@ public sealed class CandidateCohortServiceTests
     [Trait("Category", "Unit")]
     public async Task CreateAsync_ExistingCohort_RequiresReuseMode()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         await SeedSourceMemberAsync(db, memberId: 10);
@@ -120,7 +118,7 @@ public sealed class CandidateCohortServiceTests
     [Trait("Category", "Unit")]
     public async Task ReuseAsync_DifferentCommit_IsRejected()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         await SeedSourceMemberAsync(db, memberId: 10);
@@ -149,7 +147,7 @@ public sealed class CandidateCohortServiceTests
     [Trait("Category", "Unit")]
     public async Task CreateAsync_UnmappedCandidate_IsRejected()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         await SeedSourceMemberAsync(db, memberId: 10);
@@ -221,21 +219,18 @@ public sealed class CandidateCohortServiceTests
         {
             Id = 1,
             FilePath = "repo.sln",
-            ContentHash = "solution"
         });
         db.CSharpProjects.Add(new CSharpProjectEntity
         {
             Id = 1,
             SolutionId = 1,
             FilePath = "src/App/App.csproj",
-            ContentHash = "csharp-project"
         });
         db.Files.Add(new FileEntity
         {
             Id = 1,
             CSharpProjectId = 1,
             FilePath = "src/App/Runner.cs",
-            ContentHash = "file"
         });
         db.Objects.Add(new ObjectEntity
         {

@@ -13,16 +13,18 @@ public class CoverageGapEntityConfiguration : IEntityTypeConfiguration<CoverageG
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Id).HasColumnName("id");
-        builder.Property(x => x.MemberId).HasColumnName("member_id").IsRequired();
-        builder.Property(x => x.CoverageReportId).HasColumnName("coverage_report_id").IsRequired();
+        builder.Property(x => x.MemberCoverageId).HasColumnName("member_coverage_id").IsRequired();
         builder.Property(x => x.LineNumber).HasColumnName("line_number").IsRequired();
         builder.Property(x => x.Hits).HasColumnName("hits").IsRequired();
         builder.Property(x => x.ConditionCoverage).HasColumnName("condition_coverage").IsRequired();
         builder.Property(x => x.GapKind).HasColumnName("gap_kind").HasMaxLength(50).IsRequired();
         builder.Property(x => x.SourceText).HasColumnName("source_text").IsRequired();
 
-        builder.HasIndex(x => new { x.CoverageReportId, x.MemberId, x.LineNumber, x.GapKind })
+        builder.HasIndex(x => new { x.MemberCoverageId, x.LineNumber, x.GapKind })
             .IsUnique();
-        builder.HasIndex(x => new { x.MemberId, x.CoverageReportId });
+        builder.HasOne(x => x.MemberCoverage)
+            .WithMany()
+            .HasForeignKey(x => x.MemberCoverageId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

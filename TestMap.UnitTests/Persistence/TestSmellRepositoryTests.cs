@@ -108,7 +108,7 @@ public sealed class TestSmellRepositoryTests
 
     /// <summary>
     /// The composite key in InsertOrUpdateAsync is:
-    /// (MemberId, ObjectId, SmellId, FilePath, Line, Column).
+    /// (MemberId, ObjectId, SmellId, Line, Column).
     /// </summary>
     private static TestSmellModel MakeSmell(
         string smellId,
@@ -121,7 +121,6 @@ public sealed class TestSmellRepositoryTests
         SmellId = smellId,
         SmellName = $"Smell_{smellId}",
         Message = message,
-        FilePath = "/tests/Test.cs",
         Line = line,
         Column = 1,
         ContainingTypeName = "TestClass",

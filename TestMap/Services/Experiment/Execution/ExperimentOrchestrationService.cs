@@ -947,6 +947,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                                 {
                                     WorkItem = workItem,
                                     Candidate = candidateMethod,
+                                    AttemptNumber = attemptNumber,
                                     TargetedBaselineId = targetedBaseline.TestRunId,
                                     MethodContext = methodContext
                                 },
@@ -1673,11 +1674,11 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     /// results ingestion could not resolve (<paramref name="methodId"/> is 0).
     /// </summary>
     internal static int? ResolvePostAttemptResultMemberId(
-        int methodId,
+        int? methodId,
         string testName,
         IReadOnlyList<(int MemberId, string Name)> linkedMembers)
     {
-        if (methodId > 0)
+        if (methodId != null)
             return linkedMembers.Any(x => x.MemberId == methodId) ? methodId : null;
 
         return ResolveLinkedMemberId(testName, linkedMembers);
@@ -1835,7 +1836,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
 
     private sealed record PostAttemptTestResultDetail(
         int Id,
-        int MethodId,
+        int? MethodId,
         string TestName,
         string Outcome,
         double DurationMs);
@@ -1959,7 +1960,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         if (!memberId.HasValue) return null;
 
         var metric = await _dbContext.CodeMetrics
-            .Where(x => x.EntityType == "member" && x.EntityId == memberId.Value)
+            .Where(x => x.MemberId == memberId.Value)
             .OrderByDescending(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);
 

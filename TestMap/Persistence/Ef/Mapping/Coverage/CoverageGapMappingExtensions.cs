@@ -10,8 +10,7 @@ public static class CoverageGapMappingExtensions
         return new CoverageGapModel
         {
             Id = entity.Id,
-            MemberId = entity.MemberId,
-            CoverageReportId = entity.CoverageReportId,
+            MemberCoverageId = entity.MemberCoverageId,
             LineNumber = entity.LineNumber,
             Hits = entity.Hits,
             ConditionCoverage = entity.ConditionCoverage,
@@ -27,8 +26,7 @@ public static class CoverageGapMappingExtensions
         return new CoverageGapEntity
         {
             Id = model.Id,
-            MemberId = model.MemberId,
-            CoverageReportId = model.CoverageReportId,
+            MemberCoverageId = model.MemberCoverageId,
             LineNumber = model.LineNumber,
             Hits = model.Hits,
             ConditionCoverage = model.ConditionCoverage,

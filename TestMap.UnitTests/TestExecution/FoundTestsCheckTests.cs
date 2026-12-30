@@ -6,6 +6,7 @@ using TestMap.Models.Code;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities;
 using TestMap.Persistence.Ef.Entities.Code;
+using TestMap.Persistence.Ef.Entities.Testing;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Rules;
 using TestMap.Services.TestExecution.Collection;
@@ -45,8 +46,9 @@ public sealed class FoundTestsCheckTests : IDisposable
         var resultFile = Path.Combine(Directory.CreateDirectory(Path.Combine(_directory, "coverage")).FullName, "a.trx");
         await File.WriteAllTextAsync(resultFile, Results);
 
-        await check.SaveAsync("run-1");
+        await check.SaveAsync(1);
 
+        Assert.All(await db.TestDetectionDifferences.ToListAsync(), x => Assert.Equal((1, 1), (x.TestRunId, x.TestProjectId)));
         Assert.Equal(
             [("ran-not-found", "N.JsonTests.Generated", null), ("found-not-run", "N.JsonTests.Skipped", 2)],
             (await db.TestDetectionDifferences.OrderBy(x => x.Id).ToListAsync())
@@ -56,7 +58,7 @@ public sealed class FoundTestsCheckTests : IDisposable
             (await records.GetAsync())[FoundTestRules.RuleId].Value);
 
         File.Delete(resultFile);
-        await check.SaveAsync("run-2");
+        await check.SaveAsync(2);
 
         Assert.Empty(await db.TestDetectionDifferences.ToListAsync());
         var answer = (await records.GetAsync())[FoundTestRules.RuleId];
@@ -83,24 +85,25 @@ public sealed class FoundTestsCheckTests : IDisposable
     {
         var db = new TestMapDbContext(new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).Options);
         await db.Database.EnsureCreatedAsync();
+        db.TestRuns.AddRange(new TestRunEntity { Id = 1, RunId = "run-1" }, new TestRunEntity { Id = 2, RunId = "run-2" });
         db.Projects.Add(new ProjectEntity
             { Id = 1, Owner = "o", RepoName = "r", DirectoryPath = ".", ContentHash = "p" });
-        db.CSharpSolutions.Add(new CSharpSolutionEntity { Id = 1, FilePath = "a.sln", ContentHash = "s" });
+        db.CSharpSolutions.Add(new CSharpSolutionEntity { Id = 1, FilePath = "a.sln" });
         db.CSharpProjects.Add(new CSharpProjectEntity
         {
-            Id = 1, SolutionId = 1, FilePath = "N.Tests.csproj", ContentHash = "c",
+            Id = 1, SolutionId = 1, FilePath = "N.Tests.csproj", IsTestProject = true,
             BuildMetadata = new ProjectBuildMetadataModel { IsTestProject = true }
         });
-        db.Files.Add(new FileEntity { Id = 1, CSharpProjectId = 1, FilePath = "JsonTests.cs", ContentHash = "f" });
+        db.Files.Add(new FileEntity { Id = 1, CSharpProjectId = 1, FilePath = "JsonTests.cs" });
         db.Objects.AddRange(
             new ObjectEntity
             {
-                Id = 1, FileId = 1, Namespace = "N", Name = "Spec", Kind = "class", Modifiers = ["public", "abstract"],
+                Id = 1, FileId = 1, Namespace = "N", Name = "Spec", Signature = "T:N.Spec", Kind = "class", Modifiers = ["public", "abstract"],
                 FullString = "public abstract class Spec { }"
             },
             new ObjectEntity
             {
-                Id = 2, FileId = 1, Namespace = "N", Name = "JsonTests", Kind = "class", Modifiers = ["public"],
+                Id = 2, FileId = 1, Namespace = "N", Name = "JsonTests", Signature = "T:N.JsonTests", Kind = "class", Modifiers = ["public"],
                 FullString = "public class JsonTests : Spec { }"
             });
         db.Members.AddRange(Test(1, 1, "RoundTrips"), Test(2, 2, "Skipped"));
@@ -112,7 +115,7 @@ public sealed class FoundTestsCheckTests : IDisposable
     {
         return new MemberEntity
         {
-            Id = id, ObjectEntityId = type, Name = name, Kind = "method", IsTestMember = true,
+            Id = id, ObjectEntityId = type, Name = name, Signature = name, Kind = "method", IsTestMember = true,
             Location = new Location(1, 1, 1, 1), ContentHash = name
         };
     }

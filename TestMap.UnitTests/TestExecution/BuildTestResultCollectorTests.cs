@@ -35,7 +35,7 @@ public sealed class BuildTestResultCollectorTests : IDisposable
               </Results>
             </TestRun>
             """);
-        await using var connection = new SqliteConnection("DataSource=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var context = CreateContext(projectDirectory);
@@ -60,7 +60,7 @@ public sealed class BuildTestResultCollectorTests : IDisposable
         var projectDirectory = CreateTemporaryDirectory();
         var coverageDirectory = Directory.CreateDirectory(Path.Combine(projectDirectory, "coverage")).FullName;
         await WriteSuccessfulCoverageAsync(coverageDirectory, "usable-run");
-        await using var connection = new SqliteConnection("DataSource=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         await SeedCoveredMemberAsync(db);

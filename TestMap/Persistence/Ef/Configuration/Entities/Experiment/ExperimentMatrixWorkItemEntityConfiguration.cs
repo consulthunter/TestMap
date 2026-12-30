@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Persistence.Ef.Entities.Experiment;
+using TestMap.Persistence.Ef.Entities.Code;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.Experiment;
 
@@ -45,5 +46,6 @@ public sealed class ExperimentMatrixWorkItemEntityConfiguration : IEntityTypeCon
             .WithMany(x => x.ExperimentMatrixWorkItems)
             .HasForeignKey(x => x.CandidateMethodId)
             .OnDelete(DeleteBehavior.Cascade);
+        builder.Needs<MemberEntity>(nameof(ExperimentMatrixWorkItemEntity.MemberId));
     }
 }

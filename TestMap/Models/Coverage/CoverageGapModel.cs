@@ -3,8 +3,7 @@ namespace TestMap.Models.Coverage;
 public class CoverageGapModel
 {
     public int Id { get; set; }
-    public int MemberId { get; set; }
-    public int CoverageReportId { get; set; }
+    public int MemberCoverageId { get; set; }
     public int LineNumber { get; set; }
     public int Hits { get; set; }
     public string ConditionCoverage { get; set; } = string.Empty;

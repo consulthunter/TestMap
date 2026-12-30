@@ -25,7 +25,7 @@ public class CandidateInventoryItem
     public string TestStateReason { get; set; } = string.Empty;
     public DateTime SelectionTime { get; set; }
     public DateTime CreatedAt { get; set; }
-    public string BaselineRunId { get; set; } = string.Empty;
+    public int? BaselineTestRunId { get; set; }
     public string ContextEvidenceKind { get; set; } = "None";
     public string ContextEvidenceSummary { get; set; } = string.Empty;
     public string AccessPathStrategy { get; set; } = string.Empty;

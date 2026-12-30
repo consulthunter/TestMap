@@ -5,7 +5,8 @@ namespace TestMap.Persistence.Ef.Mappings;
 
 public static class CoverageReportMappingExtensions
 {
-    public static CoverageReportEntity ToEntity(this CoverageReportModel model)
+    public static CoverageReportEntity ToEntity(
+        this CoverageReportModel model, int? sourceProjectId, int? testProjectId)
     {
         return new CoverageReportEntity
         {
@@ -35,8 +36,8 @@ public static class CoverageReportMappingExtensions
             ScopeKind = model.ScopeKind,
             ReportRole = model.ReportRole,
             ExperimentRunId = model.ExperimentRunId,
-            SourceProjectPath = model.SourceProjectPath,
-            TestProjectPath = model.TestProjectPath,
+            SourceProjectId = sourceProjectId,
+            TestProjectId = testProjectId,
             TargetFramework = model.TargetFramework
         };
     }

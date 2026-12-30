@@ -325,9 +325,9 @@ def check_mutants(rows, repo_key, entities, mutant_locations, has_report: bool) 
 def check_test_results(rows, repo_key, entities, test_results) -> None:
     """Attribution for executed tests.
 
-    ``method_id`` is NOT NULL, so an unresolved test name is stored as 0 rather
-    than as a null. That makes the gap visible from the database — unlike the
-    coverage mapper, which drops unmatched entries entirely.
+    An unresolved test name has no ``method_id``: empty since version 4, 0 before.
+    That makes the gap visible from the database — unlike the coverage mapper,
+    which drops unmatched entries entirely.
     """
     if test_results.empty:
         return

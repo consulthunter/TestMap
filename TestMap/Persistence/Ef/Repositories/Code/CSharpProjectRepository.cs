@@ -15,16 +15,16 @@ public class CSharpProjectRepository
 
     public async Task<int> InsertOrUpdateAsync(CSharpProjectModel model)
     {
-        var existing = await _context.CSharpProjects.FirstOrDefaultAsync(x => x.ContentHash == model.ContentHash);
+        var existing = await _context.CSharpProjects.FirstOrDefaultAsync(x => x.FilePath == model.FilePath);
 
         if (existing != null)
         {
             if (HasChanged(existing, model))
             {
-                existing.FilePath = model.FilePath;
                 existing.BuildTargets = model.BuildTargets;
                 existing.DefaultBuildTarget = model.DefaultBuildTarget;
                 existing.BuildMetadata = model.BuildMetadata;
+                existing.IsTestProject = model.BuildMetadata.IsTestProject;
                 await _context.SaveChangesAsync();
             }
 
@@ -43,9 +43,8 @@ public class CSharpProjectRepository
 
     private bool HasChanged(Entities.Code.CSharpProjectEntity entity, CSharpProjectModel model)
     {
-        return model.FilePath != entity.FilePath ||
-               model.DefaultBuildTarget != entity.DefaultBuildTarget ||
+        return model.DefaultBuildTarget != entity.DefaultBuildTarget ||
                model.BuildTargets.Count != entity.BuildTargets.Count ||
-               model.ContentHash != entity.ContentHash;
+               model.BuildMetadata.IsTestProject != entity.IsTestProject;
     }
 }

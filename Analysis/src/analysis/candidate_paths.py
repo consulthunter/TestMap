@@ -21,7 +21,7 @@ from pathlib import Path
 import click
 import pandas as pd
 
-from analysis.db import _has_column
+from analysis.db import _has_column, metric_entity
 
 # Mirrors MethodSelectionService.GetContextSelectionPriority. The order of version 3 is another one, so the two
 # versions don't mix in one export.
@@ -99,9 +99,10 @@ METRIC_COLUMNS = [
 
 def _load_member_metrics(conn: sqlite3.Connection) -> pd.DataFrame:
     try:
+        kind, entity = metric_entity(conn, "code_metrics")
         metrics = pd.read_sql(
-            f"""select entity_id as source_member_id, {", ".join(METRIC_COLUMNS)}
-                from code_metrics where lower(entity_type) = 'member'""",
+            f"""select {entity} as source_member_id, {", ".join(METRIC_COLUMNS)}
+                from code_metrics where {kind} = 'member'""",
             conn,
         )
     except (sqlite3.OperationalError, pd.errors.DatabaseError):

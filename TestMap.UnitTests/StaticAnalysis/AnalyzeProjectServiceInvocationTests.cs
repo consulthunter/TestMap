@@ -709,8 +709,7 @@ public sealed class AnalyzeProjectServiceInvocationTests
 
         return new AnalyzeProjectService(
             context,
-            new CSharpProjectRepository(db),
-            new CSharpSolutionRepository(db),
+            new ProjectStructureRepository(db, new CSharpSolutionRepository(db), new CSharpProjectRepository(db)),
             new FileRepository(db),
             new ObjectRepository(db),
             new MemberRepository(db),

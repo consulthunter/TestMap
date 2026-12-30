@@ -119,11 +119,11 @@ public sealed class TestLinkCheckServiceTests
             new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).Options);
         await db.Database.EnsureCreatedAsync();
         db.Projects.Add(new ProjectEntity { Id = 1, Owner = "o", RepoName = "r", DirectoryPath = ".", ContentHash = "p" });
-        db.CSharpSolutions.Add(new CSharpSolutionEntity { Id = 1, FilePath = "Shop.sln", ContentHash = "s" });
-        db.CSharpProjects.Add(new CSharpProjectEntity { Id = 1, SolutionId = 1, FilePath = "Shop.csproj", ContentHash = "c" });
+        db.CSharpSolutions.Add(new CSharpSolutionEntity { Id = 1, FilePath = "Shop.sln" });
+        db.CSharpProjects.Add(new CSharpProjectEntity { Id = 1, SolutionId = 1, FilePath = "Shop.csproj" });
         db.Files.AddRange(
-            new FileEntity { Id = 1, CSharpProjectId = 1, FilePath = "D:/work/shop/src/Square.cs", ContentHash = "1" },
-            new FileEntity { Id = 2, CSharpProjectId = 1, FilePath = "D:/work/shop/tests/SquareTests.cs", ContentHash = "2" });
+            new FileEntity { Id = 1, CSharpProjectId = 1, FilePath = "D:/work/shop/src/Square.cs" },
+            new FileEntity { Id = 2, CSharpProjectId = 1, FilePath = "D:/work/shop/tests/SquareTests.cs" });
         db.Objects.AddRange(
             new ObjectEntity { Id = 1, FileId = 1, Name = "Square", Kind = "class" },
             new ObjectEntity { Id = 2, FileId = 2, Name = "SquareTests", Kind = "class", IsTestObject = true });

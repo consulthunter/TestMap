@@ -15,28 +15,13 @@ public class CSharpSolutionRepository
 
     public async Task<int> InsertOrUpdateAsync(CSharpSolutionModel model)
     {
-        var existing = await _context.CSharpSolutions.FirstOrDefaultAsync(x => x.ContentHash == model.ContentHash);
+        var existing = await _context.CSharpSolutions.FirstOrDefaultAsync(x => x.FilePath == model.FilePath);
 
-        if (existing != null)
-        {
-            if (HasChanged(existing, model))
-            {
-                existing.FilePath = model.FilePath;
-                await _context.SaveChangesAsync();
-            }
-
-            return existing.Id;
-        }
+        if (existing != null) return existing.Id;
 
         var entity = model.ToEntity();
         _context.CSharpSolutions.Add(entity);
         await _context.SaveChangesAsync();
         return entity.Id;
-    }
-
-    private bool HasChanged(Entities.Code.CSharpSolutionEntity entity, CSharpSolutionModel model)
-    {
-        return model.FilePath != entity.FilePath ||
-               model.ContentHash != entity.ContentHash;
     }
 }

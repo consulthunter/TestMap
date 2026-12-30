@@ -85,7 +85,7 @@ public sealed class MigrationSchemaTests
     [InlineData("member_coverages", "member_id = 1", "IX_member_coverages_member_id_coverage_report_id")]
     [InlineData("member_coverages", "coverage_report_id = 1", "IX_member_coverages_coverage_report_id")]
     [InlineData("mutants", "member_id = 1", "IX_mutants_member_id_mutation_testing_report_id")]
-    [InlineData("coverage_gaps", "member_id = 1", "IX_coverage_gaps_member_id_coverage_report_id")]
+    [InlineData("coverage_gaps", "member_coverage_id = 1", "IX_coverage_gaps_member_coverage_id_line_number_gap_kind")]
     [InlineData("test_results", "method_id = 1", "IX_test_results_method_id_test_run_id")]
     [InlineData("members", "name = 'A'", "IX_members_name")]
     [InlineData("objects", "file_id = 1", "IX_objects_file_id")]
@@ -149,8 +149,8 @@ public sealed class MigrationSchemaTests
             var coverageColumns = await GetColumnNamesAsync(db, "coverage_reports");
             Assert.Contains("report_role", coverageColumns);
             Assert.Contains("scope_kind", coverageColumns);
-            Assert.Contains("source_project_path", coverageColumns);
-            Assert.Contains("test_project_path", coverageColumns);
+            Assert.Contains("source_project_id", coverageColumns);
+            Assert.Contains("test_project_id", coverageColumns);
             Assert.Contains("target_framework", coverageColumns);
 
             Assert.Contains("coverage_before", await GetColumnNamesAsync(db, "generated_test_executions"));

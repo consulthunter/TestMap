@@ -21,31 +21,13 @@ public class FileRepository
 
     public async Task<int> InsertOrUpdateAsync(FileModel model)
     {
-        var existing = await _context.Files.FirstOrDefaultAsync(x => x.ContentHash == model.ContentHash);
+        var existing = await _context.Files.FirstOrDefaultAsync(x => x.FilePath == model.FilePath);
 
-        if (existing != null)
-        {
-            if (HasChanged(existing, model))
-            {
-                existing.FilePath = model.FilePath;
-                existing.ContentHash = model.ContentHash;
-                await _context.SaveChangesAsync();
-            }
-
-            return existing.Id;
-        }
+        if (existing != null) return existing.Id;
 
         var entity = model.ToEntity();
         _context.Files.Add(entity);
         await _context.SaveChangesAsync();
         return entity.Id;
-    }
-
-    private bool HasChanged(Entities.Code.FileEntity entity, FileModel model)
-    {
-        return model.AnalysisProjectId != entity.CSharpProjectId ||
-               !model.UsingStatements.SequenceEqual(entity.UsingStatements) ||
-               model.FilePath != entity.FilePath ||
-               model.ContentHash != entity.ContentHash;
     }
 }

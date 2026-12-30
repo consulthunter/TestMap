@@ -21,9 +21,10 @@ public sealed class FoundTestsCheck(
     ProjectContext context, TestMapDbContext database, EnvironmentRecordRepository environmentRecords)
 {
     /// <summary>The rows of an earlier run go, also when this one gave no results.</summary>
-    public async Task SaveAsync(string runId, CancellationToken cancellationToken = default)
+    public async Task SaveAsync(int testRunId, CancellationToken cancellationToken = default)
     {
         var ran = ReadResults();
+        var projects = await TestAssemblies.LoadAsync(database, cancellationToken);
         var comparison = ran.Count == 0 ? null : FoundTestRules.Compare(ran, await ReadClassesAsync(cancellationToken));
 
         database.TestDetectionDifferences.RemoveRange(
@@ -31,10 +32,11 @@ public sealed class FoundTestsCheck(
         database.TestDetectionDifferences.AddRange((comparison?.Differences ?? []).Select(x =>
             new TestDetectionDifferenceEntity
             {
-                RunId = runId,
+                TestRunId = testRunId,
                 Kind = x.Kind,
                 Test = x.Test,
-                TestProject = x.ProjectPath,
+                TestProjectId = projects.Find(x.ProjectPath),
+                TestAssembly = TestAssemblies.NameOf(x.ProjectPath),
                 MemberId = x.MemberId,
                 Reason = x.Reason
             }));
@@ -72,7 +74,7 @@ public sealed class FoundTestsCheck(
                 join file in database.Files.AsNoTracking() on type.FileId equals file.Id
                 join project in database.CSharpProjects.AsNoTracking() on file.CSharpProjectId equals project.Id
                 where type.Kind == "class" || type.Kind == "record"
-                select new { type.Id, type.Signature, type.Namespace, type.Name, type.Modifiers, type.FullString, project.FilePath, project.BuildMetadata })
+                select new { type.Id, type.Signature, type.Namespace, type.Name, type.Modifiers, type.FullString, project.FilePath, project.BuildMetadata, project.IsTestProject })
             .ToListAsync(cancellationToken);
         var methods = (await (
                     from member in database.Members.AsNoTracking()
@@ -88,7 +90,7 @@ public sealed class FoundTestsCheck(
                 x.Modifiers.Contains("abstract"),
                 ReadBases(x.FullString),
                 x.FilePath,
-                x.BuildMetadata.IsTestProject,
+                x.IsTestProject,
                 x.BuildMetadata.BuildTargets,
                 methods[x.Id].ToList()))
             .ToList();

@@ -241,6 +241,24 @@ def test_training_uses_initial_run_not_post_attempt_reports(database):
     assert build_mapping_rows(con).iloc[0].mutation_score == 50
 
 
+def test_training_reads_the_tables_of_version_4(database):
+    _, con = database
+    expected = build_mapping_rows(con).iloc[0]
+    con.executescript("""
+    ALTER TABLE code_metrics ADD COLUMN object_id INTEGER;
+    ALTER TABLE code_metrics DROP COLUMN entity_type;
+    ALTER TABLE code_metrics RENAME COLUMN entity_id TO member_id;
+    ALTER TABLE coverage_gaps ADD COLUMN member_coverage_id INTEGER;
+    UPDATE coverage_gaps SET member_coverage_id = 1;
+    ALTER TABLE coverage_gaps DROP COLUMN member_id;
+    ALTER TABLE coverage_gaps DROP COLUMN coverage_report_id;
+    INSERT INTO coverage_gaps VALUES(3,100,2);
+    """)
+    row = build_mapping_rows(con).iloc[0]
+    assert row.coverage_gap_count == expected.coverage_gap_count == 2
+    assert row.source_complexity == expected.source_complexity == 2
+
+
 def test_training_does_not_substitute_targeted_baseline(database):
     _, con = database
     con.execute("UPDATE mutation_testing_reports SET scope_kind='SourceProject' WHERE id=1")

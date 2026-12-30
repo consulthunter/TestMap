@@ -26,7 +26,7 @@ public sealed class CandidateMethodRepositoryTests
     [Trait("Category", "Unit")]
     public async Task InsertAsync_PersistsCandidateMethod_ReturnsPositiveId()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new CandidateMethodRepository(db);
@@ -46,7 +46,7 @@ public sealed class CandidateMethodRepositoryTests
     [Trait("Category", "Unit")]
     public async Task GetByExperimentRunIdAsync_ReturnsSortedMethodsForExperiment()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new CandidateMethodRepository(db);
@@ -72,7 +72,7 @@ public sealed class CandidateMethodRepositoryTests
     [Trait("Category", "Unit")]
     public async Task UpdateAsync_ModifiesExistingMethod()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new CandidateMethodRepository(db);
@@ -95,7 +95,7 @@ public sealed class CandidateMethodRepositoryTests
     [Trait("Category", "Unit")]
     public async Task DeleteAsync_RemovesMethod()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new CandidateMethodRepository(db);
@@ -117,7 +117,7 @@ public sealed class CandidateMethodRepositoryTests
     [Trait("Category", "Unit")]
     public async Task GetForResumeGroupAsync_ReturnsFirstRunsCandidatesInOrder()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new CandidateMethodRepository(db);
@@ -146,7 +146,7 @@ public sealed class CandidateMethodRepositoryTests
     public async Task GetForResumeGroupAsync_MatchesOnlyTheSameGroupAndCommit(
         string group, string commit, int expected)
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new CandidateMethodRepository(db);
@@ -167,7 +167,7 @@ public sealed class CandidateMethodRepositoryTests
     [Trait("Category", "Unit")]
     public async Task GetForResumeGroupAsync_RestoresComplexityFromRepositoryBaseline()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new CandidateMethodRepository(db);

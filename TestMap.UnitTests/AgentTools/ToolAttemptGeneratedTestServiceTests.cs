@@ -112,7 +112,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
     public async Task LinkAsync_ChangedFileHasTestMember_InsertsLinkRow()
     {
         // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (experimentRunId, candidateId) = await SeedExperimentGraphAsync(db);
@@ -155,7 +155,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
     [Trait("Category", "Unit")]
     public async Task LinkAsync_PreExistingTestInChangedFile_DoesNotLinkIt()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (experimentRunId, candidateId) = await SeedExperimentGraphAsync(db);
@@ -210,7 +210,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
     [Trait("Category", "Unit")]
     public async Task LinkAsync_BaselineMemberWithStaleLineOnAddedLine_IsNotLinked()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (experimentRunId, candidateId) = await SeedExperimentGraphAsync(db);
@@ -246,7 +246,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
     [Trait("Category", "Unit")]
     public async Task LinkAsync_TestMemberHasMultipleMappings_UsesTheBestLinkOnce()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (experimentRunId, candidateId) = await SeedExperimentGraphAsync(db);
@@ -313,7 +313,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
     public async Task LinkAsync_ChangedFileHasOnlyProductionMember_NoLinkInserted()
     {
         // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (experimentRunId, candidateId) = await SeedExperimentGraphAsync(db);
@@ -348,7 +348,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
     public async Task LinkAsync_EmptyChangedFiles_ReturnsZero()
     {
         // Arrange
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (runId, candidateId) = await SeedExperimentGraphAsync(db);
@@ -428,7 +428,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
     [Trait("Category", "Unit")]
     public async Task LinkAsync_StaleMemberOnAddedLine_IsNotLinkedWhenUnobserved()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var (experimentRunId, candidateId) = await SeedExperimentGraphAsync(db);

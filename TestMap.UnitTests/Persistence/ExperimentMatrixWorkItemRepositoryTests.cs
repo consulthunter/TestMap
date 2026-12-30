@@ -21,7 +21,7 @@ public sealed class ExperimentMatrixWorkItemRepositoryTests
     [Trait("Category", "Unit")]
     public async Task UpsertAsync_NewStableKey_InsertsItemAndReturnsPositiveId()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new ExperimentMatrixWorkItemRepository(db);
@@ -41,7 +41,7 @@ public sealed class ExperimentMatrixWorkItemRepositoryTests
     [Trait("Category", "Unit")]
     public async Task UpsertAsync_ExistingStableKey_UpdatesStatusAndReturnsSameId()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new ExperimentMatrixWorkItemRepository(db);
@@ -70,7 +70,7 @@ public sealed class ExperimentMatrixWorkItemRepositoryTests
     [Trait("Category", "Unit")]
     public async Task GetByStableKeyAsync_FindsByKey_ReturnsNullWhenAbsent()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new ExperimentMatrixWorkItemRepository(db);
@@ -93,7 +93,7 @@ public sealed class ExperimentMatrixWorkItemRepositoryTests
     [Trait("Category", "Unit")]
     public async Task UpdateStatusAsync_Running_SetsStartedAtAndHeartbeat()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new ExperimentMatrixWorkItemRepository(db);
@@ -117,7 +117,7 @@ public sealed class ExperimentMatrixWorkItemRepositoryTests
     [Trait("Category", "Unit")]
     public async Task UpdateStatusAsync_Completed_SetsCompletedAtAndStoresError()
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new ExperimentMatrixWorkItemRepository(db);
@@ -131,6 +131,34 @@ public sealed class ExperimentMatrixWorkItemRepositoryTests
         Assert.Equal(ExperimentMatrixWorkItemStatus.Failed, entity!.Status);
         Assert.NotNull(entity.CompletedAt);
         Assert.Equal("Something went wrong", entity.ErrorMessage);
+    }
+
+    /// <summary>An item that was stopped starts again with attempt 1. The earlier one stays, without the item.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task UpdateStatusAsync_RunningAgain_KeepsEarlierAttemptsWithoutTheItem()
+    {
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var repo = new ExperimentMatrixWorkItemRepository(db);
+        var (runId, methodId) = await SeedGraphAsync(db);
+        var id = await repo.UpsertAsync(MakeItem(runId, methodId, stableKey: "key-again"));
+        for (var start = 0; start < 2; start++)
+        {
+            await repo.UpdateStatusAsync(id, ExperimentMatrixWorkItemStatus.Running);
+            db.GenerationAttempts.Add(new GenerationAttemptEntity
+                { CandidateMethodId = methodId, ExperimentMatrixWorkItemId = id, AttemptNumber = 1 });
+            db.ToolAttempts.Add(new TestMap.Persistence.Ef.Entities.AgentTools.ToolAttemptEntity
+                { ExperimentRunId = runId, CandidateMethodId = methodId, MatrixWorkItemId = id, AttemptNumber = 1 });
+            await db.SaveChangesAsync();
+        }
+
+        await repo.UpdateStatusAsync(id, ExperimentMatrixWorkItemStatus.Completed);
+
+        Assert.Equal([null, id], await db.GenerationAttempts.OrderBy(x => x.Id)
+            .Select(x => x.ExperimentMatrixWorkItemId).ToListAsync());
+        Assert.Equal([null, id], await db.ToolAttempts.OrderBy(x => x.Id).Select(x => x.MatrixWorkItemId).ToListAsync());
     }
 
     // ─── Infrastructure ───────────────────────────────────────────────────────

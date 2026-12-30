@@ -1,6 +1,7 @@
 using TestMap.App;
 using TestMap.Models.Code;
 using TestMap.Models.Generation;
+using TestMap.Persistence.Ef.Repositories.Code;
 
 namespace TestMap.Services.TestGeneration.Bootstrap;
 
@@ -10,17 +11,20 @@ public sealed class TestBootstrapService : ITestBootstrapService
     private readonly ITestBootstrapDetectionService _detectionService;
     private readonly ITestProjectBootstrapService _projectBootstrapService;
     private readonly ITestProjectScaffoldingService _scaffoldingService;
+    private readonly ProjectStructureRepository _structure;
 
     public TestBootstrapService(
         ProjectContext context,
         ITestBootstrapDetectionService detectionService,
         ITestProjectBootstrapService projectBootstrapService,
-        ITestProjectScaffoldingService scaffoldingService)
+        ITestProjectScaffoldingService scaffoldingService,
+        ProjectStructureRepository structure)
     {
         _context = context;
         _detectionService = detectionService;
         _projectBootstrapService = projectBootstrapService;
         _scaffoldingService = scaffoldingService;
+        _structure = structure;
     }
 
     public Task<TestBootstrapPlan> PlanAsync(CancellationToken cancellationToken = default)
@@ -111,6 +115,8 @@ public sealed class TestBootstrapService : ITestBootstrapService
             };
 
             AddBootstrapProjectToContext(sourceProject, projectBootstrap, initialScaffold, targetFramework);
+            // Its coverage and mutants are only compared when the database knows the project.
+            await _structure.SaveAsync(_context.Project.Solutions, _context.Project.Projects, cancellationToken);
         }
 
         return new TestBootstrapPlan

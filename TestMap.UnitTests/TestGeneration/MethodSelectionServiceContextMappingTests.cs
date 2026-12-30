@@ -865,8 +865,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         db.CoverageGaps.Add(new CoverageGapEntity
         {
             Id = id,
-            CoverageReportId = id,
-            MemberId = 10,
+            MemberCoverageId = id,
             LineNumber = 100 + id,
             GapKind = "UncoveredLine"
         });
@@ -1077,7 +1076,6 @@ public sealed class MethodSelectionServiceContextMappingTests
         {
             Id = 1,
             FilePath = "repo.sln",
-            ContentHash = "solution"
         });
         db.CSharpProjects.AddRange(
             new CSharpProjectEntity
@@ -1086,7 +1084,6 @@ public sealed class MethodSelectionServiceContextMappingTests
                 SolutionId = 1,
                 FilePath = "src/Source/Source.csproj",
                 BuildMetadata = new ProjectBuildMetadataModel { DefaultBuildTarget = "net10.0" },
-                ContentHash = "source-project"
             },
             new CSharpProjectEntity
             {
@@ -1099,7 +1096,6 @@ public sealed class MethodSelectionServiceContextMappingTests
                     DefaultBuildTarget = "net10.0",
                     Notes = "xunit"
                 },
-                ContentHash = "test-project"
             });
         db.Files.AddRange(
             new FileEntity
@@ -1107,7 +1103,6 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Id = 1,
                 CSharpProjectId = 1,
                 FilePath = "src/Source/TargetService.cs",
-                ContentHash = "source-file"
             },
             new FileEntity
             {
@@ -1115,7 +1110,6 @@ public sealed class MethodSelectionServiceContextMappingTests
                 CSharpProjectId = 2,
                 FilePath = "tests/Source.Tests/TargetServiceTests.cs",
                 UsingStatements = ["using Xunit;"],
-                ContentHash = "test-file"
             });
         db.Objects.AddRange(
             new ObjectEntity
@@ -1124,6 +1118,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 FileId = 1,
                 Namespace = "Source",
                 Name = "TargetService",
+                Signature = "T:Source.TargetService",
                 Kind = "class",
                 FullString = "namespace Source; public class TargetService { public int Target() => 1; }"
             },
@@ -1133,6 +1128,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 FileId = 2,
                 Namespace = "Source.Tests",
                 Name = "TargetServiceTests",
+                Signature = "T:Source.Tests.TargetServiceTests",
                 Kind = "class",
                 IsTestObject = true,
                 TestFramework = "xUnit",
@@ -1144,6 +1140,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Id = 10,
                 ObjectEntityId = 1,
                 Name = "Target",
+                Signature = "Target",
                 Kind = "method",
                 FullString = "public int Target() => 1;",
                 Location = new Location(1, 1, 1, 1),
@@ -1154,6 +1151,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Id = 20,
                 ObjectEntityId = 2,
                 Name = "Target_InvokesProductionMethod",
+                Signature = "Target_InvokesProductionMethod",
                 Kind = "method",
                 IsTestMember = true,
                 FullString = "[Fact] public void Target_InvokesProductionMethod() { new Source.TargetService().Target(); }",
@@ -1186,6 +1184,7 @@ public sealed class MethodSelectionServiceContextMappingTests
             FileId = 1,
             Namespace = "Source",
             Name = "DirectService",
+            Signature = "T:Source.DirectService",
             Kind = "class",
             FullString = "namespace Source; public class DirectService { public int DirectTarget() => 1; }"
         });
@@ -1194,6 +1193,7 @@ public sealed class MethodSelectionServiceContextMappingTests
             Id = 11,
             ObjectEntityId = 3,
             Name = "DirectTarget",
+            Signature = "DirectTarget",
             Kind = "method",
             FullString = "public int DirectTarget() => 1;",
             Location = new Location(2, 2, 2, 2),
@@ -1204,6 +1204,7 @@ public sealed class MethodSelectionServiceContextMappingTests
             Id = 21,
             ObjectEntityId = 2,
             Name = "DirectTarget_InvokesProductionMethod",
+            Signature = "DirectTarget_InvokesProductionMethod",
             Kind = "method",
             IsTestMember = true,
             FullString = "[Fact] public void DirectTarget_InvokesProductionMethod() { new Source.DirectService().DirectTarget(); }",
@@ -1264,6 +1265,7 @@ public sealed class MethodSelectionServiceContextMappingTests
             Id = 12,
             ObjectEntityId = 1,
             Name = "PublicTarget",
+            Signature = "PublicTarget",
             Kind = "method",
             Modifiers = ["public"],
             FullString = "public int PublicTarget() => Target();",
@@ -1303,6 +1305,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Id = 12,
                 ObjectEntityId = 1,
                 Name = "InnerEntrypoint",
+                Signature = "InnerEntrypoint",
                 Kind = "method",
                 Modifiers = ["internal"],
                 FullString = "internal int InnerEntrypoint() => Target();",
@@ -1314,6 +1317,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Id = 13,
                 ObjectEntityId = 1,
                 Name = "PublicEntrypoint",
+                Signature = "PublicEntrypoint",
                 Kind = "method",
                 Modifiers = ["public"],
                 FullString = "public int PublicEntrypoint() => InnerEntrypoint();",
@@ -1361,14 +1365,12 @@ public sealed class MethodSelectionServiceContextMappingTests
             SolutionId = 1,
             FilePath = "src/Api/Api.csproj",
             BuildMetadata = new ProjectBuildMetadataModel { DefaultBuildTarget = "net10.0" },
-            ContentHash = "api-project"
         });
         db.Files.Add(new FileEntity
         {
             Id = 3,
             CSharpProjectId = 3,
             FilePath = "src/Api/ApiEntrypoint.cs",
-            ContentHash = "api-file"
         });
         db.Objects.Add(new ObjectEntity
         {
@@ -1376,6 +1378,7 @@ public sealed class MethodSelectionServiceContextMappingTests
             FileId = 3,
             Namespace = "Api",
             Name = "ApiEntrypoint",
+            Signature = "T:Api.ApiEntrypoint",
             Kind = "class",
             FullString = "namespace Api; public class ApiEntrypoint { public int CallCore() => new Source.TargetService().Target(); }"
         });
@@ -1384,6 +1387,7 @@ public sealed class MethodSelectionServiceContextMappingTests
             Id = 40,
             ObjectEntityId = 3,
             Name = "ApiEntrypoint",
+            Signature = "ApiEntrypoint",
             Kind = "method",
             Modifiers = ["public"],
             FullString = "public int ApiEntrypoint() => new Source.TargetService().Target();",
@@ -1423,6 +1427,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Id = 12,
                 ObjectEntityId = 1,
                 Name = "PublicTarget",
+                Signature = "PublicTarget",
                 Kind = "method",
                 Modifiers = ["public"],
                 FullString = "public int PublicTarget() => Target();",
@@ -1434,6 +1439,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Id = 30,
                 ObjectEntityId = 2,
                 Name = "CreateTargetResult",
+                Signature = "CreateTargetResult",
                 Kind = "method",
                 FullString = "private static int CreateTargetResult() { return new Source.TargetService().PublicTarget(); }",
                 Location = new Location(3, 3, 3, 3),
@@ -1444,6 +1450,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Id = 31,
                 ObjectEntityId = 2,
                 Name = "_sut",
+                Signature = "_sut",
                 Kind = "field",
                 FullString = "private readonly TargetService _sut;",
                 Location = new Location(4, 4, 4, 4),
@@ -1454,6 +1461,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Id = 32,
                 ObjectEntityId = 2,
                 Name = "Subject",
+                Signature = "Subject",
                 Kind = "property",
                 FullString = "private TargetService Subject { get; }",
                 Location = new Location(5, 5, 5, 5),
@@ -1464,6 +1472,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Id = 33,
                 ObjectEntityId = 2,
                 Name = "SetUp",
+                Signature = "SetUp",
                 Kind = "method",
                 Attributes = ["SetUp"],
                 FullString = "[SetUp] public void SetUp() { }",
@@ -1475,6 +1484,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Id = 34,
                 ObjectEntityId = 2,
                 Name = "TargetServiceTests",
+                Signature = "TargetServiceTests",
                 Kind = "constructor",
                 FullString = "public TargetServiceTests() { }",
                 Location = new Location(7, 7, 7, 7),
@@ -1485,6 +1495,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Id = 35,
                 ObjectEntityId = 2,
                 Name = "BuildTargetService",
+                Signature = "BuildTargetService",
                 Kind = "method",
                 FullString = "private TargetService BuildTargetService() => new TargetService();",
                 Location = new Location(8, 8, 8, 8),
@@ -1495,6 +1506,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Id = 36,
                 ObjectEntityId = 2,
                 Name = "CreateTargetService",
+                Signature = "CreateTargetService",
                 Kind = "method",
                 FullString = "private TargetService CreateTargetService() => new TargetService();",
                 Location = new Location(9, 9, 9, 9),
@@ -1505,6 +1517,7 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Id = 37,
                 ObjectEntityId = 2,
                 Name = "SubjectInstance",
+                Signature = "SubjectInstance",
                 Kind = "method",
                 FullString = "private TargetService SubjectInstance() => new TargetService();",
                 Location = new Location(10, 10, 10, 10),

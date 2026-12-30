@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Models.Code;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
+using TestMap.Persistence.Ef.Entities.Code;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.MutationTesting;
 
@@ -56,5 +57,6 @@ public class MutantEntityConfiguration : IEntityTypeConfiguration<MutantEntity>
             })
             .IsUnique();
         builder.HasIndex(x => new { x.MemberId, x.MutationTestingReportId });
+        builder.MayKnow<MemberEntity>(nameof(MutantEntity.MemberId));
     }
 }

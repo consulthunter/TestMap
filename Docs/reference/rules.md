@@ -532,6 +532,6 @@ Each group has a version, which goes up when one of its rules decides differentl
 |---|---|
 | Finding tests | `tests-2` |
 | Environment | `environment-6` |
-| Choosing methods | `selection-3` |
+| Choosing methods | `selection-4` |
 | Results | `outcome-2` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |

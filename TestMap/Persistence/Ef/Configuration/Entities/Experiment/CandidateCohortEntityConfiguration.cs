@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Persistence.Ef.Entities.Experiment;
+using TestMap.Persistence.Ef.Entities.Code;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.Experiment;
 
@@ -51,5 +52,6 @@ public sealed class CandidateCohortMemberEntityConfiguration : IEntityTypeConfig
 
         builder.HasIndex(x => new { x.CandidateCohortId, x.Ordinal }).IsUnique();
         builder.HasIndex(x => new { x.CandidateCohortId, x.SourceMemberId }).IsUnique();
+        builder.Needs<MemberEntity>(nameof(CandidateCohortMemberEntity.SourceMemberId));
     }
 }
