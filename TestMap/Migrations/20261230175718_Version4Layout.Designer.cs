@@ -11,7 +11,7 @@ using TestMap.Persistence.Ef;
 namespace TestMap.Migrations
 {
     [DbContext(typeof(TestMapDbContext))]
-    [Migration("20261230170623_Version4Layout")]
+    [Migration("20261230175718_Version4Layout")]
     partial class Version4Layout
     {
         /// <inheritdoc />
@@ -2032,6 +2032,10 @@ namespace TestMap.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("project_root");
+
+                    b.Property<bool>("RanAllTests")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("ran_all_tests");
 
                     b.Property<string>("ReportPath")
                         .HasColumnType("TEXT")

@@ -28,6 +28,7 @@ public static class MutationTestingReportMappingExtensions
             ProjectRoot = model.projectRoot,
             MutationScore = mutationScore,
             ReportPath = model.SavedReportPath,
+            RanAllTests = model.RanAllTests,
             CreatedAt = DateTime.UtcNow
         };
     }

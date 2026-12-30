@@ -224,6 +224,7 @@ Saved in: `environment_records`; `coverage_reports.successful_collector`, and ea
 2. **Otherwise** each of those source projects once, together with all the test projects that reference it, also through another project.
 3. **Nothing**, when the test projects reference no source project and no solution holds them.
 
+- Stryker runs all tests that reach a mutant, also after one has failed (`--disable-bail`), so not only the first test that kills it is known. That holds for baselines and attempts.
 - Stryker builds the projects itself, as Debug, whatever the CI tests.
 - **The score of the repository** counts the mutants of all runs together: detected ones by all that count. It isn't the average of the runs, since a project with three mutants would then weigh as much as one with three hundred.
 - Each run of Stryker leaves a report of its own in `mutation_testing_reports`.
@@ -532,7 +533,7 @@ Each group has a version, which goes up when one of its rules decides differentl
 | Rules | Version |
 |---|---|
 | Finding tests | `tests-2` |
-| Environment | `environment-6` |
+| Environment | `environment-7` |
 | Choosing methods | `selection-5` |
 | Results | `outcome-2` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |

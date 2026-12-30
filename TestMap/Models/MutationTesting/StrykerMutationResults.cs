@@ -14,4 +14,9 @@ public class StrykerMutationResults
     /// Where TestMap keeps the report, from the folder of the database. Null when it couldn't be saved.
     /// </summary>
     [JsonIgnore] public string? SavedReportPath { get; set; }
+
+    /// <summary>
+    /// Whether Stryker ran all tests that reach a mutant, also after one had failed. Its report doesn't say.
+    /// </summary>
+    [JsonIgnore] public bool RanAllTests { get; set; }
 }

@@ -48,7 +48,7 @@ public sealed class PlanWriterTests
 
         Assert.Equal("All.sln", Assert.Single(prepared.Tests).Path);
         var stryker = Words(prepared, PlanSteps.Mutation);
-        Assert.StartsWith("dotnet stryker --solution /app/project/All.sln -r html", stryker);
+        Assert.StartsWith("dotnet stryker --solution /app/project/All.sln --disable-bail -r html", stryker);
         // Without a setting, Stryker decides itself.
         Assert.DoesNotContain("--concurrency", stryker);
     }
@@ -65,7 +65,7 @@ public sealed class PlanWriterTests
         var command = Assert.Single(prepared.Plan.Commands(PlanSteps.Mutation));
         Assert.Equal(("src/Library", 7), (command.Folder, command.LimitMinutes));
         Assert.Equal(
-            "dotnet stryker --test-project /app/project/tests/A.Tests/A.Tests.csproj --target-framework net8.0 --concurrency 3 " +
+            "dotnet stryker --test-project /app/project/tests/A.Tests/A.Tests.csproj --target-framework net8.0 --disable-bail --concurrency 3 " +
             "-r html -r markdown -r json --output /app/project/mutation/Library_attempt_1",
             Words(prepared, PlanSteps.Mutation));
         Assert.Contains(" --framework net8.0", Words(prepared, PlanSteps.Tests));

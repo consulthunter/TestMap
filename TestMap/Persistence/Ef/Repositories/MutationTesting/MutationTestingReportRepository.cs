@@ -52,6 +52,7 @@ public class MutationTestingReportRepository
                 existing.ReportRole = scope.ReportRole;
                 existing.TargetFramework = scope.TargetFramework;
                 existing.ReportPath = model.SavedReportPath;
+                existing.RanAllTests = model.RanAllTests;
                 await _context.SaveChangesAsync();
             }
 
@@ -81,6 +82,7 @@ public class MutationTestingReportRepository
                entity.ReportRole != scope.ReportRole ||
                entity.TargetFramework != scope.TargetFramework ||
                entity.ReportPath != model.SavedReportPath ||
+               entity.RanAllTests != model.RanAllTests ||
                entity.SchemaVersion != model.schemaVersion ||
                entity.ProjectRoot != model.projectRoot;
     }

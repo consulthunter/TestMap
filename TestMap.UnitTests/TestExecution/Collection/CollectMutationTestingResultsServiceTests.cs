@@ -39,6 +39,7 @@ public sealed class CollectMutationTestingResultsServiceTests : IDisposable
         var report = Assert.Single(reports);
         Assert.Equal("/app/project", report.projectRoot);
         Assert.Equal("1.0", report.schemaVersion);
+        Assert.True(report.RanAllTests);
         Assert.Contains("\"projectRoot\": \"/app/project\"", raw);
     }
 

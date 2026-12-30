@@ -30,13 +30,14 @@ public sealed class MutationTestingReportRepositoryTests
 
         var one = await repository.InsertOrUpdateAsync(Report("/app/project/One", "first.json.gz"), null, 50);
         var two = await repository.InsertOrUpdateAsync(Report("/app/project/Two", "second.json.gz"), null, 60);
-        var again = await repository.InsertOrUpdateAsync(Report("/app/project/One", "third.json.gz"), null, 70);
+        var again = await repository.InsertOrUpdateAsync(Report("/app/project/One", "third.json.gz", true), null, 70);
 
         Assert.NotEqual(one, two);
         Assert.Equal(one, again);
         var rows = await db.MutationTestingReports.AsNoTracking().OrderBy(x => x.Id).ToListAsync();
         Assert.Equal(["third.json.gz", "second.json.gz"], rows.Select(x => x.ReportPath));
         Assert.Equal([70, 60], rows.Select(x => x.MutationScore));
+        Assert.Equal([true, false], rows.Select(x => x.RanAllTests));
     }
 
     /// <summary>
@@ -308,13 +309,14 @@ public sealed class MutationTestingReportRepositoryTests
         }
     }
 
-    private static StrykerMutationResults Report(string projectRoot, string savedPath)
+    private static StrykerMutationResults Report(string projectRoot, string savedPath, bool ranAllTests = false)
     {
         return new StrykerMutationResults
         {
             schemaVersion = "1",
             projectRoot = projectRoot,
-            SavedReportPath = savedPath
+            SavedReportPath = savedPath,
+            RanAllTests = ranAllTests
         };
     }
 }

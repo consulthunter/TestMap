@@ -193,6 +193,8 @@ public static class PlanWriter
             mutation.Name,
             [
                 "dotnet", "stryker", .. Words(what), .. Words(Optional("--target-framework", framework)),
+                // Otherwise it stops at the first test that fails, and which others kill the mutant isn't known.
+                "--disable-bail",
                 .. Words(concurrency > 0 ? ["--concurrency", concurrency.ToString()] : []),
                 "-r", "html", "-r", "markdown", "-r", "json", "--output", Full(root, $"{MutationFolder}/{mutation.Report}")
             ],

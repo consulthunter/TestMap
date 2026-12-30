@@ -203,6 +203,8 @@ public static class PlanRules
         ],
         Notes =
         [
+            "Stryker runs all tests that reach a mutant, also after one has failed (`--disable-bail`), so not only the first test " +
+            "that kills it is known. That holds for baselines and attempts.",
             "Stryker builds the projects itself, as Debug, whatever the CI tests.",
             "**The score of the repository** counts the mutants of all runs together: detected ones by all that count. It isn't " +
             "the average of the runs, since a project with three mutants would then weigh as much as one with three hundred.",

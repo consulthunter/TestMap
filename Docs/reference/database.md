@@ -191,6 +191,10 @@ adds rows to `mutant_results` and none to `mutants`.
   doesn't change it. TestMap finds the method by its text in the code that Stryker saw.
 - **Stryker's number** depends on the code. Don't compare it between reports. Compare `mutant_id`.
 - **A test with several cases** is one row in `mutant_tests`. It killed the mutant when one of its cases did.
+- **All tests that kill a mutant** are there, not only the first one, because Stryker runs with `--disable-bail`.
+  `mutation_testing_reports.ran_all_tests` says so for each report. A test that reached the mutant and has `killed` = 0
+  nearly always passed with it; about two in a hundred killing tests are missing by accident. For a mutant that timed out
+  nobody knows, since Stryker lists no test for it.
 - **Tests that TestMap didn't find** in the code have no row. `other_tests_reached` and `other_tests_killed` count them,
   and are empty when Stryker doesn't say which tests ran the mutant.
 - **Without a method,** a mutant has its `file_path`, and its place counts from the top of the file.
@@ -250,4 +254,5 @@ changed before it is saved again doesn't count.
 | `test_smells`: `analyzed_at_utc` | when the smell was found |
 | `coverage_reports`: `collection_metadata_json` | how coverage was collected |
 | `mutant_tests`: `killed` | which test did the work |
+| `mutation_testing_reports`: `ran_all_tests` | whether `mutant_tests` has all tests that killed a mutant, or only the first ones |
 | `mutant_results`: `other_tests_reached`, `other_tests_killed` | whether `mutant_tests` is complete |
