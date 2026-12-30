@@ -14,6 +14,18 @@ internal static class CallSites
             (node is SimpleNameSyntax name && IsPassedOn(name)));
     }
 
+    /// <summary>The static fields and properties that the code reads.</summary>
+    public static IEnumerable<ISymbol> StaticValuesIn(SyntaxNode code, SemanticModel model)
+    {
+        return code.DescendantNodesAndSelf()
+            .OfType<IdentifierNameSyntax>()
+            .Where(x => x.Parent is not InvocationExpressionSyntax && !IsOnlyNamed(x))
+            .Select(x => model.GetSymbolInfo(x).Symbol)
+            .Where(x => x is IFieldSymbol { IsStatic: true, IsConst: false } or IPropertySymbol { IsStatic: true })
+            .Distinct(SymbolEqualityComparer.Default)
+            .OfType<ISymbol>();
+    }
+
     /// <summary>The method as the call names it, with its type arguments, or null when it isn't known.</summary>
     public static IMethodSymbol? MethodOf(SyntaxNode node, SemanticModel model)
     {
@@ -48,6 +60,19 @@ internal static class CallSites
             ?.Expression;
     }
 
+    /// <summary><c>nameof</c> reads nothing. In an attribute it names the data that the framework gives the test.</summary>
+    private static bool IsOnlyNamed(SyntaxNode name)
+    {
+        return name.Ancestors()
+            .TakeWhile(x => x is not (StatementSyntax or MemberDeclarationSyntax))
+            .Any(x => IsNameOf(x) && !x.Ancestors().OfType<AttributeSyntax>().Any());
+    }
+
+    private static bool IsNameOf(SyntaxNode? node)
+    {
+        return node is InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.Text: "nameof" } };
+    }
+
     private static bool IsPassedOn(SimpleNameSyntax name)
     {
         ExpressionSyntax value = name.Parent is MemberAccessExpressionSyntax access && access.Name == name
@@ -58,10 +83,7 @@ internal static class CallSites
 
         return value.Parent switch
         {
-            ArgumentSyntax argument => argument.Parent?.Parent is not InvocationExpressionSyntax
-            {
-                Expression: IdentifierNameSyntax { Identifier.Text: "nameof" }
-            },
+            ArgumentSyntax argument => !IsNameOf(argument.Parent?.Parent),
             AssignmentExpressionSyntax assignment =>
                 assignment.Right == value && !assignment.IsKind(SyntaxKind.SubtractAssignmentExpression),
             ConditionalExpressionSyntax conditional => conditional.Condition != value,

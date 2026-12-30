@@ -243,6 +243,92 @@ public sealed class SourceTestLinkTests
         return CheckAsync(Shapes, tests.Replace(" [", "\n["), "Square.Area Helper");
     }
 
+    /// <summary>A type can declare how another becomes it. The object is of the type that it becomes.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("IPrice price = Field; price.Tax();")]
+    [InlineData("Money money = 12; IPrice price = money; price.Tax();")]
+    [InlineData("Money money; money = 12; IPrice price = money; price.Tax();")]
+    [InlineData("IPrice price = Create(); price.Tax();")]
+    [InlineData("Check(12);")]
+    [InlineData("IPrice price = (Money)12; price.Tax();")]
+    public async Task Call_OnAConvertedValue_IsLinkedToTheTypeThatItBecomes(string code)
+    {
+        await CheckAsync("""
+            public interface IPrice { int Tax(); }
+            public struct Money : IPrice
+            {
+                public static implicit operator Money(int value) => default;
+                public int Tax() => 1;
+            }
+            public class Rent : IPrice { public int Tax() => 2; }
+            """, $$"""
+            public class Tests
+            {
+                private static readonly Money Field = 12;
+                private static Money Create() => 12;
+                private static void Check(Money money) { IPrice price = money; price.Tax(); }
+                [Fact]
+                public void Test() { {{code}} }
+            }
+            """, code.StartsWith("Check") ? "Money.Tax Helper" : "Money.Tax Direct");
+    }
+
+    /// <summary>A static field gets its value once for all tests of the class. Only one that reads it uses what created it.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("", "")]
+    [InlineData("_ = nameof(Shape);", "")]
+    [InlineData("_ = new Tests();", "")]
+    [InlineData("_ = Shape;", "Square.Create Helper")]
+    [InlineData("Shape.ToString();", "Square.Create Helper")]
+    [InlineData("Read();", "Square.Create Helper")]
+    [InlineData("_ = Samples.Other;", "Circle.Create Helper")]
+    [InlineData("_ = Samples<Square>.Any;", "Square.Area Helper")]
+    public Task StaticField_BelongsToTheTestsThatReadIt(string code, string expected)
+    {
+        return CheckAsync("""
+            public class Square
+            {
+                public static Square Create() => null!;
+                public int Area() => 1;
+            }
+            public class Circle { public static Circle Create() => null!; }
+            """, $$"""
+            public static class Samples { public static readonly Circle Other = Circle.Create(); }
+            public static class Samples<T> where T : Square, new()
+            {
+                public static int Any { get; } = new T().Area();
+            }
+            public class Tests
+            {
+                public static readonly Square Shape = Square.Create();
+                private static void Read() { _ = Shape; }
+                [Fact]
+                public void Test() { {{code}} }
+            }
+            """, expected);
+    }
+
+    /// <summary>The data that an attribute names is made for the test.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public Task StaticField_NamedByAnAttribute_BelongsToTheTest()
+    {
+        return CheckAsync("public class Square { public static Square[] All() => []; }", """
+            public class SourceAttribute(string name) : System.Attribute { public string Name => name; }
+            public class Tests
+            {
+                private static readonly Square[] Shapes = Square.All();
+                [Fact]
+                [Source(nameof(Shapes))]
+                public void Test() { }
+                [Fact]
+                public void Other() { }
+            }
+            """, "Square.All Helper");
+    }
+
     /// <summary>The end of a test isn't what it tests.</summary>
     [Fact]
     [Trait("Category", "Unit")]

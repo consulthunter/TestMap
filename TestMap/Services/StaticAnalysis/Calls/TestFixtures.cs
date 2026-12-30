@@ -13,7 +13,7 @@ internal static class TestFixtures
 
     /// <summary>
     /// For NUnit and MSTest the setup methods, for xUnit the constructor, <c>InitializeAsync</c> and the classes of
-    /// <c>IClassFixture</c> and <c>ICollectionFixture</c>, and for all of them what fields start with.
+    /// <c>IClassFixture</c> and <c>ICollectionFixture</c>, and for all of them what the fields of an object start with.
     /// </summary>
     /// <param name="runner">The class that runs the test.</param>
     /// <param name="types">Where the class that names the fixtures of a collection is searched.</param>
@@ -29,19 +29,26 @@ internal static class TestFixtures
         return fixtures.Append(runner).SelectMany(SetupOf);
     }
 
-    /// <summary>What <c>new</c> runs besides the constructor.</summary>
+    /// <summary>
+    /// What <c>new</c> runs besides the constructor. What a static field starts with runs once for the whole class, so
+    /// it says nothing about a test that doesn't read the field.
+    /// </summary>
     public static IEnumerable<(ISymbol Member, SyntaxNode Code)> StartValuesOf(INamedTypeSymbol type)
     {
-        foreach (var member in type.GetMembers())
+        foreach (var member in type.GetMembers().Where(x => !x.IsStatic))
+            if (StartValueOf(member) is { } value)
+                yield return (member, value);
+    }
+
+    /// <summary>What a field or property starts with, or null when nothing is written there.</summary>
+    public static SyntaxNode? StartValueOf(ISymbol member)
+    {
+        return member.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() switch
         {
-            SyntaxNode? value = member.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() switch
-            {
-                VariableDeclaratorSyntax variable => variable.Initializer?.Value,
-                PropertyDeclarationSyntax property => property.Initializer?.Value,
-                _ => null
-            };
-            if (value != null) yield return (member, value);
-        }
+            VariableDeclaratorSyntax variable => variable.Initializer?.Value,
+            PropertyDeclarationSyntax property => property.Initializer?.Value,
+            _ => null
+        };
     }
 
     private static IEnumerable<(ISymbol, SyntaxNode, INamedTypeSymbol)> SetupOf(INamedTypeSymbol type)

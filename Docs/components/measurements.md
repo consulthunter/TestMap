@@ -247,11 +247,14 @@ variable that is set twice can be either.
   object is known. Almost every object has them.
 - A mock runs no code of the project, so a call on it is no link, and neither is a call in its setup.
 - A method that is passed on, `new()` without a name, and a call to `base` count like any other call.
+- What a static field starts with runs once for all tests, so it counts only for a test that reads the field.
 - What runs after a test, such as `TearDown`, and what `Dispose` of the test's class does, is left out.
 
 **What isn't seen:** an object from a container for dependency injection or from reflection has only its declared type. So
 its call gives a sure link where one class implements the interface, and possible ones otherwise. A request that a mediator
-or a web server hands to its handler gives no link to the handler.
+or a web server hands to its handler gives no link to the handler. Calls that the code doesn't write out give none either:
+operators, conversions, `Dispose` at the end of a `using`, and taking an object apart into variables. The same goes for
+reading a property, and for what a property of the tests does when it is read.
 
 **Compared with Stryker.** After the mutation testing of the whole repository, each link is compared with the tests that
 Stryker lists for the method's mutants.

@@ -248,7 +248,7 @@ internal sealed class ObjectKnowledge(Func<SyntaxTree, SemanticModel?> modelOf)
         var state = call == null
             ? caller with { Arguments = CallerState.Unknown.Arguments }
             : Enter(call.Syntax, method, target, objects, call.SemanticModel!, caller, depth);
-        var values = ReturnedBy(code).Select(x => model.GetOperation(x)).ToList();
+        var values = ReturnedBy(code).Select(x => ValueOf(x, model)).ToList();
         return values.Count == 0 || values.Any(x => x == null) ? null : Either(values!, state, depth);
     }
 
@@ -329,6 +329,15 @@ internal sealed class ObjectKnowledge(Func<SyntaxTree, SemanticModel?> modelOf)
         return values;
     }
 
+    /// <summary>With the conversion that a type declares itself: <c>Money price = 12;</c> is a <c>Money</c>.</summary>
+    private static IOperation? ValueOf(ExpressionSyntax expression, SemanticModel? model)
+    {
+        var value = model?.GetOperation(expression);
+        while (value?.Parent is IConversionOperation { IsImplicit: true } conversion && conversion.Syntax == value.Syntax)
+            value = conversion;
+        return value;
+    }
+
     private static readonly ObjectType Nothing = new(null!, false);
 
     private static bool IsAutomatic(IPropertySymbol property)
@@ -349,7 +358,7 @@ internal sealed class ObjectKnowledge(Func<SyntaxTree, SemanticModel?> modelOf)
         var values = new List<IOperation>();
         if (initializer != null)
         {
-            if (model(initializer.SyntaxTree)?.GetOperation(initializer) is not { } value) return null;
+            if (ValueOf(initializer, model(initializer.SyntaxTree)) is not { } value) return null;
             values.Add(value);
         }
 
@@ -372,7 +381,7 @@ internal sealed class ObjectKnowledge(Func<SyntaxTree, SemanticModel?> modelOf)
                     : !SymbolIds.Same(symbol, variable)))
                 continue;
             if (assignment == null || assignment.Left != used) return null;
-            if (semanticModel.GetOperation(assignment.Right) is not { } value) return null;
+            if (ValueOf(assignment.Right, semanticModel) is not { } value) return null;
             values.Add(value);
         }
 

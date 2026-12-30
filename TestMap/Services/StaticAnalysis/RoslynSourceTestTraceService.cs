@@ -256,6 +256,23 @@ public sealed class RoslynSourceTestTraceService : IRoslynSourceTestTraceService
                         FollowInto(call, called, target, objects, model, caller, next, links);
                 }
             }
+
+            if (path.Path.Length < maxDepth) FollowStaticValues(code, model, caller, path, links);
+        }
+
+        /// <summary>A test that reads a static field of the tests uses what created its value.</summary>
+        private void FollowStaticValues(
+            SyntaxNode code, SemanticModel model, CallerState caller, Link path, List<Link> links)
+        {
+            foreach (var member in CallSites.StaticValuesIn(code, model))
+                if (SymbolIds.IsInSource(member) && TestFixtures.StartValueOf(member) is { } value &&
+                    index.TryResolve(member) is { IsTestSupport: true } row && !path.Path.Contains(row.MemberId) &&
+                    ModelOf(solution, value.SyntaxTree, cancellationToken) is { } valueModel)
+                    Follow(value, valueModel,
+                        caller.Resolve(member.ContainingType) is INamedTypeSymbol type
+                            ? CallerState.Unknown.WithTypeArgumentsOf(type)
+                            : CallerState.Unknown,
+                        path with { Path = path.Path.Add(row.MemberId) }, links);
         }
 
         private void FollowInto(
