@@ -12,4 +12,12 @@ public class GenerationStepConfig
     public bool EnableActionPlan { get; set; } = true;
     public bool EnableAssertionPlan { get; set; } = true;
     public bool EnableFinalTest { get; set; } = true;
+
+    /// <summary>A copy under another name, with every setting, so that a new one can't be left out.</summary>
+    public GenerationStepConfig Copy(string variantId)
+    {
+        var copy = (GenerationStepConfig)MemberwiseClone();
+        copy.VariantId = variantId;
+        return copy;
+    }
 }

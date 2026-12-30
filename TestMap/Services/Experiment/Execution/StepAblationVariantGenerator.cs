@@ -11,7 +11,7 @@ public sealed class StepAblationVariantGenerator : IStepAblationVariantGenerator
         {
             return new StepAblationVariantGenerationResult
             {
-                Variants = [Clone(baselineSteps, "baseline")]
+                Variants = [baselineSteps.Copy("baseline")]
             };
         }
 
@@ -20,7 +20,7 @@ public sealed class StepAblationVariantGenerator : IStepAblationVariantGenerator
 
         if (config.IncludeBaseline)
         {
-            variants.Add(Clone(baselineSteps, "baseline"));
+            variants.Add(baselineSteps.Copy("baseline"));
         }
 
         var combinationCount = 1 << ablatedSteps.Count;
@@ -54,8 +54,7 @@ public sealed class StepAblationVariantGenerator : IStepAblationVariantGenerator
         GenerationStepConfig baselineSteps,
         IReadOnlyList<GenerationStepType> disabledSteps)
     {
-        var variant = Clone(
-            baselineSteps,
+        var variant = baselineSteps.Copy(
             "ablated-" + string.Join("-", disabledSteps.Select(x => x.ToString())));
 
         foreach (var step in disabledSteps)
@@ -90,21 +89,5 @@ public sealed class StepAblationVariantGenerator : IStepAblationVariantGenerator
         }
 
         return variant;
-    }
-
-    private static GenerationStepConfig Clone(GenerationStepConfig steps, string variantId)
-    {
-        return new GenerationStepConfig
-        {
-            VariantId = variantId,
-            EnableRoslynValidation = steps.EnableRoslynValidation,
-            EnableScenario = steps.EnableScenario,
-            EnableMethodName = steps.EnableMethodName,
-            EnableArrangePlan = steps.EnableArrangePlan,
-            EnableInputPlan = steps.EnableInputPlan,
-            EnableActionPlan = steps.EnableActionPlan,
-            EnableAssertionPlan = steps.EnableAssertionPlan,
-            EnableFinalTest = steps.EnableFinalTest
-        };
     }
 }

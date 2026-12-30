@@ -469,7 +469,8 @@ secret value.
 
 Use these deliberately:
 
-- `ExperimentConfig.StepAblation.Enabled`: multiplies matrix size quickly.
+- `ExperimentConfig.StepAblation.Enabled`: multiplies matrix size quickly. Planning steps can only be left out with
+  `EnableSpeculativePlanning` on, because the one-step prompt has none, so an experiment with it off doesn't start.
 - `ExperimentConfig.CompareHistoryModes`: useful for studies, noisy for routine runs.
 - Multi-step speculative planning flags: useful for prompt research, less reliable than one-shot
   Basic Extension.

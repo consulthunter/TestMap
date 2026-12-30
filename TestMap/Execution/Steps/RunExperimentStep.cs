@@ -36,6 +36,8 @@ public class RunExperimentStep : IPipelineStep
     private void ValidateExperimentConfiguration(ExperimentConfig experimentConfig)
     {
         ExperimentConfigurationValidator.ValidateMatrixSettings(experimentConfig);
+        ExperimentConfigurationValidator.ValidateStepAblation(
+            experimentConfig.StepAblation, _configurationService.Config.TestingConfig.GenerationConfig.Steps);
 
         if (experimentConfig.CandidateLimit <= 0)
             throw new InvalidOperationException("ExperimentConfig.CandidateLimit must be greater than 0.");

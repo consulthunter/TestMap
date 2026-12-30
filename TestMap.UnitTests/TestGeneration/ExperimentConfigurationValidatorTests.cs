@@ -1,6 +1,7 @@
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Testing.Generation;
+using TestMap.Models.Experiment;
 using TestMap.Services.Experiment.Execution;
 using TestMap.Services.Tasks;
 
@@ -32,6 +33,23 @@ public sealed class ExperimentConfigurationValidatorTests
             () => ExperimentConfigurationValidator.ValidateMatrixSettings(config));
 
         Assert.Contains("append-only", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(true, false, GenerationStepType.Scenario, true)]
+    [InlineData(true, true, GenerationStepType.Scenario, false)]
+    [InlineData(false, false, GenerationStepType.Scenario, false)]
+    [InlineData(true, false, GenerationStepType.RoslynValidation, false)]
+    public void ValidateStepAblation_RejectsVariantsWithTheSamePrompt(
+        bool ablation, bool planning, GenerationStepType step, bool rejected)
+    {
+        var ex = Record.Exception(() => ExperimentConfigurationValidator.ValidateStepAblation(
+            new StepAblationConfig { Enabled = ablation, Steps = [step] },
+            new GenerationStepConfig { EnableSpeculativePlanning = planning }));
+
+        Assert.Equal(rejected, ex is InvalidOperationException);
+        if (rejected) Assert.Contains("EnableSpeculativePlanning", ex!.Message, StringComparison.Ordinal);
     }
 
     [Fact]

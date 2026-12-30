@@ -20,7 +20,7 @@ public static class GenerationProfileResolver
             Executor = task.MayChange.Executor,
             BudgetMode = config.BudgetMode,
             ContextMode = config.ContextMode,
-            Steps = Clone(config.Steps, config.Steps.VariantId),
+            Steps = config.Steps.Copy(config.Steps.VariantId),
             Temperature = config.Temperature,
             StepErrorRetries = Math.Max(0, config.StepErrorRetries),
             StepRetryDelayMs = Math.Max(0, config.StepRetryDelayMs)
@@ -44,27 +44,11 @@ public static class GenerationProfileResolver
         profile.Executor = task.MayChange.Executor;
         profile.BudgetMode = matrixItem.BudgetMode;
         profile.ContextMode = matrixItem.ContextMode;
-        profile.Steps = Clone(matrixItem.Steps, matrixItem.Steps.VariantId);
+        profile.Steps = matrixItem.Steps.Copy(matrixItem.Steps.VariantId);
         profile.Temperature = matrixItem.Temperature;
         profile.StepErrorRetries = Math.Max(0, experimentConfig.StepErrorRetries);
         profile.StepRetryDelayMs = Math.Max(0, experimentConfig.StepRetryDelayMs);
 
         return profile;
-    }
-
-    private static GenerationStepConfig Clone(GenerationStepConfig steps, string variantId)
-    {
-        return new GenerationStepConfig
-        {
-            VariantId = variantId,
-            EnableRoslynValidation = steps.EnableRoslynValidation,
-            EnableScenario = steps.EnableScenario,
-            EnableMethodName = steps.EnableMethodName,
-            EnableArrangePlan = steps.EnableArrangePlan,
-            EnableInputPlan = steps.EnableInputPlan,
-            EnableActionPlan = steps.EnableActionPlan,
-            EnableAssertionPlan = steps.EnableAssertionPlan,
-            EnableFinalTest = steps.EnableFinalTest
-        };
     }
 }

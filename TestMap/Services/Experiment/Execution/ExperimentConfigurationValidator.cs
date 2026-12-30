@@ -1,6 +1,7 @@
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Testing.Generation;
+using TestMap.Models.Experiment;
 using TestMap.Services.Tasks;
 
 namespace TestMap.Services.Experiment.Execution;
@@ -52,6 +53,21 @@ public static class ExperimentConfigurationValidator
                 "ExperimentConfig.CandidateCohort.RandomSeed has no meaning in reuse mode, because the saved list has the order. Remove it.");
 
         return task;
+    }
+
+    /// <summary>
+    /// The prompt for one step has no planning steps in it. Leaving one of them out would give the same prompt again under
+    /// another name, and pay for it.
+    /// </summary>
+    public static void ValidateStepAblation(StepAblationConfig ablation, GenerationStepConfig steps)
+    {
+        var planning = ablation.Steps
+            .Where(x => x is not (GenerationStepType.RoslynValidation or GenerationStepType.FinalTest)).Distinct().ToList();
+        if (ablation.Enabled && !steps.EnableSpeculativePlanning && planning.Count > 0)
+            throw new InvalidOperationException(
+                $"ExperimentConfig.StepAblation leaves out {string.Join(", ", planning)}, and GenerationConfig.Steps has " +
+                "EnableSpeculativePlanning false, so no attempt has these steps. Set EnableSpeculativePlanning to true, or " +
+                "switch StepAblation off.");
     }
 
     /// <summary>
