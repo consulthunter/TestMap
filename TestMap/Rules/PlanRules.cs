@@ -142,6 +142,9 @@ public static class PlanRules
             "A CI that asks for `XPlat Code Coverage` changes nothing by itself: without the package, that tool finds nothing.",
             "Test projects with different tools run separately, also when one solution holds them. Otherwise only some of " +
             "them would get coverage.",
+            "**Every test project has a coverage file of its own**, also when one command tests a whole solution. By itself, the " +
+            "SDK puts the files of Microsoft's tool into one, in the order in which the projects end. The number of branches " +
+            "depends on that order, so TestMap merges the files itself, always in the same one.",
             "**The other tool** gets a turn only for a command that left no coverage file and wasn't ended by the time limit. " +
             "Its tests then run a second time, and both results are stored.",
             "The runs for one method use the tool of their test project, so their coverage compares with the baseline's.",

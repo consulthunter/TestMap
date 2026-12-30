@@ -35,7 +35,9 @@ Version name: `coverage-integrity-v1`, in the report's `measurement_policy_versi
    it. Only where that leaves no coverage file, the tests run again with the other tool. **Then both results are stored.**
 2. Only files written while that command ran count, so a file from an earlier run can't slip in.
 3. Tests that fail don't stop it. What ran is covered.
-4. The files of all test projects and tries are merged. The same file twice counts once.
+4. Each test project leaves a file of its own, and those of all projects and tries are merged. The same file twice
+   counts once. The order comes from what is in the files, because their names are other ones in each run and the number of
+   branches depends on it.
 5. TestMap writes `coverage/collection_<run id>.json`, which lists every try and how it ended. TestMap keeps
    the whole text on the coverage report.
 
@@ -333,6 +335,7 @@ Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and 
 | `tests-1` | results without a `tests-` version | no, for which methods are tests, their framework, and which methods can be chosen. Before it, tests were found by a list of names in the configuration |
 | `collect-tests` from `environment-3` on | `collect-tests` before it | no, for tests, coverage and mutation. They run on another .NET version, without a network and in another image. The `image` answer in `environment_records` says which |
 | `experiment` from `environment-4` on | `experiment` before it | no, for the same reason. A resumed experiment stops instead of mixing them |
+| `environment-9` | `environment-8` | yes, except for the branches in the coverage of a repository with several test projects and Microsoft's coverage tool. Their number depended on which project ended first, so it could change between two runs of one commit. Covered lines are the same, and so is the coverage of the runs for one method, which have one test project |
 | `environment-8` | `environment-7` | yes, when each project has one target framework, written in its own file. No for the others. The code was read for the first framework that a project lists, and the runs for one method used it too, while the repository's own tests ran as the newest. Now all of them use [one](../reference/rules.md#project-framework), and so does the mutation testing of the repository, for which Stryker chose by itself. A framework from `Directory.Build.props`, or one that a project lists only on Windows, was read wrongly. Collect such a repository again |
 | any run from `environment-7` on | runs before it | yes, for the mutation score. No, for which tests kill a mutant. An experiment that was started before stops instead of mixing them |
 | any run from `environment-6` on | runs before it | no, for a repository with several solutions, with test projects whose coverage tools differ, or whose tests ran twice. The answers `what-to-test`, `coverage-tool` and `what-to-mutate` in `environment_records` say what was chosen |

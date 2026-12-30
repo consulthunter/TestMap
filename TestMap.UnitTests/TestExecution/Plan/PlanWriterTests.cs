@@ -71,6 +71,24 @@ public sealed class PlanWriterTests
         Assert.Contains(" --framework net8.0", Words(prepared, PlanSteps.Tests));
     }
 
+    /// <summary>
+    /// Without this, the SDK merges the coverage of the test projects in the order in which they end, and the number of
+    /// branches changes from run to run (#129).
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void EveryTestRun_KeepsTheCoverageFileOfEachProject()
+    {
+        var plan = PlanWriter.ForRepository(
+            "r", "/app/project",
+            Environment([new TestTarget("All.sln", [A])], [(A, CoverageCollectorType.Coverlet)], [new MutationTarget(null, Library, [A])]),
+            new StepLimitConfig(), 0).Plan;
+
+        Assert.All(plan.Steps.SelectMany(x => x.Value), x => Assert.Equal(
+            x.Command[1].Word == "test" ? ["VSTEST_DISABLE_ARTIFACTS_POSTPROCESSING=1"] : [],
+            x.Environment.Select(y => $"{y.Key}={y.Value}")));
+    }
+
     [Fact]
     [Trait("Category", "Unit")]
     public void OnWindows_EveryPathOfACommandIsAWindowsPath()

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import itertools
 import json
 import os
 import sys
@@ -26,10 +27,11 @@ class RunTests(unittest.TestCase):
 
     def command(self, name: str, code: str, **other) -> dict:
         return {
-            "name": name, "command": [sys.executable, "-c", code], "folder": ".", "limit_minutes": 1, "results": [], **other
+            "name": name, "command": [sys.executable, "-c", code], "folder": ".", "limit_minutes": 1, "results": [],
+            "environment": {}, **other
         }
 
-    def run_step(self, steps: dict, *arguments: str, version: int = 1) -> tuple[int, dict | None, str]:
+    def run_step(self, steps: dict, *arguments: str, version: int = run.PLAN_VERSION) -> tuple[int, dict | None, str]:
         plan = {"version": version, "project": str(self.project), "steps": steps}
         (self.home / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
         output = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
@@ -76,11 +78,33 @@ class RunTests(unittest.TestCase):
             (self.project / name).parent.mkdir()
             (self.project / name).write_text(content)
         command = self.command("merge", "import sys; print(len(sys.argv) - 1)")
-        command["command"] += [{"files": ["*/*.xml"]}, "last"]
+        command["command"] += [{"files": ["*/*.xml"], "order_by": []}, "last"]
         _, record, output = self.run_step({"merge": [command]}, "merge")
         self.assertEqual(["a/1.xml", "c/3.xml"], record["commands"][0]["inputs"])
         self.assertEqual("last", record["commands"][0]["command"][-1])
         self.assertIn("\n3\n", output.replace("\r", ""))
+
+    def test_the_order_of_files_comes_from_what_is_in_them(self) -> None:
+        """Their folders have a random name, and each file has its own time in it."""
+        def files(first: str, second: str, third: str, time: int) -> list[str]:
+            project = self.project / str(time)
+            for folder, name, line in ((first, "A.Tests", 1), (second, "B.Tests", 1), (third, "B.Tests", 0)):
+                (project / folder).mkdir(parents=True)
+                (project / folder / "c.xml").write_text(
+                    f'<coverage timestamp="{time}"><package rate="{time}" name="{name}"><line hits="{line}" />')
+            argument = {"files": ["*/c.xml"], "order_by": ['<package [^>]*?name="([^"]*)"', 'hits="(0)"']}
+            _, inputs = run.expand([argument], project)
+            named = {f"{first}/c.xml": "first", f"{second}/c.xml": "second", f"{third}/c.xml": "third"}
+            return [named[x] for x in inputs]
+
+        orders = [files(*folders, time) for time, folders in enumerate(itertools.permutations("abc"))]
+        self.assertEqual([orders[0]] * 6, orders)
+
+    def test_a_command_gets_its_variables_beside_those_of_the_container(self) -> None:
+        code = "import os; print(os.environ['OF_THE_PLAN'], 'PATH' in os.environ)"
+        _, _, output = self.run_step(
+            {"tests": [self.command("tests-1", code, environment={"OF_THE_PLAN": "yes"})]}, "tests")
+        self.assertIn("yes True", output)
 
     def test_a_command_starts_in_its_folder(self) -> None:
         (self.project / "src").mkdir()
@@ -125,7 +149,7 @@ class RunTests(unittest.TestCase):
     def test_a_step_or_a_version_that_it_does_not_know_runs_nothing(self) -> None:
         steps = {"build": [self.command("build-1", "print(1)")]}
         self.assertEqual((2, None), self.run_step(steps, "other")[:2])
-        self.assertEqual((2, None), self.run_step(steps, "build", version=2)[:2])
+        self.assertEqual((2, None), self.run_step(steps, "build", version=run.PLAN_VERSION + 1)[:2])
         self.assertEqual(2, self.run_step(steps)[0])
 
     def test_it_reads_the_plan_that_testmap_writes(self) -> None:
@@ -135,7 +159,7 @@ class RunTests(unittest.TestCase):
         self.assertEqual(run.PLAN_VERSION, plan["version"])
         for commands in plan["steps"].values():
             for command in commands:
-                self.assertEqual({"name", "command", "folder", "limit_minutes", "results"}, set(command))
+                self.assertEqual({"name", "command", "folder", "limit_minutes", "results", "environment"}, set(command))
                 run.expand(command["command"], self.project)
                 run.find(self.project, command["results"])
 

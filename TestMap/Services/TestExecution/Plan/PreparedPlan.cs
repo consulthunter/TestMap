@@ -32,6 +32,20 @@ public static class PlanWriter
     public const string CoverageFolder = "coverage";
     public const string MutationFolder = "mutation";
 
+    /// <summary>
+    /// The test projects in a file, then the lines that weren't run. Microsoft's tool has the test project itself in the
+    /// file, so its place never changes. Coverlet leaves it out.
+    /// </summary>
+    private static readonly string[] CoverageOrder =
+        ["<package [^>]*?\\bname=\"([^\"]*)\"", "<line number=\"(\\d+)\" hits=\"0\""];
+
+    /// <summary>
+    /// Otherwise the SDK puts the files of all test projects into one, in the order in which they ended, and only that one and
+    /// a copy of each stay. The copies are named by the second and can overwrite each other.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> KeepsEachCoverageFile =
+        new Dictionary<string, string> { ["VSTEST_DISABLE_ARTIFACTS_POSTPROCESSING"] = "1" };
+
     /// <summary>The whole repository: build, tests, coverage and mutation testing.</summary>
     /// <param name="root">The top of the repository in the container, which also tells its system.</param>
     public static PreparedPlan ForRepository(
@@ -146,7 +160,7 @@ public static class PlanWriter
             ],
             ".",
             PlanRules.MinutesFor(PlanSteps.Tests, limits),
-            [$"{CoverageFolder}/*.trx", $"{CoverageFolder}/**/*.cobertura.xml"]);
+            [$"{CoverageFolder}/*.trx", $"{CoverageFolder}/**/*.cobertura.xml"]) { Environment = KeepsEachCoverageFile };
     }
 
     /// <summary>
@@ -163,7 +177,7 @@ public static class PlanWriter
             new PlanCommand(
                 $"{PlanSteps.Merge}-1",
                 [
-                    "dotnet-coverage", "merge", PlanArgument.EachFile($"{CoverageFolder}/**/*.cobertura.xml"),
+                    "dotnet-coverage", "merge", PlanArgument.EachFile($"{CoverageFolder}/**/*.cobertura.xml", CoverageOrder),
                     "--output", Full(root, merged), "--output-format", "cobertura"
                 ],
                 ".", minutes, [merged]),
