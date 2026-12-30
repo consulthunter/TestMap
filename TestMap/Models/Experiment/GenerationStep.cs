@@ -6,7 +6,6 @@ namespace TestMap.Models.Experiment;
 public class GenerationStep
 {
     public int Id { get; set; }
-    public int GenerationAttemptId { get; set; }
     public GenerationStepType StepType { get; set; }
     public GenerationStepStatus Status { get; set; } = GenerationStepStatus.Executed;
     public string? SkipReason { get; set; }

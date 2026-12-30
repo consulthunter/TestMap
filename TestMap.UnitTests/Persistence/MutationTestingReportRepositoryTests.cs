@@ -25,6 +25,7 @@ public sealed class MutationTestingReportRepositoryTests
         await using var db = new TestMapDbContext(
             new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).Options);
         await db.Database.EnsureCreatedAsync();
+        await TestDatabase.AddAttemptsAsync(db);
         var repository = new MutationTestingReportRepository(db);
 
         var one = await repository.InsertOrUpdateAsync(Report("/app/project/One", "first.json.gz"), null, 50);
@@ -195,6 +196,7 @@ public sealed class MutationTestingReportRepositoryTests
             study.Db = new TestMapDbContext(
                 new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(study._connection).Options);
             await study.Db.Database.EnsureCreatedAsync();
+            await TestDatabase.AddAttemptsAsync(study.Db);
             study.Db.AddRange(
                 new CSharpSolutionEntity { Id = 1, FilePath = "a.sln" },
                 new CSharpProjectEntity { Id = 1, SolutionId = 1, FilePath = "src/A.csproj" },

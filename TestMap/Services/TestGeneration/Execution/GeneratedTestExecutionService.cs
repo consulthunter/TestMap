@@ -660,9 +660,9 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
         Notes =
         [
             "A failed assertion is `Runtime` too. TestMap doesn't tell the two apart.",
-            "An agent's attempt has `tool_attempts.validation_outcome` in its place."
+            "An agent's attempt has no failure kind: `status`, `compiled` and `passed` say how it ended."
         ],
-        Recorded = "`generation_attempts`: `failure_kind`, `failure_stage` and `failure_category`")]
+        Recorded = "`attempts`: `failure_kind`, `failure_stage` and `failure_category`")]
     private static TestFailureKind MapFailureKind(FailureAnalysisModel failureAnalysis)
     {
         return failureAnalysis.Stage switch

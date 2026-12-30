@@ -119,7 +119,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAgentToolEnvironmentResolver, AgentToolEnvironmentResolver>();
         services.AddScoped<DockerToolRunner>();
         services.AddScoped<ToolAttemptRepository>();
-        services.AddScoped<ToolAttemptGeneratedTestRepository>();
         services.AddScoped<TaskCardWriter>();
 
         return services;
@@ -232,8 +231,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CandidateMethodRepository>();
         services.AddScoped<GenerationAttemptRepository>();
         services.AddScoped<ICandidateBaselineStore, CandidateBaselineRepository>();
-        services.AddScoped<GenerationStepRepository>();
-        services.AddScoped<TestExecutionRepository>();
         services.AddScoped<ISourceTestMappingRefreshService>(sp =>
             sp.GetRequiredService<SourceTestMappingRefreshService>());
 
@@ -252,7 +249,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IMethodSelectionService, MethodSelectionService>();
         services.AddScoped<IExperimentOrchestrationService, ExperimentOrchestrationService>();
         services.AddScoped<CandidateCohortService>();
-        services.AddScoped<IExperimentAnalysisService, ExperimentAnalysisService>();
         services.AddScoped<IExperimentResultsWriter, ExperimentResultsWriter>();
         services.AddScoped<IStepAblationVariantGenerator, StepAblationVariantGenerator>();
         services.AddScoped<IGenerationExperimentMatrixGenerator, GenerationExperimentMatrixGenerator>();

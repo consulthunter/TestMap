@@ -48,8 +48,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     private readonly CandidateMethodRepository _candidateMethodRepo;
     private readonly CandidateCohortService _candidateCohortService;
     private readonly GenerationAttemptRepository _attemptRepo;
-    private readonly GenerationStepRepository _stepRepo;
-    private readonly TestExecutionRepository _executionRepo;
     private readonly IGeneratedTestExecutionService _generatedTestExecutionService;
     private readonly IGenerationValidationService _generationValidationService;
     private readonly IGenerationClassificationService _generationClassificationService;
@@ -99,8 +97,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         CandidateMethodRepository candidateMethodRepo,
         CandidateCohortService candidateCohortService,
         GenerationAttemptRepository attemptRepo,
-        GenerationStepRepository stepRepo,
-        TestExecutionRepository executionRepo,
         IGeneratedTestExecutionService generatedTestExecutionService,
         IGenerationValidationService generationValidationService,
         IGenerationClassificationService generationClassificationService,
@@ -135,8 +131,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         _candidateMethodRepo = candidateMethodRepo;
         _candidateCohortService = candidateCohortService;
         _attemptRepo = attemptRepo;
-        _stepRepo = stepRepo;
-        _executionRepo = executionRepo;
         _generatedTestExecutionService = generatedTestExecutionService;
         _generationValidationService = generationValidationService;
         _generationClassificationService = generationClassificationService;
@@ -697,18 +691,18 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
 
         try
         {
-            await _workItemRepo.UpdateStatusAsync(
+            await _workItemRepo.StartAsync(
                 workItem.Id,
-                ExperimentMatrixWorkItemStatus.Running,
-                cancellationToken: cancellationToken);
+                matrixItem.EffectiveProfile?.ToStableJson(),
+                cancellationToken);
 
-            var attempts = await ExecuteGenerationAttemptAsync(
+            var attempts = await ExecuteBudgetAsync(
                 candidateMethod.Id,
+                workItem.Id,
                 methodContext,
                 matrixItem,
                 cancellationToken);
 
-            var persistedAttemptIdsByAttemptNumber = new Dictionary<int, int>();
             // Track running cumulative for repair chains.  Resets at each independent
             // generation attempt (PassAt5) so that PassAt1RepairAt5 accumulates across
             // the whole chain while PassAt5 reports per-attempt costs.
@@ -716,25 +710,13 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             int? chainCumulativeOutputTokens = 0;
             foreach (var attempt in attempts)
             {
-                if (attempt.ParentAttemptNumber.HasValue &&
-                    persistedAttemptIdsByAttemptNumber.TryGetValue(
-                        attempt.ParentAttemptNumber.Value,
-                        out var parentAttemptId))
-                    attempt.ParentAttemptId = parentAttemptId;
-                attempt.ExperimentMatrixWorkItemId = workItem.Id;
-
                 // Cumulative resets at each fresh (non-repair) generation attempt.
                 ApplyCumulativeTokenUsage(
                     attempt,
                     ref chainCumulativeInputTokens,
                     ref chainCumulativeOutputTokens);
 
-                var persistedAttemptId = await SaveGenerationAttemptAsync(
-                    experimentRun.Id,
-                    candidateMethod.Id,
-                    attempt,
-                    cancellationToken);
-                persistedAttemptIdsByAttemptNumber[attempt.AttemptNumber] = persistedAttemptId;
+                await SaveGenerationAttemptAsync(attempt, cancellationToken);
                 await RequireVerifiedIntegrityAsync(
                     IntegrityCheckpoint.PreResultsPublication,
                     false,
@@ -1121,16 +1103,13 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             TargetedBaselineId = targetedBaselineId,
             ToolId = decision.Tool.Id,
             ImageName = decision.Availability.ImageName ?? string.Empty,
-            ImageKey = decision.Tool.Family,
             RunStatus = ToolRunStatus.Skipped,
             ValidationOutcome = ToolValidationOutcome.Skipped,
             ObservedOutcome = ToolObservedOutcome.Skipped,
             StartedAt = DateTime.UtcNow,
-            BaseCommit = GetCommitHash(),
             WorkspaceIntegrityStatus = WorkspaceIntegrityStatus.VerifiedClean.ToString(),
             CompletedAt = DateTime.UtcNow,
             TimeoutSeconds = decision.Tool.TimeoutMinutes * 60,
-            Model = workItem.ModelName,
             Notes = decision.Reason
         };
         attempt.Id = await _toolAttemptRepo.InsertAsync(attempt, cancellationToken);
@@ -1794,25 +1773,25 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
 
     /// <summary>
     /// Returns the member IDs and names of test members linked to a tool attempt via
-    /// <c>tool_attempt_generated_tests</c>, ordered by name.
+    /// <c>attempt_tests</c>, ordered by name.
     /// </summary>
     internal async Task<List<(int MemberId, string Name)>> GetLinkedTestMembersAsync(
         int toolAttemptId,
         CancellationToken cancellationToken)
     {
         var rows = await (
-            from tag in _dbContext.ToolAttemptGeneratedTests
-            join member in _dbContext.Members on tag.MemberId equals member.Id
-            where tag.ToolAttemptId == toolAttemptId
+            from test in _dbContext.AttemptTests
+            join member in _dbContext.Members on test.MemberId equals member.Id
+            where test.AttemptId == toolAttemptId
             orderby member.Name
-            select new { tag.MemberId, member.Name }
+            select new { MemberId = member.Id, member.Name }
         ).ToListAsync(cancellationToken);
         return rows.Select(x => (x.MemberId, x.Name)).ToList();
     }
 
     /// <summary>
     /// Returns the member names of test members linked to a tool attempt via
-    /// <c>tool_attempt_generated_tests</c>.
+    /// <c>attempt_tests</c>.
     /// </summary>
     internal async Task<List<string>> GetLinkedTestMemberNamesAsync(
         int toolAttemptId,
@@ -2035,7 +2014,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                     item)
             };
 
-            return await ExecuteGenerationAttemptAsync(candidateMethod.Id, context, item, cancellationToken);
+            return await ExecuteBudgetAsync(candidateMethod.Id, null, context, item, cancellationToken);
         }
         catch (Exception ex)
         {
@@ -2044,17 +2023,9 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         }
     }
 
-    private Task<IReadOnlyList<GenerationAttempt>> ExecuteGenerationAttemptAsync(
-        int candidateMethodId,
-        CandidateMethodContext context,
-        GenerationExperimentMatrixItem matrixItem,
-        CancellationToken cancellationToken = default)
-    {
-        return ExecuteBudgetAsync(candidateMethodId, context, matrixItem, cancellationToken);
-    }
-
     private async Task<IReadOnlyList<GenerationAttempt>> ExecuteBudgetAsync(
         int candidateMethodId,
+        int? workItemId,
         CandidateMethodContext context,
         GenerationExperimentMatrixItem matrixItem,
         CancellationToken cancellationToken)
@@ -2071,7 +2042,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 {
                     await RequireVerifiedIntegrityAsync(
                         IntegrityCheckpoint.PreAttempt, false, "testmap", null, attemptNumber, token);
-                    var attempt = await ExecuteSingleGenerationAttemptAsync(candidateMethodId, context, matrixItem, attemptNumber, token);
+                    var attempt = await ExecuteSingleGenerationAttemptAsync(candidateMethodId, workItemId, context, matrixItem, attemptNumber, token);
                     var integrity = await _workspaceIntegrity.EvaluateAsync(
                         IntegrityCheckpoint.PostAttemptPreAnalysis, true, _activeExperimentRunId,
                         "testmap", null, attemptNumber, token);
@@ -2084,7 +2055,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                     await RequireVerifiedIntegrityAsync(
                         IntegrityCheckpoint.PreAttempt, false, "testmap", null, attemptNumber, token);
                     var priorSnapshot = repairHistory.ToList();
-                    var attempt = await ExecuteSingleRepairAttemptAsync(candidateMethodId, context, matrixItem, previousAttempt, priorSnapshot, attemptNumber, token);
+                    var attempt = await ExecuteSingleRepairAttemptAsync(candidateMethodId, workItemId, context, matrixItem, previousAttempt, priorSnapshot, attemptNumber, token);
                     var integrity = await _workspaceIntegrity.EvaluateAsync(
                         IntegrityCheckpoint.PostAttemptPreAnalysis, true, _activeExperimentRunId,
                         "testmap", null, attemptNumber, token);
@@ -2122,18 +2093,20 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
 
     private async Task<GenerationAttempt> ExecuteSingleGenerationAttemptAsync(
         int candidateMethodId,
+        int? workItemId,
         CandidateMethodContext context,
         GenerationExperimentMatrixItem matrixItem,
         int attemptNumber,
         CancellationToken cancellationToken)
     {
-            var attempt = CreateAttempt(
-                candidateMethodId,
-                matrixItem.Provider,
-                matrixItem.BudgetMode,
-                attemptNumber,
-                context,
-                matrixItem);
+        var attempt = CreateAttempt(
+            candidateMethodId,
+            matrixItem.Provider,
+            matrixItem.BudgetMode,
+            attemptNumber,
+            context,
+            matrixItem);
+        attempt.ExperimentMatrixWorkItemId = workItemId;
         await ReserveAttemptAsync(attempt, cancellationToken);
         var stopwatch = Stopwatch.StartNew();
 
@@ -2186,12 +2159,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 attempt.ValidationDurationSeconds = validationStopwatch.Elapsed.TotalSeconds;
             }
 
-            // Persist patch metadata on the attempt (Phase 4).
-            // PatchJson is the raw generated test string (JSON for BasicExtension, C# for legacy).
-            attempt.PatchJson = result.GeneratedTest;
             attempt.PatchApplicationOutcome = attempt.TestExecution?.PatchApplicationOutcome;
-            attempt.AppliedUsingCount = attempt.TestExecution?.AppliedUsingCount ?? 0;
-            attempt.AppliedHelperCount = attempt.TestExecution?.AppliedHelperCount ?? 0;
 
             await CaptureModifiedFileAsync(attempt, context.TestFilePath, cancellationToken);
 
@@ -2207,6 +2175,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
 
     private async Task<GenerationAttempt> ExecuteSingleRepairAttemptAsync(
         int candidateMethodId,
+        int? workItemId,
         CandidateMethodContext context,
         GenerationExperimentMatrixItem matrixItem,
         GenerationAttempt previousAttempt,
@@ -2221,7 +2190,9 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             attemptNumber,
             context,
             matrixItem);
+        attempt.ExperimentMatrixWorkItemId = workItemId;
         attempt.IsRepairAttempt = true;
+        attempt.ParentAttemptId = previousAttempt.Id > 0 ? previousAttempt.Id : null;
         attempt.ParentAttemptNumber = previousAttempt.AttemptNumber;
         await ReserveAttemptAsync(attempt, cancellationToken);
         var stopwatch = Stopwatch.StartNew();
@@ -2295,8 +2266,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             }
 
             attempt.PatchApplicationOutcome = attempt.TestExecution?.PatchApplicationOutcome;
-            attempt.AppliedUsingCount = attempt.TestExecution?.AppliedUsingCount ?? 0;
-            attempt.AppliedHelperCount = attempt.TestExecution?.AppliedHelperCount ?? 0;
 
             await CaptureModifiedFileAsync(attempt, context.TestFilePath, cancellationToken);
 
@@ -2700,45 +2669,23 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
 
     /// <summary>
     /// Gives the attempt its id before its test is analyzed, because what the test adds is saved under that id. The
-    /// row has no work item and no end until the attempt is saved, and nothing counts it before that.
+    /// row has no end until the attempt is saved, and nothing counts it before that.
     /// </summary>
     private async Task ReserveAttemptAsync(GenerationAttempt attempt, CancellationToken cancellationToken)
     {
         // Without a saved candidate there is nothing the attempt can belong to.
         if (attempt.CandidateMethodId <= 0) return;
 
-        attempt.Id = await _attemptRepo.InsertAsync(attempt, cancellationToken);
+        attempt.Id = await _attemptRepo.StartAsync(attempt, cancellationToken);
     }
 
-    private async Task<int> SaveGenerationAttemptAsync(
-        int experimentRunId,
-        int candidateMethodId,
-        GenerationAttempt attempt,
-        CancellationToken cancellationToken)
+    private async Task SaveGenerationAttemptAsync(GenerationAttempt attempt, CancellationToken cancellationToken)
     {
         try
         {
-            if (attempt.Id > 0)
-                await _attemptRepo.UpdateAsync(attempt, cancellationToken);
-            else
-                attempt.Id = await _attemptRepo.InsertAsync(attempt, cancellationToken);
-
-            foreach (var step in attempt.GenerationSteps)
-            {
-                step.GenerationAttemptId = attempt.Id;
-                step.Id = await _stepRepo.InsertAsync(step, cancellationToken);
-            }
-
-            if (attempt.TestExecution != null)
-            {
-                attempt.TestExecution.GenerationAttemptId = attempt.Id;
-                attempt.TestExecution.Id = await _executionRepo.InsertAsync(attempt.TestExecution, cancellationToken);
-                if (attempt.TestExecution.Assertions is { } assertions)
-                    await _assertionStrengthRepository.SaveForExecutionAsync(
-                        attempt.TestExecution.Id, assertions, cancellationToken);
-            }
-
-            return attempt.Id;
+            await _attemptRepo.EndAsync(attempt, cancellationToken);
+            if (attempt.TestExecution is { Id: > 0, Assertions: { } assertions } test)
+                await _assertionStrengthRepository.SaveForAttemptTestAsync(test.Id, assertions, cancellationToken);
         }
         catch (DbUpdateException ex)
         {
@@ -2789,12 +2736,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             StepConfigJson = matrixItem?.Steps == null
                 ? string.Empty
                 : JsonSerializer.Serialize(matrixItem.Steps),
-            EffectiveProfileJson = matrixItem?.EffectiveProfile?.ToStableJson() ?? string.Empty,
-            EffectiveProfileHash = matrixItem?.EffectiveProfile?.ToStableHash() ?? string.Empty,
-            Temperature = matrixItem?.Temperature ?? _activeExperimentConfig?.Temperature ?? 0.0,
             AttemptNumber = attemptNumber,
             AccessPathJson = DescribeAccessPath(context),
-            BaseCommit = GetCommitHash(),
             WorkspaceIntegrityStatus = WorkspaceIntegrityStatus.VerifiedClean.ToString(),
             StartedAt = DateTime.UtcNow
         };
@@ -2831,7 +2774,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             BudgetMode = budgetMode,
             AblationVariantId = "baseline",
             AttemptNumber = attemptNumber,
-            BaseCommit = GetCommitHash(),
             WorkspaceIntegrityStatus = WorkspaceIntegrityStatus.VerifiedClean.ToString(),
             StartedAt = DateTime.UtcNow,
             CompletedAt = DateTime.UtcNow,

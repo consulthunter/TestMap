@@ -5,7 +5,6 @@ using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.AgentTools;
-using TestMap.Persistence.Ef.Mapping.AgentTools;
 
 namespace TestMap.UnitTests.AgentTools;
 
@@ -34,42 +33,12 @@ public sealed class ToolAttemptRepositoryTests
 
         // Assert
         Assert.True(id > 0);
-        Assert.Equal(1, await db.ToolAttempts.CountAsync());
-    }
-
-    /// <summary>
-    /// A saved attempt has the same field values when it is read back.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task InsertAsync_RoundTripsDomainFields()
-    {
-        // Arrange
-        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new ToolAttemptRepository(db);
-        var (runId, candidateId) = await SeedExperimentGraphAsync(db);
-        var attempt = MakeAttempt(runId, candidateId);
-        attempt.ToolId = "codex";
-        attempt.RunStatus = ToolRunStatus.Planned;
-
-        var id = await repo.InsertAsync(attempt);
-
-        // Act
-        var retrieved = (await db.ToolAttempts.AsNoTracking().SingleAsync(x => x.Id == id)).ToDomain();
-
-        // Assert
-        Assert.NotNull(retrieved);
-        Assert.Equal(id, retrieved!.Id);
-        Assert.Equal("codex", retrieved.ToolId);
-        Assert.Equal(ToolRunStatus.Planned, retrieved.RunStatus);
-        Assert.Equal(candidateId, retrieved.CandidateMethodId);
+        Assert.Equal(1, await db.Attempts.CountAsync());
     }
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task InsertAndRead_PreservesUsageClassificationAndDerivedTotal()
+    public async Task InsertAsync_SavesTheAttemptOfAnAgent()
     {
         await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
@@ -77,21 +46,45 @@ public sealed class ToolAttemptRepositoryTests
         var repo = new ToolAttemptRepository(db);
         var (runId, candidateId) = await SeedExperimentGraphAsync(db);
         var attempt = MakeAttempt(runId, candidateId);
+        attempt.MatrixWorkItemId = 3;
         attempt.InputTokens = 400;
         attempt.OutputTokens = 100;
-        attempt.UsageAvailable = true;
         attempt.UsageStatus = TokenUsageVocabulary.CompleteReported;
         attempt.UsageSource = "codex.events.jsonl";
         attempt.UsagePolicyVersion = TokenUsageVocabulary.PolicyV1;
 
         var id = await repo.InsertAsync(attempt);
-        var restored = (await db.ToolAttempts.AsNoTracking().SingleAsync(x => x.Id == id)).ToDomain();
 
-        Assert.NotNull(restored);
-        Assert.Equal(TokenUsageVocabulary.CompleteReported, restored!.UsageStatus);
-        Assert.Equal(TokenUsageVocabulary.PolicyV1, restored.UsagePolicyVersion);
-        Assert.Equal(500, restored.TotalTokens);
-        Assert.True(restored.UsageAvailable);
+        var saved = await db.Attempts.AsNoTracking().SingleAsync(x => x.Id == id);
+        Assert.Equal(AttemptKind.Agent, saved.Kind);
+        Assert.Equal(candidateId, saved.CandidateMethodId);
+        Assert.Equal(3, saved.ExperimentMatrixWorkItemId);
+        Assert.Equal("Planned", saved.Status);
+        Assert.Equal(TokenUsageVocabulary.CompleteReported, saved.UsageStatus);
+        Assert.Equal(TokenUsageVocabulary.PolicyV1, saved.UsagePolicyVersion);
+        Assert.Equal(400, saved.InputTokens);
+        Assert.Equal(100, saved.OutputTokens);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task AddStepsAsync_NumbersTheStepsInTheirOrder()
+    {
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+
+        await new ToolAttemptRepository(db).AddStepsAsync(
+            4, [new ToolStep("prompt", "Write a test.", null), new ToolStep("Bash", "dotnet test", "error", false)]);
+
+        db.ChangeTracker.Clear();
+        var steps = await db.AttemptSteps.OrderBy(x => x.StepOrder).ToListAsync();
+        Assert.All(steps, x => Assert.Equal(4, x.AttemptId));
+        Assert.Equal([(1, "prompt", true), (2, "Bash", false)],
+            steps.Select(x => (x.StepOrder, x.StepName, x.Success)));
+        Assert.Equal(["Write a test.", "dotnet test"], steps.Select(x => x.Prompt));
+        Assert.Equal([null, "error"], steps.Select(x => x.Response));
+        Assert.All(steps, x => Assert.Equal(TokenUsageVocabulary.Missing, x.UsageStatus));
     }
 
     /// <summary>
@@ -116,9 +109,9 @@ public sealed class ToolAttemptRepositoryTests
 
         // Assert
         db.ChangeTracker.Clear();
-        var updated = (await db.ToolAttempts.AsNoTracking().SingleAsync(x => x.Id == id)).ToDomain();
-        Assert.Equal(ToolRunStatus.Running, updated!.RunStatus);
-        Assert.Equal("codex", updated.ToolId); // unchanged
+        var updated = await db.Attempts.AsNoTracking().SingleAsync(x => x.Id == id);
+        Assert.Equal("Running", updated.Status);
+        Assert.Equal(2700, updated.TimeoutSeconds); // unchanged
     }
 
     /// <summary>
@@ -140,23 +133,17 @@ public sealed class ToolAttemptRepositoryTests
         // Act
         attempt.RunStatus = ToolRunStatus.Completed;
         attempt.ChangedFilesCount = 5;
-        attempt.ElapsedSeconds = 120.5;
-        attempt.StdOutLogPath = "/attempt/codex.events.jsonl";
-        attempt.StdErrLogPath = "/attempt/codex.stderr.log";
-        attempt.JsonlLogPath = "/attempt/codex.events.jsonl";
+        attempt.GenerationDurationSeconds = 120.5;
         attempt.CompletedAt = DateTime.UtcNow;
         await repo.UpdateAsync(attempt);
 
         // Assert
         db.ChangeTracker.Clear();
-        var updated = (await db.ToolAttempts.AsNoTracking().SingleAsync(x => x.Id == attempt.Id)).ToDomain();
-        Assert.Equal(ToolRunStatus.Completed, updated!.RunStatus);
+        var updated = await db.Attempts.AsNoTracking().SingleAsync(x => x.Id == attempt.Id);
+        Assert.Equal("Completed", updated.Status);
         Assert.Equal(5, updated.ChangedFilesCount);
-        Assert.Equal(120.5, updated.ElapsedSeconds);
-        Assert.Equal("/attempt/codex.events.jsonl", updated.StdOutLogPath);
-        Assert.Equal("/attempt/codex.stderr.log", updated.StdErrLogPath);
-        Assert.Equal("/attempt/codex.events.jsonl", updated.JsonlLogPath);
-        Assert.NotNull(updated.CompletedAt);
+        Assert.Equal(120.5, updated.GenerationSeconds);
+        Assert.NotNull(updated.EndedAt);
     }
 
     // ─── Infrastructure ───────────────────────────────────────────────────────

@@ -1,214 +1,99 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using TestMap.Models.Configuration.AiProviders;
-using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
+using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.Experiment;
-using TestMap.Persistence.Ef.Mapping.Experiment;
 
 namespace TestMap.UnitTests.Persistence;
 
-/// <summary>
-/// Tests for <see cref="GenerationAttemptRepository"/> using an in-memory SQLite database.
-/// Covers insert, candidate-scoped queries, the successful-attempts filter (TestPassed),
-/// provider success counts, and the update lifecycle.
-/// </summary>
-public sealed class GenerationAttemptRepositoryTests
+[Trait("Category", "Unit")]
+public sealed class GenerationAttemptRepositoryTests : IAsyncLifetime
 {
-    /// <summary>
-    /// InsertAsync persists the attempt and returns a positive auto-assigned ID.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task InsertAsync_PersistsAttempt_ReturnsPositiveId()
+    private const int Item = 5, Candidate = 1, Source = 10, Test = 20;
+
+    private readonly SqliteConnection _connection = new(TestDatabase.WithoutParents);
+    private TestMapDbContext _db = null!;
+    private GenerationAttemptRepository _repository = null!;
+
+    public async Task InitializeAsync()
     {
-        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new GenerationAttemptRepository(db);
-        var (_, candidateMethodId) = await SeedExperimentGraphAsync(db);
-
-        var id = await repo.InsertAsync(MakeAttempt(candidateMethodId: candidateMethodId));
-
-        Assert.True(id > 0);
-        Assert.Equal(1, await db.GenerationAttempts.CountAsync());
+        await _connection.OpenAsync();
+        _db = new TestMapDbContext(new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(_connection).Options);
+        await _db.Database.EnsureCreatedAsync();
+        _db.AddRange(
+            new CandidateMethodEntity { Id = Candidate, SourceMemberId = Source },
+            Link(2, Source + 1), Link(3, Source));
+        await _db.SaveChangesAsync();
+        _repository = new GenerationAttemptRepository(_db);
     }
 
-    /// <summary>
-    /// GetByCandidateMethodIdAsync returns attempts for the given method ordered by
-    /// StartTime ascending. One that stopped halfway has a row, but doesn't count.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetByCandidateMethodIdAsync_ReturnsAttemptsOrderedByStartTime()
+    public async Task DisposeAsync()
     {
-        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new GenerationAttemptRepository(db);
-        var (_, candidateMethodId) = await SeedExperimentGraphAsync(db);
-        var (_, otherMethodId) = await SeedExperimentGraphAsync(db);
-
-        await repo.InsertAsync(MakeAttempt(candidateMethodId: candidateMethodId,
-            startedAt: new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc)));
-        await repo.InsertAsync(MakeAttempt(candidateMethodId: candidateMethodId,
-            startedAt: new DateTime(2026, 6, 1, 8, 0, 0, DateTimeKind.Utc)));
-        await repo.InsertAsync(MakeAttempt(candidateMethodId: otherMethodId));
-        var stopped = MakeAttempt(candidateMethodId: candidateMethodId);
-        stopped.CompletedAt = null;
-        await repo.InsertAsync(stopped);
-
-        var attempts = await repo.GetByCandidateMethodIdAsync(candidateMethodId: candidateMethodId);
-
-        Assert.Equal(2, attempts.Count);
-        Assert.True(attempts[0].StartedAt <= attempts[1].StartedAt);
+        await _db.DisposeAsync();
+        await _connection.DisposeAsync();
     }
 
-    /// <summary>
-    /// UpdateAsync patches the tracked entity so subsequent reads reflect the new values.
-    /// </summary>
     [Fact]
-    [Trait("Category", "Unit")]
-    public async Task UpdateAsync_ModifiesExistingAttempt()
+    public async Task EndAsync_SavesTheStepsAndTheTestWithTheRowThatWasThere()
     {
-        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new GenerationAttemptRepository(db);
-        var (_, candidateMethodId) = await SeedExperimentGraphAsync(db);
-        var attempt = MakeAttempt(candidateMethodId: candidateMethodId);
-        attempt.Id = await repo.InsertAsync(attempt);
+        var attempt = new GenerationAttempt
+            { CandidateMethodId = Candidate, ExperimentMatrixWorkItemId = Item, AttemptNumber = 1 };
+        attempt.Id = await _repository.StartAsync(attempt);
+        Assert.Null((await _db.Attempts.AsNoTracking().SingleAsync()).EndedAt);
 
-        attempt.Status = "Completed";
-        attempt.TotalTokensUsed = 1234;
-        attempt.ModifiedFilePath = "/repo/tests/WidgetTests.cs";
-        attempt.ModifiedFileContents = "public class WidgetTests { }";
         attempt.CompletedAt = DateTime.UtcNow;
-        await repo.UpdateAsync(attempt);
+        attempt.InputTokens = 80;
+        attempt.GenerationSteps = [Step(GenerationStepType.Scenario), Step(GenerationStepType.FinalTest)];
+        attempt.TestExecution = new Models.Experiment.TestExecution
+            { GeneratedTestCode = "[Fact] ...", GeneratedTestMethodName = "Adds", MemberId = Test };
+        await _repository.EndAsync(attempt);
 
-        var updated = (await db.GenerationAttempts.AsNoTracking().SingleAsync(x => x.Id == attempt.Id)).ToDomain();
-        Assert.NotNull(updated);
-        Assert.Equal("Completed", updated!.Status);
-        Assert.Equal(1234, updated.TotalTokensUsed);
-        Assert.Equal("/repo/tests/WidgetTests.cs", updated.ModifiedFilePath);
-        Assert.Equal("public class WidgetTests { }", updated.ModifiedFileContents);
+        _db.ChangeTracker.Clear();
+        var saved = await _db.Attempts.Include(x => x.Steps).Include(x => x.Tests).SingleAsync();
+        Assert.Equal(attempt.Id, saved.Id);
+        Assert.NotNull(saved.EndedAt);
+        Assert.Equal(80, saved.InputTokens);
+        Assert.Equal("[Fact] ...", saved.Answer);
+        Assert.Equal(["Scenario", "FinalTest"], saved.Steps.OrderBy(x => x.StepOrder).Select(x => x.StepName));
+        var test = Assert.Single(saved.Tests);
+        Assert.Equal(("Adds", Test, 3), (test.TestName, test.MemberId!.Value, test.SourceTestMappingId!.Value));
+        Assert.Equal(attempt.TestExecution.Id, test.Id);
     }
 
     [Fact]
-    [Trait("Category", "Unit")]
-    public async Task InsertAndRead_PreservesCompleteTokenUsage()
+    public async Task EndAsync_WithoutATest_SavesNone()
     {
-        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new GenerationAttemptRepository(db);
-        var (_, candidateMethodId) = await SeedExperimentGraphAsync(db);
-        var attempt = MakeAttempt(candidateMethodId: candidateMethodId);
-        attempt.InputTokens = 200;
-        attempt.OutputTokens = 50;
-        attempt.TotalTokensUsed = 250;
-        attempt.UsageStatus = TokenUsageVocabulary.CompleteEstimated;
-        attempt.UsageSource = TokenUsageVocabulary.Cl100kLocalEstimate;
-        attempt.UsagePolicyVersion = TokenUsageVocabulary.PolicyV1;
-
-        var id = await repo.InsertAsync(attempt);
-        var restored = (await db.GenerationAttempts.AsNoTracking().SingleAsync(x => x.Id == id)).ToDomain();
-
-        Assert.NotNull(restored);
-        Assert.Equal(200, restored!.InputTokens);
-        Assert.Equal(50, restored.OutputTokens);
-        Assert.Equal(250, restored.TotalTokensUsed);
-        Assert.Equal(TokenUsageVocabulary.CompleteEstimated, restored.UsageStatus);
-        Assert.Equal(TokenUsageVocabulary.PolicyV1, restored.UsagePolicyVersion);
-    }
-
-    // ─── Infrastructure ───────────────────────────────────────────────────────
-
-    private static async Task<TestMapDbContext> CreateDbAsync(SqliteConnection connection)
-    {
-        var db = new TestMapDbContext(
-            new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).Options);
-        await db.Database.EnsureCreatedAsync();
-        return db;
-    }
-
-    /// <summary>Creates a context on an already-initialised connection without running EnsureCreated.</summary>
-    private static TestMapDbContext CreateDbContextOnly(SqliteConnection connection) =>
-        new(new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).Options);
-
-    /// <summary>
-    /// Creates an ExperimentRunEntity and a CandidateMethodEntity linked to it.
-    /// Returns (experimentRunId, candidateMethodId).
-    /// </summary>
-    private static async Task<(int ExperimentRunId, int CandidateMethodId)> SeedExperimentGraphAsync(
-        TestMapDbContext db)
-    {
-        var run = new ExperimentRunEntity
+        var attempt = new GenerationAttempt
         {
-            StartTime = DateTime.UtcNow,
-            Objective = "TestSuiteExpansion",
-            CandidateSelectionStrategy = "Existing",
-            Configuration = "{}",
-            ResultsFilePath = string.Empty,
-            Status = "Running"
+            CandidateMethodId = Candidate, ExperimentMatrixWorkItemId = Item, AttemptNumber = 1,
+            CompletedAt = DateTime.UtcNow,
+            TestExecution = new Models.Experiment.TestExecution
+                { FailureKind = TestFailureKind.Generation, ErrorLogs = "no reply" }
         };
-        db.ExperimentRuns.Add(run);
-        await db.SaveChangesAsync();
 
-        var candidate = new CandidateMethodEntity
-        {
-            ExperimentRunId = run.Id,
-            SourceMemberId = 10,
-            SourceMethodName = "Calculate",
-            SourceMethodSignature = "public int Calculate()"
-        };
-        db.CandidateMethods.Add(candidate);
-        await db.SaveChangesAsync();
+        await _repository.EndAsync(attempt);
 
-        return (run.Id, candidate.Id);
+        Assert.True(attempt.Id > 0);
+        Assert.Empty(await _db.AttemptTests.ToListAsync());
     }
 
-    private static async Task SeedPassedAttemptAsync(
-        TestMapDbContext db,
-        GenerationAttemptRepository repo,
-        int candidateMethodId,
-        AiProvider provider)
+    [Fact]
+    public async Task EndAsync_OfAnAttemptThatRuns_IsRefused()
     {
-        var attempt = MakeAttempt(candidateMethodId: candidateMethodId, provider: provider);
-        var attemptId = await repo.InsertAsync(attempt);
-        db.TestExecutions.Add(MakeExecution(attemptId, testPassed: true));
-        await db.SaveChangesAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _repository.EndAsync(new GenerationAttempt { CandidateMethodId = Candidate }));
     }
 
-    private static GeneratedTestExecutionEntity MakeExecution(int attemptId, bool testPassed) => new()
+    private static GenerationStep Step(GenerationStepType type)
     {
-        GenerationAttemptId = attemptId,
-        // CompilationSucceeded must be true for the ToDomain mapping to set TestPassed = true.
-        // The domain mapping computes: TestPassed = CompilationSucceeded && InferTestsExecuted && entity.TestPassed
-        CompilationSucceeded = testPassed,
-        TestPassed = testPassed,
-        TestClassification = testPassed ? "ValidatedLowImpact" : "ValidationFailed",
-        GeneratedTestCode = string.Empty,
-        StructuredErrors = string.Empty,
-    };
+        return new GenerationStep { StepType = type, Prompt = "p", Response = "r", Success = true };
+    }
 
-    private static GenerationAttempt MakeAttempt(
-        int candidateMethodId = 1,
-        AiProvider provider = AiProvider.OpenAi,
-        DateTime? startedAt = null) => new()
+    private static SourceTestMappingEntity Link(int id, int source)
     {
-        CandidateMethodId = candidateMethodId,
-        Provider = provider,
-        ModelName = "gpt-4o",
-        BudgetMode = GenerationBudgetMode.PassAt1,
-        Objective = TestGenerationObjective.TestSuiteExpansion,
-        GenerationApproach = TestGenerationApproach.MetricsDriven,
-        ContextMode = GenerationContextMode.ChainedHistory,
-        StartedAt = startedAt ?? DateTime.UtcNow,
-        CompletedAt = DateTime.UtcNow,
-        AttemptNumber = 1,
-        Status = "Running"
-    };
+        return new SourceTestMappingEntity
+            { Id = id, SourceMemberId = source, TestMemberId = Test, ResolverVersion = "1" };
+    }
 }

@@ -8,7 +8,6 @@ using TestMap.Services.StaticAnalysis.Assertions;
 public class TestExecution
 {
     public int Id { get; set; }
-    public int GenerationAttemptId { get; set; }
     public int? TestRunId { get; set; }
     /// <summary>Pre-attempt baseline test run id (the "before" measurement). Mirrors the tool lane's targeted baseline.</summary>
     public int? BaselineTestRunId { get; set; }
@@ -46,9 +45,9 @@ public class TestExecution
     public virtual GenerationAttempt? GenerationAttempt { get; set; }
 
     // -----------------------------------------------------------------------
-    // Transient fields — NOT persisted to generated_test_executions.
+    // Transient fields — not saved as they are.
     // Carry patch metadata back to ExperimentOrchestrationService so it can
-    // write the values to the generation_attempts columns.
+    // write the values to the columns of the attempt.
     // -----------------------------------------------------------------------
 
     /// <summary>

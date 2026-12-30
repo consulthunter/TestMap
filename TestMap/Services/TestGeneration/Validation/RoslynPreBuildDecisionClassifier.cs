@@ -21,7 +21,7 @@ public static class RoslynPreBuildDecisionClassifier
             "Agents have no such check. Their tests are always built.",
             "`EnableRoslynValidation` in the config switches it off."
         ],
-        Recorded = "`generation_attempts`: `failure_stage` is `roslyn-pre-build`, with the category")]
+        Recorded = "`attempts`: `failure_stage` is `roslyn-pre-build`, with the category")]
     public static RoslynPreBuildDecision Classify(RoslynGeneratedTestValidationResult validation)
     {
         if (validation.Skipped)

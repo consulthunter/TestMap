@@ -406,6 +406,7 @@ public sealed class AnalyzeProjectServiceMemberIdentityTests
             .Options;
         var db = new TestMapDbContext(options);
         await db.Database.EnsureCreatedAsync();
+        await TestDatabase.AddAttemptsAsync(db);
         db.Projects.Add(new ProjectEntity
         {
             Id = 1, Owner = "owner", RepoName = "repo",

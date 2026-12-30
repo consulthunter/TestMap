@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using TestMap.Persistence.Ef.Configuration;
 using TestMap.Persistence.Ef.Entities;
-using TestMap.Persistence.Ef.Entities.AgentTools;
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.Experiment;
@@ -60,12 +59,10 @@ public class TestMapDbContext : DbContext
     public DbSet<SourceTestMappingEntity> SourceTestMappings => Set<SourceTestMappingEntity>();
     public DbSet<SourceTestMappingTraceStepEntity> SourceTestMappingTraceSteps => Set<SourceTestMappingTraceStepEntity>();
     public DbSet<CandidateMethodEntity> CandidateMethods => Set<CandidateMethodEntity>();
-    public DbSet<GenerationAttemptEntity> GenerationAttempts => Set<GenerationAttemptEntity>();
-    public DbSet<GenerationStepEntity> GenerationSteps => Set<GenerationStepEntity>();
-    public DbSet<GeneratedTestExecutionEntity> TestExecutions => Set<GeneratedTestExecutionEntity>();
+    public DbSet<AttemptEntity> Attempts => Set<AttemptEntity>();
+    public DbSet<AttemptStepEntity> AttemptSteps => Set<AttemptStepEntity>();
+    public DbSet<AttemptTestEntity> AttemptTests => Set<AttemptTestEntity>();
     public DbSet<EnvironmentRecordEntity> EnvironmentRecords => Set<EnvironmentRecordEntity>();
-    public DbSet<ToolAttemptEntity> ToolAttempts => Set<ToolAttemptEntity>();
-    public DbSet<ToolAttemptGeneratedTestEntity> ToolAttemptGeneratedTests => Set<ToolAttemptGeneratedTestEntity>();
     public DbSet<CandidateBaselineEntity> CandidateBaselines => Set<CandidateBaselineEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

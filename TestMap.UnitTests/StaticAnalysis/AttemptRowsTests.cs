@@ -97,6 +97,7 @@ public sealed class AttemptRowsTests : IAsyncLifetime
         await _connection.OpenAsync();
         _db = NewDb();
         await _db.Database.MigrateAsync();
+        await TestDatabase.AddAttemptsAsync(_db);
         _db.Projects.Add(new ProjectEntity
         {
             Id = 1, Owner = "owner", RepoName = "repo", DirectoryPath = _folder, ContentHash = "project"

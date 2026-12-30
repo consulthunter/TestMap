@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Models.Code;
 using TestMap.Persistence.Ef.Entities.Code;
+using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.MutationTesting;
@@ -28,6 +29,7 @@ public class MutantEntityConfiguration : IEntityTypeConfiguration<MutantEntity>
         builder.Property(x => x.OriginKind).HasColumnName("origin_kind")
             .HasDefaultValue(MemberOrigin.Baseline).IsRequired();
         builder.Property(x => x.OriginAttemptId).HasColumnName("origin_attempt_id");
+        builder.Needs<AttemptEntity>(nameof(MutantEntity.OriginAttemptId));
 
         builder.HasIndex(x => x.ContentHash).IsUnique();
         builder.MayKnow<MemberEntity>(nameof(MutantEntity.MemberId));

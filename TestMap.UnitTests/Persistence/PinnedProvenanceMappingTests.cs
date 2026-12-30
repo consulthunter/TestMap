@@ -1,6 +1,4 @@
-using TestMap.Models.AgentTools;
 using TestMap.Models.Experiment;
-using TestMap.Persistence.Ef.Mapping.AgentTools;
 using TestMap.Persistence.Ef.Mapping.Experiment;
 
 namespace TestMap.UnitTests.Persistence;
@@ -19,19 +17,5 @@ public sealed class PinnedProvenanceMappingTests
         Assert.Equal(run.TargetManifestSha256, roundTrip.TargetManifestSha256);
         Assert.Equal(run.TargetSourceSha256, roundTrip.TargetSourceSha256);
         Assert.Equal("VerifiedClean", roundTrip.WorkspaceIntegrityStatus);
-    }
-
-    [Fact]
-    public void AttemptMappings_RoundTripBaseCommitAndIntegrity()
-    {
-        var generation = new GenerationAttempt { BaseCommit = new string('b', 40), WorkspaceIntegrityStatus = "VerifiedClean" };
-        var generationRoundTrip = generation.ToEntity().ToDomain();
-        Assert.Equal(generation.BaseCommit, generationRoundTrip.BaseCommit);
-        Assert.Equal(generation.WorkspaceIntegrityStatus, generationRoundTrip.WorkspaceIntegrityStatus);
-
-        var tool = new ToolAttempt { BaseCommit = new string('b', 40), WorkspaceIntegrityStatus = "RevisionMismatch" };
-        var toolRoundTrip = tool.ToEntity().ToDomain();
-        Assert.Equal(tool.BaseCommit, toolRoundTrip.BaseCommit);
-        Assert.Equal(tool.WorkspaceIntegrityStatus, toolRoundTrip.WorkspaceIntegrityStatus);
     }
 }

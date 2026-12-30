@@ -7,7 +7,7 @@ import sqlite3
 import pytest
 
 from analysis.candidate_paths import _load_member_metrics
-from analysis.db import get_coverage_gaps, get_generation_attempts, get_mutants
+from analysis.db import get_attempt_artifacts, get_attempts, get_coverage_gaps, get_mutants
 from analysis.msr_checks import check_test_results
 from analysis.msr_frames import (
     load_code_metrics, load_entities, load_files, load_mutant_operators, load_mutants, load_raw_mutant_locations,
@@ -94,14 +94,49 @@ def test_a_result_without_a_method_is_unattributed(conn):
     assert next(r for r in rows if r["check"] == "test_results_unattributed")["numerator"] == 1
 
 
-def test_attempt_that_never_ended_is_left_out():
+ATTEMPTS_OF_VERSION_3 = """
+    CREATE TABLE generation_attempts (id, candidate_method_id, experiment_matrix_work_item_id, attempt_number, end_time,
+        patch_json, modified_file_path, modified_file_contents);
+    CREATE TABLE generated_test_executions (generation_attempt_id, baseline_test_run_id, test_run_id,
+        generated_test_code);
+    CREATE TABLE generation_steps (generation_attempt_id, step_order, prompt);
+    CREATE TABLE tool_attempts (id, experiment_run_id, matrix_work_item_id, candidate_method_id, attempt_number,
+        targeted_baseline_id, post_attempt_test_run_id);
+    INSERT INTO generation_attempts VALUES (1, 5, 7, 1, '2026-12-30 10:00', NULL, 'T.cs', 'class T'),
+        (2, 5, 7, 2, NULL, NULL, NULL, NULL);
+    INSERT INTO generated_test_executions VALUES (1, 20, 21, '[Fact]');
+    INSERT INTO generation_steps VALUES (1, 10, 'all of it'), (1, 1, 'first'), (1, 11, '');
+    INSERT INTO tool_attempts VALUES (1, 3, 8, 5, 1, 20, 22);
+"""
+ATTEMPTS_OF_VERSION_4 = """
+    CREATE TABLE attempts (id, kind, candidate_method_id, experiment_matrix_work_item_id, attempt_number, ended_at,
+        baseline_test_run_id, test_run_id, answer, modified_file_path, modified_file_contents);
+    CREATE TABLE attempt_steps (attempt_id, step_order, prompt);
+    INSERT INTO attempts VALUES
+        (1, 'Model', 5, 7, 1, '2026-12-30 10:00', 20, 21, '[Fact]', 'T.cs', 'class T'),
+        (2, 'Model', 5, 7, 2, NULL, NULL, NULL, NULL, NULL, NULL),
+        (3, 'Agent', 5, 8, 1, '2026-12-30 11:00', 20, 22, NULL, NULL, NULL);
+    INSERT INTO attempt_steps VALUES (1, 10, 'all of it'), (1, 1, 'first'), (3, 1, 'the task'), (3, 2, 'ls');
+"""
+
+
+@pytest.mark.parametrize("layout,agent", [(ATTEMPTS_OF_VERSION_3, 1), (ATTEMPTS_OF_VERSION_4, 3)])
+def test_attempts_of_both_layouts_read_the_same(layout, agent):
+    """The one that never ended is left out. Version 3 numbers the attempts of agents on their own."""
     connection = sqlite3.connect(":memory:")
-    connection.executescript("""
-        CREATE TABLE generation_attempts (id, end_time);
-        INSERT INTO generation_attempts VALUES (1, '2026-12-30 10:00:00'), (2, NULL);
+    connection.executescript(layout + """
+        CREATE TABLE candidate_methods (id, experiment_run_id);
+        INSERT INTO candidate_methods VALUES (5, 3);
+        CREATE TABLE test_runs (id, log_path);
+        INSERT INTO test_runs VALUES (21, 'model.log'), (22, 'agent.log');
     """)
 
-    assert get_generation_attempts(connection)["id"].tolist() == [1]
+    assert get_attempts(connection).values.tolist() == [
+        ["llm", 1, 5, 3, 7, 1, 20, 21], ["agentic", agent, 5, 3, 8, 1, 20, 22]]
+    artifacts = get_attempt_artifacts(connection)
+    assert artifacts.astype(object).where(artifacts.notna(), None).values.tolist() == [
+        ["llm", 1, "all of it", "[Fact]", "T.cs", "class T", "model.log"],
+        ["agentic", agent, None, None, None, None, "agent.log"]]
 
 
 MUTANT = "mutator_name, original_code, replacement"

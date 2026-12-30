@@ -138,8 +138,7 @@ The tool modifies the workspace directly. TestMap collects:
 - `patch.diff`
 - changed files
 - git status before and after
-- stdout/stderr paths
-- JSONL log path when available
+- the logs, and [what the agent did](reference/database.md#attempts) where its log says it
 - token usage when the tool exposes it
 
 Agent metadata paths such as `.testmap`, `.codex`, `.claude`, `.aider`, and `.gemini` are excluded

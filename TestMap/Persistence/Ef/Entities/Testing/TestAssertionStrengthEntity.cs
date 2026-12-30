@@ -5,14 +5,14 @@ using TestMap.Persistence.Ef.Entities.Experiment;
 namespace TestMap.Persistence.Ef.Entities.Testing;
 
 /// <summary>
-/// The assertions of one test. It belongs to the test's member, or to the run of a generated test: two
-/// attempts may give their tests the same name, and then share a member.
+/// The assertions of one test. It belongs to the test's member, or to a test of an attempt, which has no member
+/// when it didn't compile.
 /// </summary>
 public class TestAssertionStrengthEntity
 {
     public int Id { get; set; }
     public int? MemberId { get; set; }
-    public int? GeneratedTestExecutionId { get; set; }
+    public int? AttemptTestId { get; set; }
     public int AssertionCount { get; set; }
     [MaxLength(16)] public string AssertionStrength { get; set; } = string.Empty;
     public int ExistenceCount { get; set; }
@@ -30,5 +30,5 @@ public class TestAssertionStrengthEntity
     [MaxLength(64)] public string StrengthRules { get; set; } = string.Empty;
 
     public virtual MemberEntity? Member { get; set; }
-    public virtual GeneratedTestExecutionEntity? GeneratedTestExecution { get; set; }
+    public virtual AttemptTestEntity? AttemptTest { get; set; }
 }

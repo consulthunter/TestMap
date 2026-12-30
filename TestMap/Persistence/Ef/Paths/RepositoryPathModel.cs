@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using TestMap.Models.Code;
-using TestMap.Persistence.Ef.Entities.AgentTools;
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.Experiment;
@@ -27,12 +26,8 @@ public static class RepositoryPathModel
         (typeof(CandidateCohortMemberEntity), nameof(CandidateCohortMemberEntity.SourceFilePath)),
         // The files of a run. Those that lie outside the repository keep their full path.
         (typeof(TestRunEntity), nameof(TestRunEntity.LogPath)),
-        (typeof(GenerationAttemptEntity), nameof(GenerationAttemptEntity.ModifiedFilePath)),
-        (typeof(ToolAttemptEntity), nameof(ToolAttemptEntity.WorkspacePath)),
-        (typeof(ToolAttemptEntity), nameof(ToolAttemptEntity.ArtifactPath)),
-        (typeof(ToolAttemptEntity), nameof(ToolAttemptEntity.StdOutLogPath)),
-        (typeof(ToolAttemptEntity), nameof(ToolAttemptEntity.StdErrLogPath)),
-        (typeof(ToolAttemptEntity), nameof(ToolAttemptEntity.JsonlLogPath))
+        (typeof(AttemptEntity), nameof(AttemptEntity.ModifiedFilePath)),
+        (typeof(AttemptEntity), nameof(AttemptEntity.ArtifactPath))
     ];
 
     internal static void Apply(ModelBuilder modelBuilder, RepositoryPaths paths)

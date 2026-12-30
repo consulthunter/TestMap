@@ -410,9 +410,9 @@ Saved in: `test_runs.failure_analysis`, with the line that matched. Decided by: 
 5. `Unknown`: the stage is `unknown`.
 
 - A failed assertion is `Runtime` too. TestMap doesn't tell the two apart.
-- An agent's attempt has `tool_attempts.validation_outcome` in its place.
+- An agent's attempt has no failure kind: `status`, `compiled` and `passed` say how it ended.
 
-Saved in: `generation_attempts`: `failure_kind`, `failure_stage` and `failure_category`. Decided by: `GeneratedTestExecutionService.MapFailureKind`.
+Saved in: `attempts`: `failure_kind`, `failure_stage` and `failure_category`. Decided by: `GeneratedTestExecutionService.MapFailureKind`.
 
 ### build-check
 
@@ -427,7 +427,7 @@ Saved in: `generation_attempts`: `failure_kind`, `failure_stage` and `failure_ca
 - Agents have no such check. Their tests are always built.
 - `EnableRoslynValidation` in the config switches it off.
 
-Saved in: `generation_attempts`: `failure_stage` is `roslyn-pre-build`, with the category. Decided by: `RoslynPreBuildDecisionClassifier.Classify`.
+Saved in: `attempts`: `failure_stage` is `roslyn-pre-build`, with the category. Decided by: `RoslynPreBuildDecisionClassifier.Classify`.
 
 ### outcome
 
@@ -444,7 +444,7 @@ Saved in: `generation_attempts`: `failure_stage` is `roslyn-pre-build`, with the
 - All tests of the test project run, not only the new one.
 - An agent's attempt gets the same labels from `ToolPostAttemptMeasurementService.Classify`, with one difference in what passing means: there a skipped test is fine, and for a model's test it counts as not passed.
 
-Saved in: `generated_test_executions.test_classification`. For an agent `tool_attempts.observed_outcome`. Decided by: `OutcomeRules.Outcome`.
+Saved in: `attempts.outcome`. Decided by: `OutcomeRules.Outcome`.
 
 ### impact
 
@@ -457,7 +457,7 @@ Saved in: `generated_test_executions.test_classification`. For an agent `tool_at
 - The attempt is compared with the baseline of the same method.
 - These limits have a version of their own, which the result files call `measurement_policy_version`.
 
-Saved in: `coverage_delta` and `mutation_score_delta` of the attempt. Decided by: `EvaluationImpactPolicy.Evaluate`.
+Saved in: `attempts`: the scores before and after, whose difference is the change. Decided by: `EvaluationImpactPolicy.Evaluate`.
 
 ### acceptance
 

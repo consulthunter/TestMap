@@ -40,13 +40,13 @@ public class TestAssertionStrengthRepository
         await _context.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>Saves the assertions of a generated test together with the run of that test.</summary>
-    public async Task SaveForExecutionAsync(
-        int generatedTestExecutionId,
+    /// <summary>Saves the assertions of a test that a model wrote. It has them also when it didn't compile.</summary>
+    public async Task SaveForAttemptTestAsync(
+        int attemptTestId,
         TestAssertions assertions,
         CancellationToken cancellationToken = default)
     {
-        var entity = new TestAssertionStrengthEntity { GeneratedTestExecutionId = generatedTestExecutionId };
+        var entity = new TestAssertionStrengthEntity { AttemptTestId = attemptTestId };
         Fill(entity, assertions);
         _context.TestAssertionStrengths.Add(entity);
         await _context.SaveChangesAsync(cancellationToken);

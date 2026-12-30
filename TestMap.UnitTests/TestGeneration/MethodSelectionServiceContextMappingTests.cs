@@ -916,6 +916,7 @@ public sealed class MethodSelectionServiceContextMappingTests
             .Options;
         var db = new TestMapDbContext(options);
         await db.Database.EnsureCreatedAsync();
+        await TestDatabase.AddAttemptsAsync(db);
         db.ChangeTracker.Tracked += (_, args) =>
         {
             if (args.FromQuery) return;

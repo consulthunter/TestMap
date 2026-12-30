@@ -147,18 +147,39 @@ public sealed class ExperimentMatrixWorkItemRepositoryTests
         for (var start = 0; start < 2; start++)
         {
             await repo.UpdateStatusAsync(id, ExperimentMatrixWorkItemStatus.Running);
-            db.GenerationAttempts.Add(new GenerationAttemptEntity
-                { CandidateMethodId = methodId, ExperimentMatrixWorkItemId = id, AttemptNumber = 1 });
-            db.ToolAttempts.Add(new TestMap.Persistence.Ef.Entities.AgentTools.ToolAttemptEntity
-                { ExperimentRunId = runId, CandidateMethodId = methodId, MatrixWorkItemId = id, AttemptNumber = 1 });
+            db.Attempts.Add(new AttemptEntity
+            {
+                Kind = AttemptKind.Agent, CandidateMethodId = methodId, ExperimentMatrixWorkItemId = id,
+                AttemptNumber = 1
+            });
             await db.SaveChangesAsync();
         }
 
         await repo.UpdateStatusAsync(id, ExperimentMatrixWorkItemStatus.Completed);
 
-        Assert.Equal([null, id], await db.GenerationAttempts.OrderBy(x => x.Id)
+        Assert.Equal([null, id], await db.Attempts.OrderBy(x => x.Id)
             .Select(x => x.ExperimentMatrixWorkItemId).ToListAsync());
-        Assert.Equal([null, id], await db.ToolAttempts.OrderBy(x => x.Id).Select(x => x.MatrixWorkItemId).ToListAsync());
+    }
+
+    /// <summary>The settings can be others when an item starts again, and its attempts then run with those.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task StartAsync_SavesTheSettingsOfThisStart()
+    {
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var repo = new ExperimentMatrixWorkItemRepository(db);
+        var (runId, methodId) = await SeedGraphAsync(db);
+        var id = await repo.UpsertAsync(MakeItem(runId, methodId, stableKey: "key-start"));
+
+        await repo.StartAsync(id, "{\"Temperature\":0}");
+        await repo.StartAsync(id, "{\"Temperature\":1}");
+
+        db.ChangeTracker.Clear();
+        var entity = await db.ExperimentMatrixWorkItems.SingleAsync();
+        Assert.Equal("{\"Temperature\":1}", entity.EffectiveProfileJson);
+        Assert.Equal(ExperimentMatrixWorkItemStatus.Running, entity.Status);
     }
 
     // ─── Infrastructure ───────────────────────────────────────────────────────

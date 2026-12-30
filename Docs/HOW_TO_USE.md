@@ -226,12 +226,10 @@ Use the CSV for quick analysis:
 
 Use the SQLite database for detailed forensic analysis ([every table](reference/database.md)):
 
-- full generation attempts
-- patch JSON and repair patch JSON
-- modified file snapshots and hashes
-- tool stdout/stderr/JSONL log paths
-- linked generated test members
-- raw validation and diagnostic data
+- every attempt of a model or an agent, in one table, with its tests
+- each prompt and answer of a model, and what an agent did
+- the test file as a model's attempt left it
+- the folder with an agent's logs
 
 ## Finding Project Logs
 

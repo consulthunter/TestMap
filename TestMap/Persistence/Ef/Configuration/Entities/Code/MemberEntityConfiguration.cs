@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Models.Code;
 using TestMap.Persistence.Ef.Entities.Code;
+using TestMap.Persistence.Ef.Entities.Experiment;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.Code;
 
@@ -58,6 +59,7 @@ public class MemberEntityConfiguration : IEntityTypeConfiguration<MemberEntity>
         builder.Property(x => x.Signature).HasColumnName("signature").HasDefaultValue(string.Empty).IsRequired();
         builder.Property(x => x.OriginKind).HasColumnName("origin_kind").HasDefaultValue(MemberOrigin.Baseline).IsRequired();
         builder.Property(x => x.OriginAttemptId).HasColumnName("origin_attempt_id");
+        builder.Needs<AttemptEntity>(nameof(MemberEntity.OriginAttemptId));
         builder.HasIndex(x => new { x.ObjectEntityId, x.Signature, x.OriginKind, x.OriginAttemptId }).IsUnique();
         builder.HasIndex(x => x.Name);
         builder.BelongsTo<ObjectEntity>(nameof(MemberEntity.ObjectEntityId));

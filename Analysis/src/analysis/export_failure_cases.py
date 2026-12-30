@@ -7,7 +7,7 @@ Outputs:
     case.md
     source_member.cs
     existing_test.cs      (if available)
-    patch.diff            (agentic: copied; LLM: constructed from patch_json)
+    patch.diff            (agentic: copied; LLM: constructed from the answer)
     prompt.md             (agentic only)
     {tool}.events.jsonl   (agentic only)
     {tool}.stderr.log     (agentic only)
@@ -263,20 +263,17 @@ def build_failure_cases(
     # Pre-load DB artifacts.
     # Keys are (db_key, id) to avoid collisions when member IDs repeat across repos.
     # db_key is "<owner>/<repo>/<commit>" from the Output/<owner>/<repo>/<commit>/analysis.db layout.
-    llm_artifacts: dict[tuple, dict] = {}   # (db_key, attempt_id)
+    artifacts: dict[tuple, dict] = {}       # (db_key, lane, attempt_id)
     source_members: dict[tuple, dict] = {}  # (db_key, member_id)
     existing_tests: dict[tuple, dict] = {}  # (db_key, source_member_id)
-    tool_post_logs: dict[tuple, str] = {}   # (db_key, tool_attempt_id) -> post-attempt log_path
     db_dirs: dict[str, Path] = {}           # db_key -> folder holding analysis.db
 
     if db_paths:
         from analysis.db import (
             connect,
             get_existing_tests_by_source_member,
-            get_llm_attempt_artifacts,
-            get_llm_final_prompts,
+            get_attempt_artifacts,
             get_members_with_source,
-            get_tool_attempt_post_logs,
         )
         from analysis.files import find_databases
 
@@ -285,21 +282,8 @@ def build_failure_cases(
             db_dirs[db_key] = Path(db_path).parent
             try:
                 with connect(db_path) as conn:
-                    for _, r in get_tool_attempt_post_logs(conn).iterrows():
-                        taid = r.get("tool_attempt_id")
-                        if taid is not None and pd.notna(taid):
-                            tool_post_logs[(db_key, int(taid))] = _str(r.get("log_path", ""))
-                    prompts = {
-                        int(r["attempt_id"]): r["prompt"]
-                        for _, r in get_llm_final_prompts(conn).iterrows()
-                        if pd.notna(r.get("attempt_id"))
-                    }
-                    for _, r in get_llm_attempt_artifacts(conn).iterrows():
-                        aid = r.get("attempt_id")
-                        if aid is not None and pd.notna(aid):
-                            row_dict = r.to_dict()
-                            row_dict["_prompt"] = prompts.get(int(aid), "")
-                            llm_artifacts[(db_key, int(aid))] = row_dict
+                    for _, r in get_attempt_artifacts(conn).iterrows():
+                        artifacts[(db_key, r["lane"], int(r["attempt_id"]))] = r.to_dict()
 
                     for _, r in get_members_with_source(conn).iterrows():
                         mid = r.get("id")
@@ -357,16 +341,16 @@ def build_failure_cases(
             row["_artifact_dir"]          = str(artifact_dir) if artifact_dir else ""
             row["_tool_id_lower"]         = tool_id
             taid = row.get("tool_attempt_id")
-            row["_post_attempt_log_path"] = (
-                _relocate_log(_relocate(tool_post_logs.get((db_key, int(float(taid))), ""), commit_dir), logs)
-                if taid is not None and pd.notna(taid) else "")
+            db_row = (artifacts.get((db_key, lane, int(float(taid)))) or {}
+                      if taid is not None and pd.notna(taid) else {})
+            row["_post_attempt_log_path"] = _relocate_log(_relocate(db_row.get("log_path"), commit_dir), logs)
 
         else:  # LLM lane
             attempt_id = row.get("generation_attempt_id") or row.get("attempt_id")
-            db_row = llm_artifacts.get((db_key, int(attempt_id))) if pd.notna(attempt_id) else None
+            db_row = artifacts.get((db_key, lane, int(attempt_id))) if pd.notna(attempt_id) else None
 
             row["prompt_excerpt"]         = ""
-            row["generated_code_excerpt"] = _truncate(db_row, "generated_test_code", 2000) if db_row else ""
+            row["generated_code_excerpt"] = _truncate(db_row, "answer", 2000) if db_row else ""
             row["response_excerpt"]       = _truncate(db_row, "modified_file_contents", 2000) if db_row else ""
             row["modified_file_path"]     = _str(db_row.get("modified_file_path") if db_row else "")
             row["diagnostics_excerpt"]    = ""
@@ -439,13 +423,13 @@ def write_case_dir(case: pd.Series, cases_root: Path) -> Path:
     else:  # LLM
         db_row: dict = case.get("_db_row") or {}
 
-        prompt = _str(db_row.get("_prompt", ""))
+        prompt = _str(db_row.get("prompt"))
         if prompt:
             (case_dir / "prompt.md").write_text(prompt, encoding="utf-8")
 
-        patch_json = _str(db_row.get("patch_json", ""))
-        if patch_json:
-            (case_dir / "generated_test.json").write_text(patch_json, encoding="utf-8")
+        answer = _str(db_row.get("answer"))
+        if answer:
+            (case_dir / "generated_test.json").write_text(answer, encoding="utf-8")
 
         # Full file contents — untruncated
         modified_contents = _str(db_row.get("modified_file_contents", ""))

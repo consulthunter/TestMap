@@ -20,7 +20,7 @@ public static class EvaluationImpactPolicy
             "The attempt is compared with the baseline of the same method.",
             "These limits have a version of their own, which the result files call `measurement_policy_version`."
         ],
-        Recorded = "`coverage_delta` and `mutation_score_delta` of the attempt")]
+        Recorded = "`attempts`: the scores before and after, whose difference is the change")]
     public static EvaluationImpactDecision Evaluate(
         bool validatedSuccess,
         double? coverageDelta,

@@ -71,7 +71,11 @@ public sealed class DockerToolRunner : IAgentToolRunner
             });
 
         Directory.CreateDirectory(request.ArtifactPath);
-        return Task.FromResult(new ToolRunPreparationResult { Success = true });
+        return Task.FromResult(new ToolRunPreparationResult
+        {
+            Success = true,
+            ImageName = _runtimeConfig.Docker.Images.AgentTools.GetValueOrDefault(request.ToolConfig.Family)
+        });
     }
 
     public Task<ToolRunResult> RunAsync(

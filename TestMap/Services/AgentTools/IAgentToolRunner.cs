@@ -28,6 +28,7 @@ public sealed class ToolRunPreparationResult
 {
     public bool Success { get; init; }
     public string? ErrorMessage { get; init; }
+    public string? ImageName { get; init; }
 }
 
 public sealed class ToolRunResult

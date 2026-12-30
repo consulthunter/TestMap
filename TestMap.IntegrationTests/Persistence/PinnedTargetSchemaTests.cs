@@ -18,9 +18,7 @@ public sealed class PinnedTargetSchemaTests
             var options = new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite($"Data Source={path}").Options;
             await using var db = new TestMapDbContext(options);
             await db.Database.MigrateAsync();
-            Assert.Contains("base_commit", await ColumnsAsync(db, "generation_attempts"));
-            Assert.Contains("workspace_integrity_status", await ColumnsAsync(db, "generation_attempts"));
-            Assert.Contains("workspace_integrity_status", await ColumnsAsync(db, "tool_attempts"));
+            Assert.Contains("workspace_integrity_status", await ColumnsAsync(db, "attempts"));
             foreach (var column in new[] { "target_manifest_sha256", "workspace_integrity_status" })
                 Assert.Contains(column, await ColumnsAsync(db, "experiment_runs"));
             // A database holds one target, so what names it is saved once.

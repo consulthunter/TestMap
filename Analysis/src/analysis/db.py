@@ -43,13 +43,49 @@ def _has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
     return any(r[1] == column for r in rows)
 
 
-def ended_attempts(conn: sqlite3.Connection) -> str:
-    """Return the ``WHERE`` that leaves out an attempt ``ga`` that never ended.
+def _attempts(conn: sqlite3.Connection) -> str:
+    """The attempts of models and agents, as a query to select from.
 
-    Its row is there from the start, because what its test adds is saved under its id. One that
-    stopped halfway, such as by a crash, has no end and no result, and its item starts again.
+    ``lane`` is ``llm`` or ``agentic``. Since version 4 both are in ``attempts``. A version 3 database has a table for
+    each, so their ids repeat: name an attempt by its lane and id. An attempt that never ended is left out, such as after
+    a crash. It has no result, and its item starts again.
     """
-    return " WHERE ga.end_time IS NOT NULL" if _has_column(conn, "generation_attempts", "end_time") else ""
+    if _has_table(conn, "attempts"):
+        return """(
+            SELECT CASE a.kind WHEN 'Model' THEN 'llm' ELSE 'agentic' END AS lane, a.id, a.candidate_method_id,
+                   cm.experiment_run_id, a.experiment_matrix_work_item_id AS work_item_id, a.attempt_number,
+                   a.baseline_test_run_id, a.test_run_id, a.answer, a.modified_file_path, a.modified_file_contents
+            FROM attempts a
+            JOIN candidate_methods cm ON cm.id = a.candidate_method_id
+            WHERE a.ended_at IS NOT NULL
+        )"""
+
+    def column(table: str, name: str) -> str:
+        return f"{table}.{name}" if _has_column(conn, table, name) else "NULL"
+
+    ended = "WHERE generation_attempts.end_time IS NOT NULL" if _has_column(
+        conn, "generation_attempts", "end_time") else ""
+    return f"""(
+        SELECT 'llm' AS lane, generation_attempts.id, generation_attempts.candidate_method_id,
+               cm.experiment_run_id, generation_attempts.experiment_matrix_work_item_id AS work_item_id,
+               generation_attempts.attempt_number,
+               {column("generated_test_executions", "baseline_test_run_id")} AS baseline_test_run_id,
+               {column("generated_test_executions", "test_run_id")} AS test_run_id,
+               {column("generated_test_executions", "generated_test_code")} AS answer,
+               {column("generation_attempts", "modified_file_path")} AS modified_file_path,
+               {column("generation_attempts", "modified_file_contents")} AS modified_file_contents
+        FROM generation_attempts
+        JOIN candidate_methods cm ON cm.id = generation_attempts.candidate_method_id
+        LEFT JOIN generated_test_executions
+            ON generated_test_executions.generation_attempt_id = generation_attempts.id
+        {ended}
+
+        UNION ALL
+
+        SELECT 'agentic', id, candidate_method_id, experiment_run_id, matrix_work_item_id, attempt_number,
+               targeted_baseline_id, post_attempt_test_run_id, NULL, NULL, NULL
+        FROM tool_attempts
+    )"""
 
 
 def project_join(conn: sqlite3.Connection, table: str, alias: str) -> str:
@@ -115,14 +151,13 @@ def _optional_table(conn: sqlite3.Connection, table: str) -> pd.DataFrame:
 # Raw table reads
 # ---------------------------------------------------------------------------
 
-def get_generation_attempts(conn: sqlite3.Connection) -> pd.DataFrame:
-    """Return the attempts of models that ended."""
-    return _query(conn, f"SELECT * FROM generation_attempts ga{ended_attempts(conn)}")
-
-
-def get_tool_attempts(conn: sqlite3.Connection) -> pd.DataFrame:
-    """Return all rows from tool_attempts."""
-    return _query(conn, "SELECT * FROM tool_attempts")
+def get_attempts(conn: sqlite3.Connection) -> pd.DataFrame:
+    """Return the attempts of models and agents, one row for each, with the runs that measured before and after it."""
+    return _query(conn, f"""
+        SELECT lane, id, candidate_method_id, experiment_run_id, work_item_id, attempt_number,
+               baseline_test_run_id, test_run_id
+        FROM {_attempts(conn)}
+    """)
 
 
 def get_candidates(conn: sqlite3.Connection) -> pd.DataFrame:
@@ -200,18 +235,17 @@ def get_coverage_gaps(conn: sqlite3.Connection) -> pd.DataFrame:
 
 
 def get_changed_members(conn: sqlite3.Connection) -> pd.DataFrame:
-    """The repository's methods that an attempt changed, and the row of the attempt's version.
-
-    ``origin_kind`` is ``LlmAttempt`` or ``ToolAttempt``, and ``origin_attempt_id`` the row of that lane's table.
-    """
-    columns = ["member_id", "changed_member_id", "origin_kind", "origin_attempt_id"]
+    """The repository's methods that an attempt changed, and the row of the attempt's version."""
+    columns = ["member_id", "changed_member_id", "lane", "attempt_id"]
     if not (_has_column(conn, "members", "origin_attempt_id") and _has_column(conn, "members", "signature")):
         return pd.DataFrame(columns=columns)
     return _query(conn, """
-        SELECT o.id AS member_id, c.id AS changed_member_id, c.origin_kind, c.origin_attempt_id
+        SELECT o.id AS member_id, c.id AS changed_member_id,
+               CASE c.origin_kind WHEN 'LlmAttempt' THEN 'llm' ELSE 'agentic' END AS lane,
+               c.origin_attempt_id AS attempt_id
         FROM members c
         JOIN members o ON o.object_id = c.object_id AND o.signature = c.signature AND o.origin_kind = 'Baseline'
-        WHERE c.origin_kind <> 'Baseline'
+        WHERE c.origin_kind <> 'Baseline' AND c.origin_attempt_id IS NOT NULL
     """)
 
 
@@ -258,37 +292,19 @@ def get_canonical_attempt_identities(conn: sqlite3.Connection) -> pd.DataFrame:
     of_run = project_join(conn, "experiment_runs", "er")
     rows = _query(conn, f"""
         SELECT
-            'llm' AS lane,
-            ga.id AS local_attempt_id,
+            a.lane,
+            a.id AS local_attempt_id,
             p.owner,
             p.repo_name,
             er.experiment_series_id,
             er.run_uid,
             {commit} AS resolved_commit,
             w.stable_key,
-            ga.attempt_number
-        FROM generation_attempts ga
-        JOIN candidate_methods cm ON cm.id = ga.candidate_method_id
-        JOIN experiment_runs er ON er.id = cm.experiment_run_id
+            a.attempt_number
+        FROM {_attempts(conn)} a
+        JOIN experiment_runs er ON er.id = a.experiment_run_id
         JOIN projects p ON {of_run}
-        JOIN experiment_matrix_work_items w ON w.id = ga.experiment_matrix_work_item_id
-
-        UNION ALL
-
-        SELECT
-            'agentic' AS lane,
-            ta.id AS local_attempt_id,
-            p.owner,
-            p.repo_name,
-            er.experiment_series_id,
-            er.run_uid,
-            {commit} AS resolved_commit,
-            w.stable_key,
-            ta.attempt_number
-        FROM tool_attempts ta
-        JOIN experiment_runs er ON er.id = ta.experiment_run_id
-        JOIN projects p ON {of_run}
-        JOIN experiment_matrix_work_items w ON w.id = ta.matrix_work_item_id
+        JOIN experiment_matrix_work_items w ON w.id = a.work_item_id
     """)
     if rows.empty:
         rows["attempt_id"] = pd.Series(dtype=str)
@@ -313,121 +329,27 @@ def get_canonical_attempt_identities(conn: sqlite3.Connection) -> pd.DataFrame:
     return rows
 
 
-def get_tool_attempt_post_logs(conn: sqlite3.Connection) -> pd.DataFrame:
-    """Map each tool attempt to its post-attempt (integration) test-run log path."""
-    return _query(conn, """
-        SELECT ta.id AS tool_attempt_id, tr.log_path
-        FROM tool_attempts ta
-        LEFT JOIN test_runs tr ON tr.id = ta.post_attempt_test_run_id
-    """)
-
-
-def get_generated_test_executions(conn: sqlite3.Connection) -> pd.DataFrame:
-    return _query(conn, "SELECT * FROM generated_test_executions")
-
-
-def get_shared_baseline_bundle(
-    conn: sqlite3.Connection,
-) -> tuple[pd.DataFrame, pd.DataFrame, bool]:
-    """Baseline ids each lane compared against, per candidate method.
-
-    Returns LLM-lane rows (candidate_method_id, baseline_test_run_id), tool-lane rows
-    (candidate_method_id, targeted_baseline_id), and whether the database comes from a
-    producer that measures one shared baseline per candidate (``candidate_baselines``).
-    """
-    llm = _query(
-        conn,
-        """
-        SELECT ga.candidate_method_id, gte.baseline_test_run_id
-        FROM generated_test_executions gte
-        JOIN generation_attempts ga ON ga.id = gte.generation_attempt_id
-        """,
-    )
-    tool = _query(conn, "SELECT candidate_method_id, targeted_baseline_id FROM tool_attempts")
-    return llm, tool, _has_table(conn, "candidate_baselines")
+def get_shared_baseline_bundle(conn: sqlite3.Connection) -> tuple[pd.DataFrame, bool]:
+    """The attempts with the baseline they were compared with, and whether the database comes from a producer that
+    measures one shared baseline per candidate (``candidate_baselines``)."""
+    return get_attempts(conn), _has_table(conn, "candidate_baselines")
 
 
 def get_tool_attempt_generated_tests(conn: sqlite3.Connection) -> pd.DataFrame:
+    """The tests that an agent added or changed. A model's are in the result files."""
+    if _has_table(conn, "attempt_tests"):
+        return _query(conn, """
+            SELECT t.id, t.attempt_id AS tool_attempt_id, t.member_id, t.source_test_mapping_id AS mapping_id
+            FROM attempt_tests t
+            JOIN attempts a ON a.id = t.attempt_id
+            WHERE a.kind = 'Agent'
+        """)
     return _query(conn, "SELECT * FROM tool_attempt_generated_tests")
 
 
 # ---------------------------------------------------------------------------
 # Joined datasets
 # ---------------------------------------------------------------------------
-
-def build_llm_attempt_rows(conn: sqlite3.Connection) -> pd.DataFrame:
-    """Return one row per LLM generation attempt enriched with candidate and repo metadata."""
-    sql = f"""
-        SELECT
-            ga.*,
-            cm.source_member_id,
-            p.directory_path AS project_path,
-            ga.objective,
-            p.owner AS repo_owner,
-            p.repo_name,
-            p.web_url AS repo_url,
-            p.last_analyzed_commit AS commit_hash
-        FROM generation_attempts ga
-        LEFT JOIN candidate_methods cm ON cm.id = ga.candidate_method_id
-        LEFT JOIN candidate_inventory ci ON ci.id = cm.candidate_inventory_id
-        LEFT JOIN projects p ON {project_join(conn, "candidate_inventory", "ci")}
-    {ended_attempts(conn)}
-    """
-    return _query(conn, sql)
-
-
-def build_tool_attempt_rows(conn: sqlite3.Connection) -> pd.DataFrame:
-    """Return one row per agentic tool attempt enriched with candidate and repo metadata."""
-    sql = f"""
-        SELECT
-            ta.*,
-            cm.source_member_id,
-            p.directory_path AS project_path,
-            w.objective,
-            p.owner AS repo_owner,
-            p.repo_name,
-            p.web_url AS repo_url,
-            p.last_analyzed_commit AS commit_hash
-        FROM tool_attempts ta
-        LEFT JOIN candidate_methods cm ON cm.id = ta.candidate_method_id
-        LEFT JOIN experiment_matrix_work_items w ON w.id = ta.matrix_work_item_id
-        LEFT JOIN candidate_inventory ci ON ci.id = cm.candidate_inventory_id
-        LEFT JOIN projects p ON {project_join(conn, "candidate_inventory", "ci")}
-    """
-    return _query(conn, sql)
-
-
-def build_coverage_delta_rows(conn: sqlite3.Connection) -> pd.DataFrame:
-    """Return coverage before/after per attempt where available."""
-    sql = f"""
-        SELECT
-            ga.id AS attempt_id,
-            'llm' AS lane,
-            gte.final_coverage - gte.coverage_delta AS coverage_before,
-            gte.final_coverage AS coverage_after,
-            gte.coverage_delta
-        FROM generation_attempts ga
-        LEFT JOIN generated_test_executions gte ON gte.generation_attempt_id = ga.id
-    {ended_attempts(conn)}
-    """
-    return _query(conn, sql)
-
-
-def build_mutation_delta_rows(conn: sqlite3.Connection) -> pd.DataFrame:
-    """Return mutation score before/after per attempt where available."""
-    sql = f"""
-        SELECT
-            ga.id AS attempt_id,
-            'llm' AS lane,
-            gte.baseline_mutation_score AS mutation_score_before,
-            gte.mutation_score_after,
-            gte.mutation_score_delta
-        FROM generation_attempts ga
-        LEFT JOIN generated_test_executions gte ON gte.generation_attempt_id = ga.id
-    {ended_attempts(conn)}
-    """
-    return _query(conn, sql)
-
 
 def get_members_with_source(conn: sqlite3.Connection) -> pd.DataFrame:
     """Return member id, name, containing class full_string, and file path."""
@@ -464,65 +386,24 @@ def get_existing_tests_by_source_member(conn: sqlite3.Connection) -> pd.DataFram
     return _query(conn, sql)
 
 
-def get_llm_final_prompts(conn: sqlite3.Connection) -> pd.DataFrame:
-    """Return the FinalTest step prompt for each generation attempt.
+def get_attempt_artifacts(conn: sqlite3.Connection) -> pd.DataFrame:
+    """Return what an attempt left behind, for the failure cases.
 
-    The FinalTest prompt contains the full chained conversation history and is
-    the most complete record of what was sent to the LLM.  Falls back to the
-    highest-order step with a non-null prompt when FinalTest is absent.
+    ``prompt`` is the one of a model's last step, which has the whole conversation. An agent's is in its artifact folder.
+
+    Returns columns: lane, attempt_id, prompt, answer, modified_file_path, modified_file_contents, log_path
     """
-    sql = """
-        SELECT
-            gs.generation_attempt_id AS attempt_id,
-            gs.prompt
-        FROM generation_steps gs
-        INNER JOIN (
-            SELECT
-                generation_attempt_id,
-                MAX(step_order) AS max_order
-            FROM generation_steps
-            WHERE prompt IS NOT NULL AND length(prompt) > 0
-            GROUP BY generation_attempt_id
-        ) last ON last.generation_attempt_id = gs.generation_attempt_id
-               AND last.max_order = gs.step_order
-        WHERE gs.prompt IS NOT NULL AND length(gs.prompt) > 0
-    """
-    return _query(conn, sql)
-
-
-def get_llm_attempt_artifacts(conn: sqlite3.Connection) -> pd.DataFrame:
-    """Fetch artifact content for LLM failure case enrichment.
-
-    Joins generation_attempts → generated_test_executions → test_runs.
-    The test_run FK on generated_test_executions is new; this function detects
-    its presence at runtime and falls back to NULL log_path when absent.
-
-    Returns columns: attempt_id, modified_file_contents, modified_file_path,
-                     generated_test_code, log_path
-    """
-    if _has_column(conn, "generated_test_executions", "test_run_id"):
-        sql = """
-            SELECT
-                ga.id                  AS attempt_id,
-                ga.patch_json,
-                ga.modified_file_contents,
-                ga.modified_file_path,
-                gte.generated_test_code,
-                tr.log_path
-            FROM generation_attempts ga
-            LEFT JOIN generated_test_executions gte ON gte.generation_attempt_id = ga.id
-            LEFT JOIN test_runs tr ON tr.id = gte.test_run_id
-        """
-    else:
-        sql = """
-            SELECT
-                ga.id                  AS attempt_id,
-                ga.patch_json,
-                ga.modified_file_contents,
-                ga.modified_file_path,
-                gte.generated_test_code,
-                NULL AS log_path
-            FROM generation_attempts ga
-            LEFT JOIN generated_test_executions gte ON gte.generation_attempt_id = ga.id
-        """
-    return _query(conn, sql)
+    steps, attempt = (("attempt_steps", "attempt_id") if _has_table(conn, "attempt_steps")
+                      else ("generation_steps", "generation_attempt_id"))
+    return _query(conn, f"""
+        SELECT a.lane, a.id AS attempt_id, s.prompt, a.answer, a.modified_file_path, a.modified_file_contents,
+               tr.log_path
+        FROM {_attempts(conn)} a
+        LEFT JOIN (
+            SELECT {attempt} AS attempt_id, prompt, MAX(step_order)
+            FROM {steps}
+            WHERE length(prompt) > 0
+            GROUP BY {attempt}
+        ) s ON s.attempt_id = a.id AND a.lane = 'llm'
+        LEFT JOIN test_runs tr ON tr.id = a.test_run_id
+    """)

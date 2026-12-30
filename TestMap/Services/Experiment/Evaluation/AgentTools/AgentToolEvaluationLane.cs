@@ -28,20 +28,17 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
     private readonly ProjectContext? _projectContext;
     private readonly TestMapConfig? _config;
     private readonly TaskCardWriter? _taskCardWriter;
-    private readonly string? _verifiedBaseCommit;
 
     public AgentToolEvaluationLane(
         IAgentToolRunner runner,
         IAgentToolEnvironmentResolver envResolver,
         ToolAttemptRepository attemptRepo,
-        IReadOnlyList<ExperimentToolConfig> tools,
-        string verifiedBaseCommit)
+        IReadOnlyList<ExperimentToolConfig> tools)
     {
         _runner = runner;
         _envResolver = envResolver;
         _attemptRepo = attemptRepo;
         _tools = tools;
-        _verifiedBaseCommit = verifiedBaseCommit;
     }
 
     public AgentToolEvaluationLane(
@@ -56,10 +53,10 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
             runner,
             envResolver,
             attemptRepo,
-            tools,
-            projectContext.VerifiedBaseCommit
-            ?? throw new InvalidOperationException("Agent tool lanes require a verified pinned base commit."))
+            tools)
     {
+        if (projectContext.VerifiedBaseCommit == null)
+            throw new InvalidOperationException("Agent tool lanes require a verified pinned base commit.");
         _projectContext = projectContext;
         _config = config;
         _taskCardWriter = taskCardWriter;
@@ -99,32 +96,17 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
             AttemptNumber = context.AttemptNumber,
             TargetedBaselineId = context.TargetedBaselineId,
             ToolId = tool.Id,
-            ImageKey = tool.Family,
             RunStatus = ToolRunStatus.Planned,
             StartedAt = DateTime.UtcNow,
             TimeoutSeconds = tool.TimeoutMinutes * 60,
-            Model = environment.PersistableMetadata.TryGetValue("model", out var model) ? model : tool.Model ?? string.Empty,
             UsageStatus = TokenUsageVocabulary.Missing,
             UsagePolicyVersion = TokenUsageVocabulary.PolicyV1
         };
-        attempt.BaseCommit = _verifiedBaseCommit!;
         attempt.WorkspaceIntegrityStatus = "VerifiedClean";
 
         attempt.Id = await _attemptRepo.InsertAsync(attempt, cancellationToken);
         attempt.WorkspacePath = ResolveWorkspacePath();
         attempt.ArtifactPath = ResolveArtifactPath(attempt);
-        var logEnvironment = new Dictionary<string, string>(
-            environment.NormalizedVars,
-            StringComparer.OrdinalIgnoreCase);
-        foreach (var item in tool.Environment)
-            logEnvironment[item.Key] = item.Value;
-        var logPaths = AgentToolLogPathResolver.Resolve(
-            attempt.ArtifactPath,
-            tool.Family,
-            logEnvironment);
-        attempt.StdOutLogPath = logPaths.StdOutLogPath;
-        attempt.StdErrLogPath = logPaths.StdErrLogPath;
-        attempt.JsonlLogPath = logPaths.JsonlLogPath;
         var taskCardContent = CreateTaskCardContent(context, attempt.WorkspacePath);
 
         if (_taskCardWriter != null && !string.IsNullOrWhiteSpace(attempt.WorkspacePath))
@@ -149,6 +131,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
             var preparation = await _runner.PrepareAsync(request, cancellationToken);
             if (!preparation.Success)
                 throw new InvalidOperationException(preparation.ErrorMessage);
+            attempt.ImageName = preparation.ImageName ?? string.Empty;
 
             var result = await _runner.RunAsync(request, cancellationToken);
 
@@ -157,9 +140,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
             attempt.ToolVersion = result.ToolVersion ?? string.Empty;
             attempt.CompletedAt = DateTime.UtcNow;
             attempt.EstimatedPromptTokens = EstimatePromptTokens(taskCardContent.Prompt);
-            var observedModel = ExtractObservedModel(attempt.ArtifactPath, tool.Family);
-            if (!string.IsNullOrWhiteSpace(observedModel))
-                attempt.Model = observedModel;
+            attempt.ReportedModel = ExtractObservedModel(attempt.ArtifactPath, tool.Family) ?? string.Empty;
             var usage = ExtractUsage(attempt.ArtifactPath, tool.Family);
             if (usage != null)
             {
@@ -223,6 +204,11 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
             attempt.CompletedAt = DateTime.UtcNow;
             await _attemptRepo.UpdateAsync(attempt, cancellationToken);
             return new ExperimentEvaluationAttemptResult { Success = false, ErrorMessage = ex.Message, ToolAttempt = attempt };
+        }
+        finally
+        {
+            await _attemptRepo.AddStepsAsync(
+                attempt.Id, AgentLogSteps.Read(attempt.ArtifactPath, tool.Family), cancellationToken);
         }
     }
 
@@ -750,7 +736,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
     /// Reads the model the tool actually served from its telemetry, so an attempt records what ran
     /// rather than what was requested. Copilot can substitute a model without failing the run
     /// (quota fallback, retired id), and a configured value alone would misattribute those attempts.
-    /// Returns null when the tool emits no model telemetry, leaving the configured model in place.
+    /// Returns null when the tool emits no model telemetry, and then only the configured model is known.
     /// </summary>
     internal static string? ExtractObservedModel(string artifactPath, string toolFamily)
     {
@@ -819,7 +805,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
 
     private static string Truncate(string value)
     {
-        // ToolAttempt.Model is a 200 character column.
+        // ToolAttempt.ReportedModel is a 200 character column.
         return value.Length <= 200 ? value : value[..200];
     }
 

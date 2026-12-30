@@ -19,6 +19,9 @@ public class ExperimentMatrixWorkItemEntity
     [MaxLength(100)] public string BudgetMode { get; set; } = string.Empty;
     [MaxLength(200)] public string AblationVariantId { get; set; } = string.Empty;
     public string StepConfigJson { get; set; } = string.Empty;
+
+    /// <summary>All settings that a model's attempts of this item run with. Null for an agent.</summary>
+    public string? EffectiveProfileJson { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? StartedAt { get; set; }
     public DateTime? LastHeartbeatAt { get; set; }
@@ -27,6 +30,4 @@ public class ExperimentMatrixWorkItemEntity
 
     public virtual ExperimentRunEntity? ExperimentRun { get; set; }
     public virtual CandidateMethodEntity? CandidateMethod { get; set; }
-    public virtual ICollection<GenerationAttemptEntity> GenerationAttempts { get; set; } =
-        new List<GenerationAttemptEntity>();
 }
