@@ -9,6 +9,7 @@ public class StrykerMutant
     public string status { get; set; } = string.Empty;
     public string statusReason { get; set; } = string.Empty;
     public bool @static { get; set; }
-    public List<string> coveredBy { get; set; } = new();
+    /// <summary>The ids of the tests that ran the mutant. Null when Stryker doesn't know them.</summary>
+    public List<string>? coveredBy { get; set; }
     public List<string> killedBy { get; set; } = new();
 }

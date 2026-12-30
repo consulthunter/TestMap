@@ -15,6 +15,7 @@ public sealed class BuildTestResultCollector
     private readonly CollectTestResultsService _collectTestResultsService;
     private readonly MapCoverageService _mapCoverageService;
     private readonly MapMutationService _mapMutationService;
+    private readonly TestLinkCheckService _testLinkCheckService;
     private readonly FoundTestsCheck _foundTestsCheck;
 
     public BuildTestResultCollector(
@@ -24,6 +25,7 @@ public sealed class BuildTestResultCollector
         CollectTestResultsService collectTestResultsService,
         MapCoverageService mapCoverageService,
         MapMutationService mapMutationService,
+        TestLinkCheckService testLinkCheckService,
         FoundTestsCheck foundTestsCheck)
     {
         _context = context;
@@ -32,6 +34,7 @@ public sealed class BuildTestResultCollector
         _collectTestResultsService = collectTestResultsService;
         _mapCoverageService = mapCoverageService;
         _mapMutationService = mapMutationService;
+        _testLinkCheckService = testLinkCheckService;
         _foundTestsCheck = foundTestsCheck;
     }
 
@@ -118,6 +121,11 @@ public sealed class BuildTestResultCollector
     {
         foreach (var mutationReport in mutationReports)
             await _mapMutationService.MapAsync(mutationReport, testRunId, scope);
+
+        // Only the baseline of the whole repository. One for a single method is measured in the middle of an experiment,
+        // and a resumed experiment has to choose the same examples again.
+        if (scope is null or { ReportRole: Models.Testing.TestReportRole.RepositoryBaseline })
+            await _testLinkCheckService.SaveAsync(mutationReports);
     }
 
     /// <summary>Compares the tests that were found in the code with the ones that gave a result.</summary>

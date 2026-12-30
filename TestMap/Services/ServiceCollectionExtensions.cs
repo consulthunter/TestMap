@@ -102,6 +102,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CollectTestsResultWriter>();
         services.AddScoped<MapCoverageService>();
         services.AddScoped<MapMutationService>();
+        services.AddScoped<TestLinkCheckService>();
         services.AddAgentToolServices();
 
         return services;

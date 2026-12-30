@@ -5,6 +5,8 @@ namespace TestMap.Models.MutationTesting;
 public class StrykerMutationResults
 {
     public Dictionary<string, StrykerFileResult> files { get; set; } = new();
+    /// <summary>Null in reports of older versions of Stryker.</summary>
+    public Dictionary<string, StrykerTestFile>? testFiles { get; set; }
     public string projectRoot { get; set; } = string.Empty;
     public string schemaVersion { get; set; } = string.Empty;
 
