@@ -30,9 +30,9 @@ every row in them belongs to that project.
 | `files` | a source file | choosing methods, prompts, code metrics |
 | `objects` | a class or another type in one file. A partial type has one for each file that declares it. `signature` is the compiler's id, with the outer types and the number of type parameters: ``T:Shop.Order.Line`1`` | choosing methods, prompts, code metrics |
 | `members` | a method, property or field, in the version an attempt left it in. `signature` is the compiler's id, and names the same method in the database of another run too. For a test: its framework and how it was found ([rules](rules.md#test)) | choosing methods, prompts, results |
-| `invocations` | a call in a method | choosing methods, prompts, `Analysis/` |
+| `invocations` | a call in a method, and a method that it reaches. `link_kind` is `Possible` when it can also reach another | choosing methods, prompts, `Analysis/` |
 | `code_metrics` | the code metrics of a method or type | results, `Analysis/` |
-| `source_test_mappings` | a test and a method that it reaches | choosing methods, prompts, `Analysis/` |
+| `source_test_mappings` | a test and a method that it reaches, how the link was found, and whether Stryker's report agrees ([links](../components/measurements.md#links-from-tests-to-methods)) | choosing methods, prompts, `Analysis/` |
 | `source_test_mapping_trace_steps` | a step on the way from that test to the method | `Analysis/` |
 | `test_smells` | a smell in a test | prompts, results, `Analysis/` |
 | `test_assertion_strengths` | a test's assertions, counted ([assertions](../ASSERTIONS.md)) | results |

@@ -21,7 +21,7 @@ public class InvocationRepository
     /// <remarks>
     /// A call is the same one when the calling member, the called member, its text and where it starts are the same.
     /// All of those are part of the content hash, so there is no need to look for the hash too. A call that is
-    /// already there keeps its row, also when it comes twice in <paramref name="models"/>.
+    /// already there keeps its row and how sure it was, also when it comes twice in <paramref name="models"/>.
     /// </remarks>
     public async Task SaveAllAsync(IReadOnlyCollection<InvocationModel> models)
     {

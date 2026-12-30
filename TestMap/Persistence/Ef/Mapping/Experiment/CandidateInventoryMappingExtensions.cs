@@ -40,7 +40,6 @@ public static class CandidateInventoryMappingExtensions
             BaselineRunId = entity.BaselineRunId,
             ContextEvidenceKind = entity.ContextEvidenceKind,
             ContextEvidenceSummary = entity.ContextEvidenceSummary,
-            HasGroundedTestContext = entity.HasGroundedTestContext,
             AccessPathStrategy = entity.AccessPathStrategy,
             TraceJson = entity.TraceJson
         };
@@ -74,7 +73,6 @@ public static class CandidateInventoryMappingExtensions
             BaselineRunId = item.BaselineRunId,
             ContextEvidenceKind = item.ContextEvidenceKind,
             ContextEvidenceSummary = item.ContextEvidenceSummary,
-            HasGroundedTestContext = item.HasGroundedTestContext,
             AccessPathStrategy = item.AccessPathStrategy,
             TraceJson = item.TraceJson
         };

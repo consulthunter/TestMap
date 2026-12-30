@@ -13,8 +13,6 @@ public sealed class RoslynMemberSymbolIndex
     private readonly Dictionary<string, List<RoslynMemberSymbolRow>> _byPathAndLine;
     private readonly Dictionary<string, List<RoslynMemberSymbolRow>> _byQualifiedName;
     private readonly Dictionary<string, List<RoslynMemberSymbolRow>> _bySignature;
-    private readonly Dictionary<string, IReadOnlyList<ISymbol>> _dispatchCache =
-        new(StringComparer.Ordinal);
 
     public RoslynMemberSymbolIndex(IReadOnlyCollection<RoslynMemberSymbolRow> rows)
     {
@@ -135,46 +133,6 @@ public sealed class RoslynMemberSymbolIndex
             : null;
     }
 
-    public IReadOnlyList<ISymbol> ResolveCandidateTargets(
-        ISymbol symbol,
-        Compilation compilation)
-    {
-        symbol = RoslynAnalysisUtilities.NormalizeSymbol(symbol) ?? symbol;
-        if (symbol is not IMethodSymbol method)
-            return [symbol];
-
-        var cacheKey = method.GetDocumentationCommentId() ??
-                       method.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        if (_dispatchCache.TryGetValue(cacheKey, out var cached)) return cached;
-
-        var result = new List<ISymbol> { method };
-        if (RequiresDispatchResolution(method))
-        {
-            foreach (var type in EnumerateNamedTypes(compilation.GlobalNamespace))
-            foreach (var implementation in GetImplementationCandidates(type, method))
-            {
-                var normalized = RoslynAnalysisUtilities.NormalizeSymbol(implementation);
-                if (normalized != null &&
-                    result.All(existing =>
-                        !SymbolEqualityComparer.Default.Equals(existing, normalized)))
-                    result.Add(normalized);
-            }
-        }
-
-        var resolved = result
-            .Where(candidate => TryResolve(candidate) != null)
-            .ToList();
-        _dispatchCache[cacheKey] = resolved;
-        return resolved;
-    }
-
-    public static bool RequiresDispatchResolution(IMethodSymbol method)
-    {
-        return method.ContainingType.TypeKind == TypeKind.Interface ||
-               method.IsAbstract ||
-               (method.IsVirtual && !method.IsSealed);
-    }
-
     private static bool Matches(RoslynMemberSymbolRow candidate, ISymbol symbol)
     {
         return candidate.Kind == RoslynAnalysisUtilities.ResolveMemberKind(symbol) &&
@@ -208,57 +166,6 @@ public sealed class RoslynMemberSymbolIndex
             _ => -1
         };
         return parameterCount < 0 ? int.MaxValue : Math.Abs(parameterCount - method.Parameters.Length);
-    }
-
-    private static IEnumerable<INamedTypeSymbol> EnumerateNamedTypes(INamespaceSymbol namespaceSymbol)
-    {
-        foreach (var type in namespaceSymbol.GetTypeMembers())
-        foreach (var nested in EnumerateNamedTypes(type))
-            yield return nested;
-
-        foreach (var childNamespace in namespaceSymbol.GetNamespaceMembers())
-        foreach (var type in EnumerateNamedTypes(childNamespace))
-            yield return type;
-    }
-
-    private static IEnumerable<INamedTypeSymbol> EnumerateNamedTypes(INamedTypeSymbol type)
-    {
-        yield return type;
-        foreach (var nested in type.GetTypeMembers())
-        foreach (var child in EnumerateNamedTypes(nested))
-            yield return child;
-    }
-
-    private static IEnumerable<IMethodSymbol> GetImplementationCandidates(
-        INamedTypeSymbol type,
-        IMethodSymbol target)
-    {
-        if (type.TypeKind is not (TypeKind.Class or TypeKind.Struct)) yield break;
-
-        if (target.ContainingType.TypeKind == TypeKind.Interface)
-        {
-            foreach (var matchingInterface in type.AllInterfaces.Where(interfaceType =>
-                         SymbolEqualityComparer.Default.Equals(
-                             interfaceType.OriginalDefinition,
-                             target.ContainingType.OriginalDefinition)))
-            // Only the interface member that was called. Every same-named member is a different
-            // overload, and its implementation is not a dispatch target of this call (pilot V10:
-            // gridify's IGridifyMapper.AddMap call mapped to all six GridifyMapper.AddMap overloads).
-            foreach (var interfaceMember in matchingInterface.GetMembers(target.Name).OfType<IMethodSymbol>()
-                         .Where(candidate => SymbolEqualityComparer.Default.Equals(
-                             candidate.OriginalDefinition,
-                             target.OriginalDefinition)))
-            {
-                var implementation = type.FindImplementationForInterfaceMember(interfaceMember);
-                if (implementation is IMethodSymbol implementationMethod)
-                    yield return implementationMethod;
-            }
-        }
-
-        foreach (var member in type.GetMembers().OfType<IMethodSymbol>())
-        for (var current = member.OverriddenMethod; current != null; current = current.OverriddenMethod)
-            if (SymbolEqualityComparer.Default.Equals(current.OriginalDefinition, target))
-                yield return member;
     }
 }
 

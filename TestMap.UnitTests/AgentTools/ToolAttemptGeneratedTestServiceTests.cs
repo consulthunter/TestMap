@@ -244,7 +244,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task LinkAsync_TestMemberHasMultipleMappings_UsesHighestConfidenceMappingOnce()
+    public async Task LinkAsync_TestMemberHasMultipleMappings_UsesTheBestLinkOnce()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -258,25 +258,25 @@ public sealed class ToolAttemptGeneratedTestServiceTests
             .Where(x => x.IsTestMember)
             .Select(x => x.Id)
             .SingleAsync();
-        var lowerConfidence = new SourceTestMappingEntity
+        var directLink = new SourceTestMappingEntity
         {
             SourceMemberId = 100,
             TestMemberId = testMemberId,
-            EvidenceKind = "Heuristic",
-            Confidence = 0.4,
+            LinkKind = LinkKind.Direct,
+            PathLength = 1,
             ResolverVersion = "test",
             CreatedAt = DateTime.UtcNow
         };
-        var higherConfidence = new SourceTestMappingEntity
+        var possibleLink = new SourceTestMappingEntity
         {
             SourceMemberId = 101,
             TestMemberId = testMemberId,
-            EvidenceKind = "DirectInvocation",
-            Confidence = 0.9,
+            LinkKind = LinkKind.Possible,
+            PathLength = 1,
             ResolverVersion = "test",
             CreatedAt = DateTime.UtcNow
         };
-        db.SourceTestMappings.AddRange(lowerConfidence, higherConfidence);
+        db.SourceTestMappings.AddRange(directLink, possibleLink);
         await db.SaveChangesAsync();
         var artifactPath = CreatePatchArtifact(
             workspace,
@@ -302,7 +302,7 @@ public sealed class ToolAttemptGeneratedTestServiceTests
         Assert.Equal(1, result.LinkedCount);
         var link = await db.ToolAttemptGeneratedTests.SingleAsync();
         Assert.Equal(testMemberId, link.MemberId);
-        Assert.Equal(higherConfidence.Id, link.MappingId);
+        Assert.Equal(directLink.Id, link.MappingId);
     }
 
     /// <summary>

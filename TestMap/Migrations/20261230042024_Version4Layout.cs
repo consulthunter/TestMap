@@ -166,6 +166,7 @@ namespace TestMap.Migrations
                         .Annotation("Sqlite:Autoincrement", true),
                     member_id = table.Column<int>(type: "INTEGER", nullable: false),
                     invoked_member_id = table.Column<int>(type: "INTEGER", nullable: true),
+                    link_kind = table.Column<string>(type: "TEXT", maxLength: 20, nullable: false),
                     full_string = table.Column<string>(type: "TEXT", nullable: false),
                     location = table.Column<string>(type: "TEXT", nullable: false),
                     content_hash = table.Column<string>(type: "TEXT", nullable: false)
@@ -298,11 +299,11 @@ namespace TestMap.Migrations
                         .Annotation("Sqlite:Autoincrement", true),
                     source_member_id = table.Column<int>(type: "INTEGER", nullable: false),
                     test_member_id = table.Column<int>(type: "INTEGER", nullable: false),
-                    evidence_kind = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    is_grounded = table.Column<bool>(type: "INTEGER", nullable: false),
+                    link_kind = table.Column<string>(type: "TEXT", maxLength: 20, nullable: false),
                     access_path_strategy = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                     path_length = table.Column<int>(type: "INTEGER", nullable: false),
-                    confidence = table.Column<double>(type: "REAL", nullable: false),
+                    stryker_agrees = table.Column<bool>(type: "INTEGER", nullable: true),
+                    mutants_reached = table.Column<double>(type: "REAL", nullable: true),
                     summary = table.Column<string>(type: "TEXT", nullable: false),
                     resolver_version = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
                     created_at = table.Column<DateTime>(type: "TEXT", nullable: false)
@@ -507,7 +508,6 @@ namespace TestMap.Migrations
                     baseline_run_id = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                     context_evidence_kind = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                     context_evidence_summary = table.Column<string>(type: "TEXT", nullable: false),
-                    has_grounded_test_context = table.Column<bool>(type: "INTEGER", nullable: false),
                     access_path_strategy = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                     trace_json = table.Column<string>(type: "TEXT", nullable: false),
                     created_at = table.Column<DateTime>(type: "TEXT", nullable: false)
@@ -1309,9 +1309,9 @@ namespace TestMap.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_source_test_mappings_source_member_id_test_member_id_evidence_kind",
+                name: "IX_source_test_mappings_source_member_id_test_member_id",
                 table: "source_test_mappings",
-                columns: new[] { "source_member_id", "test_member_id", "evidence_kind" },
+                columns: new[] { "source_member_id", "test_member_id" },
                 unique: true);
 
             migrationBuilder.CreateIndex(

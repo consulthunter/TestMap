@@ -30,21 +30,21 @@ public sealed class MethodSelectionServiceContextMappingTests
 {
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task GetMethodContextAsync_DirectInvocationOnly_MapsDirectlyInvokingTest()
+    public async Task GetMethodContextAsync_MapsDirectlyInvokingTest()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
         var db = await CreateDatabaseAsync(connection);
         await SeedProjectAsync(db, includeDirectInvocation: true);
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+        var service = await CreateServiceAsync(db);
 
         var context = await service.GetMethodContextAsync(10);
 
         Assert.NotNull(context);
         Assert.Equal(20, context.Method.ExistingTestMemberId);
         Assert.Equal("Target_InvokesProductionMethod", context.Method.ExistingTestMethodName);
-        Assert.Contains("Context mapping: DirectInvocation", context.Method.TestStateReason);
-        Assert.Contains("directly invokes source member", context.Method.TestStateReason);
+        Assert.Contains("Context mapping: Direct", context.Method.TestStateReason);
+        Assert.Contains("Trace of a test.", context.Method.TestStateReason);
     }
 
     /// <summary>
@@ -76,7 +76,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         };
         await db.SaveChangesAsync();
 
-        var context = await CreateService(db, TestContextMappingMode.DirectInvocationOnly).GetMethodContextAsync(10);
+        var context = await (await CreateServiceAsync(db)).GetMethodContextAsync(10);
 
         Assert.Equal(expected, context!.TestFramework);
         if (expectedUsing == null) Assert.Equal("using System;", context.TestDependencies);
@@ -85,13 +85,13 @@ public sealed class MethodSelectionServiceContextMappingTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task GetMethodContextAsync_DirectInvocationOnly_IgnoresHeuristicContextWithoutInvocation()
+    public async Task GetMethodContextAsync_TestThatNeverCallsTheMethod_IsNoExample()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
         var db = await CreateDatabaseAsync(connection);
         await SeedProjectAsync(db, includeDirectInvocation: false);
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+        var service = await CreateServiceAsync(db);
 
         var context = await service.GetMethodContextAsync(10);
 
@@ -104,37 +104,13 @@ public sealed class MethodSelectionServiceContextMappingTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task GetMethodContextAsync_DirectInvocationOnly_UsesSymbolFinderFallbackWhenInvocationRowsAreMissing()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        var db = await CreateDatabaseAsync(connection);
-        await SeedProjectAsync(db, includeDirectInvocation: false);
-        var workspace = CreateWorkspaceWithDirectReference();
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly, workspace);
-
-        var context = await service.GetMethodContextAsync(10);
-
-        Assert.NotNull(context);
-        Assert.Equal(20, context.Method.ExistingTestMemberId);
-        Assert.Equal("Target_InvokesProductionMethod", context.Method.ExistingTestMethodName);
-        Assert.Equal("RoslynSymbolFinder", context.ContextEvidenceKind);
-        Assert.Contains("SymbolFinder found a direct reference", context.ContextEvidenceSummary);
-        Assert.NotNull(context.Testability);
-        var accessPath = Assert.Single(context.Testability.AccessPaths);
-        Assert.Equal(TestAccessStrategy.DirectPublicCall, accessPath.Strategy);
-        Assert.Equal([10], accessPath.PathMemberIds);
-    }
-
-    [Fact]
-    [Trait("Category", "Unit")]
     public async Task GetMethodContextAsync_WhenCoverageIsMissing_RecordsEvidenceUnavailable()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
         var db = await CreateDatabaseAsync(connection);
         await SeedProjectAsync(db, includeDirectInvocation: false);
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+        var service = await CreateServiceAsync(db);
 
         var context = await service.GetMethodContextAsync(10);
 
@@ -157,7 +133,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         target.FullString = "private int Target() => 1;";
         target.Modifiers = ["private"];
         await db.SaveChangesAsync();
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+        var service = await CreateServiceAsync(db);
 
         var context = await service.GetMethodContextAsync(10);
 
@@ -173,23 +149,23 @@ public sealed class MethodSelectionServiceContextMappingTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task GetMethodContextAsync_DirectInvocationOnly_MapsIndirectlyInvokingTest()
+    public async Task GetMethodContextAsync_MapsIndirectlyInvokingTest()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
         var db = await CreateDatabaseAsync(connection);
         await SeedProjectAsync(db, includeDirectInvocation: false);
         await SeedIndirectInvocationAsync(db);
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+        var service = await CreateServiceAsync(db);
 
         var context = await service.GetMethodContextAsync(10);
 
         Assert.NotNull(context);
         Assert.Equal(20, context.Method.ExistingTestMemberId);
         Assert.Equal("Target_InvokesProductionMethod", context.Method.ExistingTestMethodName);
-        Assert.Equal("IndirectInvocation", context.ContextEvidenceKind);
+        Assert.Equal("Indirect", context.ContextEvidenceKind);
         Assert.Contains("invokes entrypoint 'PublicTarget'", context.ContextEvidenceSummary);
-        Assert.Contains("Context mapping: IndirectInvocation", context.Method.TestStateReason);
+        Assert.Contains("Context mapping: Indirect", context.Method.TestStateReason);
         Assert.NotNull(context.Testability);
         Assert.Equal(MemberVisibility.Private, context.Testability.Visibility);
         var accessPath = Assert.Single(context.Testability.AccessPaths);
@@ -211,7 +187,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         var db = await CreateDatabaseAsync(connection);
         await SeedProjectAsync(db, includeDirectInvocation: false);
         await SeedIndirectInvocationAsync(db);
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly, maxIndirectInvocationDepth: 0);
+        var service = await CreateServiceAsync(db, maxIndirectInvocationDepth: 0);
 
         var context = await service.GetMethodContextAsync(10);
 
@@ -230,13 +206,13 @@ public sealed class MethodSelectionServiceContextMappingTests
         var db = await CreateDatabaseAsync(connection);
         await SeedProjectAsync(db, includeDirectInvocation: false);
         await SeedCrossProductionProjectEntrypointAsync(db);
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+        var service = await CreateServiceAsync(db);
 
         var context = await service.GetMethodContextAsync(10);
 
         Assert.NotNull(context);
         Assert.Equal(20, context.Method.ExistingTestMemberId);
-        Assert.Equal("IndirectInvocation", context.ContextEvidenceKind);
+        Assert.Equal("Indirect", context.ContextEvidenceKind);
         Assert.Contains("invokes entrypoint 'ApiEntrypoint'", context.ContextEvidenceSummary);
         var accessPath = Assert.Single(context.Testability!.AccessPaths);
         Assert.Equal([40, 10], accessPath.PathMemberIds);
@@ -252,34 +228,34 @@ public sealed class MethodSelectionServiceContextMappingTests
         var db = await CreateDatabaseAsync(connection);
         await SeedProjectAsync(db, includeDirectInvocation: false);
         await SeedTwoHopIndirectInvocationAsync(db);
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly, maxIndirectInvocationDepth: 2);
+        var service = await CreateServiceAsync(db, maxIndirectInvocationDepth: 2);
 
         var context = await service.GetMethodContextAsync(10);
 
         Assert.NotNull(context);
-        Assert.Equal("IndirectInvocation", context.ContextEvidenceKind);
+        Assert.Equal("Indirect", context.ContextEvidenceKind);
         var accessPath = Assert.Single(context.Testability!.AccessPaths);
         Assert.Equal([13, 12, 10], accessPath.PathMemberIds);
     }
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task GetMethodContextAsync_DirectInvocationOnly_MapsHelperMediatedPath()
+    public async Task GetMethodContextAsync_MapsHelperMediatedPath()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
         var db = await CreateDatabaseAsync(connection);
         await SeedProjectAsync(db, includeDirectInvocation: false);
         await SeedHelperMediatedInvocationAsync(db);
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+        var service = await CreateServiceAsync(db);
 
         var context = await service.GetMethodContextAsync(10);
 
         Assert.NotNull(context);
         Assert.Equal(20, context.Method.ExistingTestMemberId);
         Assert.Equal("Target_InvokesProductionMethod", context.Method.ExistingTestMethodName);
-        Assert.Equal("HelperMediatedPath", context.ContextEvidenceKind);
-        Assert.Contains("invokes helper 'CreateTargetResult'", context.ContextEvidenceSummary);
+        Assert.Equal("Indirect", context.ContextEvidenceKind);
+        Assert.Contains("invokes entrypoint 'PublicTarget'", context.ContextEvidenceSummary);
         Assert.NotNull(context.Testability);
         Assert.Equal(MemberVisibility.Private, context.Testability.Visibility);
         var accessPath = Assert.Single(context.Testability.AccessPaths);
@@ -323,21 +299,20 @@ public sealed class MethodSelectionServiceContextMappingTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task SelectCandidateMethodsAsync_PersistsAllCandidatesAndSelectsGroundedContextAfterEnrichment()
+    public async Task SelectCandidateMethodsAsync_PersistsAllCandidatesAndTakesTheOneWithATestFirst()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
         var db = await CreateDatabaseAsync(connection);
         await SeedSelectionProjectAsync(db);
         await RefreshSourceTestMappingsAsync(db);
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+        var service = await CreateServiceAsync(db);
 
         var selected = await service.SelectCandidateMethodsAsync(new ExperimentConfig
         {
             CandidateLimit = 1,
             MaxCoverageThreshold = 1.0,
-            ContextMappingMode = TestContextMappingMode.DirectInvocationOnly,
-            // Grounded-first priority order applies only when selection is not randomized.
+            // The order by kind of link applies only when selection is not randomized.
             CandidateCohort = new CandidateCohortConfig { Randomize = false }
         });
 
@@ -347,14 +322,12 @@ public sealed class MethodSelectionServiceContextMappingTests
         Assert.Equal(2, await db.CandidateInventory.CountAsync());
 
         var inventoryItem = await db.CandidateInventory.SingleAsync(x => x.SourceMemberId == 11);
-        Assert.Equal("DirectMethodInvocation", inventoryItem.ContextEvidenceKind);
-        Assert.True(inventoryItem.HasGroundedTestContext);
+        Assert.Equal("Direct", inventoryItem.ContextEvidenceKind);
         Assert.Equal("DirectPublicCall", inventoryItem.AccessPathStrategy);
         Assert.Equal([11], ReadAccessPath(inventoryItem));
         Assert.NotNull(inventoryItem.SourceTestMappingId);
         using var trace = JsonDocument.Parse(inventoryItem.TraceJson);
-        Assert.Equal("DirectMethodInvocation", trace.RootElement.GetProperty("EvidenceKind").GetString());
-        Assert.True(trace.RootElement.GetProperty("IsGrounded").GetBoolean());
+        Assert.Equal("Direct", trace.RootElement.GetProperty("EvidenceKind").GetString());
         Assert.Equal(21, trace.RootElement.GetProperty("TestMemberId").GetInt32());
         Assert.Equal("DirectTarget_InvokesProductionMethod", trace.RootElement.GetProperty("TestMethodName").GetString());
         var traceStep = await db.SourceTestMappingTraceSteps.SingleAsync(x =>
@@ -368,24 +341,119 @@ public sealed class MethodSelectionServiceContextMappingTests
     /// Selection is randomized by default, and a resumed run (or the other lane) re-runs
     /// selection, so the default seed must draw the same candidates every time.
     /// </summary>
-    /// <summary>All methods of one selection share the calls that were loaded for the first of them.</summary>
     /// <summary>
-    /// Two overloads of one test are alike in everything the choice looks at. The one whose call was saved first is
-    /// taken, whichever index SQLite reads the calls through.
+    /// The kind of link decides first, then the steps, then how much of the method the test ran. Every other test here
+    /// would come first by its id, so each case shows one rule.
     /// </summary>
     [Theory]
     [Trait("Category", "Unit")]
-    [InlineData("DirectInvocation", 10)]
-    [InlineData("IndirectInvocation", 12)]
-    [InlineData("HelperMediatedPath", 30)]
-    public async Task GetMethodContextAsync_BetweenEqualTests_TakesTheCallSavedFirst(string route, int called)
+    // A test that may call the method isn't shown while a better one exists, however little is known about that one.
+    [InlineData(LinkKind.Possible, 1, 1.0, LinkKind.Helper, 3, null, "Helper")]
+    [InlineData(LinkKind.Possible, 1, 1.0, LinkKind.Direct, 1, 0.0, "Direct")]
+    [InlineData(LinkKind.Helper, 2, 1.0, LinkKind.Direct, 1, 0.1, "Direct")]
+    [InlineData(LinkKind.Helper, 3, 1.0, LinkKind.Helper, 2, 0.1, "Helper")]
+    [InlineData(LinkKind.Direct, 1, 0.4, LinkKind.Direct, 1, 0.5, "Direct")]
+    [InlineData(LinkKind.Direct, 1, 0.0, LinkKind.Direct, 1, null, "Direct")]
+    [InlineData(LinkKind.Possible, 1, 0.5, LinkKind.Possible, 1, 0.6, "Possible")]
+    public async Task GetMethodContextAsync_TakesTheBestExample(
+        LinkKind firstKind, int firstSteps, double? firstReached, LinkKind bestKind, int bestSteps, double? bestReached,
+        string expected)
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
         var db = await CreateDatabaseAsync(connection);
-        await SeedProjectAsync(db, route == "DirectInvocation");
-        if (route == "IndirectInvocation") await SeedIndirectInvocationAsync(db);
-        if (route == "HelperMediatedPath") await SeedHelperMediatedInvocationAsync(db);
+        await SeedProjectAsync(db, includeDirectInvocation: false);
+        var service = await CreateServiceAsync(db);
+        AddTest(db, 40, "a", firstKind, firstSteps, firstReached);
+        AddTest(db, 41, "b", bestKind, bestSteps, bestReached);
+        await db.SaveChangesAsync();
+
+        var context = await service.GetMethodContextAsync(10);
+
+        Assert.Equal(41, context!.Method.ExistingTestMemberId);
+        Assert.Equal(expected, context.ContextEvidenceKind);
+    }
+
+    /// <summary>
+    /// A test of another method that surely calls this one comes before a test that may call this one. When that call is
+    /// itself only possible, it doesn't.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(LinkKind.Direct, 41, "Indirect")]
+    [InlineData(LinkKind.Possible, 40, "Possible")]
+    public async Task GetMethodContextAsync_ThroughAnotherMethod_CountsHowSureTheCallIs(
+        LinkKind call, int expectedTest, string expected)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDatabaseAsync(connection);
+        await SeedProjectAsync(db, includeDirectInvocation: false);
+        await SeedIndirectInvocationAsync(db);
+        db.Invocations.Remove(await db.Invocations.SingleAsync(x => x.MemberId == 20));
+        (await db.Invocations.SingleAsync(x => x.MemberId == 12)).LinkKind = call;
+        await db.SaveChangesAsync();
+        var service = await CreateServiceAsync(db);
+        AddTest(db, 40, "a", LinkKind.Possible, 1, null);
+        AddTest(db, 41, "b", LinkKind.Direct, 1, null, calls: 12);
+        await db.SaveChangesAsync();
+
+        var context = await service.GetMethodContextAsync(10);
+
+        Assert.Equal(expectedTest, context!.Method.ExistingTestMemberId);
+        Assert.Equal(expected, context.ContextEvidenceKind);
+    }
+
+    private static void AddTest(
+        TestMapDbContext db, int id, string signature, LinkKind kind, int steps, double? reached, int calls = 10)
+    {
+        db.Members.Add(new MemberEntity
+        {
+            Id = id,
+            ObjectEntityId = 2,
+            Name = $"Test{id}",
+            Signature = signature,
+            Kind = "method",
+            IsTestMember = true,
+            FullString = $"[Fact] public void Test{id}() {{ }}",
+            Location = new Location(id, 1, id, 1),
+            ContentHash = $"test-{id}"
+        });
+        db.SourceTestMappings.Add(new SourceTestMappingEntity
+        {
+            SourceMemberId = calls,
+            TestMemberId = id,
+            LinkKind = kind,
+            PathLength = steps,
+            MutantsReached = reached,
+            StrykerAgrees = reached > 0,
+            ResolverVersion = "test",
+            CreatedAt = DateTime.UtcNow
+        });
+    }
+
+    /// <summary>
+    /// Two overloads of one test are alike in everything the choice looks at. The first by the compiler's id is taken,
+    /// whichever was saved first.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("Direct", 10)]
+    [InlineData("Indirect", 12)]
+    [InlineData("Helper", 30)]
+    public async Task GetMethodContextAsync_BetweenEqualTests_TakesTheFirstById(string route, int called)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDatabaseAsync(connection);
+        await SeedProjectAsync(db, route == "Direct");
+        if (route == "Indirect") await SeedIndirectInvocationAsync(db);
+        if (route == "Helper")
+        {
+            await SeedHelperMediatedInvocationAsync(db);
+            // The helper calls the method itself, not the one in between.
+            (await db.Invocations.SingleAsync(x => x.MemberId == 30)).InvokedMemberId = 10;
+        }
         db.Members.Add(new MemberEntity
         {
             Id = 19,
@@ -408,12 +476,13 @@ public sealed class MethodSelectionServiceContextMappingTests
         });
         await db.SaveChangesAsync();
 
-        var context = await CreateService(db, TestContextMappingMode.DirectInvocationOnly).GetMethodContextAsync(10);
+        var context = await (await CreateServiceAsync(db)).GetMethodContextAsync(10);
 
         Assert.Equal(route, context!.ContextEvidenceKind);
         Assert.Equal(20, context.Method.ExistingTestMemberId);
     }
 
+    /// <summary>All methods of one selection share the calls that were loaded for the first of them.</summary>
     [Fact]
     [Trait("Category", "Unit")]
     public async Task SelectCandidateMethodsAsync_LoadsAllCallsOnce()
@@ -425,7 +494,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         await using var db = new TestMapDbContext(
             new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).AddInterceptors(recorder).Options);
 
-        var selected = await CreateService(db, TestContextMappingMode.DirectInvocationOnly)
+        var selected = await (await CreateServiceAsync(db))
             .SelectCandidateMethodsAsync(new ExperimentConfig { CandidateLimit = 5, MaxCoverageThreshold = 1.0 });
 
         Assert.Equal(2, selected.Count);
@@ -442,13 +511,12 @@ public sealed class MethodSelectionServiceContextMappingTests
         var db = await CreateDatabaseAsync(connection);
         await SeedSelectionProjectAsync(db);
         await RefreshSourceTestMappingsAsync(db);
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+        var service = await CreateServiceAsync(db);
 
         ExperimentConfig Config() => new()
         {
             CandidateLimit = 2,
-            MaxCoverageThreshold = 1.0,
-            ContextMappingMode = TestContextMappingMode.DirectInvocationOnly
+            MaxCoverageThreshold = 1.0
         };
 
         var first = await service.SelectCandidateMethodsAsync(Config());
@@ -456,8 +524,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         var all = await service.SelectCandidateMethodsAsync(new ExperimentConfig
         {
             CandidateLimit = 10,
-            MaxCoverageThreshold = 1.0,
-            ContextMappingMode = TestContextMappingMode.DirectInvocationOnly
+            MaxCoverageThreshold = 1.0
         });
 
         Assert.Equal(first.Select(x => x.MemberId), second.Select(x => x.MemberId));
@@ -468,7 +535,7 @@ public sealed class MethodSelectionServiceContextMappingTests
 
     /// <summary>
     /// Attempt-time mappings persist next to the baseline ones. A mapping whose test member an
-    /// attempt produced is never used as grounded context for a candidate.
+    /// attempt produced is never the example of a candidate.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
@@ -484,13 +551,12 @@ public sealed class MethodSelectionServiceContextMappingTests
         test.OriginAttemptId = 5;
         await db.SaveChangesAsync();
         Assert.Contains(await db.SourceTestMappings.ToListAsync(), x => x.TestMemberId == 21);
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+        var service = await CreateServiceAsync(db);
 
         await service.SelectCandidateMethodsAsync(new ExperimentConfig
         {
             CandidateLimit = 1,
-            MaxCoverageThreshold = 1.0,
-            ContextMappingMode = TestContextMappingMode.DirectInvocationOnly
+            MaxCoverageThreshold = 1.0
         });
 
         var inventoryItem = await db.CandidateInventory.SingleAsync(x => x.SourceMemberId == 11);
@@ -527,13 +593,12 @@ public sealed class MethodSelectionServiceContextMappingTests
             Complexity = 1
         });
         await db.SaveChangesAsync();
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+        var service = await CreateServiceAsync(db);
 
         var selected = await service.SelectCandidateMethodsAsync(new ExperimentConfig
         {
             CandidateLimit = 1,
-            MaxCoverageThreshold = 1.0,
-            ContextMappingMode = TestContextMappingMode.DirectInvocationOnly
+            MaxCoverageThreshold = 1.0
         });
 
         var candidate = Assert.Single(selected);
@@ -541,60 +606,9 @@ public sealed class MethodSelectionServiceContextMappingTests
         Assert.Equal(20, candidate.ExistingTestMemberId);
         Assert.Equal(1, await db.CandidateInventory.CountAsync());
         var inventoryItem = await db.CandidateInventory.SingleAsync();
-        Assert.Equal("ProductionMethodPath", inventoryItem.ContextEvidenceKind);
+        Assert.Equal("Indirect", inventoryItem.ContextEvidenceKind);
         Assert.Equal([12, 10], ReadAccessPath(inventoryItem));
         Assert.NotNull(inventoryItem.SourceTestMappingId);
-    }
-
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task SelectCandidateMethodsAsync_PersistsSymbolFinderFallbackTrace()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        var db = await CreateDatabaseAsync(connection);
-        await SeedProjectAsync(db, includeDirectInvocation: false);
-        db.CoverageReports.Add(new CoverageReportEntity
-        {
-            Id = 1,
-            LineRate = 0.0,
-            BranchRate = 0.0,
-            Complexity = 1,
-            Version = "test",
-            Timestamp = 1,
-            LinesValid = 1
-        });
-        db.MemberCoverages.Add(new MemberCoverageEntity
-        {
-            Id = 1,
-            MemberId = 10,
-            CoverageReportId = 1,
-            LineRate = 0.0,
-            LinesValid = 1,
-            Complexity = 1
-        });
-        await db.SaveChangesAsync();
-        var service = CreateService(
-            db,
-            TestContextMappingMode.DirectInvocationOnly,
-            CreateWorkspaceWithDirectReference());
-
-        var selected = await service.SelectCandidateMethodsAsync(new ExperimentConfig
-        {
-            CandidateLimit = 1,
-            MaxCoverageThreshold = 1.0,
-            ContextMappingMode = TestContextMappingMode.DirectInvocationOnly
-        });
-
-        var candidate = Assert.Single(selected);
-        Assert.Equal(10, candidate.MemberId);
-        Assert.Equal(20, candidate.ExistingTestMemberId);
-        var inventoryItem = await db.CandidateInventory.SingleAsync();
-        Assert.Equal("RoslynSymbolFinder", inventoryItem.ContextEvidenceKind);
-        Assert.True(inventoryItem.HasGroundedTestContext);
-        Assert.Null(inventoryItem.SourceTestMappingId);
-        Assert.Equal([10], ReadAccessPath(inventoryItem));
-        Assert.Empty(await db.SourceTestMappingTraceSteps.ToListAsync());
     }
 
     [Fact]
@@ -637,13 +651,12 @@ public sealed class MethodSelectionServiceContextMappingTests
                 Complexity = 1
             });
         await db.SaveChangesAsync();
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+        var service = await CreateServiceAsync(db);
 
         var selected = await service.SelectCandidateMethodsAsync(new ExperimentConfig
         {
             CandidateLimit = 10,
-            MaxCoverageThreshold = 1.0,
-            ContextMappingMode = TestContextMappingMode.DirectInvocationOnly
+            MaxCoverageThreshold = 1.0
         });
 
         Assert.DoesNotContain(selected, x => x.MemberId == 30);
@@ -651,7 +664,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         var candidate = Assert.Single(selected);
         Assert.Equal(10, candidate.MemberId);
         var inventoryItem = await db.CandidateInventory.SingleAsync();
-        Assert.Equal("HelperMediatedPath", inventoryItem.ContextEvidenceKind);
+        Assert.Equal("Indirect", inventoryItem.ContextEvidenceKind);
         Assert.Equal([30, 12, 10], ReadAccessPath(inventoryItem));
         // After the BFS fix, the persisted mapping stops at member 12 (first production hit via helper 30).
         Assert.NotNull(inventoryItem.SourceTestMappingId);
@@ -659,7 +672,7 @@ public sealed class MethodSelectionServiceContextMappingTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task SelectCandidateMethodsAsync_PersistsWeakHeuristicAsUngroundedTrace()
+    public async Task SelectCandidateMethodsAsync_MethodWithoutATest_IsSavedWithoutAnExample()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -685,25 +698,23 @@ public sealed class MethodSelectionServiceContextMappingTests
             Complexity = 1
         });
         await db.SaveChangesAsync();
-        var service = CreateService(db, TestContextMappingMode.HeuristicWithGroundedPreference);
+        var service = await CreateServiceAsync(db);
 
         var selected = await service.SelectCandidateMethodsAsync(new ExperimentConfig
         {
             CandidateLimit = 1,
-            MaxCoverageThreshold = 1.0,
-            ContextMappingMode = TestContextMappingMode.HeuristicWithGroundedPreference
+            MaxCoverageThreshold = 1.0
         });
 
         var candidate = Assert.Single(selected);
         Assert.Equal(10, candidate.MemberId);
         Assert.Null(candidate.ExistingTestMemberId);
         var inventoryItem = await db.CandidateInventory.SingleAsync();
-        Assert.Equal("WeakHeuristic", inventoryItem.ContextEvidenceKind);
-        Assert.False(inventoryItem.HasGroundedTestContext);
-        using (var ungrounded = JsonDocument.Parse(inventoryItem.TraceJson))
+        Assert.Equal("None", inventoryItem.ContextEvidenceKind);
+        using (var withoutTest = JsonDocument.Parse(inventoryItem.TraceJson))
         {
-            Assert.Equal(JsonValueKind.Null, ungrounded.RootElement.GetProperty("TestMemberId").ValueKind);
-            Assert.Equal(JsonValueKind.Null, ungrounded.RootElement.GetProperty("TestMethodName").ValueKind);
+            Assert.Equal(JsonValueKind.Null, withoutTest.RootElement.GetProperty("TestMemberId").ValueKind);
+            Assert.Equal(JsonValueKind.Null, withoutTest.RootElement.GetProperty("TestMethodName").ValueKind);
         }
 
         Assert.Null(inventoryItem.SourceTestMappingId);
@@ -712,7 +723,7 @@ public sealed class MethodSelectionServiceContextMappingTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task SelectCandidateMethodsAsync_RequiredBaselineExcludesWeakHeuristicContext()
+    public async Task SelectCandidateMethodsAsync_RequiredBaseline_ExcludesMethodsWithoutATest()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -738,13 +749,12 @@ public sealed class MethodSelectionServiceContextMappingTests
             Complexity = 1
         });
         await db.SaveChangesAsync();
-        var service = CreateService(db, TestContextMappingMode.HeuristicWithGroundedPreference);
+        var service = await CreateServiceAsync(db);
 
         var selected = await service.SelectCandidateMethodsAsync(new ExperimentConfig
         {
             CandidateLimit = 1,
-            MaxCoverageThreshold = 1.0,
-            ContextMappingMode = TestContextMappingMode.HeuristicWithGroundedPreference
+            MaxCoverageThreshold = 1.0
         }, requirePassingExistingTest: true);
 
         Assert.Empty(selected);
@@ -756,7 +766,6 @@ public sealed class MethodSelectionServiceContextMappingTests
     [Theory]
     [InlineData("direct")]
     [InlineData("indirect")]
-    [InlineData("symbol-finder")]
     [Trait("Category", "Unit")]
     public async Task GetMethodContextAsync_NeverPairsWithAttemptGeneratedTest(string route)
     {
@@ -766,8 +775,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         await SeedProjectAsync(db, includeDirectInvocation: route == "direct");
         if (route == "indirect") await SeedIndirectInvocationAsync(db);
 
-        var workspace = route == "symbol-finder" ? CreateWorkspaceWithDirectReference() : null;
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly, workspace);
+        var service = await CreateServiceAsync(db);
 
         var fromRepositoryTest = await service.GetMethodContextAsync(10);
         var test = await db.Members.SingleAsync(x => x.Id == 20);
@@ -792,7 +800,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         await SeedEvidenceAsync(db, 1, TestReportRole.RepositoryBaseline, lineRate: 0.25);
         await SeedEvidenceAsync(db, 2, TestReportRole.TargetedBaseline, lineRate: 0.5);
         await SeedEvidenceAsync(db, 3, TestReportRole.AttemptMeasurement, lineRate: 0.75);
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+        var service = await CreateServiceAsync(db);
 
         var context = await service.GetMethodContextAsync(10);
 
@@ -819,11 +827,10 @@ public sealed class MethodSelectionServiceContextMappingTests
         await SeedProjectAsync(db, includeDirectInvocation: true);
         await SeedEvidenceAsync(db, 1, TestReportRole.RepositoryBaseline, lineRate: 0.25);
         await SeedEvidenceAsync(db, 2, TestReportRole.RepositoryBaseline, lineRate: 0.75);
-        var service = CreateService(db, TestContextMappingMode.DirectInvocationOnly);
+        var service = await CreateServiceAsync(db);
 
         var context = await service.GetMethodContextAsync(
             10,
-            TestContextMappingMode.DirectInvocationOnly,
             useCutoff ? EvidenceTime(1).AddMinutes(30) : null);
 
         Assert.Equal(expectedCoverage, context!.Method.BaselineCoverage);
@@ -966,26 +973,18 @@ public sealed class MethodSelectionServiceContextMappingTests
                     var nextPath = path.Concat([target]).ToList();
                     if (productionIds.Contains(target))
                     {
-                        var evidenceKind = nextPath.Count == 2
-                            ? "DirectMethodInvocation"
-                            : nextPath.Skip(1).SkipLast(1).Any(id => members[id].IsTestObject || members[id].IsTestProject)
-                                ? "HelperMediatedPath"
-                                : "ProductionMethodPath";
                         mappings.Add(new SourceTestMappingEntity
                         {
                             SourceMemberId = target,
                             TestMemberId = testMember.Id,
-                            EvidenceKind = evidenceKind,
-                            IsGrounded = true,
-                            AccessPathStrategy = nextPath.Count == 2 ? "DirectPublicCall" : "PublicCallerPath",
+                            LinkKind = nextPath.Count == 2 ? LinkKind.Direct : LinkKind.Helper,
+                            AccessPathStrategy = nextPath.Count == 2 ? "DirectPublicCall" : "HelperMediatedPath",
                             PathLength = nextPath.Count - 1,
-                            Confidence = nextPath.Count == 2 ? 1.0 : 0.85,
-                            Summary = $"{evidenceKind} test trace.",
+                            Summary = "Trace of a test.",
                             ResolverVersion = "test-trace",
                             CreatedAt = DateTime.UtcNow,
                             TraceSteps = BuildTestTraceSteps(nextPath)
                         });
-                        queue.Enqueue(nextPath);
                     }
                     else
                     {
@@ -996,7 +995,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         }
 
         return mappings
-            .GroupBy(x => new { x.SourceMemberId, x.TestMemberId, x.EvidenceKind })
+            .GroupBy(x => new { x.SourceMemberId, x.TestMemberId })
             .Select(x => x.OrderBy(mapping => mapping.PathLength).First())
             .ToList();
     }
@@ -1015,14 +1014,12 @@ public sealed class MethodSelectionServiceContextMappingTests
         return steps;
     }
 
-    private static MethodSelectionService CreateService(
+    private static async Task<MethodSelectionService> CreateServiceAsync(
         TestMapDbContext db,
-        TestContextMappingMode mappingMode,
-        IStaticAnalysisWorkspace? workspace = null,
         int? maxIndirectInvocationDepth = null)
     {
+        await RefreshSourceTestMappingsAsync(db);
         var config = new TestMapConfig();
-        config.TestingConfig.GenerationConfig.TargetSelection.ContextMappingMode = mappingMode;
         if (maxIndirectInvocationDepth.HasValue)
             config.TestingConfig.GenerationConfig.TargetSelection.MaxIndirectInvocationDepth =
                 maxIndirectInvocationDepth.Value;
@@ -1063,69 +1060,7 @@ public sealed class MethodSelectionServiceContextMappingTests
             projectContext,
             db,
             selector,
-            new CandidateInventoryRepository(db),
-            workspace);
-    }
-
-    private static IStaticAnalysisWorkspace CreateWorkspaceWithDirectReference()
-    {
-        const string source = """
-                              namespace Source;
-
-                              public class TargetService
-                              {
-                                  public int Target() => 1;
-                              }
-                              """;
-        const string test = """
-                            namespace Source.Tests;
-
-                            public class TargetServiceTests
-                            {
-                                public void Target_InvokesProductionMethod()
-                                {
-                                    new Source.TargetService().Target();
-                                }
-                            }
-                            """;
-
-        var workspace = new AdhocWorkspace();
-        var sourceProjectId = ProjectId.CreateNewId();
-        var testProjectId = ProjectId.CreateNewId();
-        var solution = workspace.CurrentSolution;
-        solution = solution.AddProject(ProjectInfo.Create(
-                sourceProjectId,
-                VersionStamp.Create(),
-                "Source",
-                "Source",
-                LanguageNames.CSharp,
-                filePath: "src/Source/Source.csproj",
-                metadataReferences: [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
-                parseOptions: CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest),
-                compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
-        solution = solution.AddDocument(
-            DocumentId.CreateNewId(sourceProjectId),
-            "TargetService.cs",
-            SourceText.From(source),
-            filePath: "src/Source/TargetService.cs");
-        solution = solution.AddProject(ProjectInfo.Create(
-                testProjectId,
-                VersionStamp.Create(),
-                "Source.Tests",
-                "Source.Tests",
-                LanguageNames.CSharp,
-                filePath: "tests/Source.Tests/Source.Tests.csproj",
-                metadataReferences: [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
-                projectReferences: [new ProjectReference(sourceProjectId)],
-                parseOptions: CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest),
-                compilationOptions: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)));
-        solution = solution.AddDocument(
-            DocumentId.CreateNewId(testProjectId),
-            "TargetServiceTests.cs",
-            SourceText.From(test),
-            filePath: "tests/Source.Tests/TargetServiceTests.cs");
-
-        return new InMemoryStaticAnalysisWorkspace(solution);
+            new CandidateInventoryRepository(db));
     }
 
     private static async Task SeedProjectAsync(TestMapDbContext db, bool includeDirectInvocation)
@@ -1602,49 +1537,6 @@ public sealed class MethodSelectionServiceContextMappingTests
             });
 
         await db.SaveChangesAsync();
-    }
-
-    private sealed class InMemoryStaticAnalysisWorkspace : IStaticAnalysisWorkspace
-    {
-        private readonly Solution _solution;
-
-        public InMemoryStaticAnalysisWorkspace(Solution solution)
-        {
-            _solution = solution;
-        }
-
-        public IReadOnlyList<string> WorkspaceFailures => [];
-
-        public void ClearWorkspaceFailures()
-        {
-        }
-
-        public Task<Solution> OpenSolutionAsync(
-            string solutionPath,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(_solution);
-        }
-
-        public Task<Project> OpenProjectAsync(
-            string projectPath,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(FindProject(projectPath));
-        }
-
-        public Task<Project> RefreshProjectAsync(
-            string projectPath,
-            CancellationToken cancellationToken = default)
-        {
-            return OpenProjectAsync(projectPath, cancellationToken);
-        }
-
-        private Project FindProject(string projectPath)
-        {
-            return _solution.Projects.First(project =>
-                string.Equals(project.FilePath, projectPath, StringComparison.OrdinalIgnoreCase));
-        }
     }
 
     private sealed class TestTraceService : IRoslynSourceTestTraceService

@@ -65,9 +65,10 @@ public class SourceTestMappingRefreshService : ISourceTestMappingRefreshService
             mappings,
             cancellationToken);
         _context.Logger?.Information(
-            "Refreshed source-test mappings for {TestCount} {Origin} test member(s) using roslyn-source-test-trace-v1: {Updated} updated, {Inserted} inserted, {Removed} removed.",
+            "Refreshed source-test mappings for {TestCount} {Origin} test member(s) using {Version}: {Updated} updated, {Inserted} inserted, {Removed} removed.",
             testMemberIds.Count,
             origin.Kind,
+            RoslynSourceTestTraceService.ResolverVersion,
             updated,
             inserted,
             removed);
@@ -105,12 +106,12 @@ public class SourceTestMappingRefreshService : ISourceTestMappingRefreshService
                 .Include(x => x.TraceSteps)
                 .ToListAsync(cancellationToken))
             .Where(x => testMemberIds.Contains(x.TestMemberId))
-            .ToDictionary(x => (x.SourceMemberId, x.TestMemberId, x.EvidenceKind));
+            .ToDictionary(x => (x.SourceMemberId, x.TestMemberId));
 
         int updated = 0, inserted = 0;
         foreach (var mapping in mappings)
         {
-            var key = (mapping.SourceMemberId, mapping.TestMemberId, mapping.EvidenceKind);
+            var key = (mapping.SourceMemberId, mapping.TestMemberId);
             if (existing.Remove(key, out var row))
             {
                 UpdateMapping(row, mapping);
@@ -131,10 +132,9 @@ public class SourceTestMappingRefreshService : ISourceTestMappingRefreshService
 
     private static void UpdateMapping(SourceTestMappingEntity row, SourceTestMappingEntity mapping)
     {
-        row.IsGrounded = mapping.IsGrounded;
+        row.LinkKind = mapping.LinkKind;
         row.AccessPathStrategy = mapping.AccessPathStrategy;
         row.PathLength = mapping.PathLength;
-        row.Confidence = mapping.Confidence;
         row.Summary = mapping.Summary;
         row.ResolverVersion = mapping.ResolverVersion;
 

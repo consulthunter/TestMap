@@ -37,11 +37,11 @@ public sealed class SourceTestMappingPersistenceTests
         {
             SourceMemberId = 100,
             TestMemberId = 200,
-            EvidenceKind = "DirectMethodCall",
-            IsGrounded = true,
+            LinkKind = LinkKind.Possible,
+            StrykerAgrees = false,
             AccessPathStrategy = "Direct",
             PathLength = 2,
-            Confidence = 0.95,
+            MutantsReached = 0.25,
             Summary = "TestA calls SourceB directly.",
             ResolverVersion = "v1",
             CreatedAt = now
@@ -54,11 +54,11 @@ public sealed class SourceTestMappingPersistenceTests
 
         Assert.Equal(100, domain.SourceMemberId);
         Assert.Equal(200, domain.TestMemberId);
-        Assert.Equal("DirectMethodCall", domain.EvidenceKind);
-        Assert.True(domain.IsGrounded);
+        Assert.Equal(LinkKind.Possible, domain.LinkKind);
+        Assert.False(domain.StrykerAgrees);
         Assert.Equal("Direct", domain.AccessPathStrategy);
         Assert.Equal(2, domain.PathLength);
-        Assert.Equal(0.95, domain.Confidence);
+        Assert.Equal(0.25, domain.MutantsReached);
         Assert.Equal("TestA calls SourceB directly.", domain.Summary);
         Assert.Equal("v1", domain.ResolverVersion);
         Assert.Equal(now, domain.CreatedAt);
@@ -79,11 +79,9 @@ public sealed class SourceTestMappingPersistenceTests
         {
             SourceMemberId = 100,
             TestMemberId = 200,
-            EvidenceKind = "HelperMediatedPath",
-            IsGrounded = true,
+            LinkKind = LinkKind.Helper,
             AccessPathStrategy = "HelperMediated",
             PathLength = 3,
-            Confidence = 0.8,
             Summary = "Via helper.",
             ResolverVersion = "v1",
             CreatedAt = DateTime.UtcNow,
@@ -133,19 +131,19 @@ public sealed class SourceTestMappingPersistenceTests
         await connection.OpenAsync();
         var db = await CreateDbAsync(connection);
         await SeedTestMembersAsync(db, (200, MemberOrigin.Baseline, null));
-        var service = CreateService(db, new FixedTraceService([Mapping(100, 200, "DirectMethodCall")]));
+        var service = CreateService(db, new FixedTraceService([Mapping(100, 200, LinkKind.Direct)]));
 
         await service.RefreshAsync([1], new HashSet<int> { 200 }, MemberAnalysisOrigin.Baseline());
 
         var saved = await db.SourceTestMappings.SingleAsync();
         Assert.Equal(100, saved.SourceMemberId);
         Assert.Equal(200, saved.TestMemberId);
-        Assert.Equal("DirectMethodCall", saved.EvidenceKind);
+        Assert.Equal(LinkKind.Direct, saved.LinkKind);
     }
 
     /// <summary>
     /// A traced test's row that the new trace does not reproduce is removed; rows for tests the
-    /// pass did not trace stay, whatever their evidence.
+    /// pass did not trace stay, whatever kind they are.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
@@ -156,17 +154,17 @@ public sealed class SourceTestMappingPersistenceTests
         var db = await CreateDbAsync(connection);
         await SeedTestMembersAsync(db, (200, MemberOrigin.Baseline, null), (300, MemberOrigin.ToolAttempt, 9));
         db.SourceTestMappings.AddRange(
-            Mapping(50, 200, "OldEvidence"),
-            Mapping(50, 300, "OtherAttempt"));
+            Mapping(50, 200, LinkKind.Direct),
+            Mapping(50, 300, LinkKind.Helper));
         await db.SaveChangesAsync();
-        var service = CreateService(db, new FixedTraceService([Mapping(100, 200, "DirectMethodCall")]));
+        var service = CreateService(db, new FixedTraceService([Mapping(100, 200, LinkKind.Direct)]));
 
         await service.RefreshAsync([1], new HashSet<int> { 200 }, MemberAnalysisOrigin.Baseline());
 
         var rows = await db.SourceTestMappings.AsNoTracking().OrderBy(x => x.TestMemberId).ToListAsync();
         Assert.Equal(2, rows.Count);
-        Assert.Equal((100, 200, "DirectMethodCall"), (rows[0].SourceMemberId, rows[0].TestMemberId, rows[0].EvidenceKind));
-        Assert.Equal((50, 300, "OtherAttempt"), (rows[1].SourceMemberId, rows[1].TestMemberId, rows[1].EvidenceKind));
+        Assert.Equal((100, 200, LinkKind.Direct), (rows[0].SourceMemberId, rows[0].TestMemberId, rows[0].LinkKind));
+        Assert.Equal((50, 300, LinkKind.Helper), (rows[1].SourceMemberId, rows[1].TestMemberId, rows[1].LinkKind));
     }
 
     /// <summary>
@@ -206,15 +204,16 @@ public sealed class SourceTestMappingPersistenceTests
         var db = await CreateDbAsync(connection);
         await SeedTestMembersAsync(db, (200, MemberOrigin.Baseline, null));
         var created = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var original = Mapping(100, 200, "HelperMediatedPath", Step(0, 200, 300));
+        var original = Mapping(100, 200, LinkKind.Helper, Step(0, 200, 300));
         original.TraceSteps.Add(Step(1, 300, 100));
         original.CreatedAt = created;
+        original.StrykerAgrees = true;
         db.SourceTestMappings.Add(original);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        var retraced = Mapping(100, 200, "HelperMediatedPath", Step(0, 200, 400));
-        retraced.Confidence = 0.42;
+        var retraced = Mapping(100, 200, LinkKind.Helper, Step(0, 200, 400));
+        retraced.LinkKind = LinkKind.Possible;
         var service = CreateService(db, new FixedTraceService([retraced]));
         await service.RefreshAsync([1], new HashSet<int> { 200 }, MemberAnalysisOrigin.Baseline());
 
@@ -222,7 +221,9 @@ public sealed class SourceTestMappingPersistenceTests
         var saved = await db.SourceTestMappings.Include(x => x.TraceSteps).SingleAsync();
         Assert.Equal(original.Id, saved.Id);
         Assert.Equal(created, saved.CreatedAt);
-        Assert.Equal(0.42, saved.Confidence);
+        Assert.Equal(LinkKind.Possible, saved.LinkKind);
+        // What Stryker said about the link still holds.
+        Assert.True(saved.StrykerAgrees);
         var step = Assert.Single(saved.TraceSteps);
         Assert.Equal((0, 200, 400), (step.StepIndex, step.FromMemberId, step.ToMemberId));
         Assert.Equal(1, await db.Set<SourceTestMappingTraceStepEntity>().CountAsync());
@@ -289,19 +290,17 @@ public sealed class SourceTestMappingPersistenceTests
     private static SourceTestMappingEntity Mapping(
         int sourceMemberId,
         int testMemberId,
-        string evidenceKind,
+        LinkKind kind,
         params SourceTestMappingTraceStepEntity[] steps)
     {
         var mapping = new SourceTestMappingEntity
         {
             SourceMemberId = sourceMemberId,
             TestMemberId = testMemberId,
-            EvidenceKind = evidenceKind,
-            IsGrounded = true,
+            LinkKind = kind,
             AccessPathStrategy = "Direct",
             PathLength = Math.Max(1, steps.Length),
-            Confidence = 1.0,
-            Summary = $"{evidenceKind} mapping.",
+            Summary = $"{kind} mapping.",
             ResolverVersion = "v1",
             CreatedAt = DateTime.UtcNow
         };

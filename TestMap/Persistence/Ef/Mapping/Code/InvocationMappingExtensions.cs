@@ -11,6 +11,7 @@ public static class InvocationMappingExtensions
         {
             MemberId = model.MemberId,
             InvokedMemberId = model.InvokedMemberId,
+            LinkKind = model.LinkKind,
             Location = model.Location,
             FullString = model.FullString,
             ContentHash = model.ContentHash

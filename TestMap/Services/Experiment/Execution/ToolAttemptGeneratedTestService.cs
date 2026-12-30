@@ -122,12 +122,13 @@ public sealed class ToolAttemptGeneratedTestService : IToolAttemptGeneratedTestS
         var mappingRows = await (
             from mapping in _dbContext.SourceTestMappings
             where memberIds.Contains(mapping.TestMemberId)
-            orderby mapping.Confidence descending, mapping.Id descending
-            select new { mapping.TestMemberId, MappingId = mapping.Id }
+            select new { mapping.TestMemberId, MappingId = mapping.Id, mapping.LinkKind, mapping.PathLength }
         ).ToListAsync(cancellationToken);
         var mappingByMemberId = mappingRows
             .GroupBy(x => x.TestMemberId)
-            .ToDictionary(x => x.Key, x => x.First().MappingId);
+            .ToDictionary(
+                x => x.Key,
+                x => x.OrderBy(y => y.LinkKind).ThenBy(y => y.PathLength).ThenBy(y => y.MappingId).First().MappingId);
 
         var rows = memberIds.Select(memberId => new ToolAttemptGeneratedTest
         {

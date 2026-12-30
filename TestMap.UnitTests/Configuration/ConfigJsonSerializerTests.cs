@@ -253,4 +253,15 @@ public sealed class ConfigJsonSerializerTests
         Assert.Equal(expected, config!.ExperimentConfig.CandidateSelectionStrategy);
     }
 
+    /// <summary>A setting that is gone is ignored, so a config of an earlier version still works.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Deserialize_ConfigWithTheOldContextMappingMode_IgnoresIt()
+    {
+        var config = JsonSerializer.Deserialize<ExperimentConfig>(
+            """{ "ContextMappingMode": "heuristic-with-grounded-preference", "CandidateLimit": 7 }""",
+            ConfigJsonSerializer.CreateOptions());
+
+        Assert.Equal(7, config!.CandidateLimit);
+    }
 }

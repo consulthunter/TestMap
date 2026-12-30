@@ -1,18 +1,21 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.EntityFrameworkCore;
 using TestMap.App;
+using TestMap.Models.Code;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Services.StaticAnalysis.Assertions;
+using TestMap.Services.StaticAnalysis.Calls;
 using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.Services.StaticAnalysis;
 
 public sealed class RoslynSourceTestTraceService : IRoslynSourceTestTraceService
 {
-    private const string ResolverVersion = "roslyn-source-test-trace-v1";
+    /// <summary>Raise it when a change of the code finds other links. Links of two versions don't compare.</summary>
+    public const string ResolverVersion = "roslyn-source-test-trace-v2";
 
     private readonly ProjectContext _context;
     private readonly TestMapDbContext _dbContext;
@@ -53,8 +56,25 @@ public sealed class RoslynSourceTestTraceService : IRoslynSourceTestTraceService
 
         var index = new RoslynMemberSymbolIndex(memberRows);
         var solution = await _workspace.OpenSolutionAsync(solutionEntity.FilePath, cancellationToken);
-
+        var solutionTypes = new SolutionTypes(solution, RoslynAnalysisUtilities.IsLikelyTestPath);
         var config = _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection;
+        var traces = new Dictionary<ProjectId, Trace>();
+        async Task<Trace> TraceInAsync(Project project)
+        {
+            if (!traces.TryGetValue(project.Id, out var trace))
+                traces[project.Id] = trace = new Trace(
+                    solution,
+                    index,
+                    await solutionTypes.ForAsync(project, false, cancellationToken),
+                    config.MaxTestCodeDepth,
+                    cancellationToken);
+            return trace;
+        }
+
+        var setups = new Dictionary<INamedTypeSymbol, IReadOnlyList<Link>>(SymbolEqualityComparer.Default);
+        var runners = new Dictionary<INamedTypeSymbol, IReadOnlyList<(INamedTypeSymbol, Project)>>(
+            SymbolEqualityComparer.Default);
+
         var mappings = new List<SourceTestMappingEntity>();
         foreach (var testMember in testMembers)
         {
@@ -67,82 +87,38 @@ public sealed class RoslynSourceTestTraceService : IRoslynSourceTestTraceService
             if (root == null || semanticModel == null) continue;
 
             var declaration = RoslynAnalysisUtilities.FindMemberDeclaration(root, testMember);
-            if (declaration == null) continue;
+            if (declaration == null ||
+                semanticModel.GetDeclaredSymbol(declaration, cancellationToken)?.ContainingType is not { } testType)
+                continue;
 
-            foreach (var path in TraceDeclaration(
-                         declaration,
-                         semanticModel,
-                         solution,
-                         index,
-                         new TracePath([testMember.MemberId], 0),
-                         config.MaxTestCodeDepth,
-                         cancellationToken))
+            if (!runners.TryGetValue(testType, out var testRunners))
+                runners[testType] = testRunners =
+                    await solutionTypes.RunnersOfAsync(testType, document.Project, cancellationToken);
+
+            var links = new List<Link>();
+            // A test in a base class runs once for each class that derives from it, with other types for T.
+            foreach (var (runner, project) in testRunners)
             {
-                mappings.Add(CreateMapping(testMember.MemberId, path, index));
+                var trace = await TraceInAsync(project);
+                links.AddRange(trace.From(declaration, semanticModel, CallerState.On(runner)));
+
+                if (!setups.TryGetValue(runner, out var setup)) setups[runner] = setup = trace.FromSetupOf(runner);
+                links.AddRange(setup);
             }
+
+            if (testRunners.Count == 0)
+                links.AddRange((await TraceInAsync(document.Project))
+                    .From(declaration, semanticModel, CallerState.Unknown));
+
+            // One link for each method, and that the best one.
+            mappings.AddRange(links
+                .Where(x => !x.Path.Contains(testMember.MemberId))
+                .GroupBy(x => x.Path[^1])
+                .Select(x => x.OrderBy(link => link.Kind).ThenBy(link => link.Path.Length).First())
+                .Select(x => CreateMapping(testMember.MemberId, x, index)));
         }
 
-        return mappings
-            .GroupBy(x => new { x.SourceMemberId, x.TestMemberId, x.EvidenceKind })
-            .Select(x => x.OrderBy(mapping => mapping.PathLength).ThenByDescending(mapping => mapping.Confidence).First())
-            .ToList();
-    }
-
-    private static IEnumerable<IReadOnlyList<int>> TraceDeclaration(
-        MemberDeclarationSyntax declaration,
-        SemanticModel semanticModel,
-        Solution solution,
-        RoslynMemberSymbolIndex index,
-        TracePath path,
-        int maxTestDepth,
-        CancellationToken cancellationToken)
-    {
-        foreach (var node in GetTraceNodes(declaration))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var symbol = ResolveReferencedSymbol(node, semanticModel);
-            if (symbol == null || IsAssertionInvocation(node, symbol)) continue;
-
-            foreach (var targetSymbol in index.ResolveCandidateTargets(symbol, semanticModel.Compilation))
-            {
-                var target = index.TryResolve(targetSymbol);
-                if (target == null || path.MemberIds.Contains(target.MemberId)) continue;
-
-                var nextPathIds = path.MemberIds.Concat([target.MemberId]).ToList();
-                if (target.IsProduction)
-                {
-                    // Stop at the first production member — do not traverse into production code.
-                    // Source-test mapping establishes intent (which production method this test
-                    // covers), not internal implementation structure. What a production method
-                    // calls internally is a separate concern handled at prompt-construction time.
-                    yield return nextPathIds;
-                }
-                else if (target.IsTestSupport && path.TestDepth < maxTestDepth)
-                {
-                    var targetDeclaration = TryGetTargetDeclaration(targetSymbol, solution, cancellationToken);
-                    if (targetDeclaration == null) continue;
-
-                    var targetDocument = solution.GetDocument(targetDeclaration.SyntaxTree);
-                    if (targetDocument == null) continue;
-
-                    var targetSemanticModel = targetDocument.GetSemanticModelAsync(cancellationToken)
-                        .GetAwaiter()
-                        .GetResult();
-                    if (targetSemanticModel == null) continue;
-
-                    foreach (var helperPath in TraceDeclaration(
-                                 targetDeclaration,
-                                 targetSemanticModel,
-                                 solution,
-                                 index,
-                                 new TracePath(nextPathIds, path.TestDepth + 1),
-                                 maxTestDepth,
-                                 cancellationToken))
-                        yield return helperPath;
-                }
-            }
-        }
+        return mappings;
     }
 
     private Task<List<RoslynMemberSymbolRow>> LoadMemberRowsAsync(
@@ -152,67 +128,21 @@ public sealed class RoslynSourceTestTraceService : IRoslynSourceTestTraceService
         return RoslynMemberSymbolIndex.LoadRowsAsync(_dbContext, solutionId, cancellationToken);
     }
 
-    private static IEnumerable<SyntaxNode> GetTraceNodes(MemberDeclarationSyntax declaration)
+    private static SourceTestMappingEntity CreateMapping(int testMemberId, Link link, RoslynMemberSymbolIndex index)
     {
-        // Only real call sites: method invocations and object-creation expressions.
-        // MemberAccessExpressionSyntax and IdentifierNameSyntax are intentionally excluded:
-        // they duplicate the same symbol as the enclosing InvocationExpressionSyntax and
-        // trigger GetSymbolInfo on every identifier (locals, type names, etc.), creating
-        // O(tokens) redundant lookups with no additional mapping coverage.
-        return declaration.DescendantNodes().Where(node =>
-            node is InvocationExpressionSyntax
-                or ObjectCreationExpressionSyntax);
-    }
-
-    private static SourceTestMappingEntity CreateMapping(
-        int testMemberId,
-        IReadOnlyList<int> path,
-        RoslynMemberSymbolIndex index)
-    {
-        var sourceMemberId = path[^1];
-        var evidenceKind = ResolveEvidenceKind(path, index);
+        var path = link.Path.Prepend(testMemberId).ToList();
         return new SourceTestMappingEntity
         {
-            SourceMemberId = sourceMemberId,
+            SourceMemberId = path[^1],
             TestMemberId = testMemberId,
-            EvidenceKind = evidenceKind,
-            // Depth 1–2 hops through test code (path.Count ≤ 3: [test, ?helper, target])
-            // are strongly grounded. Deeper paths through multiple test helpers are weaker
-            // evidence and are marked ungrounded so downstream consumers can weight accordingly.
-            IsGrounded = path.Count <= 3,
+            LinkKind = link.Kind,
             AccessPathStrategy = ResolveAccessPathStrategy(path, index),
             PathLength = path.Count - 1,
-            Confidence = ResolveConfidence(evidenceKind),
-            Summary = BuildSummary(path, index, evidenceKind),
+            Summary = $"{link.Kind}: {string.Join(" -> ", path.Select(id => $"{index[id].Name}({id})"))}.",
             ResolverVersion = ResolverVersion,
             CreatedAt = DateTime.UtcNow,
             TraceSteps = BuildTraceSteps(path)
         };
-    }
-
-    private static MemberDeclarationSyntax? TryGetTargetDeclaration(
-        ISymbol symbol,
-        Solution solution,
-        CancellationToken cancellationToken)
-    {
-        var syntaxReference = symbol.DeclaringSyntaxReferences.FirstOrDefault();
-        if (syntaxReference == null) return null;
-
-        var syntax = syntaxReference.GetSyntax(cancellationToken);
-        return syntax.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().FirstOrDefault();
-    }
-
-    private static ISymbol? ResolveReferencedSymbol(SyntaxNode node, SemanticModel semanticModel)
-    {
-        var info = semanticModel.GetSymbolInfo(node);
-        var symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
-        return RoslynAnalysisUtilities.NormalizeSymbol(symbol);
-    }
-
-    private static bool IsAssertionInvocation(SyntaxNode node, ISymbol symbol)
-    {
-        return node is InvocationExpressionSyntax invocation &&
-               AssertionPatternCatalog.Shared.Match(invocation, symbol) != null;
     }
 
     private static List<SourceTestMappingTraceStepEntity> BuildTraceSteps(IReadOnlyList<int> path)
@@ -229,80 +159,162 @@ public sealed class RoslynSourceTestTraceService : IRoslynSourceTestTraceService
         return steps;
     }
 
-    private static string ResolveEvidenceKind(IReadOnlyList<int> path, RoslynMemberSymbolIndex index)
-    {
-        var target = index[path[^1]];
-        if (path.Count == 2)
-            return target.Kind == "constructor"
-                ? "DirectConstructorInvocation"
-                : "DirectMethodInvocation";
-
-        if (path.Skip(1).SkipLast(1).Any(id => index[id].IsTestSupport))
-            return "HelperMediatedPath";
-
-        var firstProduction = path.Skip(1).FirstOrDefault(id => index[id].IsProduction);
-        if (firstProduction != 0 && index[firstProduction].Kind == "constructor")
-            return "ConstructorMediatedPath";
-
-        var productionHopCount = Math.Max(0, path.Skip(1).Count(id => index[id].IsProduction) - 1);
-        return productionHopCount <= 1
-            ? "ProductionMethodPath"
-            : "DeepProductionMethodPath";
-    }
-
+    /// <summary>A link stops at the first method of production code, so what is in between is code of the tests.</summary>
     internal static string ResolveAccessPathStrategy(IReadOnlyList<int> path, RoslynMemberSymbolIndex index)
     {
-        var evidenceKind = ResolveEvidenceKind(path, index);
-        if (evidenceKind == "HelperMediatedPath") return TestAccessStrategy.HelperMediatedPath.ToString();
+        if (path.Count > 2) return TestAccessStrategy.HelperMediatedPath.ToString();
 
         var target = index[path[^1]];
-        var visibility = ResolveVisibility(target);
-        if (path.Count == 2)
-            return visibility switch
-            {
-                MemberVisibility.Public => TestAccessStrategy.DirectPublicCall.ToString(),
-                MemberVisibility.Internal => TestAccessStrategy.DirectInternalCall.ToString(),
-                MemberVisibility.Protected => TestAccessStrategy.ProtectedSubclassHarness.ToString(),
-                _ => TestAccessStrategy.NotReasonablyTestable.ToString()
-            };
-
-        return visibility switch
+        return MemberVisibilityResolver.Resolve(target.Modifiers, target.FullString, target.ObjectKind) switch
         {
-            MemberVisibility.Public => TestAccessStrategy.PublicCallerPath.ToString(),
-            MemberVisibility.Internal => TestAccessStrategy.InternalCallerPath.ToString(),
-            _ => TestAccessStrategy.PublicCallerPath.ToString()
+            MemberVisibility.Public => TestAccessStrategy.DirectPublicCall.ToString(),
+            MemberVisibility.Internal => TestAccessStrategy.DirectInternalCall.ToString(),
+            MemberVisibility.Protected => TestAccessStrategy.ProtectedSubclassHarness.ToString(),
+            _ => TestAccessStrategy.NotReasonablyTestable.ToString()
         };
     }
 
-    private static double ResolveConfidence(string evidenceKind)
+    /// <param name="Path">The members from the first that the test calls to the method of production code.</param>
+    private sealed record Link(ImmutableArray<int> Path, bool IsPossible)
     {
-        return evidenceKind switch
-        {
-            "DirectMethodInvocation" => 1.0,
-            "DirectConstructorInvocation" => 0.65,
-            "HelperMediatedPath" => 0.9,
-            "ProductionMethodPath" => 0.85,
-            "DeepProductionMethodPath" => 0.7,
-            "ConstructorMediatedPath" => 0.55,
-            _ => 0.75
-        };
+        public LinkKind Kind => IsPossible ? LinkKind.Possible : Path.Length == 1 ? LinkKind.Direct : LinkKind.Helper;
     }
 
-    private static string BuildSummary(
-        IReadOnlyList<int> path,
+    /// <summary>Follows the calls of one test, through code of the tests, up to production code.</summary>
+    private sealed class Trace(
+        Solution solution,
         RoslynMemberSymbolIndex index,
-        string evidenceKind)
+        KnownTypes types,
+        int maxDepth,
+        CancellationToken cancellationToken)
     {
-        var names = path.Select(id => $"{index[id].Name}({id})");
-        return $"{evidenceKind} Roslyn trace: {string.Join(" -> ", names)}.";
+        private readonly ObjectKnowledge _objects = new(tree => ModelOf(solution, tree, cancellationToken));
+
+        public IReadOnlyList<Link> From(SyntaxNode code, SemanticModel model, CallerState caller)
+        {
+            var links = new List<Link>();
+            Follow(code, model, caller, new Link([], false), links);
+            return links;
+        }
+
+        public IReadOnlyList<Link> FromSetupOf(INamedTypeSymbol runner)
+        {
+            var links = new List<Link>();
+            if (maxDepth < 1) return links;
+
+            foreach (var (member, code, on) in TestFixtures.Of(runner, types))
+                if (index.TryResolve(member) is { IsTestSupport: true } row &&
+                    ModelOf(solution, code.SyntaxTree, cancellationToken) is { } model)
+                    Follow(code, model, CallerState.On(on), new Link([row.MemberId], false), links);
+            return links;
+        }
+
+        private void Follow(SyntaxNode code, SemanticModel model, CallerState caller, Link path, List<Link> links)
+        {
+            foreach (var call in CallSites.In(code))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var called = CallSites.MethodOf(call, model) ?? ConstructorOf(call, model, caller);
+                if (called == null || IsAssertion(call, called)) continue;
+
+                IReadOnlyList<ObjectType> objects = [];
+                IReadOnlyList<IMethodSymbol> targets = [called];
+                if (!called.IsStatic && called.MethodKind == MethodKind.Ordinary)
+                {
+                    // Also for a method that no type can replace: a helper method can call one that is.
+                    var isReplaceable = CallTargets.DependsOnObject(called) &&
+                                        CallSites.ReceiverOf(call) is not BaseExpressionSyntax;
+                    if (isReplaceable || index.TryResolve(called) is { IsProduction: false })
+                        objects = _objects.ObjectOf(call, called, model, caller);
+                    if (isReplaceable) targets = CallTargets.Of(called, objects, types);
+                }
+                else if (CallTargets.DependsOnObject(called))
+                {
+                    objects = _objects.ObjectOf(call, called, model, caller);
+                    targets = CallTargets.Of(called, objects, types);
+                }
+
+                foreach (var target in targets)
+                {
+                    if (index.TryResolve(target) is not { } row)
+                    {
+                        // A class without a constructor of its own has no row for it, but its fields can call something.
+                        if (target.MethodKind == MethodKind.Constructor && path.Path.Length < maxDepth)
+                            FollowStartValues(call, called, target, objects, model, caller, path, links);
+                        continue;
+                    }
+
+                    if (path.Path.Contains(row.MemberId)) continue;
+
+                    var next = new Link(path.Path.Add(row.MemberId), path.IsPossible || targets.Count > 1);
+                    // Stop at the first production member. A link says what the test calls, not what that method
+                    // calls in turn.
+                    if (row.IsProduction)
+                        links.Add(next);
+                    else if (row.IsTestSupport && next.Path.Length <= maxDepth)
+                        FollowInto(call, called, target, objects, model, caller, next, links);
+                }
+            }
+        }
+
+        private void FollowInto(
+            SyntaxNode call,
+            IMethodSymbol called,
+            IMethodSymbol target,
+            IReadOnlyList<ObjectType> objects,
+            SemanticModel model,
+            CallerState caller,
+            Link path,
+            List<Link> links)
+        {
+            if (target.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(cancellationToken) is
+                    BaseMethodDeclarationSyntax code && ModelOf(solution, code.SyntaxTree, cancellationToken) is { } codeModel)
+                Follow(code, codeModel, _objects.Enter(call, called, target, objects, model, caller), path, links);
+
+            if (target.MethodKind == MethodKind.Constructor && path.Path.Length < maxDepth)
+                FollowStartValues(call, called, target, objects, model, caller, path, links);
+        }
+
+        private void FollowStartValues(
+            SyntaxNode call,
+            IMethodSymbol called,
+            IMethodSymbol constructor,
+            IReadOnlyList<ObjectType> objects,
+            SemanticModel model,
+            CallerState caller,
+            Link path,
+            List<Link> links)
+        {
+            if (!SymbolIds.IsInSource(constructor.ContainingType)) return;
+
+            foreach (var (member, value) in TestFixtures.StartValuesOf(constructor.ContainingType))
+                if (index.TryResolve(member) is { IsTestSupport: true } row && !path.Path.Contains(row.MemberId) &&
+                    ModelOf(solution, value.SyntaxTree, cancellationToken) is { } valueModel)
+                    Follow(value, valueModel, _objects.Enter(call, called, constructor, objects, model, caller),
+                        path with { Path = path.Path.Add(row.MemberId) }, links);
+        }
+
+        /// <summary><c>new T()</c> names no constructor.</summary>
+        private static IMethodSymbol? ConstructorOf(SyntaxNode call, SemanticModel model, CallerState caller)
+        {
+            return call is ObjectCreationExpressionSyntax creation &&
+                   model.GetTypeInfo(creation).Type is ITypeParameterSymbol parameter &&
+                   caller.Resolve(parameter) is INamedTypeSymbol type
+                ? type.InstanceConstructors.FirstOrDefault(x => x.Parameters.Length == 0)
+                : null;
+        }
+
+        private static bool IsAssertion(SyntaxNode call, IMethodSymbol called)
+        {
+            return call is InvocationExpressionSyntax invocation &&
+                   RoslynAnalysisUtilities.NormalizeSymbol(called) is { } symbol &&
+                   AssertionPatternCatalog.Shared.Match(invocation, symbol) != null;
+        }
     }
 
-    private static MemberVisibility ResolveVisibility(RoslynMemberSymbolRow member)
+    private static SemanticModel? ModelOf(Solution solution, SyntaxTree tree, CancellationToken cancellationToken)
     {
-        return MemberVisibilityResolver.Resolve(member.Modifiers, member.FullString, member.ObjectKind);
+        return solution.GetDocument(tree)?.GetSemanticModelAsync(cancellationToken).GetAwaiter().GetResult();
     }
-
-    private sealed record TracePath(
-        IReadOnlyList<int> MemberIds,
-        int TestDepth);
 }

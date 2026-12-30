@@ -480,14 +480,11 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         CancellationToken cancellationToken)
     {
         var contexts = new Dictionary<int, CandidateMethodContext>();
-        var contextMappingMode = config.ContextMappingMode ??
-                                 _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection.ContextMappingMode;
 
         foreach (var candidateMethod in candidateMethods)
         {
             var context = await _methodSelection.GetMethodContextAsync(
                 candidateMethod.MemberId,
-                contextMappingMode,
                 baselineRecordedBefore,
                 cancellationToken);
 

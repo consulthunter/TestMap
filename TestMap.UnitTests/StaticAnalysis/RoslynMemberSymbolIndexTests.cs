@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using TestMap.Services.StaticAnalysis;
+using TestMap.Services.StaticAnalysis.Calls;
 using Location = TestMap.Models.Code.Location;
 
 namespace TestMap.UnitTests.StaticAnalysis;
@@ -105,7 +106,7 @@ public sealed class RoslynMemberSymbolIndexTests
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public void ResolveCandidateTargets_InterfaceCall_ExpandsOnlyTheCalledOverload()
+    public void CallTargets_InterfaceCall_GivesOnlyTheCalledOverload()
     {
         const string source = """
                               using System;
@@ -142,28 +143,17 @@ public sealed class RoslynMemberSymbolIndexTests
             [sourceTree, testTree],
             [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        var sourceModel = compilation.GetSemanticModel(sourceTree);
-        var id = 1;
-        var rows = sourceTree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .Select(method => CreateRow(
-                id++,
-                method,
-                sourceTree.FilePath,
-                method.GetLocation().GetLineSpan(),
-                sourceModel.GetDeclaredSymbol(method)!.GetDocumentationCommentId()!))
-            .ToList();
-        var index = new RoslynMemberSymbolIndex(rows);
         var testModel = compilation.GetSemanticModel(testTree);
         var call = testTree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>().Single();
         var symbol = Assert.IsAssignableFrom<IMethodSymbol>(testModel.GetSymbolInfo(call).Symbol);
 
-        var targets = index.ResolveCandidateTargets(symbol, compilation)
-            .Select(target => target.GetDocumentationCommentId())
+        var types = new KnownTypes([compilation.GetTypeByMetadataName("Source.Mapper`1")!]);
+        var targets = CallTargets.Of(symbol, [new ObjectType(symbol.ContainingType, false)], types)
+            .Select(SymbolIds.Of)
             .ToList();
 
         Assert.Equal(
             [
-                "M:Source.IMapper`1.AddMap(System.String,System.Func{`0,System.Object})",
                 "M:Source.Mapper`1.AddMap(System.String,System.Func{`0,System.Object})"
             ],
             targets);

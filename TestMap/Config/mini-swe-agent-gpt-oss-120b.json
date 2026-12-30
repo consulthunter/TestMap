@@ -38,7 +38,6 @@
       "TargetSelection": {
         "Strategy": "existing",
         "CandidateLimit": 2,
-        "ContextMappingMode": "heuristic-with-grounded-preference",
         "MaxTestCodeDepth": 3,
         "MaxProductionCallDepth": 3,
         "MaxIndirectInvocationDepth": 2
@@ -75,7 +74,6 @@
   "ExperimentConfig": {
     "Objective": "test-suite-expansion",
     "CandidateSelectionStrategy": "metric-driven-improvement",
-    "ContextMappingMode": "heuristic-with-grounded-preference",
     "Approaches": [ "metrics-driven" ],
     "MetricsPaths": [ "coverage-and-mutation" ],
     "BudgetModes": [ "pass-at1" ],

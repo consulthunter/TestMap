@@ -73,7 +73,6 @@ public sealed class CandidateMethodSelector
         {
             Strategy = strategy,
             CandidateLimit = configuredSelection.CandidateLimit,
-            ContextMappingMode = config.ContextMappingMode ?? configuredSelection.ContextMappingMode,
             MetricDrivenImprovement = configuredSelection.MetricDrivenImprovement
         };
     }

@@ -27,7 +27,6 @@ public class CandidateInventoryEntity
     [MaxLength(100)] public string BaselineRunId { get; set; } = string.Empty;
     [MaxLength(100)] public string ContextEvidenceKind { get; set; } = "None";
     public string ContextEvidenceSummary { get; set; } = string.Empty;
-    public bool HasGroundedTestContext { get; set; }
     [MaxLength(100)] public string AccessPathStrategy { get; set; } = string.Empty;
     public string TraceJson { get; set; } = "{}";
     public DateTime CreatedAt { get; set; }

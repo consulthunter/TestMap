@@ -64,12 +64,8 @@ public class MethodSelectionService : IMethodSelectionService
         for (var index = 0; index < candidates.Count; index++)
         {
             var candidate = candidates[index];
-            var contextMappingMode = config.ContextMappingMode ??
-                                     _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection
-                                         .ContextMappingMode;
             var context = await GetMethodContextAsync(
                 candidate.MemberId,
-                contextMappingMode,
                 null,
                 callers,
                 cancellationToken);
@@ -92,7 +88,6 @@ public class MethodSelectionService : IMethodSelectionService
                 candidate,
                 inventoryItem,
                 context.ContextEvidenceKind,
-                context.HasGroundedTestContext,
                 index));
         }
 
@@ -130,8 +125,8 @@ public class MethodSelectionService : IMethodSelectionService
             "**Random** (`CandidateCohort.Randomize`, on by default): an order made from the seed and the method's " +
             "own name, so the same commit always gives the same methods, and a higher limit keeps the ones that " +
             "were already chosen.",
-            "**Otherwise** methods whose test calls them directly come first, then those a test reaches through " +
-            "another method, then the rest. Within each, the order of `CandidateSelectionStrategy` holds."
+            "**Otherwise** by the kind of link to their [example](#example-test): `Direct`, `Helper`, `Indirect`, " +
+            "`Possible`, then methods without one. Within each, the order of `CandidateSelectionStrategy` holds."
         ],
         Notes =
         [
@@ -147,7 +142,7 @@ public class MethodSelectionService : IMethodSelectionService
     {
         if (!ShouldRandomizeSelection(config))
             return candidates
-                .OrderBy(x => GetContextSelectionPriority(x.ContextEvidenceKind, x.HasGroundedTestContext))
+                .OrderBy(x => GetContextSelectionPriority(x.ContextEvidenceKind))
                 .ThenBy(x => x.StrategyRank)
                 .ToList();
 
@@ -210,23 +205,9 @@ public class MethodSelectionService : IMethodSelectionService
         return Math.Max(1, config.CandidateLimit);
     }
 
-    private static int GetContextSelectionPriority(string evidenceKind, bool isGrounded)
+    private static int GetContextSelectionPriority(string evidenceKind)
     {
-        if (IsDirectMethodEvidence(evidenceKind)) return 0;
-        if (string.Equals(evidenceKind, "HelperMediatedPath", StringComparison.OrdinalIgnoreCase)) return 2;
-        if (string.Equals(evidenceKind, "ProductionMethodPath", StringComparison.OrdinalIgnoreCase)) return 3;
-        if (string.Equals(evidenceKind, "DeepProductionMethodPath", StringComparison.OrdinalIgnoreCase)) return 4;
-        if (string.Equals(evidenceKind, "DirectConstructorInvocation", StringComparison.OrdinalIgnoreCase)) return 5;
-        if (string.Equals(evidenceKind, "ConstructorMediatedPath", StringComparison.OrdinalIgnoreCase)) return 6;
-        if (isGrounded) return 7;
-        if (string.Equals(evidenceKind, "WeakHeuristic", StringComparison.OrdinalIgnoreCase)) return 9;
-        return 8;
-    }
-
-    private static bool IsDirectMethodEvidence(string evidenceKind)
-    {
-        return string.Equals(evidenceKind, "DirectMethodInvocation", StringComparison.OrdinalIgnoreCase) ||
-               string.Equals(evidenceKind, "DirectInvocation", StringComparison.OrdinalIgnoreCase);
+        return Enum.TryParse<ExampleKind>(evidenceKind, out var kind) ? (int)kind : int.MaxValue;
     }
 
     private async Task<LatestBaselineTestOutcomes> LoadLatestBaselineTestOutcomesAsync(
@@ -312,7 +293,6 @@ public class MethodSelectionService : IMethodSelectionService
             BaselineRunId = latestBaseline.RunId,
             ContextEvidenceKind = context.ContextEvidenceKind,
             ContextEvidenceSummary = context.ContextEvidenceSummary,
-            HasGroundedTestContext = context.HasGroundedTestContext,
             AccessPathStrategy = ResolveInventoryAccessPathStrategy(context),
             TraceJson = BuildInventoryTraceJson(context)
         };
@@ -356,9 +336,8 @@ public class MethodSelectionService : IMethodSelectionService
             context.Method.MethodName,
             EvidenceKind = context.ContextEvidenceKind,
             EvidenceSummary = context.ContextEvidenceSummary,
-            IsGrounded = context.HasGroundedTestContext,
-            TestMemberId = context.HasGroundedTestContext ? context.Method.ExistingTestMemberId : null,
-            TestMethodName = context.HasGroundedTestContext ? context.Method.ExistingTestMethodName : null,
+            TestMemberId = context.Method.ExistingTestMemberId,
+            TestMethodName = context.Method.ExistingTestMethodName,
             AccessPath = accessPathSnapshot,
             MappingPath = mappingPathSnapshot,
             EvidenceStatuses = context.Testability?.EvidenceStatuses.Select(x => x.ToString()).ToList() ?? [],
@@ -378,31 +357,17 @@ public class MethodSelectionService : IMethodSelectionService
         return JsonSerializer.Serialize(trace);
     }
 
-    public async Task<CandidateMethodContext?> GetMethodContextAsync(
-        int memberId,
-        CancellationToken cancellationToken = default)
-    {
-        var contextMappingMode = _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection
-            .ContextMappingMode;
-        return await GetMethodContextAsync(
-            memberId,
-            contextMappingMode,
-            cancellationToken: cancellationToken);
-    }
-
     public Task<CandidateMethodContext?> GetMethodContextAsync(
         int memberId,
-        TestContextMappingMode contextMappingMode,
         DateTime? baselineRecordedBefore = null,
         CancellationToken cancellationToken = default)
     {
         return GetMethodContextAsync(
-            memberId, contextMappingMode, baselineRecordedBefore, new BaselineCallers(), cancellationToken);
+            memberId, baselineRecordedBefore, new BaselineCallers(), cancellationToken);
     }
 
     private async Task<CandidateMethodContext?> GetMethodContextAsync(
         int memberId,
-        TestContextMappingMode contextMappingMode,
         DateTime? baselineRecordedBefore,
         BaselineCallers callers,
         CancellationToken cancellationToken)
@@ -484,13 +449,8 @@ public class MethodSelectionService : IMethodSelectionService
         var testContext = await FindBestTestContextAsync(
             member.Id,
             member.Name,
-            member.Signature,
-            memberVisibility,
-            contextMappingMode,
             sourceObject,
-            sourceFile,
             project,
-            solution.FilePath,
             callers,
             cancellationToken);
         var testSignals = await GetReachableTestSignalCountAsync(memberId, callers, cancellationToken);
@@ -499,7 +459,6 @@ public class MethodSelectionService : IMethodSelectionService
             baselineRecordedBefore,
             cancellationToken);
         var exampleTestSmellCount = testContext?.ExampleTestMemberId is int exampleTestMemberId
-                                    && testContext.IsGrounded
             ? await GetTestSmellCountAsync(exampleTestMemberId, cancellationToken)
             : 0;
         var testAssessment = DetermineTestAssessment(
@@ -534,8 +493,8 @@ public class MethodSelectionService : IMethodSelectionService
             MethodName = member.Name,
             SourceCode = member.FullString,
             Signature = methodSignature,
-            ExistingTestMemberId = testContext?.IsGrounded == true ? testContext.ExampleTestMemberId : null,
-            ExistingTestMethodName = testContext?.IsGrounded == true ? testContext.ExampleTestMethodName : null,
+            ExistingTestMemberId = testContext?.ExampleTestMemberId,
+            ExistingTestMethodName = testContext?.ExampleTestMethodName,
             BaselineCoverage = coverageEntity?.LineRate ?? 0.0,
             ComplexityScore = coverageEntity?.Complexity ?? 0.0,
             TestState = testAssessment.TestState,
@@ -592,7 +551,6 @@ public class MethodSelectionService : IMethodSelectionService
             ConstructorSignatures = constructorSignatures,
             ContextEvidenceKind = testContext?.EvidenceKind ?? "None",
             ContextEvidenceSummary = testContext?.EvidenceSummary ?? "No test context selected.",
-            HasGroundedTestContext = testContext?.IsGrounded ?? false,
             Testability = testability,
             AccessPathSummary = accessPathSummary
         };
@@ -817,10 +775,10 @@ public class MethodSelectionService : IMethodSelectionService
                 select invocation)
             .CountAsync(cancellationToken);
 
-        var callersByInvokedMemberId = await LoadCallersAsync(callers, cancellationToken);
+        var known = await LoadCallersAsync(callers, cancellationToken);
         var maxDepth = _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection
             .MaxIndirectInvocationDepth;
-        var reachableEntrypointIds = FindCallerPaths(memberId, callersByInvokedMemberId, maxDepth)
+        var reachableEntrypointIds = FindCallerPaths(memberId, known.All, maxDepth)
             .Keys
             .ToList();
         var indirectInvocationSignals = reachableEntrypointIds.Count == 0
@@ -893,7 +851,7 @@ public class MethodSelectionService : IMethodSelectionService
         int undetectedMutantCount,
         int exampleTestSmellCount)
     {
-        if (testContext?.IsGrounded != true || testContext.ExampleTestMemberId == null)
+        if (testContext?.ExampleTestMemberId == null)
             return new CandidateTestAssessment(
                 CandidateTestState.NoKnownTest,
                 CandidateActionKind.GenerateNewTest,
@@ -932,704 +890,158 @@ public class MethodSelectionService : IMethodSelectionService
             "Existing tests appear sufficient for the current baseline signals.");
     }
 
+    [Rule(RuleGroup.Selection, 4, "example-test", "Which test of a method is its example?",
+        Steps =
+        [
+            "The kind of link decides first: a test that calls the method itself (`Direct`), then one that calls it " +
+            "through code of the tests, such as a helper method or a fixture (`Helper`), then one that calls a " +
+            "method of production code that calls it in turn (`Indirect`), then one that may call it (`Possible`).",
+            "Among equal kinds the one with the fewest calls in between.",
+            "Then the one that ran the largest part of the method's mutants in the baseline's mutation testing. A " +
+            "test that Stryker's report says nothing about comes before one that ran none of them.",
+            "Then the first by the compiler's id of the test."
+        ],
+        Notes =
+        [
+            "Only tests of the repository count, never one that an attempt wrote.",
+            "A link is only possible when the call goes through an interface or a virtual method, and the code " +
+            "doesn't say which of several classes it reaches.",
+            "`MaxIndirectInvocationDepth` limits how many methods of production code can be in between.",
+            "A method without such a test has no example, and an experiment doesn't take it."
+        ],
+        Recorded = "`candidate_inventory.context_evidence_kind`, `candidate_inventory.trace_json`")]
     private async Task<TestContextCandidate?> FindBestTestContextAsync(
         int sourceMemberId,
         string sourceMemberName,
-        string sourceMemberSignature,
-        MemberVisibility sourceMemberVisibility,
-        TestContextMappingMode mappingMode,
         ObjectModel sourceObject,
-        FileModel sourceFile,
         CSharpProjectModel sourceProject,
-        string solutionFilePath,
         BaselineCallers callers,
         CancellationToken cancellationToken)
     {
-        var persistedMappingCandidate = await FindPersistedSourceTestMappingContextAsync(
-            sourceMemberId,
-            sourceMemberName,
-            sourceMemberVisibility,
-            sourceObject.Name,
-            sourceProject,
-            cancellationToken);
+        var maxDepth = _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection
+            .MaxIndirectInvocationDepth;
+        var known = await LoadCallersAsync(callers, cancellationToken);
+        var surePaths = FindCallerPaths(sourceMemberId, known.Sure, maxDepth);
+        var allPaths = FindCallerPaths(sourceMemberId, known.All, maxDepth);
+        var reached = allPaths.Keys.Append(sourceMemberId).ToList();
 
-        if (persistedMappingCandidate != null) return persistedMappingCandidate;
-
-        var directInvocationCandidate = await FindDirectInvocationTestContextAsync(
-            sourceMemberId,
-            sourceMemberName,
-            sourceMemberVisibility,
-            sourceObject.Name,
-            sourceProject,
-            cancellationToken);
-
-        if (directInvocationCandidate != null) return directInvocationCandidate;
-
-        var indirectInvocationCandidate = await FindIndirectInvocationTestContextAsync(
-            sourceMemberId,
-            sourceMemberName,
-            sourceMemberVisibility,
-            sourceObject.Name,
-            sourceProject,
-            callers,
-            cancellationToken);
-
-        if (indirectInvocationCandidate != null) return indirectInvocationCandidate;
-
-        var helperMediatedCandidate = await FindHelperMediatedTestContextAsync(
-            sourceMemberId,
-            sourceMemberName,
-            sourceObject.Name,
-            sourceProject,
-            callers,
-            cancellationToken);
-
-        if (helperMediatedCandidate != null) return helperMediatedCandidate;
-
-        var symbolFinderCandidate = await FindRoslynSymbolFinderTestContextAsync(
-            sourceMemberId,
-            sourceMemberName,
-            sourceMemberSignature,
-            sourceMemberVisibility,
-            sourceObject.Name,
-            sourceFile,
-            sourceProject,
-            solutionFilePath,
-            cancellationToken);
-
-        if (symbolFinderCandidate != null) return symbolFinderCandidate;
-
-        if (mappingMode == TestContextMappingMode.DirectInvocationOnly)
-        {
-            _context.Project.Logger?.Warning(
-                "No direct, indirect, helper-mediated, or SymbolFinder test context found for source member {SourceMemberId} ({SourceMemberName}); score-based context selection is disabled by {MappingMode}.",
-                sourceMemberId,
-                sourceMemberName,
-                mappingMode);
-            return null;
-        }
-
-        var candidates = await (
-                from testObject in _dbContext.Objects
-                join testFile in _dbContext.Files on testObject.FileId equals testFile.Id
-                join testProject in _dbContext.CSharpProjects on testFile.CSharpProjectId equals testProject.Id
-                where testObject.IsTestObject
+        var links = await (
+                from mapping in _dbContext.SourceTestMappings.AsNoTracking()
+                join testMember in _dbContext.Members.AsNoTracking() on mapping.TestMemberId equals testMember.Id
+                join testObject in _dbContext.Objects.AsNoTracking() on testMember.ObjectEntityId equals testObject.Id
+                join testFile in _dbContext.Files.AsNoTracking() on testObject.FileId equals testFile.Id
+                join testProject in _dbContext.CSharpProjects.AsNoTracking() on testFile.CSharpProjectId equals testProject.Id
+                where EF.Parameter(reached).Contains(mapping.SourceMemberId)
+                      // Attempt-time mappings persist alongside the baseline ones. Context comes only from
+                      // the repository's own tests, never from a test an earlier attempt generated.
+                      && testMember.OriginKind == MemberOrigin.Baseline
+                      && testMember.IsTestMember
+                      && testMember.Kind == "method"
+                      && testObject.IsTestObject
                       && testProject.SolutionId == sourceProject.SolutionId
                 select new
                 {
-                    TestObject = testObject,
-                    TestFile = testFile,
-                    TestProject = testProject
+                    mapping.Id,
+                    mapping.SourceMemberId,
+                    mapping.TestMemberId,
+                    mapping.LinkKind,
+                    mapping.PathLength,
+                    mapping.MutantsReached,
+                    testMember.Signature
                 })
             .ToListAsync(cancellationToken);
 
-        if (candidates.Count == 0) return null;
-
-        var bestCandidate = candidates
-            .Select(x => new TestContextCandidate(
-                x.TestObject.ToDomain(),
-                x.TestFile.ToDomain(),
-                x.TestProject.ToDomain(),
-                ScoreTestContext(sourceObject, sourceFile, x.TestObject, x.TestFile, x.TestProject)))
-            .OrderByDescending(x => x.Score)
-            .ThenBy(x => x.TestFile.FilePath.Length)
+        var best = links
+            .Select(x =>
+            {
+                var isOwn = x.SourceMemberId == sourceMemberId;
+                var path = isOwn ? [sourceMemberId] : surePaths.GetValueOrDefault(x.SourceMemberId);
+                var isSure = path != null && x.LinkKind != LinkKind.Possible;
+                path ??= allPaths[x.SourceMemberId];
+                return new
+                {
+                    Link = x,
+                    Path = path,
+                    Kind = !isSure ? ExampleKind.Possible
+                        : !isOwn ? ExampleKind.Indirect
+                        : x.LinkKind == LinkKind.Direct ? ExampleKind.Direct
+                        : ExampleKind.Helper,
+                    Steps = x.PathLength + path.Count - 1,
+                    // What the test ran of the method in between says nothing about this one.
+                    Reached = isOwn ? x.MutantsReached : null
+                };
+            })
+            .OrderBy(x => x.Kind)
+            .ThenBy(x => x.Steps)
+            .ThenByDescending(x => x.Reached ?? double.Epsilon)
+            .ThenBy(x => x.Link.Signature, StringComparer.Ordinal)
+            .ThenBy(x => x.Link.TestMemberId)
             .FirstOrDefault();
+        if (best == null) return null;
 
-        if (bestCandidate == null) return null;
-
-        var testMembers = await _dbContext.Members
-            .Where(x => x.ObjectEntityId == bestCandidate.TestClass.Id &&
-                        x.OriginKind == TestMap.Models.Code.MemberOrigin.Baseline)
-            .ToListAsync(cancellationToken);
-
-        var exampleCandidates = testMembers
-            .Where(x => x.IsTestMember && x.Kind == "method")
-            .ToList();
-
-        var selectedExample = exampleCandidates
-            .OrderByDescending(x => ScoreExampleTest(sourceObject, x))
-            .ThenBy(x => x.IsGenerated)
-            .ThenBy(x => x.Name)
-            .FirstOrDefault();
-
-        var testFramework = DetermineTestFramework(
-            selectedExample?.TestFramework, bestCandidate.TestClass.TestFramework, bestCandidate.Project);
-        var dependencies = BuildDependencies(bestCandidate.TestFile, testFramework);
-        var testFileContents = await TryReadFileAsync(bestCandidate.TestFile.FilePath, cancellationToken)
-                               ?? bestCandidate.TestClass.FullString;
-        var supportContext = BuildSupportContext(testMembers, selectedExample);
-
-        return bestCandidate with
-        {
-            ExampleTestMemberId = selectedExample?.Id,
-            ExampleTestMethodName = selectedExample?.Name,
-            ExampleTest = selectedExample?.FullString,
-            ExampleTestMemberLocation = selectedExample?.Location,
-            TestFramework = testFramework,
-            Dependencies = dependencies,
-            TestFileContents = testFileContents,
-            SupportContext = supportContext,
-            SupportBindings = DiscoverContextBindings(testMembers, selectedExample, sourceObject.Name),
-            EvidenceKind = "WeakHeuristic",
-            EvidenceSummary = BuildHeuristicEvidenceSummary(sourceObject, bestCandidate, selectedExample),
-            IsGrounded = false
-        };
-    }
-
-    private async Task<TestContextCandidate?> FindPersistedSourceTestMappingContextAsync(
-        int sourceMemberId,
-        string sourceMemberName,
-        MemberVisibility sourceMemberVisibility,
-        string sourceObjectName,
-        CSharpProjectModel sourceProject,
-        CancellationToken cancellationToken)
-    {
-        var mapping = await _dbContext.SourceTestMappings
-            .AsNoTracking()
-            .Include(x => x.TraceSteps)
-            .Where(x => x.SourceMemberId == sourceMemberId && x.IsGrounded)
-            // Attempt-time mappings persist alongside the baseline ones. Context comes only from
-            // the repository's own tests, never from a test an earlier attempt generated.
-            .Where(x => _dbContext.Members.Any(member =>
-                member.Id == x.TestMemberId && member.OriginKind == MemberOrigin.Baseline))
-            .OrderBy(x => x.PathLength)
-            .ThenByDescending(x => x.Confidence)
-            .ThenBy(x => x.TestMemberId)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (mapping == null) return null;
-
-        var candidate = await (
+        var row = await (
                 from testMember in _dbContext.Members.AsNoTracking()
                 join testObject in _dbContext.Objects.AsNoTracking() on testMember.ObjectEntityId equals testObject.Id
                 join testFile in _dbContext.Files.AsNoTracking() on testObject.FileId equals testFile.Id
                 join testProject in _dbContext.CSharpProjects.AsNoTracking() on testFile.CSharpProjectId equals testProject.Id
-                where testMember.Id == mapping.TestMemberId
-                      && testMember.IsTestMember
-                      && testMember.Kind == "method"
-                      && testObject.IsTestObject
-                      && testProject.SolutionId == sourceProject.SolutionId
-                select new
-                {
-                    TestMember = testMember,
-                    TestObject = testObject,
-                    TestFile = testFile,
-                    TestProject = testProject
-                })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (candidate == null) return null;
+                where testMember.Id == best.Link.TestMemberId
+                select new { testMember, testObject, testFile, testProject })
+            .FirstAsync(cancellationToken);
+        var mappingRow = await _dbContext.SourceTestMappings
+            .AsNoTracking()
+            .Include(x => x.TraceSteps)
+            .FirstAsync(x => x.Id == best.Link.Id, cancellationToken);
+        var entrypoint = await (
+                from member in _dbContext.Members.AsNoTracking()
+                join entrypointObject in _dbContext.Objects.AsNoTracking() on member.ObjectEntityId equals entrypointObject.Id
+                where member.Id == best.Link.SourceMemberId
+                select new { Member = member, entrypointObject.Kind })
+            .FirstAsync(cancellationToken);
 
-        var path = mapping.TraceSteps
+        var visibility = ResolveMemberVisibility(entrypoint.Member, entrypoint.Kind);
+        var pathIds = mappingRow.TraceSteps
             .OrderBy(x => x.StepIndex)
             .Select(x => x.ToMemberId)
+            .DefaultIfEmpty(best.Link.SourceMemberId)
+            .Concat(best.Path.Skip(1))
             .ToList();
-        if (path.Count == 0) path = [sourceMemberId];
-
+        var isDirectCall = best.Link.SourceMemberId == sourceMemberId;
         var accessPath = new AccessPath
         {
             TargetMemberId = sourceMemberId,
-            EntrypointMemberId = path[0],
-            PathMemberIds = path,
-            Strategy = Enum.TryParse<TestAccessStrategy>(mapping.AccessPathStrategy, out var strategy)
-                ? strategy
-                : ResolveDirectAccessStrategy(sourceMemberVisibility),
-            IsLegalFromTest = true,
+            EntrypointMemberId = pathIds[0],
+            PathMemberIds = pathIds,
+            Strategy = mappingRow.PathLength > 1 ? TestAccessStrategy.HelperMediatedPath
+                : isDirectCall ? ResolveDirectAccessStrategy(visibility)
+                : ResolveCallerPathStrategy(visibility),
+            IsLegalFromTest = visibility is MemberVisibility.Public or MemberVisibility.Internal ||
+                              (isDirectCall && visibility == MemberVisibility.Protected),
             RequiresReflection = false
         };
+        var summary = isDirectCall
+            ? mappingRow.Summary
+            : $"{best.Kind}: test method '{row.testObject.Name}.{row.testMember.Name}' invokes entrypoint " +
+              $"'{entrypoint.Member.Name}', which reaches source member '{sourceMemberName}' through invocation path " +
+              $"{string.Join(" -> ", best.Path)}.";
 
-        var row = new TestContextEvidenceRow(
-            candidate.TestMember,
-            candidate.TestObject,
-            candidate.TestFile,
-            candidate.TestProject,
-            mapping.EvidenceKind,
-            mapping.Summary,
-            true,
-            accessPath,
-            path)
-        {
-            SourceTestMappingId = mapping.Id
-        };
-
-        return await BuildGroundedTestContextAsync(row, sourceObjectName, cancellationToken);
-    }
-
-    private async Task<TestContextCandidate?> FindDirectInvocationTestContextAsync(
-        int sourceMemberId,
-        string sourceMemberName,
-        MemberVisibility sourceMemberVisibility,
-        string sourceObjectName,
-        CSharpProjectModel sourceProject,
-        CancellationToken cancellationToken)
-    {
-        var candidate = await (
-                from invocation in _dbContext.Invocations.AsNoTracking()
-                join testMember in _dbContext.Members.AsNoTracking() on invocation.MemberId equals testMember.Id
-                join testObject in _dbContext.Objects.AsNoTracking() on testMember.ObjectEntityId equals testObject.Id
-                join testFile in _dbContext.Files.AsNoTracking() on testObject.FileId equals testFile.Id
-                join testProject in _dbContext.CSharpProjects.AsNoTracking() on testFile.CSharpProjectId equals testProject.Id
-                where invocation.InvokedMemberId == sourceMemberId
-                      && testMember.IsTestMember
-                      && testMember.OriginKind == MemberOrigin.Baseline
-                      && testMember.Kind == "method"
-                      && testObject.IsTestObject
-                      && testProject.SolutionId == sourceProject.SolutionId
-                orderby testMember.IsGenerated,
-                    testFile.FilePath.Length,
-                    testMember.Name,
-                    invocation.Id
-                select new TestContextEvidenceRow(
-                    testMember,
-                    testObject,
-                    testFile,
-                    testProject,
-                    "DirectInvocation",
-                    $"Test method '{testObject.Name}.{testMember.Name}' directly invokes source member '{sourceMemberName}' via invocation.MemberId={testMember.Id} -> invocation.InvokedMemberId={sourceMemberId}.",
-                    true,
-                    null,
-                    Array.Empty<int>()))
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (candidate == null) return null;
-
-        var accessPath = new AccessPath
-        {
-            TargetMemberId = sourceMemberId,
-            EntrypointMemberId = sourceMemberId,
-            PathMemberIds = [sourceMemberId],
-            Strategy = ResolveDirectAccessStrategy(sourceMemberVisibility),
-            IsLegalFromTest = sourceMemberVisibility is MemberVisibility.Public or MemberVisibility.Internal,
-            RequiresReflection = false
-        };
-
-        candidate = candidate with
-        {
-            AccessPath = accessPath,
-            PathMemberIds = [sourceMemberId]
-        };
-
-        return candidate == null
-            ? null
-            : await BuildGroundedTestContextAsync(candidate, sourceObjectName, cancellationToken);
-    }
-
-    private async Task<TestContextCandidate?> FindIndirectInvocationTestContextAsync(
-        int sourceMemberId,
-        string sourceMemberName,
-        MemberVisibility sourceMemberVisibility,
-        string sourceObjectName,
-        CSharpProjectModel sourceProject,
-        BaselineCallers callers,
-        CancellationToken cancellationToken)
-    {
-        var callersByInvokedMemberId = await LoadCallersAsync(callers, cancellationToken);
-        var maxDepth = _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection
-            .MaxIndirectInvocationDepth;
-        var pathsByEntrypoint = FindCallerPaths(sourceMemberId, callersByInvokedMemberId, maxDepth);
-        if (pathsByEntrypoint.Count == 0) return null;
-
-        var entrypointIds = pathsByEntrypoint.Keys.ToList();
-        var candidateRows = await (
-                from invocation in _dbContext.Invocations.AsNoTracking()
-                join testMember in _dbContext.Members.AsNoTracking() on invocation.MemberId equals testMember.Id
-                join testObject in _dbContext.Objects.AsNoTracking() on testMember.ObjectEntityId equals testObject.Id
-                join testFile in _dbContext.Files.AsNoTracking() on testObject.FileId equals testFile.Id
-                join testProject in _dbContext.CSharpProjects.AsNoTracking() on testFile.CSharpProjectId equals testProject.Id
-                join entrypointMember in _dbContext.Members.AsNoTracking() on invocation.InvokedMemberId equals entrypointMember.Id
-                join entrypointObject in _dbContext.Objects.AsNoTracking() on entrypointMember.ObjectEntityId equals entrypointObject.Id
-                join entrypointFile in _dbContext.Files.AsNoTracking() on entrypointObject.FileId equals entrypointFile.Id
-                join entrypointProject in _dbContext.CSharpProjects.AsNoTracking() on entrypointFile.CSharpProjectId equals entrypointProject.Id
-                where invocation.InvokedMemberId.HasValue
-                      && entrypointIds.Contains(invocation.InvokedMemberId.GetValueOrDefault())
-                      && testMember.IsTestMember
-                      && testMember.OriginKind == MemberOrigin.Baseline
-                      && testMember.Kind == "method"
-                      && testObject.IsTestObject
-                      && testProject.SolutionId == sourceProject.SolutionId
-                      && entrypointProject.SolutionId == sourceProject.SolutionId
-                orderby invocation.Id
-                select new
-                {
-                    TestMember = testMember,
-                    TestObject = testObject,
-                    TestFile = testFile,
-                    TestProject = testProject,
-                    Entrypoint = entrypointMember,
-                    EntrypointObjectKind = entrypointObject.Kind,
-                    EntrypointProject = entrypointProject
-                })
-            .ToListAsync(cancellationToken);
-
-        var selected = candidateRows
-            .Select(row => new
-            {
-                row.TestMember,
-                row.TestObject,
-                row.TestFile,
-                row.TestProject,
-                row.Entrypoint,
-                row.EntrypointObjectKind,
-                row.EntrypointProject,
-                Path = pathsByEntrypoint[row.Entrypoint.Id]
-            })
-            .Where(x => !x.EntrypointProject.BuildMetadata.IsTestCode)
-            .OrderBy(x => x.Path.Count)
-            .ThenBy(x => x.EntrypointProject.Id == sourceProject.Id ? 0 : 1)
-            .ThenBy(x => x.TestMember.IsGenerated)
-            .ThenBy(x => x.TestFile.FilePath.Length)
-            .ThenBy(x => x.TestMember.Name)
-            .FirstOrDefault();
-
-        if (selected == null) return null;
-
-        var entrypointVisibility = ResolveMemberVisibility(selected.Entrypoint, selected.EntrypointObjectKind);
-        var pathText = string.Join(" -> ", selected.Path);
-        return await BuildGroundedTestContextAsync(
+        return await BuildTestContextAsync(
             new TestContextEvidenceRow(
-                selected.TestMember,
-                selected.TestObject,
-                selected.TestFile,
-                selected.TestProject,
-                "IndirectInvocation",
-                $"Test method '{selected.TestObject.Name}.{selected.TestMember.Name}' invokes entrypoint '{selected.Entrypoint.Name}', which reaches source member '{sourceMemberName}' through invocation path {pathText}.",
-                true,
-                new AccessPath
-                {
-                    TargetMemberId = sourceMemberId,
-                    EntrypointMemberId = selected.Entrypoint.Id,
-                    PathMemberIds = selected.Path,
-                    Strategy = ResolveCallerPathStrategy(entrypointVisibility),
-                    IsLegalFromTest = entrypointVisibility is MemberVisibility.Public or MemberVisibility.Internal,
-                    RequiresReflection = false
-                },
-                selected.Path),
-            sourceObjectName,
+                row.testMember,
+                row.testObject,
+                row.testFile,
+                row.testProject,
+                best.Kind.ToString(),
+                summary,
+                accessPath,
+                pathIds)
+            {
+                SourceTestMappingId = mappingRow.Id
+            },
+            sourceObject.Name,
             cancellationToken);
     }
 
-    private async Task<TestContextCandidate?> FindHelperMediatedTestContextAsync(
-        int sourceMemberId,
-        string sourceMemberName,
-        string sourceObjectName,
-        CSharpProjectModel sourceProject,
-        BaselineCallers callers,
-        CancellationToken cancellationToken)
-    {
-        var callersByInvokedMemberId = await LoadCallersAsync(callers, cancellationToken);
-        var maxDepth = _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection
-            .MaxIndirectInvocationDepth;
-        var pathsByEntrypoint = FindCallerPaths(sourceMemberId, callersByInvokedMemberId, maxDepth);
-        if (pathsByEntrypoint.Count == 0) return null;
-
-        var entrypointIds = pathsByEntrypoint.Keys.ToList();
-        var candidateRows = await (
-                from helperInvocation in _dbContext.Invocations.AsNoTracking()
-                join helperMember in _dbContext.Members.AsNoTracking() on helperInvocation.MemberId equals helperMember.Id
-                join testInvocation in _dbContext.Invocations.AsNoTracking() on helperMember.Id equals testInvocation.InvokedMemberId
-                join testMember in _dbContext.Members.AsNoTracking() on testInvocation.MemberId equals testMember.Id
-                join testObject in _dbContext.Objects.AsNoTracking() on testMember.ObjectEntityId equals testObject.Id
-                join testFile in _dbContext.Files.AsNoTracking() on testObject.FileId equals testFile.Id
-                join testProject in _dbContext.CSharpProjects.AsNoTracking() on testFile.CSharpProjectId equals testProject.Id
-                join entrypointMember in _dbContext.Members.AsNoTracking() on helperInvocation.InvokedMemberId equals entrypointMember.Id
-                join entrypointObject in _dbContext.Objects.AsNoTracking() on entrypointMember.ObjectEntityId equals entrypointObject.Id
-                where helperInvocation.InvokedMemberId.HasValue
-                      && entrypointIds.Contains(helperInvocation.InvokedMemberId.GetValueOrDefault())
-                      && helperMember.ObjectEntityId == testObject.Id
-                      && !helperMember.IsTestMember
-                      && !helperMember.IsGenerated
-                      && helperMember.OriginKind == TestMap.Models.Code.MemberOrigin.Baseline
-                      && testMember.OriginKind == TestMap.Models.Code.MemberOrigin.Baseline
-                      && testMember.IsTestMember
-                      && testMember.Kind == "method"
-                      && testObject.IsTestObject
-                      && testProject.SolutionId == sourceProject.SolutionId
-                orderby entrypointMember.Id, testInvocation.Id, helperInvocation.Id
-                select new
-                {
-                    TestMember = testMember,
-                    TestObject = testObject,
-                    TestFile = testFile,
-                    TestProject = testProject,
-                    HelperMember = helperMember,
-                    Entrypoint = entrypointMember,
-                    EntrypointObjectKind = entrypointObject.Kind
-                })
-            .ToListAsync(cancellationToken);
-
-        var selected = candidateRows
-            .Where(row => IsLikelyTestSupportMember(row.HelperMember))
-            .Select(row =>
-            {
-                var sourcePath = pathsByEntrypoint[row.Entrypoint.Id];
-                var fullPath = new[] { row.HelperMember.Id }.Concat(sourcePath).ToList();
-                return new
-                {
-                    row.TestMember,
-                    row.TestObject,
-                    row.TestFile,
-                    row.TestProject,
-                    row.HelperMember,
-                    row.Entrypoint,
-                    row.EntrypointObjectKind,
-                    Path = fullPath
-                };
-            })
-            .OrderBy(x => x.Path.Count)
-            .ThenBy(x => x.TestMember.IsGenerated)
-            .ThenBy(x => x.TestFile.FilePath.Length)
-            .ThenBy(x => x.TestMember.Name)
-            .FirstOrDefault();
-
-        if (selected == null) return null;
-
-        var entrypointVisibility = ResolveMemberVisibility(selected.Entrypoint, selected.EntrypointObjectKind);
-        var pathText = string.Join(" -> ", selected.Path);
-        return await BuildGroundedTestContextAsync(
-            new TestContextEvidenceRow(
-                selected.TestMember,
-                selected.TestObject,
-                selected.TestFile,
-                selected.TestProject,
-                "HelperMediatedPath",
-                $"Test method '{selected.TestObject.Name}.{selected.TestMember.Name}' invokes helper '{selected.HelperMember.Name}', which invokes entrypoint '{selected.Entrypoint.Name}' and reaches source member '{sourceMemberName}' through invocation path {pathText}.",
-                true,
-                new AccessPath
-                {
-                    TargetMemberId = sourceMemberId,
-                    EntrypointMemberId = selected.HelperMember.Id,
-                    PathMemberIds = selected.Path,
-                    Strategy = TestAccessStrategy.HelperMediatedPath,
-                    IsLegalFromTest = entrypointVisibility is MemberVisibility.Public or MemberVisibility.Internal,
-                    RequiresReflection = false
-                },
-                selected.Path),
-            sourceObjectName,
-            cancellationToken);
-    }
-
-    private async Task<TestContextCandidate?> FindRoslynSymbolFinderTestContextAsync(
-        int sourceMemberId,
-        string sourceMemberName,
-        string sourceMemberSignature,
-        MemberVisibility sourceMemberVisibility,
-        string sourceObjectName,
-        FileModel sourceFile,
-        CSharpProjectModel sourceProject,
-        string solutionFilePath,
-        CancellationToken cancellationToken)
-    {
-        if (_staticAnalysisWorkspace == null) return null;
-
-        try
-        {
-            var solution = await OpenRoslynSolutionAsync(solutionFilePath, sourceProject.FilePath, cancellationToken);
-            var sourceDocument = FindDocumentByPath(solution, sourceFile.FilePath);
-            if (sourceDocument == null) return null;
-
-            var targetSymbol = await FindSourceMemberSymbolAsync(
-                sourceDocument,
-                sourceMemberName,
-                sourceMemberSignature,
-                cancellationToken);
-            if (targetSymbol == null) return null;
-
-            var references = await SymbolFinder.FindReferencesAsync(targetSymbol, solution, cancellationToken);
-            var referenceCandidates = new List<RoslynReferenceCandidate>();
-            foreach (var referencedSymbol in references)
-            foreach (var location in referencedSymbol.Locations)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!location.Location.IsInSource || location.Location.SourceTree == null) continue;
-
-                var document = solution.GetDocument(location.Location.SourceTree);
-                if (document?.FilePath == null) continue;
-
-                var containingMemberName = await FindContainingMemberNameAsync(
-                    document,
-                    location.Location.SourceSpan.Start,
-                    cancellationToken);
-                if (string.IsNullOrWhiteSpace(containingMemberName)) continue;
-
-                referenceCandidates.Add(new RoslynReferenceCandidate(
-                    NormalizeFilePath(document.FilePath),
-                    containingMemberName));
-            }
-
-            if (referenceCandidates.Count == 0) return null;
-
-            var memberNames = referenceCandidates
-                .Select(x => x.MemberName)
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
-            var candidateRows = await (
-                    from testMember in _dbContext.Members.AsNoTracking()
-                    join testObject in _dbContext.Objects.AsNoTracking() on testMember.ObjectEntityId equals testObject.Id
-                    join testFile in _dbContext.Files.AsNoTracking() on testObject.FileId equals testFile.Id
-                    join testProject in _dbContext.CSharpProjects.AsNoTracking() on testFile.CSharpProjectId equals testProject.Id
-                    where memberNames.Contains(testMember.Name)
-                          && testMember.IsTestMember
-                          && testMember.OriginKind == MemberOrigin.Baseline
-                          && testMember.Kind == "method"
-                          && testObject.IsTestObject
-                          && testProject.SolutionId == sourceProject.SolutionId
-                    select new
-                    {
-                        TestMember = testMember,
-                        TestObject = testObject,
-                        TestFile = testFile,
-                        TestProject = testProject
-                    })
-                .ToListAsync(cancellationToken);
-
-            var selected = candidateRows
-                .Where(row => referenceCandidates.Any(candidate =>
-                    string.Equals(candidate.MemberName, row.TestMember.Name, StringComparison.Ordinal) &&
-                    string.Equals(candidate.FilePath, NormalizeFilePath(row.TestFile.FilePath),
-                        StringComparison.OrdinalIgnoreCase)))
-                .OrderBy(x => x.TestMember.IsGenerated)
-                .ThenBy(x => x.TestFile.FilePath.Length)
-                .ThenBy(x => x.TestMember.Name)
-                .FirstOrDefault();
-
-            if (selected == null) return null;
-
-            _context.Project.Logger?.Information(
-                "SymbolFinder fallback mapped source member {SourceMemberId} ({SourceMemberName}) to test member {TestMemberId} ({TestMemberName}).",
-                sourceMemberId,
-                sourceMemberName,
-                selected.TestMember.Id,
-                selected.TestMember.Name);
-
-            return await BuildGroundedTestContextAsync(
-                new TestContextEvidenceRow(
-                    selected.TestMember,
-                    selected.TestObject,
-                    selected.TestFile,
-                    selected.TestProject,
-                    "RoslynSymbolFinder",
-                    $"Roslyn SymbolFinder found a direct reference from test method '{selected.TestObject.Name}.{selected.TestMember.Name}' to source member '{sourceMemberName}' after persisted invocation edges produced no mapping.",
-                    true,
-                    new AccessPath
-                    {
-                        TargetMemberId = sourceMemberId,
-                        EntrypointMemberId = sourceMemberId,
-                        PathMemberIds = [sourceMemberId],
-                        Strategy = ResolveDirectAccessStrategy(sourceMemberVisibility),
-                        IsLegalFromTest = sourceMemberVisibility is MemberVisibility.Public or MemberVisibility.Internal,
-                        RequiresReflection = false
-                    },
-                    [sourceMemberId]),
-                sourceObjectName,
-                cancellationToken);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _context.Project.Logger?.Warning(
-                "SymbolFinder fallback failed for source member {SourceMemberId} ({SourceMemberName}): {Message}",
-                sourceMemberId,
-                sourceMemberName,
-                ex.Message);
-            return null;
-        }
-    }
-
-    private async Task<Solution> OpenRoslynSolutionAsync(
-        string solutionFilePath,
-        string sourceProjectPath,
-        CancellationToken cancellationToken)
-    {
-        if (!string.IsNullOrWhiteSpace(solutionFilePath))
-        {
-            try
-            {
-                return await _staticAnalysisWorkspace!.OpenSolutionAsync(solutionFilePath, cancellationToken);
-            }
-            catch when (!string.IsNullOrWhiteSpace(sourceProjectPath))
-            {
-                var project = await _staticAnalysisWorkspace!.OpenProjectAsync(sourceProjectPath, cancellationToken);
-                return project.Solution;
-            }
-        }
-
-        var fallbackProject = await _staticAnalysisWorkspace!.OpenProjectAsync(sourceProjectPath, cancellationToken);
-        return fallbackProject.Solution;
-    }
-
-    private static Document? FindDocumentByPath(Solution solution, string filePath)
-    {
-        var normalizedPath = NormalizeFilePath(filePath);
-        return solution.Projects
-            .SelectMany(x => x.Documents)
-            .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x.FilePath) &&
-                                 string.Equals(NormalizeFilePath(x.FilePath), normalizedPath,
-                                     StringComparison.OrdinalIgnoreCase));
-    }
-
-    internal static async Task<ISymbol?> FindSourceMemberSymbolAsync(
-        Document document,
-        string sourceMemberName,
-        string sourceMemberSignature,
-        CancellationToken cancellationToken)
-    {
-        var root = await document.GetSyntaxRootAsync(cancellationToken);
-        var semanticModel = await document.GetSemanticModelAsync(cancellationToken);
-        if (root == null || semanticModel == null) return null;
-
-        var declared = root.DescendantNodes()
-            .OfType<MethodDeclarationSyntax>()
-            .Where(x => x.Identifier.Text == sourceMemberName)
-            .Select(x => semanticModel.GetDeclaredSymbol(x, cancellationToken))
-            .Concat(root.DescendantNodes()
-                .OfType<ConstructorDeclarationSyntax>()
-                .Where(x => x.Identifier.Text == sourceMemberName)
-                .Select(x => (ISymbol?)semanticModel.GetDeclaredSymbol(x, cancellationToken)))
-            .OfType<ISymbol>()
-            .ToList();
-
-        // Members are persisted under their documentation id, one row per overload. One file can
-        // hold several overloads, even of different types (zstring declares the Utf16 and Utf8
-        // builders' AppendJoin side by side), so the first same-named declaration is not
-        // necessarily this member. With an id, resolve exactly or not at all.
-        if (IsDocumentationId(sourceMemberSignature))
-            return declared.FirstOrDefault(symbol =>
-                string.Equals(symbol.GetDocumentationCommentId(), sourceMemberSignature, StringComparison.Ordinal));
-
-        return declared.FirstOrDefault();
-    }
-
-    private static bool IsDocumentationId(string? signature)
-    {
-        return signature is { Length: > 2 } &&
-               signature[1] == ':' &&
-               signature[0] is 'M' or 'P' or 'F' or 'E' or 'T';
-    }
-
-    private static async Task<string?> FindContainingMemberNameAsync(
-        Document document,
-        int position,
-        CancellationToken cancellationToken)
-    {
-        var root = await document.GetSyntaxRootAsync(cancellationToken);
-        var semanticModel = await document.GetSemanticModelAsync(cancellationToken);
-        if (root == null || semanticModel == null) return null;
-
-        var token = root.FindToken(position);
-        var member = token.Parent?
-            .AncestorsAndSelf()
-            .OfType<MemberDeclarationSyntax>()
-            .FirstOrDefault(x => x is MethodDeclarationSyntax or ConstructorDeclarationSyntax);
-
-        if (member == null) return null;
-
-        var symbol = semanticModel.GetDeclaredSymbol(member, cancellationToken);
-        return symbol?.Name;
-    }
-
-    private static string NormalizeFilePath(string path)
-    {
-        return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-    }
-
-    private async Task<TestContextCandidate> BuildGroundedTestContextAsync(
+    private async Task<TestContextCandidate> BuildTestContextAsync(
         TestContextEvidenceRow evidence,
         string sourceObjectName,
         CancellationToken cancellationToken)
@@ -1650,8 +1062,7 @@ public class MethodSelectionService : IMethodSelectionService
         return new TestContextCandidate(
             testClass,
             testFile,
-            testProject,
-            0)
+            testProject)
         {
             ExampleTestMemberId = evidence.TestMember.Id,
             ExampleTestMethodName = evidence.TestMember.Name,
@@ -1664,7 +1075,6 @@ public class MethodSelectionService : IMethodSelectionService
             SupportBindings = DiscoverContextBindings(testMembers, evidence.TestMember, sourceObjectName),
             EvidenceKind = evidence.EvidenceKind,
             EvidenceSummary = evidence.EvidenceSummary,
-            IsGrounded = evidence.IsGrounded,
             AccessPath = evidence.AccessPath,
             MappingPathMemberIds = evidence.PathMemberIds,
             SourceTestMappingId = evidence.SourceTestMappingId
@@ -1678,36 +1088,11 @@ public class MethodSelectionService : IMethodSelectionService
         return await File.ReadAllTextAsync(path, cancellationToken);
     }
 
-    private static int ScoreExampleTest(ObjectModel sourceObject, Persistence.Ef.Entities.Code.MemberEntity testMember)
-    {
-        var score = 0;
-
-        if (!testMember.IsGenerated) score += 40;
-
-        if (testMember.Name.Contains(sourceObject.Name, StringComparison.OrdinalIgnoreCase)) score += 20;
-
-        return score;
-    }
-
-    private static string BuildHeuristicEvidenceSummary(
-        ObjectModel sourceObject,
-        TestContextCandidate bestCandidate,
-        Persistence.Ef.Entities.Code.MemberEntity? selectedExample)
-    {
-        var example = selectedExample == null
-            ? "No example test method was selected."
-            : $"Style example '{bestCandidate.TestClass.Name}.{selectedExample.Name}' was selected from the highest-scoring test class.";
-        return
-            $"No direct invocation or explicit member relationship mapped to source object '{sourceObject.Name}'. " +
-            $"Heuristic style context '{bestCandidate.TestClass.Name}' was selected with score {bestCandidate.Score}. " +
-            $"{example} This context is not treated as a paired existing test.";
-    }
-
     private static string AppendContextMappingReason(string reason, TestContextCandidate? testContext)
     {
         var contextReason = testContext == null
             ? "Context mapping: no test context selected."
-            : $"Context mapping: {testContext.EvidenceKind}; grounded={testContext.IsGrounded}; {testContext.EvidenceSummary}";
+            : $"Context mapping: {testContext.EvidenceKind}; {testContext.EvidenceSummary}";
 
         return string.IsNullOrWhiteSpace(reason)
             ? contextReason
@@ -1720,53 +1105,17 @@ public class MethodSelectionService : IMethodSelectionService
         TestContextCandidate? testContext)
     {
         _context.Project.Logger?.Information(
-            "Generation context mapping: SourceMemberId={SourceMemberId}, Source={SourceNamespace}.{SourceClass}.{SourceMethod}, ExistingTestMemberId={TestMemberId}, Test={TestNamespace}.{TestClass}.{TestMethod}, EvidenceKind={EvidenceKind}, EvidenceSummary={EvidenceSummary}, Score={Score}, IsGrounded={IsGrounded}",
+            "Generation context mapping: SourceMemberId={SourceMemberId}, Source={SourceNamespace}.{SourceClass}.{SourceMethod}, ExistingTestMemberId={TestMemberId}, Test={TestNamespace}.{TestClass}.{TestMethod}, EvidenceKind={EvidenceKind}, EvidenceSummary={EvidenceSummary}",
             sourceMember.Id,
             sourceObject.Namespace,
             sourceObject.Name,
             sourceMember.Name,
-            testContext?.IsGrounded == true ? testContext.ExampleTestMemberId : null,
+            testContext?.ExampleTestMemberId,
             testContext?.TestClass.Namespace,
             testContext?.TestClass.Name,
-            testContext?.IsGrounded == true ? testContext.ExampleTestMethodName : null,
+            testContext?.ExampleTestMethodName,
             testContext?.EvidenceKind ?? "None",
-            testContext?.EvidenceSummary ?? "No test context selected.",
-            testContext?.Score ?? 0,
-            testContext?.IsGrounded ?? false);
-    }
-
-    private static int ScoreTestContext(
-        ObjectModel sourceObject,
-        FileModel sourceFile,
-        Persistence.Ef.Entities.Code.ObjectEntity testObject,
-        Persistence.Ef.Entities.Code.FileEntity testFile,
-        Persistence.Ef.Entities.Code.CSharpProjectEntity testProject)
-    {
-        var score = 0;
-        var expectedName = $"{sourceObject.Name}Tests";
-
-        if (string.Equals(testObject.Name, expectedName, StringComparison.OrdinalIgnoreCase))
-            score += 100;
-        else if (testObject.Name.Contains(sourceObject.Name, StringComparison.OrdinalIgnoreCase)) score += 50;
-
-        var sourceNamespace = sourceObject.Namespace ?? string.Empty;
-        var testNamespace = testObject.Namespace ?? string.Empty;
-        if (!string.IsNullOrWhiteSpace(sourceNamespace) && !string.IsNullOrWhiteSpace(testNamespace))
-        {
-            if (string.Equals(testNamespace, $"{sourceNamespace}.Tests", StringComparison.OrdinalIgnoreCase))
-                score += 40;
-            else if (testNamespace.Contains(sourceNamespace, StringComparison.OrdinalIgnoreCase)) score += 20;
-        }
-
-        var sourceBaseName = Path.GetFileNameWithoutExtension(sourceFile.FilePath);
-        var testBaseName = Path.GetFileNameWithoutExtension(testFile.FilePath);
-        if (string.Equals(testBaseName, $"{sourceBaseName}Tests", StringComparison.OrdinalIgnoreCase))
-            score += 30;
-        else if (testBaseName.Contains(sourceBaseName, StringComparison.OrdinalIgnoreCase)) score += 10;
-
-        if (testProject.BuildMetadata.IsTestProject) score += 15;
-
-        return score;
+            testContext?.EvidenceSummary ?? "No test context selected.");
     }
 
     private static string ExtractMethodSignature(string sourceCode, string methodName)
@@ -1936,8 +1285,7 @@ public class {testClassName}
     private sealed record TestContextCandidate(
         ObjectModel TestClass,
         FileModel TestFile,
-        CSharpProjectModel Project,
-        int Score)
+        CSharpProjectModel Project)
     {
         public int? ExampleTestMemberId { get; init; }
         public string? ExampleTestMethodName { get; init; }
@@ -1949,7 +1297,6 @@ public class {testClassName}
         public string? SupportContext { get; init; }
         public string EvidenceKind { get; init; } = "None";
         public string EvidenceSummary { get; init; } = string.Empty;
-        public bool IsGrounded { get; init; }
         public AccessPath? AccessPath { get; init; }
         public IReadOnlyList<int> MappingPathMemberIds { get; init; } = [];
         public IReadOnlyList<ContextBinding> SupportBindings { get; init; } = [];
@@ -1960,22 +1307,32 @@ public class {testClassName}
     /// Loads who calls whom in the baseline, the first time a method needs it. The other methods of the same
     /// selection use it again, since nothing saves calls in between.
     /// </summary>
-    private async Task<IReadOnlyDictionary<int, List<int>>> LoadCallersAsync(
+    private async Task<Callers> LoadCallersAsync(
         BaselineCallers callers,
         CancellationToken cancellationToken)
     {
-        if (callers.ByInvokedMemberId is { } loaded) return loaded;
+        if (callers.Known is { } known) return known;
 
         var calls = await (
                 from invocation in _dbContext.Invocations.AsNoTracking()
                 join caller in _dbContext.Members.AsNoTracking() on invocation.MemberId equals caller.Id
                 where invocation.InvokedMemberId.HasValue && caller.OriginKind == MemberOrigin.Baseline
-                select new { Caller = invocation.MemberId, Invoked = invocation.InvokedMemberId!.Value })
+                select new
+                {
+                    Caller = invocation.MemberId, Invoked = invocation.InvokedMemberId!.Value, invocation.LinkKind
+                })
             .ToListAsync(cancellationToken);
-        return callers.ByInvokedMemberId = calls
-            .Where(x => x.Caller != x.Invoked)
-            .GroupBy(x => x.Invoked)
-            .ToDictionary(x => x.Key, x => x.Select(call => call.Caller).Distinct().OrderBy(id => id).ToList());
+        var all = calls.Where(x => x.Caller != x.Invoked).ToLookup(x => x.LinkKind == LinkKind.Possible);
+        return callers.Known = new Callers(
+            ByInvoked(all[false].Select(x => (x.Caller, x.Invoked))),
+            ByInvoked(all.SelectMany(x => x).Select(x => (x.Caller, x.Invoked))));
+
+        static Dictionary<int, List<int>> ByInvoked(IEnumerable<(int Caller, int Invoked)> calls)
+        {
+            return calls
+                .GroupBy(x => x.Invoked)
+                .ToDictionary(x => x.Key, x => x.Select(call => call.Caller).Distinct().OrderBy(id => id).ToList());
+        }
     }
 
     private static IReadOnlyDictionary<int, IReadOnlyList<int>> FindCallerPaths(
@@ -2022,7 +1379,7 @@ public class {testClassName}
         var mappingPath = testContext?.MappingPathMemberIds.Count > 0
             ? testContext.MappingPathMemberIds
             : [sourceMemberId];
-        var mappings = testContext?.IsGrounded == true && testContext.ExampleTestMemberId is int testMemberId
+        var mappings = testContext?.ExampleTestMemberId is int testMemberId
             ?
             [
                 new TestMappingPath
@@ -2030,7 +1387,7 @@ public class {testClassName}
                     TestMemberId = testMemberId,
                     SourceMemberId = sourceMemberId,
                     PathMemberIds = mappingPath,
-                    IsDirect = IsDirectMethodEvidence(testContext.EvidenceKind),
+                    IsDirect = testContext.EvidenceKind == nameof(ExampleKind.Direct),
                     IsObservedByCoverage = evidenceStatuses.Contains(TestEvidenceStatus.ObservedCovered),
                     IsObservedByMutation = evidenceStatuses.Contains(TestEvidenceStatus.ObservedMutationExercised)
                 }
@@ -2340,9 +1697,9 @@ public class {testClassName}
         int undetectedMutantCount)
     {
         var statuses = new List<TestEvidenceStatus>();
-        if (testContext?.IsGrounded == true)
+        if (testContext != null)
         {
-            statuses.Add(IsDirectMethodEvidence(testContext.EvidenceKind)
+            statuses.Add(testContext.EvidenceKind == nameof(ExampleKind.Direct)
                 ? TestEvidenceStatus.DirectlyMappedToTest
                 : TestEvidenceStatus.IndirectlyMappedToTest);
         }
@@ -2419,10 +1776,22 @@ public class {testClassName}
     /// </summary>
     private sealed class BaselineCallers
     {
-        public IReadOnlyDictionary<int, List<int>>? ByInvokedMemberId { get; set; }
+        public Callers? Known { get; set; }
     }
 
-    private sealed record RoslynReferenceCandidate(string FilePath, string MemberName);
+    /// <summary>How the example of a method was found. The better one comes first.</summary>
+    private enum ExampleKind
+    {
+        Direct,
+        Helper,
+
+        /// <summary>The test calls another method of production code that calls this one.</summary>
+        Indirect,
+        Possible
+    }
+
+    /// <param name="All">Also calls that may go to another method.</param>
+    private sealed record Callers(IReadOnlyDictionary<int, List<int>> Sure, IReadOnlyDictionary<int, List<int>> All);
 
     private sealed record TestContextEvidenceRow(
         Persistence.Ef.Entities.Code.MemberEntity TestMember,
@@ -2431,7 +1800,6 @@ public class {testClassName}
         Persistence.Ef.Entities.Code.CSharpProjectEntity TestProject,
         string EvidenceKind,
         string EvidenceSummary,
-        bool IsGrounded,
         AccessPath? AccessPath,
         IReadOnlyList<int> PathMemberIds)
     {
@@ -2451,6 +1819,5 @@ public class {testClassName}
         CandidateMethod Candidate,
         CandidateInventoryItem InventoryItem,
         string ContextEvidenceKind,
-        bool HasGroundedTestContext,
         int StrategyRank);
 }
