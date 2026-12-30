@@ -26,9 +26,9 @@ VARIES = re.compile(r"(_at|_at_utc|_time|_date|_uid|_hash|_sha256|_ms|duration|t
 
 # And these inside a text, the more special ones first.
 SLASH = r"[\\/]+"
-UUID = r"\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b"
+UUID = r"(?<![0-9a-fA-F])[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}(?![0-9a-fA-F])"
 DATE = r"\d{4}-\d{2}-\d{2}"
-OF_CONTAINER = rf"\w*_[0-9a-f]{{12}}_{DATE}\.\d{{2}}_\d{{2}}_\d{{2}}"
+OF_CONTAINER = rf"\w*_[0-9a-f]{{12}}_{DATE}[._]\d{{2}}_\d{{2}}_\d{{2}}"
 VARIES_IN_TEXT = [(re.compile(pattern), instead) for pattern, instead in [
     (rf"(\bcoverage{SLASH})(?:{UUID}|{OF_CONTAINER}){SLASH}(?:In{SLASH}[0-9a-f]{{12}}{SLASH})?", r"\1<run>/"),
     (OF_CONTAINER, "<run>"),
@@ -41,6 +41,7 @@ VARIES_IN_TEXT = [(re.compile(pattern), instead) for pattern, instead in [
     (rf"(?<!\d){DATE}(?:[T ]\d{{2}}:\d{{2}}(?::\d{{2}}(?:\.\d+)?)?(?:Z|(?:[+-]|\\u002B)\d{{2}}:?\d{{2}})?)?(?!\d)", "<time>"),
     (r"(?<!\d)20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2[0-3])[0-5]\d[0-5]\d(?!\d)", "<time>"),
     (r"(?<![\d:.])\d{2}:\d{2}:\d{2}(?:\.\d+)?(?![\d:])", "<time>"),
+    (rf"(<time>{SLASH})\d{{2}}-\d{{2}}-\d{{2}}_", r"\1<time>_"),
 ]]
 # The order in which tests end isn't fixed, and with it the ids of their results.
 WITHOUT_ORDER = {"test_results": {"id"}}
