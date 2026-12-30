@@ -103,7 +103,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             await AnalyzeDocumentAsync(document, compilation, analysisProject, state, origin);
         }
 
-        await SaveCallsAsync(state);
+        await SaveCallsAsync(state, origin);
         if (state.TestsFoundByName > 0)
             _context.Logger?.Warning(
                 "{Count} tests of {ProjectFilePath} were found by the names of their attributes, because the packages of the project didn't load.",
@@ -116,7 +116,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         MemberAnalysisOrigin origin,
         CancellationToken cancellationToken = default)
     {
-        await SaveOpenCallsAsync(cancellationToken);
+        await SaveOpenCallsAsync(origin, cancellationToken);
 
         var solutionIds = _context.Project.Solutions
             .Select(x => x.Id)
@@ -167,7 +167,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         var syntaxTree = root.SyntaxTree;
         var semanticModel = compilation.GetSemanticModel(syntaxTree);
 
-        var fileId = await EnsureFilePersistedAsync(root, analysisProject.Id, document.FilePath);
+        var fileId = await EnsureFilePersistedAsync(root, analysisProject.Id, document.FilePath, origin);
         var objectDeclarations = root.DescendantNodes()
             .OfType<BaseTypeDeclarationSyntax>()
             .Where(x => x.Parent is NamespaceDeclarationSyntax or FileScopedNamespaceDeclarationSyntax
@@ -193,7 +193,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             if (!state.DeclarationObjectIds.TryGetValue(declarationKey, out var objectId))
             {
                 var objectModel = CreateObjectModel(
-                    objectDeclaration, objectSymbol, fileId, members.Select(x => x.Member.Test).ToList());
+                    objectDeclaration, objectSymbol, fileId, members.Select(x => x.Member.Test).ToList(), origin);
                 objectId = await _objectRepository.InsertOrUpdateAsync(objectModel);
                 state.DeclarationObjectIds[declarationKey] = objectId;
             }
@@ -222,7 +222,8 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         }
     }
 
-    private async Task<int> EnsureFilePersistedAsync(SyntaxNode root, int analysisProjectId, string filePath)
+    private async Task<int> EnsureFilePersistedAsync(SyntaxNode root, int analysisProjectId, string filePath,
+        MemberAnalysisOrigin origin)
     {
         var usingStatements = root.DescendantNodes()
             .OfType<UsingDirectiveSyntax>()
@@ -230,7 +231,11 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
-        var fileModel = new FileModel(usingStatements, analysisProjectId, filePath);
+        var fileModel = new FileModel(usingStatements, analysisProjectId, filePath)
+        {
+            OriginKind = origin.Kind,
+            OriginAttemptId = origin.AttemptId
+        };
         return await _fileRepository.InsertOrUpdateAsync(fileModel);
     }
 
@@ -264,7 +269,8 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         BaseTypeDeclarationSyntax declaration,
         INamedTypeSymbol symbol,
         int fileId,
-        IReadOnlyList<DetectedTest> tests)
+        IReadOnlyList<DetectedTest> tests,
+        MemberAnalysisOrigin origin)
     {
         return new ObjectModel(
             GetAttributeStrings(declaration.AttributeLists),
@@ -277,7 +283,11 @@ public class AnalyzeProjectService : IAnalyzeProjectService
             fullString: declaration.ToFullString().Trim(),
             isTestObject: tests.Any(x => x.IsTest),
             testFramework: TestRules.FrameworkOfClass(tests),
-            signature: GetSymbolKey(symbol));
+            signature: GetSymbolKey(symbol))
+        {
+            OriginKind = origin.Kind,
+            OriginAttemptId = origin.AttemptId
+        };
     }
 
     private static IEnumerable<PendingMember> CreateMembers(
@@ -418,14 +428,14 @@ public class AnalyzeProjectService : IAnalyzeProjectService
         }
     }
 
-    private Task SaveCallsAsync(AnalysisState state)
+    private Task SaveCallsAsync(AnalysisState state, MemberAnalysisOrigin origin)
     {
         _openCalls.AddRange(state.OpenCalls);
-        return SaveCallsAsync(state.Invocations, state.MemberIds);
+        return SaveCallsAsync(state.Invocations, state.MemberIds, origin);
     }
 
     private async Task SaveCallsAsync(
-        IEnumerable<PendingInvocation> calls, IReadOnlyDictionary<string, int> memberIds)
+        IEnumerable<PendingInvocation> calls, IReadOnlyDictionary<string, int> memberIds, MemberAnalysisOrigin origin)
     {
         var invocations = new List<InvocationModel>();
         foreach (var invocation in calls)
@@ -445,7 +455,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
                 linkKind: invocation.Kind));
         }
 
-        await _invocationRepository.SaveAllAsync(invocations);
+        await _invocationRepository.SaveAllAsync(invocations, origin);
     }
 
     /// <summary>
@@ -453,7 +463,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
     /// interface of a project that was read before it, so this waits until all projects are read. The order of the
     /// projects, or a second analysis, then doesn't change what is found.
     /// </summary>
-    private async Task SaveOpenCallsAsync(CancellationToken cancellationToken)
+    private async Task SaveOpenCallsAsync(MemberAnalysisOrigin origin, CancellationToken cancellationToken)
     {
         var open = _openCalls.ToList();
         _openCalls.Clear();
@@ -481,7 +491,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
 
                 var types = await solutionTypes.ForAsync(project, !calls.First().IsTestProject, cancellationToken);
                 var found = calls.SelectMany(x => Resolve(x, compilation, types)).ToHashSet();
-                await SaveCallsAsync(found, calls.First().MemberIds);
+                await SaveCallsAsync(found, calls.First().MemberIds, origin);
                 remaining.Remove(calls);
             }
         }

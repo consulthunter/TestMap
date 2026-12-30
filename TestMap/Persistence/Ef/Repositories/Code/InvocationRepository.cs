@@ -23,8 +23,19 @@ public class InvocationRepository
     /// start at the same place, so the position has the end too. A call that is already there keeps its row and how
     /// sure it was, and gets the new text, also when it comes twice in <paramref name="models"/>.
     /// </remarks>
-    public async Task SaveAllAsync(IReadOnlyCollection<InvocationModel> models)
+    /// <param name="models">The calls.</param>
+    /// <param name="origin">
+    /// Who the analysis is for. Of an attempt, only the calls in members that it added or changed are saved. A member
+    /// that it left alone has its calls already, on the lines that they have in the repository.
+    /// </param>
+    public async Task SaveAllAsync(IReadOnlyCollection<InvocationModel> models, MemberAnalysisOrigin? origin = null)
     {
+        if (origin is { IsBaseline: false } && models.Count > 0)
+        {
+            var own = (await _context.Members.OfOrigin(origin).Select(x => x.Id).ToListAsync()).ToHashSet();
+            models = models.Where(x => own.Contains(x.MemberId)).ToList();
+        }
+
         if (models.Count == 0) return;
 
         // One parameter for all of them: a project can have more members than SQLite takes parameters.

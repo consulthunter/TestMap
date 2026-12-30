@@ -11,9 +11,9 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
     private readonly Dictionary<string, Task<Project>> _projectsByPath = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _workspaceFailures = new();
 
-    // Paths restore has already been attempted for. Restore writes to disk, so the outcome
-    // survives ResetWorkspace and must not be retried when the in-memory workspace is rebuilt.
-    private readonly HashSet<string> _restoreAttempted = new(StringComparer.OrdinalIgnoreCase);
+    // What restore was run for, and what it left on disk. That survives ResetWorkspace, so restore runs again
+    // only when the files are gone or another build replaced them.
+    private readonly RestoredPackages _restored = new();
 
     private readonly GlobalJsonSdkPins _sdkPins = new();
     private readonly SemaphoreSlim _pinGate = new(1);
@@ -173,8 +173,11 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
     /// metadata reference only through obj/project.assets.json, so an unrestored tree yields a
     /// compilation carrying the targeting pack alone: project references still bind, but every
     /// package type -- Assert above all -- is an unknown identifier. Analysis that reads symbols
-    /// silently degrades to syntax against such a compilation, so restore runs once per path,
-    /// before the workspace snapshot everything else is served from.
+    /// silently degrades to syntax against such a compilation, so restore runs before the workspace
+    /// snapshot everything else is served from.
+    ///
+    /// It runs again when its files are gone: the rollback after each attempt deletes every obj folder.
+    /// The solution is restored then, because that does all of its projects at once.
     ///
     /// Restore is enrichment, never a gate. A repository that cannot restore -- no network, a
     /// private feed, an unsupported SDK -- is recorded as a workspace failure and opened anyway,
@@ -185,9 +188,15 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
     /// </summary>
     private async Task EnsureRestoredAsync(string path, bool ignoreSdkPin, CancellationToken cancellationToken)
     {
-        if (!_restoreAttempted.Add(path)) return;
         if (!File.Exists(path)) return;
 
+        if (_restored.SolutionOf(path) is { } solution && _restored.IsNeeded(path))
+            await RestoreAsync(solution, ignoreSdkPin, cancellationToken);
+        if (_restored.IsNeeded(path)) await RestoreAsync(path, ignoreSdkPin, cancellationToken);
+    }
+
+    private async Task RestoreAsync(string path, bool ignoreSdkPin, CancellationToken cancellationToken)
+    {
         try
         {
             var startInfo = new ProcessStartInfo
@@ -246,6 +255,10 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             _workspaceFailures.Add($"Restore failed for '{path}': {exception.Message}");
+        }
+        finally
+        {
+            _restored.Record(path);
         }
     }
 

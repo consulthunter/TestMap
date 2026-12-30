@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using TestMap.Models.Code;
 using TestMap.Persistence.Ef.Entities.Code;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.Code;
@@ -22,9 +23,15 @@ public class FileEntityConfiguration : IEntityTypeConfiguration<FileEntity>
                 v => JsonSerializer.Deserialize<List<string>>(v, (JsonSerializerOptions?)null) ?? new List<string>())
             .IsRequired();
         builder.Property(x => x.FilePath).HasColumnName("file_path").IsRequired();
+        builder.Property(x => x.OriginKind).HasColumnName("origin_kind").HasDefaultValue(MemberOrigin.Baseline).IsRequired();
+        builder.Property(x => x.OriginAttemptId).HasColumnName("origin_attempt_id");
 
         builder.HasIndex(x => x.CSharpProjectId);
         builder.BelongsTo<CSharpProjectEntity>(nameof(FileEntity.CSharpProjectId));
-        builder.HasIndex(x => x.FilePath).IsUnique();
+        builder.HasIndex(x => new { x.FilePath, x.OriginKind, x.OriginAttemptId }).IsUnique();
+        // SQLite takes two empty values for different ones, so the repository's own rows need an index of their own.
+        builder.HasIndex(x => x.FilePath, "IX_files_file_path_baseline")
+            .IsUnique()
+            .HasFilter("origin_kind = 'Baseline'");
     }
 }

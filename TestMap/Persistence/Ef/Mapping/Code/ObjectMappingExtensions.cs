@@ -19,7 +19,9 @@ public static class ObjectMappingExtensions
             IsTestObject = model.IsTestObject,
             TestFramework = model.TestFramework,
             Location = model.Location,
-            Signature = model.Signature
+            Signature = model.Signature,
+            OriginKind = model.OriginKind,
+            OriginAttemptId = model.OriginAttemptId
         };
     }
 
@@ -38,6 +40,10 @@ public static class ObjectMappingExtensions
             entity.IsTestObject,
             entity.TestFramework,
             entity.Signature
-        );
+        )
+        {
+            OriginKind = entity.OriginKind,
+            OriginAttemptId = entity.OriginAttemptId
+        };
     }
 }

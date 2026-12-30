@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using TestMap.Models.Code;
+using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Mapping.Code;
 
 namespace TestMap.Persistence.Ef.Repositories.Code;
@@ -13,9 +14,10 @@ public class MemberRepository
         _context = context;
     }
 
-    public async Task<List<MemberModel>> GetAllAsync()
+    /// <summary>The members of the repository, without those that an attempt added or changed.</summary>
+    public async Task<List<MemberModel>> GetBaselineAsync()
     {
-        var entities = await _context.Members.ToListAsync();
+        var entities = await _context.Members.OfOrigin(MemberAnalysisOrigin.Baseline()).ToListAsync();
         return entities.Select(x => x.ToDomain()).ToList();
     }
 
@@ -23,21 +25,22 @@ public class MemberRepository
     /// Resolves the persisted test member for a freshly generated test (by method name,
     /// preferring the member in the applied file), marks it <c>IsGenerated</c>, and returns
     /// its DB id. Returns null when no matching member is found (e.g. the test did not validate
-    /// and was therefore not persisted). Mirrors the member→object→file lookup used by the
+    /// and was therefore not persisted). A test that is the same as one of the repository keeps that row, which stays
+    /// unmarked. Another attempt's test of the same name is never taken. Mirrors the member→object→file lookup used by the
     /// agentic <c>ToolAttemptGeneratedTestService</c>.
     /// </summary>
-    public async Task<int?> ResolveAndMarkGeneratedTestMemberAsync(string methodName, string? appliedFilePath)
+    public async Task<int?> ResolveAndMarkGeneratedTestMemberAsync(
+        string methodName, string? appliedFilePath, MemberAnalysisOrigin origin)
     {
         if (string.IsNullOrWhiteSpace(methodName))
             return null;
 
         var candidates = await (
-            from member in _context.Members
+            from member in _context.Members.SeenBy(origin)
             join obj in _context.Objects on member.ObjectEntityId equals obj.Id
             join file in _context.Files on obj.FileId equals file.Id
             where member.IsTestMember && member.Kind == "method" && member.Name == methodName
-            orderby member.IsGenerated descending,
-                member.OriginKind == MemberOrigin.Baseline,
+            orderby member.OriginKind == MemberOrigin.Baseline,
                 member.Id descending
             select new { Member = member, file.FilePath }
         ).ToListAsync();
@@ -56,7 +59,7 @@ public class MemberRepository
                 chosen = match.Member;
         }
 
-        if (!chosen.IsGenerated)
+        if (!chosen.IsGenerated && chosen.OriginKind != MemberOrigin.Baseline)
         {
             chosen.IsGenerated = true;
             await _context.SaveChangesAsync();

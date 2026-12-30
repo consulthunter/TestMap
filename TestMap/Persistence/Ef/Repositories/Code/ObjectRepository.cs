@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TestMap.Models.Code;
+using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Mapping.Code;
 
 namespace TestMap.Persistence.Ef.Repositories.Code;
@@ -13,17 +14,28 @@ public class ObjectRepository
         _context = context;
     }
 
-    public async Task<List<ObjectModel>> GetAllAsync()
+    /// <summary>The types of the repository, without those that an attempt added.</summary>
+    public async Task<List<ObjectModel>> GetBaselineAsync()
     {
-        var entities = await _context.Objects.ToListAsync();
+        var entities = await _context.Objects.OfOrigin(MemberAnalysisOrigin.Baseline()).ToListAsync();
         return entities.Select(x => x.ToDomain()).ToList();
     }
 
     /// <summary>A type has one row for each file that declares it. The name alone doesn't tell <c>Result</c> from <c>Result&lt;T&gt;</c>.</summary>
+    /// <remarks>
+    /// An attempt that adds a method to a type of the repository leaves the type's row and its text as they are. The
+    /// attempt itself keeps the file that it changed.
+    /// </remarks>
     public async Task<int> InsertOrUpdateAsync(ObjectModel model)
     {
-        var existing = await _context.Objects.FirstOrDefaultAsync(x =>
-            x.FileId == model.FileId && x.Signature == model.Signature);
+        var rows = _context.Objects.Where(x => x.FileId == model.FileId && x.Signature == model.Signature);
+        var existing = await rows.OfOrigin(MemberAnalysisOrigin.Baseline()).FirstOrDefaultAsync();
+        if (model.OriginKind != MemberOrigin.Baseline)
+        {
+            if (existing != null) return existing.Id;
+            existing = await rows.OfOrigin(new MemberAnalysisOrigin(model.OriginKind, model.OriginAttemptId))
+                .FirstOrDefaultAsync();
+        }
 
         if (existing != null)
         {

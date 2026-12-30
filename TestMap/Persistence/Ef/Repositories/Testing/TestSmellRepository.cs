@@ -49,6 +49,7 @@ public class TestSmellRepository
         return entity.Id;
     }
 
+    /// <summary>The time alone is no change: an experiment looks again, and leaves a smell that is still there as it is.</summary>
     public static bool HasChanged(TestSmellEntity entity, TestSmellModel model)
     {
         return entity.MemberId != model.MemberId ||
@@ -56,8 +57,7 @@ public class TestSmellRepository
                entity.SmellName != model.SmellName ||
                entity.Message != model.Message ||
                entity.ContainingTypeName != model.ContainingTypeName ||
-               entity.TestMethodName != model.TestMethodName ||
-               entity.AnalyzedAtUtc != model.AnalyzedAtUtc;
+               entity.TestMethodName != model.TestMethodName;
     }
 
     public static void Apply(TestSmellEntity entity, TestSmellModel model)

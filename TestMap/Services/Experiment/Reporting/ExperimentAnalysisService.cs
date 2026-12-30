@@ -303,14 +303,13 @@ public class ExperimentAnalysisService : IExperimentAnalysisService
                         generatedTestName,
                         null,
                         cancellationToken);
-                var generatedMemberId = await ResolveLatestTestMemberIdAsync(
-                    generatedTestName,
-                    cancellationToken);
+                // Not by the name of the test: another attempt can have one of the same name.
+                var generatedMemberId = execution?.MemberId;
                 var generatedCodeMetrics = await GetMemberCodeMetricsSummaryAsync(
                     generatedMemberId,
                     cancellationToken);
                 var generatedTestSmells = await GetTestSmellSummaryAsync(
-                    generatedTestName,
+                    null,
                     generatedMemberId,
                     cancellationToken);
 
@@ -449,23 +448,6 @@ public class ExperimentAnalysisService : IExperimentAnalysisService
             .FirstOrDefaultAsync(cancellationToken);
 
         return result;
-    }
-
-    private async Task<int?> ResolveLatestTestMemberIdAsync(
-        string? testName,
-        CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(testName)) return null;
-
-        return await (
-                from member in _dbContext.Members
-                where member.IsTestMember
-                      && (
-                          member.Name == testName ||
-                          EF.Functions.Like(member.Name, "%" + testName))
-                orderby member.Id descending
-                select (int?)member.Id)
-            .FirstOrDefaultAsync(cancellationToken);
     }
 
     private async Task<string> GetMemberCodeMetricsSummaryAsync(

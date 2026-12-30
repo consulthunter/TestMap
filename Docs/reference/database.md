@@ -23,8 +23,8 @@ every row in them belongs to that project.
 ## Links
 
 A column whose name ends in `_id` and that holds a number is the id of a row in another table. SQLite checks each of them,
-and each has an index. One isn't checked yet: `members.origin_attempt_id` means one of two tables until
-[#119](https://github.com/consulthunter/testmap/issues/119).
+and each has an index. Only `origin_attempt_id` of `files`, `objects` and `members` isn't checked yet. It means one of
+two tables until [#119](https://github.com/consulthunter/testmap/issues/119).
 
 **Unknown is empty,** never 0: a mutant outside of every method, or a result whose test wasn't found.
 
@@ -39,8 +39,9 @@ and each has an index. One isn't checked yet: `members.origin_attempt_id` means 
 
 | Table | The same row when these are the same |
 |---|---|
-| `csharp_solutions`, `csharp_projects`, `files` | the path |
-| `objects` | file and `signature` |
+| `csharp_solutions`, `csharp_projects` | the path |
+| `files` | the path, and the attempt it comes from |
+| `objects` | file, `signature`, and the attempt it comes from |
 | `members` | type, `signature`, and the attempt it comes from |
 | `invocations` | calling method, position, and the method that it reaches |
 | `code_metrics` | the type or the method |
@@ -48,7 +49,34 @@ and each has an index. One isn't checked yet: `members.origin_attempt_id` means 
 | `generation_attempts`, `tool_attempts` | item and `attempt_number` |
 
 An item that was stopped and starts again makes its attempts again. The earlier ones stay, but don't belong to the item
-any more: their item is empty.
+any more: their item is empty. An attempt of a model that stopped halfway has no `end_time` either, and no result. Nothing
+counts it.
+
+## The repository's rows and an attempt's
+
+**An attempt never changes or removes a row of the repository.** The code of the repository is analyzed again after each
+attempt, and what the attempt added or changed is saved beside it, under the attempt's id:
+
+| Table | What an attempt adds |
+|---|---|
+| `files`, `objects` | only a new file and a new type |
+| `members` | each method, property or field that is new or has another text |
+| `invocations`, `code_metrics`, `test_smells`, `test_assertion_strengths`, `source_test_mappings` | rows for those types and members only, and they belong to whom the type or member belongs |
+
+`files`, `objects` and `members` say whose row it is, in `origin_kind` and `origin_attempt_id`.
+
+`origin_kind` is `Baseline` for the repository's own rows, `LlmAttempt` for a model and `ToolAttempt` for an agent. A test
+that the `generate` command made is an `LlmAttempt` without an id. So the repository alone is
+`WHERE origin_kind = 'Baseline'`, and an attempt that changes nothing adds nothing here.
+
+What follows from that:
+
+- A type of the repository keeps the text, lines and metrics it has at the commit, also when an attempt adds a test to it.
+  The file as a model's attempt left it is in `generation_attempts.modified_file_contents`.
+- A line number of a repository's row is that of the commit, not of the file after the attempt.
+- What an attempt causes on code that it left alone isn't saved, such as a smell of a whole class of the repository.
+- The coverage and the mutants of an attempt's run go to the repository's row of a method, so before and after have the same
+  `member_id`. A method that the attempt itself added to production code has none.
 
 ## Paths
 
@@ -67,9 +95,9 @@ repeat those paths. Coverage and mutants keep the file that the report names, be
 | `csharp_projects` | a C# project, whether it holds tests, and what its project file says. `solution_id` is the solution it is analyzed with | choosing methods, prompts, the project of a result |
 | `solution_projects` | a project in a solution. A project can be in several | `Analysis/` |
 | `project_references` | a project that refers to another one of the repository | `Analysis/` |
-| `files` | a source file | choosing methods, prompts, code metrics |
+| `files` | a source file, of the repository or added by an attempt | choosing methods, prompts, code metrics |
 | `objects` | a class or another type in one file. A partial type has one for each file that declares it. `signature` is the compiler's id, with the outer types and the number of type parameters: ``T:Shop.Order.Line`1`` | choosing methods, prompts, code metrics |
-| `members` | a method, property or field, in the version an attempt left it in. `signature` is the compiler's id, and names the same method in the database of another run too. For a test: its framework and how it was found ([rules](rules.md#test)) | choosing methods, prompts, results |
+| `members` | a method, property or field, of the repository or in the version an attempt left it in. `signature` is the compiler's id, and names the same method in the database of another run too. For a test: its framework and how it was found ([rules](rules.md#test)) | choosing methods, prompts, results |
 | `invocations` | a call in a method, and a method that it reaches. `link_kind` is `Possible` when it can also reach another | choosing methods, prompts, `Analysis/` |
 | `code_metrics` | the code metrics of a type or of a method. Only one of `object_id` and `member_id` is set | results, `Analysis/` |
 | `source_test_mappings` | a test and a method that it reaches, how the link was found, and whether Stryker's report agrees ([links](../components/measurements.md#links-from-tests-to-methods)) | choosing methods, prompts, `Analysis/` |
@@ -141,6 +169,6 @@ changed before it is saved again doesn't count.
 | `members`: `test_detection`, `test_detection_reason` | why something counts as a test |
 | `test_detection_differences`: `test_assembly` | where a test ran that wasn't found |
 | `test_assertion_strengths`: `strength_rules`, `generated_test_execution_id` | which rules gave the label, and for which attempt |
-| `test_smells`: `analyzed_at_utc` | when the smells were looked for |
+| `test_smells`: `analyzed_at_utc` | when the smell was found |
 | `coverage_reports`: `collection_metadata_json` | how coverage was collected |
 | `mutants`: `killed_by` | becomes a table in [#118](https://github.com/consulthunter/testmap/issues/118) |

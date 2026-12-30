@@ -98,6 +98,7 @@ public sealed class ToolPostAttemptAnalysisServiceTests
         Assert.True(result.Analyzed);
         var call = Assert.Single(metrics.Calls);
         Assert.Equal(testProjectPath, call.FilePath);
+        Assert.Equal([MemberAnalysisOrigin.ToolAttempt(123)], metrics.Origins);
     }
 
     [Fact]
@@ -116,6 +117,7 @@ public sealed class ToolPostAttemptAnalysisServiceTests
         Assert.True(result.Analyzed);
         var call = Assert.Single(smells.Calls);
         Assert.Equal(testProjectPath, call);
+        Assert.Equal([MemberAnalysisOrigin.ToolAttempt(123)], smells.Origins);
     }
 
     [Fact]
@@ -181,7 +183,7 @@ public sealed class ToolPostAttemptAnalysisServiceTests
         return (svc, analyze, metrics, smells);
     }
 
-    private static CandidateMethodContext MakeContext(string testProjectPath) => new()
+    internal static CandidateMethodContext MakeContext(string testProjectPath) => new()
     {
         Method = new CandidateMethod { Id = 1, MemberId = 10, MethodName = "M", Signature = "void M()" },
         MethodSignature          = "void M()",
@@ -241,16 +243,20 @@ public sealed class ToolPostAttemptAnalysisServiceTests
     private sealed class CapturingCodeMetricsService : ICodeMetricsService
     {
         public List<CSharpProjectModel> Calls { get; } = [];
+        public List<MemberAnalysisOrigin?> Origins { get; } = [];
 
         public Task CollectCodeMetricsAsync(
             CSharpSolutionModel analysisSolution,
+            MemberAnalysisOrigin? origin = null,
             CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
 
         public Task CollectCodeMetricsAsync(
             CSharpProjectModel analysisProject,
+            MemberAnalysisOrigin? origin = null,
             CancellationToken cancellationToken = default)
         {
+            Origins.Add(origin);
             Calls.Add(analysisProject);
             return Task.CompletedTask;
         }
@@ -259,11 +265,14 @@ public sealed class ToolPostAttemptAnalysisServiceTests
     private sealed class CapturingTestSmellService : ITestSmellService
     {
         public List<string> Calls { get; } = [];
+        public List<MemberAnalysisOrigin?> Origins { get; } = [];
 
         public Task CollectAsync(
             string solutionOrProjectPath,
+            MemberAnalysisOrigin? origin = null,
             CancellationToken cancellationToken = default)
         {
+            Origins.Add(origin);
             Calls.Add(solutionOrProjectPath);
             return Task.CompletedTask;
         }

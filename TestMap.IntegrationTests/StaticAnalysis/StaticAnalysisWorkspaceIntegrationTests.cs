@@ -74,6 +74,47 @@ public sealed class StaticAnalysisWorkspaceIntegrationTests
         }
     }
 
+    /// <summary>
+    /// The rollback after an attempt deletes every obj folder. Without a new restore the next attempt's code was read
+    /// without its packages and implicit usings, so each method with such a type looked like another one.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("Category", "Integration")]
+    public async Task RefreshProjectAsync_WhenTheObjFoldersAreGone_RestoresAgain(bool withSolution)
+    {
+        RegisterMSBuild();
+        var root = Path.Combine(Path.GetTempPath(), "testmap-workspace-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var shared = WriteProject(root, "Shared", references: []);
+            var project = WriteProject(root, "App", references: [shared]);
+            var solution = Path.Combine(root, "All.slnx");
+            File.WriteAllText(
+                solution, "<Solution><Project Path=\"Shared/Shared.csproj\" /><Project Path=\"App/App.csproj\" /></Solution>");
+            using var workspace = new StaticAnalysisWorkspace();
+            if (withSolution) await workspace.OpenSolutionAsync(solution);
+            await workspace.RefreshProjectAsync(project);
+            var assets = Path.Combine(root, "App", "obj", "project.assets.json");
+            Assert.True(File.Exists(assets));
+
+            Directory.Delete(Path.Combine(root, "App", "obj"), recursive: true);
+            Directory.Delete(Path.Combine(root, "Shared", "obj"), recursive: true);
+            await workspace.RefreshProjectAsync(project);
+
+            Assert.True(File.Exists(assets));
+            Assert.True(File.Exists(Path.Combine(root, "Shared", "obj", "project.assets.json")));
+            var written = File.GetLastWriteTimeUtc(assets);
+            await workspace.RefreshProjectAsync(project);
+            Assert.Equal(written, File.GetLastWriteTimeUtc(assets));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static void RegisterMSBuild()
     {
         if (!MSBuildLocator.IsRegistered) MSBuildLocator.RegisterDefaults();

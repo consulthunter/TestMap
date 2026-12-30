@@ -11,7 +11,9 @@ public static class FileMappingExtensions
         {
             CSharpProjectId = model.AnalysisProjectId,
             FilePath = model.FilePath,
-            UsingStatements = model.UsingStatements
+            UsingStatements = model.UsingStatements,
+            OriginKind = model.OriginKind,
+            OriginAttemptId = model.OriginAttemptId
         };
     }
 
@@ -23,7 +25,9 @@ public static class FileMappingExtensions
             entity.FilePath
         )
         {
-            Id = entity.Id
+            Id = entity.Id,
+            OriginKind = entity.OriginKind,
+            OriginAttemptId = entity.OriginAttemptId
         };
     }
 }

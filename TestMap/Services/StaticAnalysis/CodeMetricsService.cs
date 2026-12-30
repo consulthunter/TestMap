@@ -42,6 +42,7 @@ public class CodeMetricsService : ICodeMetricsService
 
     public async Task CollectCodeMetricsAsync(
         CSharpSolutionModel analysisSolution,
+        MemberAnalysisOrigin? origin = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(analysisSolution.FilePath) || !File.Exists(analysisSolution.FilePath))
@@ -65,11 +66,13 @@ public class CodeMetricsService : ICodeMetricsService
             filteredMetricResults,
             analysisSolution.Projects,
             analysisSolution.FilePath,
+            origin ?? MemberAnalysisOrigin.Baseline(),
             cancellationToken);
     }
 
     public async Task CollectCodeMetricsAsync(
         CSharpProjectModel analysisProject,
+        MemberAnalysisOrigin? origin = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(analysisProject.FilePath) || !File.Exists(analysisProject.FilePath))
@@ -89,6 +92,7 @@ public class CodeMetricsService : ICodeMetricsService
             metricResults,
             [analysisProject.FilePath],
             analysisProject.FilePath,
+            origin ?? MemberAnalysisOrigin.Baseline(),
             cancellationToken);
     }
 
@@ -96,6 +100,7 @@ public class CodeMetricsService : ICodeMetricsService
         IEnumerable<CodeMetricResult> metricResults,
         IReadOnlyCollection<string> analysisProjectPaths,
         string targetPath,
+        MemberAnalysisOrigin origin,
         CancellationToken cancellationToken)
     {
         var projectIds = _context.Project.Projects
@@ -111,23 +116,23 @@ public class CodeMetricsService : ICodeMetricsService
             return;
         }
 
-        var files = await _dbContext.Files
+        var files = await _dbContext.Files.SeenBy(origin)
             .Where(file => projectIds.Contains(file.CSharpProjectId))
             .OrderBy(file => file.Id)
             .ToListAsync(cancellationToken);
         var fileIds = files.Select(file => file.Id).ToList();
 
-        var objects = await _dbContext.Objects
+        var objects = await _dbContext.Objects.SeenBy(origin)
             .Where(item => fileIds.Contains(item.FileId))
             .ToListAsync(cancellationToken);
         var objectIds = objects.Select(item => item.Id).ToList();
 
-        var members = await _dbContext.Members
+        var members = await _dbContext.Members.OfOrigin(origin)
             .Where(item => objectIds.Contains(item.ObjectEntityId))
             .ToListAsync(cancellationToken);
 
         var fileModels = files.Select(file => file.ToDomain()).ToList();
-        var objectModels = objects.Select(item => item.ToDomain()).ToList();
+        var objectModels = objects.Where(item => item.OriginKind == origin.Kind).Select(item => item.ToDomain()).ToList();
         var memberModels = members.Select(item => item.ToDomain()).ToList();
 
         var fileIdsByPath = fileModels
@@ -142,6 +147,7 @@ public class CodeMetricsService : ICodeMetricsService
         var membersByObjectId = memberModels
             .GroupBy(item => item.ObjectEntityId)
             .ToDictionary(group => group.Key, group => group.ToList());
+        var membersOfAttempt = origin.IsBaseline ? null : MembersByFile(objects, memberModels);
         var memberIds = members.Select(member => member.Id).ToList();
         var existingMetrics = await _dbContext.CodeMetrics
             .Where(x =>
@@ -174,7 +180,7 @@ public class CodeMetricsService : ICodeMetricsService
 
             if (metricResult.Kind == CodeMetricTargetKind.Type)
             {
-                if (TryFindObject(metricResult, fileId, objectsByFile, out var objectModel))
+                if (TryFindObject(metricResult, fileId, objectsByFile, !origin.IsBaseline, out var objectModel))
                 {
                     UpsertMetric(
                         CreateMetricModel(metricResult, objectModel.Id, null),
@@ -183,7 +189,9 @@ public class CodeMetricsService : ICodeMetricsService
                     continue;
                 }
             }
-            else if (TryFindMember(metricResult, fileId, objectsByFile, membersByObjectId, out var memberModel))
+            else if (membersOfAttempt != null
+                         ? membersOfAttempt.TryGetValue((fileId, metricResult.SymbolId), out var memberModel)
+                         : TryFindMember(metricResult, fileId, objectsByFile, membersByObjectId, out memberModel))
             {
                 UpsertMetric(
                     CreateMetricModel(metricResult, null, memberModel.Id),
@@ -192,8 +200,9 @@ public class CodeMetricsService : ICodeMetricsService
                 continue;
             }
 
+            // Most of what an attempt's project has is the repository's, and that has its metrics already.
             skippedCount++;
-            AddSkippedSample(skippedSamples, metricResult, "entity");
+            if (origin.IsBaseline) AddSkippedSample(skippedSamples, metricResult, "entity");
         }
 
         _context.Logger?.Information(
@@ -224,10 +233,24 @@ public class CodeMetricsService : ICodeMetricsService
         };
     }
 
+    /// <summary>
+    /// The members of an attempt by the compiler's id. Their type can be one of the repository's, whose row has the
+    /// lines from before the attempt, so the lines can't tell which type a member is in.
+    /// </summary>
+    private static Dictionary<(int FileId, string Signature), MemberModel> MembersByFile(
+        IEnumerable<ObjectEntity> objects, IEnumerable<MemberModel> members)
+    {
+        var fileOf = objects.ToDictionary(x => x.Id, x => x.FileId);
+        return members
+            .GroupBy(x => (fileOf[x.ObjectEntityId], x.Signature))
+            .ToDictionary(x => x.Key, x => x.First());
+    }
+
     private static bool TryFindObject(
         CodeMetricResult metricResult,
         int fileId,
         Dictionary<int, List<ObjectModel>> objectsByFile,
+        bool isAttempt,
         out ObjectModel objectModel)
     {
         objectModel = null!;
@@ -240,6 +263,8 @@ public class CodeMetricsService : ICodeMetricsService
             objectModel = sameType;
             return true;
         }
+
+        if (isAttempt) return false;
 
         var metricLine = ToZeroBasedLine(metricResult.Location.StartLine);
         var metricEndLine = ToZeroBasedLine(metricResult.Location.EndLine);
@@ -286,7 +311,6 @@ public class CodeMetricsService : ICodeMetricsService
         {
             if (!membersByObjectId.TryGetValue(containingObject.Id, out var members)) continue;
 
-            // An attempt's version of a method has the same id, so the lines still decide between versions.
             var sameMember = members.Where(candidate => candidate.Signature == metricResult.SymbolId).ToList();
             if (sameMember.Count > 0) members = sameMember;
 

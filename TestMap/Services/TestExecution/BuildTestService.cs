@@ -116,7 +116,7 @@ public class BuildTestService : IBuildTestService
             else
                 await RunMethodAsync(request);
 
-            await CollectAndMapResultsAsync(request.CreateCoverageReportScope());
+            await CollectAndMapResultsAsync(request.CreateCoverageReportScope(), request.Attempt);
             LatestCoverage = LatestCoverageReport != null ? (int)(LatestCoverageReport.LineRate * 100) : 0;
 
             if (LatestTestResults.Count == 0 && !string.IsNullOrWhiteSpace(LatestLogPath))
@@ -647,10 +647,10 @@ public class BuildTestService : IBuildTestService
         _withoutResults = [];
     }
 
-    private async Task CollectAndMapResultsAsync(CoverageReportScope coverageScope)
+    private async Task CollectAndMapResultsAsync(CoverageReportScope coverageScope, MemberAnalysisOrigin? attempt)
     {
         var collectedResults = await _resultCollector.CollectAndMapAsync(
-            _runId, _runDate, _plannedMutations.Select(x => x.Report).ToList(), coverageScope);
+            _runId, _runDate, _plannedMutations.Select(x => x.Report).ToList(), coverageScope, attempt);
         LatestTestResults = collectedResults.TestResults;
         LatestTestResultRaw = collectedResults.TestResultRaw;
         LatestCoverageReport = collectedResults.CoverageReport;

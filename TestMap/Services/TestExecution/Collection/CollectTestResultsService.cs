@@ -1,15 +1,21 @@
 using System.Xml.Linq;
 using Microsoft.EntityFrameworkCore;
 using TestMap.App;
+using TestMap.Models.Code;
 using TestMap.Models.Results;
 using TestMap.Persistence.Ef;
+using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Services.StaticAnalysis;
 
 namespace TestMap.Services.TestExecution.Collection;
 
 public class CollectTestResultsService(ProjectContext context, TestMapDbContext dbContext)
 {
-    public async Task<(List<TestResultModel> Results, string Raw)> CollectAsync(string runId, string runDate)
+    /// <param name="runId">The run.</param>
+    /// <param name="runDate">When it started.</param>
+    /// <param name="attempt">The attempt whose code was run. A result goes to its version of a test, never to that of another attempt.</param>
+    public async Task<(List<TestResultModel> Results, string Raw)> CollectAsync(
+        string runId, string runDate, MemberAnalysisOrigin? attempt = null)
     {
         var results = new List<TestResultModel>();
         var trxDir = Path.Combine(context.Project.DirectoryPath!, "coverage");
@@ -20,7 +26,7 @@ public class CollectTestResultsService(ProjectContext context, TestMapDbContext 
             return (results, string.Empty);
         }
 
-        var testMemberIndex = await LoadTestMemberIndexAsync();
+        var testMemberIndex = await LoadTestMemberIndexAsync(attempt ?? MemberAnalysisOrigin.Baseline());
         var projects = await TestAssemblies.LoadAsync(dbContext);
         var rawResults = new List<string>();
         var trxFiles = Directory.GetFiles(trxDir, "*.trx");
@@ -96,20 +102,28 @@ public class CollectTestResultsService(ProjectContext context, TestMapDbContext 
         return (results, doc.ToString());
     }
 
-    private async Task<TestMemberIndex> LoadTestMemberIndexAsync()
+    private async Task<TestMemberIndex> LoadTestMemberIndexAsync(MemberAnalysisOrigin origin)
     {
         var rows = await (
-                from member in dbContext.Members.AsNoTracking()
+                from member in dbContext.Members.AsNoTracking().SeenBy(origin)
                 join obj in dbContext.Objects.AsNoTracking() on member.ObjectEntityId equals obj.Id
                 where member.IsTestMember
-                select new TestMemberRow(
-                    member.Id,
-                    member.Name,
-                    TypeId.MetadataName(obj.Signature, obj.Namespace, obj.Name),
-                    TypeId.FullName(obj.Signature, obj.Namespace, obj.Name)))
+                select new
+                {
+                    Key = new { member.ObjectEntityId, member.Signature },
+                    IsBaseline = member.OriginKind == MemberOrigin.Baseline,
+                    Row = new TestMemberRow(
+                        member.Id,
+                        member.Name,
+                        TypeId.MetadataName(obj.Signature, obj.Namespace, obj.Name),
+                        TypeId.FullName(obj.Signature, obj.Namespace, obj.Name))
+                })
             .ToListAsync();
 
-        return new TestMemberIndex(rows);
+        // A test that the attempt changed has two rows, and what ran is the attempt's.
+        var changed = rows.Where(x => !x.IsBaseline).Select(x => x.Key).ToHashSet();
+        return new TestMemberIndex(
+            rows.Where(x => !x.IsBaseline || !changed.Contains(x.Key)).Select(x => x.Row).ToList());
     }
 
     private static Dictionary<string, TestMethodIdentity> ParseTestDefinitions(XDocument doc, XNamespace ns)

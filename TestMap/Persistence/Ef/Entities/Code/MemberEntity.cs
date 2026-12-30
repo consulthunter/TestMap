@@ -2,7 +2,7 @@ using TestMap.Models.Code;
 
 namespace TestMap.Persistence.Ef.Entities.Code;
 
-public class MemberEntity
+public class MemberEntity : IHasOrigin
 {
     public int Id { get; set; }
     public int ObjectEntityId { get; set; }

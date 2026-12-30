@@ -38,7 +38,7 @@ public sealed class GenerationAttemptRepositoryTests
 
     /// <summary>
     /// GetByCandidateMethodIdAsync returns attempts for the given method ordered by
-    /// StartTime ascending.
+    /// StartTime ascending. One that stopped halfway has a row, but doesn't count.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
@@ -56,6 +56,9 @@ public sealed class GenerationAttemptRepositoryTests
         await repo.InsertAsync(MakeAttempt(candidateMethodId: candidateMethodId,
             startedAt: new DateTime(2026, 6, 1, 8, 0, 0, DateTimeKind.Utc)));
         await repo.InsertAsync(MakeAttempt(candidateMethodId: otherMethodId));
+        var stopped = MakeAttempt(candidateMethodId: candidateMethodId);
+        stopped.CompletedAt = null;
+        await repo.InsertAsync(stopped);
 
         var attempts = await repo.GetByCandidateMethodIdAsync(candidateMethodId: candidateMethodId);
 
@@ -204,6 +207,7 @@ public sealed class GenerationAttemptRepositoryTests
         GenerationApproach = TestGenerationApproach.MetricsDriven,
         ContextMode = GenerationContextMode.ChainedHistory,
         StartedAt = startedAt ?? DateTime.UtcNow,
+        CompletedAt = DateTime.UtcNow,
         AttemptNumber = 1,
         Status = "Running"
     };

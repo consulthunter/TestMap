@@ -1208,9 +1208,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         CancellationToken cancellationToken)
     {
         var execution = attempt.TestExecution;
-        var generatedTestMemberId = await ResolveLatestTestMemberIdAsync(
-            execution?.GeneratedTestMethodName,
-            cancellationToken);
+        // Not by the name of the test: another attempt can have one of the same name.
+        var generatedTestMemberId = execution?.MemberId;
         var generatedTestCompiled = execution?.CompilationSuccess ?? false;
         var generatedTestExecuted = generatedTestCompiled && (execution?.TestsExecuted ?? false);
         var generatedTestPassed = generatedTestCompiled && generatedTestExecuted && (execution?.TestPassed ?? false);
@@ -1290,7 +1289,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 candidateMethod.ExistingTestMemberId,
                 cancellationToken),
             GeneratedTestSmells = await QueryTestSmellSummaryAsync(
-                execution?.GeneratedTestMethodName,
+                null,
                 generatedTestMemberId,
                 cancellationToken),
             Provider = attempt.Provider,
@@ -1841,23 +1840,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         string Outcome,
         double DurationMs);
 
-    private async Task<int?> ResolveLatestTestMemberIdAsync(
-        string? testName,
-        CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(testName)) return null;
-
-        return await (
-                from member in _dbContext.Members
-                where member.IsTestMember
-                      && (
-                          member.Name == testName ||
-                          EF.Functions.Like(member.Name, "%" + testName))
-                orderby member.Id descending
-                select (int?)member.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-    }
-
     /// <summary>
     /// Returns the most recent recorded execution duration for the baseline test, in milliseconds.
     /// Looks up by member ID first (exact), then falls back to a name prefix match.
@@ -2152,6 +2134,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 attemptNumber,
                 context,
                 matrixItem);
+        await ReserveAttemptAsync(attempt, cancellationToken);
         var stopwatch = Stopwatch.StartNew();
 
         try
@@ -2194,6 +2177,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                     result.TestMethodName!,
                     context,
                     matrixItem,
+                    attempt.Id > 0 ? attempt.Id : null,
                     cancellationToken);
             }
             finally
@@ -2239,6 +2223,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             matrixItem);
         attempt.IsRepairAttempt = true;
         attempt.ParentAttemptNumber = previousAttempt.AttemptNumber;
+        await ReserveAttemptAsync(attempt, cancellationToken);
         var stopwatch = Stopwatch.StartNew();
 
         try
@@ -2300,6 +2285,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                     result.TestMethodName ?? context.Method.MethodName,
                     context,
                     matrixItem,
+                    attempt.Id > 0 ? attempt.Id : null,
                     cancellationToken);
             }
             finally
@@ -2461,6 +2447,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         string testMethodName,
         CandidateMethodContext context,
         GenerationExperimentMatrixItem matrixItem,
+        int? attemptId,
         CancellationToken cancellationToken)
     {
         var execution = await _generatedTestExecutionService.ExecuteAsync(
@@ -2470,6 +2457,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             GenerationObjectivePolicy.ResolveExecutor(GetActiveObjective()),
             _activeExperimentRunId,
             _activeBaselineTestRunId,
+            attemptId,
             cancellationToken);
         var validation = _generationValidationService.Validate(
             execution,
@@ -2710,6 +2698,18 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         return _config.AiProviderConfig.GetProviderConfig(provider)?.Model ?? string.Empty;
     }
 
+    /// <summary>
+    /// Gives the attempt its id before its test is analyzed, because what the test adds is saved under that id. The
+    /// row has no work item and no end until the attempt is saved, and nothing counts it before that.
+    /// </summary>
+    private async Task ReserveAttemptAsync(GenerationAttempt attempt, CancellationToken cancellationToken)
+    {
+        // Without a saved candidate there is nothing the attempt can belong to.
+        if (attempt.CandidateMethodId <= 0) return;
+
+        attempt.Id = await _attemptRepo.InsertAsync(attempt, cancellationToken);
+    }
+
     private async Task<int> SaveGenerationAttemptAsync(
         int experimentRunId,
         int candidateMethodId,
@@ -2718,20 +2718,10 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     {
         try
         {
-            attempt.Id = await _attemptRepo.InsertAsync(attempt, cancellationToken);
-            if (attempt.TestExecution?.MemberId is > 0)
-            {
-                var generatedMember = await _dbContext.Members.FirstOrDefaultAsync(
-                    x => x.Id == attempt.TestExecution.MemberId.Value,
-                    cancellationToken);
-                if (generatedMember != null &&
-                    generatedMember.OriginKind != TestMap.Models.Code.MemberOrigin.Baseline)
-                {
-                    generatedMember.OriginKind = TestMap.Models.Code.MemberOrigin.LlmAttempt;
-                    generatedMember.OriginAttemptId = attempt.Id;
-                    await _dbContext.SaveChangesAsync(cancellationToken);
-                }
-            }
+            if (attempt.Id > 0)
+                await _attemptRepo.UpdateAsync(attempt, cancellationToken);
+            else
+                attempt.Id = await _attemptRepo.InsertAsync(attempt, cancellationToken);
 
             foreach (var step in attempt.GenerationSteps)
             {

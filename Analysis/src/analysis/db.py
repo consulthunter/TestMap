@@ -43,6 +43,15 @@ def _has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
     return any(r[1] == column for r in rows)
 
 
+def ended_attempts(conn: sqlite3.Connection) -> str:
+    """Return the ``WHERE`` that leaves out an attempt ``ga`` that never ended.
+
+    Its row is there from the start, because what its test adds is saved under its id. One that
+    stopped halfway, such as by a crash, has no end and no result, and its item starts again.
+    """
+    return " WHERE ga.end_time IS NOT NULL" if _has_column(conn, "generation_attempts", "end_time") else ""
+
+
 def project_join(conn: sqlite3.Connection, table: str, alias: str) -> str:
     """Return the condition that joins ``projects p`` to a row of ``table``.
 
@@ -84,8 +93,8 @@ def _optional_table(conn: sqlite3.Connection, table: str) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 def get_generation_attempts(conn: sqlite3.Connection) -> pd.DataFrame:
-    """Return all rows from generation_attempts."""
-    return _query(conn, "SELECT * FROM generation_attempts")
+    """Return the attempts of models that ended."""
+    return _query(conn, f"SELECT * FROM generation_attempts ga{ended_attempts(conn)}")
 
 
 def get_tool_attempts(conn: sqlite3.Connection) -> pd.DataFrame:
@@ -310,6 +319,7 @@ def build_llm_attempt_rows(conn: sqlite3.Connection) -> pd.DataFrame:
         LEFT JOIN candidate_methods cm ON cm.id = ga.candidate_method_id
         LEFT JOIN candidate_inventory ci ON ci.id = cm.candidate_inventory_id
         LEFT JOIN projects p ON {project_join(conn, "candidate_inventory", "ci")}
+    {ended_attempts(conn)}
     """
     return _query(conn, sql)
 
@@ -337,7 +347,7 @@ def build_tool_attempt_rows(conn: sqlite3.Connection) -> pd.DataFrame:
 
 def build_coverage_delta_rows(conn: sqlite3.Connection) -> pd.DataFrame:
     """Return coverage before/after per attempt where available."""
-    sql = """
+    sql = f"""
         SELECT
             ga.id AS attempt_id,
             'llm' AS lane,
@@ -346,13 +356,14 @@ def build_coverage_delta_rows(conn: sqlite3.Connection) -> pd.DataFrame:
             gte.coverage_delta
         FROM generation_attempts ga
         LEFT JOIN generated_test_executions gte ON gte.generation_attempt_id = ga.id
+    {ended_attempts(conn)}
     """
     return _query(conn, sql)
 
 
 def build_mutation_delta_rows(conn: sqlite3.Connection) -> pd.DataFrame:
     """Return mutation score before/after per attempt where available."""
-    sql = """
+    sql = f"""
         SELECT
             ga.id AS attempt_id,
             'llm' AS lane,
@@ -361,6 +372,7 @@ def build_mutation_delta_rows(conn: sqlite3.Connection) -> pd.DataFrame:
             gte.mutation_score_delta
         FROM generation_attempts ga
         LEFT JOIN generated_test_executions gte ON gte.generation_attempt_id = ga.id
+    {ended_attempts(conn)}
     """
     return _query(conn, sql)
 

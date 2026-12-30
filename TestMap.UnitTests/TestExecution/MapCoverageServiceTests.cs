@@ -382,6 +382,30 @@ public sealed class MapCoverageServiceTests
         Assert.Equal(["42 get_Size", "43 set_Size"], gaps.Select(x => $"{x.LineNumber} {x.Name}"));
     }
 
+    /// <summary>
+    /// Two rows of one method, with the same lines, were a tie: the attempt had no coverage after it.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task MapAsync_AMethodThatAnAttemptChanged_KeepsTheRowOfTheRepository()
+    {
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var seeded = await SeedWidgetAsync(db);
+        var changed = NewMember(seeded.ObjectId, "Run", "method", "void Run()", 29, 31, "run-changed");
+        changed.OriginKind = MemberOrigin.ToolAttempt;
+        changed.OriginAttemptId = 1;
+        db.Members.Add(changed);
+        await db.SaveChangesAsync();
+
+        await CreateService(db).MapAsync(CreateCoverageReport("run-attempt"));
+
+        var run = await db.MemberCoverages.SingleAsync(x => x.Name == "Run");
+        Assert.Equal("Mapped", run.AttributionStatus);
+        Assert.Equal(seeded.RunMemberId, run.MemberId);
+    }
+
     private static MapCoverageService CreateService(TestMapDbContext db)
     {
         var context = new ProjectContext(new ProjectModel { DbId = 7 });
