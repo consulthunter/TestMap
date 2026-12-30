@@ -39,6 +39,7 @@ terminal, not from an IDE.
 
 ## Invariants
 
+- **A type is `(file, signature)`,** and a signature is the compiler's id. A name alone doesn't tell `Result` from `Result<T>`.
 - **Baseline evidence is never rewritten by an attempt.** Members are versioned by
   `(object, signature, origin_kind, origin_attempt_id)`: unchanged members reuse the `Baseline` row,
   changed or new members get `ToolAttempt` / `LlmAttempt` rows. Fix entity identity rather than adding
