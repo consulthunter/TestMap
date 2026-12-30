@@ -2,9 +2,16 @@ using System.ComponentModel.DataAnnotations;
 
 namespace TestMap.Persistence.Ef.Entities.Experiment;
 
+/// <summary>
+/// A method that a selection looked at, and what it found out. No selection of an experiment replaces another one.
+/// </summary>
 public class CandidateInventoryEntity
 {
     public int Id { get; set; }
+
+    /// <summary>The experiment that looked at the method. Null when no experiment did, but a collection.</summary>
+    public int? ExperimentRunId { get; set; }
+
     public int SourceMemberId { get; set; }
     public int? SourceTestMappingId { get; set; }
     public int? ExistingTestMemberId { get; set; }
@@ -29,6 +36,5 @@ public class CandidateInventoryEntity
     public string ContextEvidenceSummary { get; set; } = string.Empty;
     [MaxLength(100)] public string AccessPathStrategy { get; set; } = string.Empty;
     public string TraceJson { get; set; } = "{}";
-    public DateTime CreatedAt { get; set; }
     public virtual SourceTestMappingEntity? SourceTestMapping { get; set; }
 }

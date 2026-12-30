@@ -213,9 +213,12 @@ public sealed class ExperimentMatrixWorkItemRepositoryTests
         var candidate = new CandidateMethodEntity
         {
             ExperimentRunId = run.Id,
-            SourceMemberId = 10,
-            SourceMethodName = "Calculate",
-            SourceMethodSignature = "public int Calculate()"
+            CandidateInventory = new CandidateInventoryEntity
+            {
+                SourceMemberId = 10,
+                SourceMethodName = "Calculate",
+                SourceMethodSignature = "public int Calculate()"
+            }
         };
         db.CandidateMethods.Add(candidate);
         await db.SaveChangesAsync();

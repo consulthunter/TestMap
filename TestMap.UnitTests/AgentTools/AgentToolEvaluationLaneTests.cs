@@ -72,9 +72,12 @@ public sealed class AgentToolEvaluationLaneTests
         var candidate = new CandidateMethodEntity
         {
             ExperimentRunId = run.Id,
-            SourceMemberId = 1,
-            SourceMethodName = "Foo",
-            SourceMethodSignature = "public void Foo()"
+            CandidateInventory = new CandidateInventoryEntity
+            {
+                SourceMemberId = 1,
+                SourceMethodName = "Foo",
+                SourceMethodSignature = "public void Foo()"
+            }
         };
         db.CandidateMethods.Add(candidate);
         await db.SaveChangesAsync();

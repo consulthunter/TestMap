@@ -51,12 +51,8 @@ public class CollectTestsResultWriter
     {
         var selectionConfig = CreateSelectionConfiguration();
         await _methodSelectionService.SelectCandidateMethodsAsync(selectionConfig, cancellationToken: cancellationToken);
-        var strategy = selectionConfig.CandidateSelectionStrategy ??
-                       _config.TestingConfig.GenerationConfig.TargetSelection.Strategy;
-        var candidateCount = await _candidateInventoryRepository.CountAsync(strategy, cancellationToken);
-        var eligibleCandidateCount = await _candidateInventoryRepository.CountEligibleAsync(
-            strategy,
-            cancellationToken);
+        var candidateCount = await _candidateInventoryRepository.CountAsync(null, cancellationToken);
+        var eligibleCandidateCount = await _candidateInventoryRepository.CountEligibleAsync(null, cancellationToken);
         var executionSupportSummary = CreateExecutionSupportSummary();
         var latestRun = await _dbContext.TestRuns
             .Where(x => x.ReportRole == TestMap.Models.Testing.TestReportRole.RepositoryBaseline)

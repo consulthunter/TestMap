@@ -197,7 +197,11 @@ public sealed class LayoutLinkTests : IAsyncLifetime
             Result("a", Test),
             new CoverageReportEntity { Id = Report, TestRunId = Run, RunId = "run" },
             new MutationTestingReportEntity { Id = Report, TestRunId = Run },
-            new CandidateMethodEntity { Id = Candidate, ExperimentRunId = 1, SourceMemberId = Method });
+            new CandidateMethodEntity
+            {
+                Id = Candidate, ExperimentRunId = 1,
+                CandidateInventory = new CandidateInventoryEntity { ExperimentRunId = 1, SourceMemberId = Method }
+            });
         await _db.SaveChangesAsync();
         _db.AddRange(
             new ObjectCoverageEntity { Id = 1, CoverageReportId = Report, ObjectId = Type, SourceOrdinal = 0 },

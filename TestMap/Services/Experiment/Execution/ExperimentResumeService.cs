@@ -193,8 +193,6 @@ public sealed class ExperimentResumeService : IExperimentResumeService
 
     internal static string BuildCandidateIdentity(CandidateMethod candidateMethod)
     {
-        return candidateMethod.CandidateCohortMemberId.HasValue
-            ? $"cohort-member:{candidateMethod.CandidateCohortMemberId.Value}"
-            : $"source-member:{candidateMethod.MemberId}";
+        return $"source-member:{candidateMethod.MemberId}";
     }
 }

@@ -11,6 +11,7 @@ public static class CandidateInventoryMappingExtensions
         return new CandidateInventoryItem
         {
             Id = entity.Id,
+            ExperimentRunId = entity.ExperimentRunId,
             SourceMemberId = entity.SourceMemberId,
             SourceTestMappingId = entity.SourceTestMappingId,
             ExistingTestMemberId = entity.ExistingTestMemberId,
@@ -36,7 +37,6 @@ public static class CandidateInventoryMappingExtensions
                 : CandidateActionKind.None,
             TestStateReason = entity.TestStateReason,
             SelectionTime = entity.SelectionTime,
-            CreatedAt = entity.CreatedAt,
             BaselineTestRunId = entity.BaselineTestRunId,
             ContextEvidenceKind = entity.ContextEvidenceKind,
             ContextEvidenceSummary = entity.ContextEvidenceSummary,
@@ -50,6 +50,7 @@ public static class CandidateInventoryMappingExtensions
         return new CandidateInventoryEntity
         {
             Id = item.Id,
+            ExperimentRunId = item.ExperimentRunId,
             SourceMemberId = item.SourceMemberId,
             SourceTestMappingId = item.SourceTestMappingId,
             ExistingTestMemberId = item.ExistingTestMemberId,
@@ -69,7 +70,6 @@ public static class CandidateInventoryMappingExtensions
             RecommendedAction = item.RecommendedAction.ToString(),
             TestStateReason = item.TestStateReason,
             SelectionTime = item.SelectionTime == default ? DateTime.UtcNow : item.SelectionTime,
-            CreatedAt = item.CreatedAt == default ? DateTime.UtcNow : item.CreatedAt,
             BaselineTestRunId = item.BaselineTestRunId,
             ContextEvidenceKind = item.ContextEvidenceKind,
             ContextEvidenceSummary = item.ContextEvidenceSummary,

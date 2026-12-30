@@ -43,6 +43,36 @@ def _has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
     return any(r[1] == column for r in rows)
 
 
+def newest_selection(conn: sqlite3.Connection) -> str:
+    """What the last selection looked at, as a query to select from.
+
+    Since version 4 every experiment keeps its selection, so ``candidate_inventory`` has a method once for each. A
+    version 3 database has only the last one.
+    """
+    if not _has_column(conn, "candidate_inventory", "experiment_run_id"):
+        return "candidate_inventory"
+    return """(
+        SELECT * FROM candidate_inventory
+        WHERE experiment_run_id IS (SELECT experiment_run_id FROM candidate_inventory ORDER BY id DESC LIMIT 1)
+    )"""
+
+
+def chosen_methods(conn: sqlite3.Connection) -> str:
+    """The methods that the runs worked on, as a query to select from.
+
+    Since version 4 ``candidate_methods`` only points to the row of the selection, which has the rest.
+    """
+    if _has_column(conn, "candidate_methods", "source_member_id"):
+        return "candidate_methods"
+    return """(
+        SELECT cm.id, cm.experiment_run_id, cm.candidate_inventory_id, ci.source_member_id, ci.existing_test_member_id,
+               ci.source_method_name, ci.source_method_signature, ci.initial_coverage, ci.metric_driven_score,
+               ci.test_state, ci.recommended_action
+        FROM candidate_methods cm
+        JOIN candidate_inventory ci ON ci.id = cm.candidate_inventory_id
+    )"""
+
+
 def _attempts(conn: sqlite3.Connection) -> str:
     """The attempts of models and agents, as a query to select from.
 
@@ -160,22 +190,6 @@ def get_attempts(conn: sqlite3.Connection) -> pd.DataFrame:
     """)
 
 
-def get_candidates(conn: sqlite3.Connection) -> pd.DataFrame:
-    """Return all candidate_methods rows joined with candidate_inventory."""
-    sql = f"""
-        SELECT
-            cm.*,
-            p.owner AS repo_owner,
-            p.repo_name,
-            p.web_url AS repo_url,
-            p.last_analyzed_commit AS commit_hash
-        FROM candidate_methods cm
-        LEFT JOIN candidate_inventory ci ON ci.id = cm.candidate_inventory_id
-        LEFT JOIN projects p ON {project_join(conn, "candidate_inventory", "ci")}
-    """
-    return _query(conn, sql)
-
-
 def get_coverage_reports(conn: sqlite3.Connection) -> pd.DataFrame:
     return _query(conn, "SELECT * FROM coverage_reports")
 
@@ -251,7 +265,7 @@ def get_changed_members(conn: sqlite3.Connection) -> pd.DataFrame:
 
 def get_candidate_methods(conn: sqlite3.Connection) -> pd.DataFrame:
     """Candidate methods (maps candidate_method_id -> source_member_id)."""
-    return _query(conn, "SELECT id, source_member_id, existing_test_member_id FROM candidate_methods")
+    return _query(conn, f"SELECT id, source_member_id, existing_test_member_id FROM {chosen_methods(conn)}")
 
 
 def get_projects(conn: sqlite3.Connection) -> pd.DataFrame:
@@ -372,12 +386,12 @@ def get_existing_tests_by_source_member(conn: sqlite3.Connection) -> pd.DataFram
     Joins candidate_inventory.existing_test_member_id → members → objects to
     get the full containing test class used as context for the generation attempt.
     """
-    sql = """
+    sql = f"""
         SELECT
             ci.source_member_id,
             o.full_string AS existing_test_class_source,
             f.file_path   AS existing_test_file_path
-        FROM candidate_inventory ci
+        FROM {newest_selection(conn)} ci
         JOIN members m ON m.id = ci.existing_test_member_id
         JOIN objects o ON o.id = m.object_id
         JOIN files f   ON f.id = o.file_id

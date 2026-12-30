@@ -10,7 +10,7 @@ public static class RuleVersions
 {
     public const string Tests = "tests-2";
     public const string Environment = "environment-6";
-    public const string Selection = "selection-4";
+    public const string Selection = "selection-5";
     public const string Outcome = "outcome-2";
 
     /// <summary>Every version in one text, as it is saved with a run.</summary>

@@ -100,12 +100,12 @@ intentionally data-driven so experiment rows can be traced back to the same meth
 
 For experiments split across multiple invocations, candidate cohorts separate sampling from
 execution. A `create` run performs a seeded random ordering of the methods that can be chosen,
-then persists the exact candidate snapshots and stable source identities. A `reuse` run clones those
-snapshots into new run-local candidate rows. This keeps attempt ownership and reporting isolated per
+then saves them as a file, each with its path and the compiler's id. A `reuse` run finds those methods in its own
+database and stops if one doesn't fit. This keeps attempt ownership and reporting isolated per
 run while ensuring every compared model receives the same methods in the same order.
 
 An experiment series groups those execution runs and provides their default resume namespace.
-Compatibility checks bind a cohort to its repository, commit, objective, selection settings,
+Compatibility checks bind a list to its repository, commit, objective, selection settings,
 candidate limit, and coverage thresholds.
 
 ## 6. Built-In LLM Generation Lane

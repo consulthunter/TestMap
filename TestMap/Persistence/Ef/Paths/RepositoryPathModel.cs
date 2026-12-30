@@ -23,7 +23,6 @@ public static class RepositoryPathModel
         (typeof(ObjectCoverageEntity), nameof(ObjectCoverageEntity.Filename)),
         (typeof(MutantEntity), nameof(MutantEntity.FilePath)),
         (typeof(MutationTestingReportEntity), nameof(MutationTestingReportEntity.ProjectRoot)),
-        (typeof(CandidateCohortMemberEntity), nameof(CandidateCohortMemberEntity.SourceFilePath)),
         // The files of a run. Those that lie outside the repository keep their full path.
         (typeof(TestRunEntity), nameof(TestRunEntity.LogPath)),
         (typeof(AttemptEntity), nameof(AttemptEntity.ModifiedFilePath)),

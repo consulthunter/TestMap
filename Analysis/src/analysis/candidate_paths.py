@@ -21,7 +21,7 @@ from pathlib import Path
 import click
 import pandas as pd
 
-from analysis.db import _has_column, metric_entity
+from analysis.db import _has_column, metric_entity, newest_selection
 
 # Mirrors MethodSelectionService.GetContextSelectionPriority. The order of version 3 is another one, so the two
 # versions don't mix in one export.
@@ -64,7 +64,7 @@ def load_candidate_paths(db_path: str) -> pd.DataFrame:
                 f"""select id, source_member_id, context_evidence_kind,
                           {"has_grounded_test_context," if is_v3 else ""}
                           access_path_strategy, trace_json
-                   from candidate_inventory where is_experiment_eligible = 1""",
+                   from {newest_selection(conn)} where is_experiment_eligible = 1""",
                 conn,
             )
             metrics = _load_member_metrics(conn)

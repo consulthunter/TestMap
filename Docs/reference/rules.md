@@ -351,7 +351,7 @@ Saved in: `candidate_inventory`, one row for each method that was looked at. Dec
 4. No, when the existing test didn't pass there.
 5. Otherwise yes.
 
-- The newest saved test run counts, which an experiment makes just before it chooses. A test with several cases, such as a theory, passed only when every case passed.
+- The newest run of the repository's own tests counts, never one that measured an attempt. A test with several cases, such as a theory, passed only when every case passed.
 
 Saved in: `candidate_inventory.is_experiment_eligible`, with the reason in `ineligibility_reason`. Decided by: `SelectionRules.IneligibilityReason`.
 
@@ -363,7 +363,8 @@ Saved in: `candidate_inventory.is_experiment_eligible`, with the reason in `inel
 2. **Otherwise** by the kind of link to their [example](#example-test): `Direct`, `Helper`, `Indirect`, `Possible`, then methods without one. Within each, the order of `CandidateSelectionStrategy` holds.
 
 - The first `CandidateLimit` methods are taken.
-- A run that reuses a saved list of methods (`CandidateCohort.Mode` is `Reuse`) keeps that list and never uses the random order.
+- A run that uses a saved list of methods (`CandidateCohort.Mode` is `Reuse`) takes the methods of that list, in its order. If one of them can't be chosen, the run stops and says why.
+- Only what the repository's own tests showed counts for the order, never what an attempt measured or wrote.
 
 Saved in: `candidate_methods`. Decided by: `MethodSelectionService.OrderCandidatesAsync`.
 
@@ -532,6 +533,6 @@ Each group has a version, which goes up when one of its rules decides differentl
 |---|---|
 | Finding tests | `tests-2` |
 | Environment | `environment-6` |
-| Choosing methods | `selection-4` |
+| Choosing methods | `selection-5` |
 | Results | `outcome-2` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |

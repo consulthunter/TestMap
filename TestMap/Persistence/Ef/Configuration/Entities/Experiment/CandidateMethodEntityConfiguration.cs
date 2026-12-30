@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TestMap.Persistence.Ef.Entities.Experiment;
-using TestMap.Persistence.Ef.Entities.Code;
 
 namespace TestMap.Persistence.Ef.Configuration.Entities.Experiment;
 
@@ -15,36 +14,14 @@ public class CandidateMethodEntityConfiguration : IEntityTypeConfiguration<Candi
 
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.ExperimentRunId).HasColumnName("experiment_run_id").IsRequired();
-        builder.Property(x => x.CandidateCohortMemberId).HasColumnName("candidate_cohort_member_id");
-        builder.Property(x => x.CandidateInventoryId).HasColumnName("candidate_inventory_id");
-        builder.Property(x => x.SourceMemberId).HasColumnName("source_member_id").IsRequired();
-        builder.Property(x => x.ExistingTestMemberId).HasColumnName("existing_test_member_id");
-        builder.Property(x => x.SourceMethodName).HasColumnName("source_method_name").IsRequired();
-        builder.Property(x => x.SourceMethodSignature).HasColumnName("source_method_signature").IsRequired();
-        builder.Property(x => x.ExistingTestMethodName).HasColumnName("existing_test_method_name");
-        builder.Property(x => x.InitialCoverage).HasColumnName("initial_coverage").IsRequired();
-        builder.Property(x => x.MetricDrivenScore).HasColumnName("metric_driven_score");
-        builder.Property(x => x.ExpectedMetricDelta).HasColumnName("expected_metric_delta");
-        builder.Property(x => x.MetricGuardrailStatus).HasColumnName("metric_guardrail_status");
-        builder.Property(x => x.MetricSelectionReason).HasColumnName("metric_selection_reason");
-        builder.Property(x => x.TestState).HasColumnName("test_state");
-        builder.Property(x => x.RecommendedAction).HasColumnName("recommended_action");
-        builder.Property(x => x.TestStateReason).HasColumnName("test_state_reason");
-        builder.Property(x => x.SelectionTime).HasColumnName("selection_time").IsRequired();
+        builder.Property(x => x.CandidateInventoryId).HasColumnName("candidate_inventory_id").IsRequired();
 
         builder.HasOne(x => x.CandidateInventory)
             .WithMany()
             .HasForeignKey(x => x.CandidateInventoryId)
-            .OnDelete(DeleteBehavior.SetNull);
-
-        builder.HasOne(x => x.CandidateCohortMember)
-            .WithMany(x => x.CandidateMethods)
-            .HasForeignKey(x => x.CandidateCohortMemberId)
-            .OnDelete(DeleteBehavior.SetNull);
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(x => x.CandidateInventoryId);
-        builder.HasIndex(x => x.CandidateCohortMemberId);
-        builder.Needs<MemberEntity>(
-            nameof(CandidateMethodEntity.SourceMemberId), nameof(CandidateMethodEntity.ExistingTestMemberId));
+        builder.HasIndex(x => new { x.ExperimentRunId, x.CandidateInventoryId }).IsUnique();
     }
 }

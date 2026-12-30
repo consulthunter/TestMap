@@ -23,7 +23,8 @@ public class ExperimentRunEntityConfiguration : IEntityTypeConfiguration<Experim
         builder.Property(x => x.CandidateLimit).HasColumnName("candidate_limit").IsRequired();
         builder.Property(x => x.Status).HasColumnName("status").IsRequired();
         builder.Property(x => x.ExperimentSeriesId).HasColumnName("experiment_series_id").IsRequired();
-        builder.Property(x => x.CandidateCohortId).HasColumnName("candidate_cohort_id");
+        builder.Property(x => x.CandidateList).HasColumnName("candidate_list").IsRequired();
+        builder.Property(x => x.CandidateListSha256).HasColumnName("candidate_list_sha256").IsRequired();
         builder.Property(x => x.TargetManifestSha256).HasColumnName("target_manifest_sha256").IsRequired();
         builder.Property(x => x.TargetSourceSha256).HasColumnName("target_source_sha256").IsRequired();
         builder.Property(x => x.MaterializedAtUtc).HasColumnName("materialized_at_utc");
@@ -36,13 +37,7 @@ public class ExperimentRunEntityConfiguration : IEntityTypeConfiguration<Experim
             .HasForeignKey(x => x.ExperimentRunId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasOne(x => x.CandidateCohort)
-            .WithMany(x => x.ExperimentRuns)
-            .HasForeignKey(x => x.CandidateCohortId)
-            .OnDelete(DeleteBehavior.SetNull);
-
         builder.HasIndex(x => x.ExperimentSeriesId);
         builder.HasIndex(x => x.RunUid).IsUnique();
-        builder.HasIndex(x => x.CandidateCohortId);
     }
 }

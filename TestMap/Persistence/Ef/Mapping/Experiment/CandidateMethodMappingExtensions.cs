@@ -5,33 +5,32 @@ namespace TestMap.Persistence.Ef.Mapping.Experiment;
 
 public static class CandidateMethodMappingExtensions
 {
+    /// <summary>The method, with what its selection knows about it. The query has to include the selection's row.</summary>
     public static CandidateMethod ToDomain(this CandidateMethodEntity entity)
     {
+        var selected = entity.CandidateInventory?.ToDomain()
+                       ?? throw new InvalidOperationException(
+                           $"Candidate method '{entity.Id}' was read without its row of the selection.");
         return new CandidateMethod
         {
             Id = entity.Id,
             ExperimentRunId = entity.ExperimentRunId,
-            CandidateCohortMemberId = entity.CandidateCohortMemberId,
             CandidateInventoryId = entity.CandidateInventoryId,
-            MemberId = entity.SourceMemberId,
-            ExistingTestMemberId = entity.ExistingTestMemberId,
-            MethodName = entity.SourceMethodName,
-            Signature = entity.SourceMethodSignature,
-            ExistingTestMethodName = entity.ExistingTestMethodName,
-            BaselineCoverage = entity.InitialCoverage,
-            ComplexityScore = 0.0,
-            MetricDrivenScore = entity.MetricDrivenScore,
-            ExpectedMetricDelta = entity.ExpectedMetricDelta,
-            MetricGuardrailStatus = entity.MetricGuardrailStatus,
-            MetricSelectionReason = entity.MetricSelectionReason,
-            TestState = Enum.TryParse<CandidateTestState>(entity.TestState, true, out var testState)
-                ? testState
-                : CandidateTestState.Unknown,
-            RecommendedAction = Enum.TryParse<CandidateActionKind>(entity.RecommendedAction, true, out var action)
-                ? action
-                : CandidateActionKind.None,
-            TestStateReason = entity.TestStateReason,
-            SelectionTime = entity.SelectionTime
+            MemberId = selected.SourceMemberId,
+            ExistingTestMemberId = selected.ExistingTestMemberId,
+            MethodName = selected.SourceMethodName,
+            Signature = selected.SourceMethodSignature,
+            ExistingTestMethodName = selected.ExistingTestMethodName,
+            BaselineCoverage = selected.InitialCoverage,
+            ComplexityScore = selected.ComplexityScore,
+            MetricDrivenScore = selected.MetricDrivenScore,
+            ExpectedMetricDelta = selected.ExpectedMetricDelta,
+            MetricGuardrailStatus = selected.MetricGuardrailStatus,
+            MetricSelectionReason = selected.MetricSelectionReason,
+            TestState = selected.TestState,
+            RecommendedAction = selected.RecommendedAction,
+            TestStateReason = selected.TestStateReason,
+            SelectionTime = selected.SelectionTime
         };
     }
 
@@ -41,22 +40,9 @@ public static class CandidateMethodMappingExtensions
         {
             Id = candidateMethod.Id,
             ExperimentRunId = candidateMethod.ExperimentRunId,
-            CandidateCohortMemberId = candidateMethod.CandidateCohortMemberId,
-            CandidateInventoryId = candidateMethod.CandidateInventoryId,
-            SourceMemberId = candidateMethod.MemberId,
-            ExistingTestMemberId = candidateMethod.ExistingTestMemberId,
-            SourceMethodName = candidateMethod.MethodName,
-            SourceMethodSignature = candidateMethod.Signature,
-            ExistingTestMethodName = candidateMethod.ExistingTestMethodName ?? string.Empty,
-            InitialCoverage = candidateMethod.BaselineCoverage,
-            MetricDrivenScore = candidateMethod.MetricDrivenScore,
-            ExpectedMetricDelta = candidateMethod.ExpectedMetricDelta,
-            MetricGuardrailStatus = candidateMethod.MetricGuardrailStatus,
-            MetricSelectionReason = candidateMethod.MetricSelectionReason,
-            TestState = candidateMethod.TestState.ToString(),
-            RecommendedAction = candidateMethod.RecommendedAction.ToString(),
-            TestStateReason = candidateMethod.TestStateReason,
-            SelectionTime = candidateMethod.SelectionTime == default ? DateTime.UtcNow : candidateMethod.SelectionTime
+            CandidateInventoryId = candidateMethod.CandidateInventoryId
+                                   ?? throw new InvalidOperationException(
+                                       $"Candidate method '{candidateMethod.MethodName}' isn't in a saved selection.")
         };
     }
 }

@@ -9,7 +9,8 @@ public class CandidateMethod
 {
     public int Id { get; set; }
     public int ExperimentRunId { get; set; }
-    public int? CandidateCohortMemberId { get; set; }
+
+    /// <summary>What the selection found out about it. Known once the selection is saved.</summary>
     public int? CandidateInventoryId { get; set; }
     public int MemberId { get; set; }
     public int? ExistingTestMemberId { get; set; }

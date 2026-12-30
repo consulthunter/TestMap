@@ -224,7 +224,6 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddExperimentRepositories(this IServiceCollection services)
     {
         services.AddScoped<ExperimentRunRepository>();
-        services.AddScoped<CandidateCohortRepository>();
         services.AddScoped<ExperimentMatrixWorkItemRepository>();
         services.AddScoped<CandidateInventoryRepository>();
         services.AddScoped<SourceTestMappingRefreshService>();
@@ -247,8 +246,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CandidateMethodSelector>();
         services.AddScoped<IConstructorSignatureService, ConstructorSignatureService>();
         services.AddScoped<IMethodSelectionService, MethodSelectionService>();
+        services.AddScoped<CandidateListService>();
         services.AddScoped<IExperimentOrchestrationService, ExperimentOrchestrationService>();
-        services.AddScoped<CandidateCohortService>();
         services.AddScoped<IExperimentResultsWriter, ExperimentResultsWriter>();
         services.AddScoped<IStepAblationVariantGenerator, StepAblationVariantGenerator>();
         services.AddScoped<IGenerationExperimentMatrixGenerator, GenerationExperimentMatrixGenerator>();

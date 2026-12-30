@@ -81,7 +81,7 @@ public sealed class CandidateCohortRandomizationTests
     {
         var config = new ExperimentConfig();
 
-        CandidateCohortService.PrepareConfiguration(config);
+        CandidateListService.PrepareConfiguration(config);
 
         Assert.True(config.CandidateCohort.Randomize);
         Assert.Equal(CandidateCohortConfig.DefaultRandomSeed, config.CandidateCohort.RandomSeed);
@@ -97,21 +97,22 @@ public sealed class CandidateCohortRandomizationTests
             CandidateCohort = new CandidateCohortConfig { Id = "cohort-a", Mode = CandidateCohortMode.Create }
         };
 
-        CandidateCohortService.PrepareConfiguration(config);
+        CandidateListService.PrepareConfiguration(config);
 
+        Assert.Equal("cohort-a", config.ExperimentSeriesId);
         Assert.Equal(CandidateCohortConfig.DefaultRandomSeed, config.CandidateCohort.RandomSeed);
     }
 
     [Fact]
     [Trait("Category", "Unit")]
-    public void PrepareConfiguration_ReuseCohort_LeavesSeedToStoredCohort()
+    public void PrepareConfiguration_ReuseCohort_LeavesTheOrderToTheList()
     {
         var config = new ExperimentConfig
         {
             CandidateCohort = new CandidateCohortConfig { Id = "cohort-a", Mode = CandidateCohortMode.Reuse }
         };
 
-        CandidateCohortService.PrepareConfiguration(config);
+        CandidateListService.PrepareConfiguration(config);
 
         Assert.Null(config.CandidateCohort.RandomSeed);
     }
@@ -125,7 +126,7 @@ public sealed class CandidateCohortRandomizationTests
             CandidateCohort = new CandidateCohortConfig { Randomize = false }
         };
 
-        CandidateCohortService.PrepareConfiguration(config);
+        CandidateListService.PrepareConfiguration(config);
 
         Assert.Null(config.CandidateCohort.RandomSeed);
     }

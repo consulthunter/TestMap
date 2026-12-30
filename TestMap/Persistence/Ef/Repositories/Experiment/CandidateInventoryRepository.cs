@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef.Mapping.Experiment;
 
@@ -14,44 +13,40 @@ public class CandidateInventoryRepository
         _context = context;
     }
 
-    public async Task<IReadOnlyList<CandidateInventoryItem>> ReplaceForProjectStrategyAsync(
-        TargetSelectionStrategy strategy,
+    /// <summary>
+    /// Saves what one selection looked at. The selection of an experiment stays as it is. One that belongs to no
+    /// experiment only describes the database as it is now, so the next one like it takes its place.
+    /// </summary>
+    public async Task<IReadOnlyList<CandidateInventoryItem>> SaveSelectionAsync(
+        int? experimentRunId,
         IReadOnlyCollection<CandidateInventoryItem> items,
         CancellationToken cancellationToken = default)
     {
-        var strategyName = strategy.ToString();
-        var existing = await _context.CandidateInventory
-            .Where(x => x.SelectionStrategy == strategyName)
-            .ToListAsync(cancellationToken);
+        if (experimentRunId == null)
+            _context.CandidateInventory.RemoveRange(
+                await _context.CandidateInventory
+                    .Where(x => x.ExperimentRunId == null)
+                    .ToListAsync(cancellationToken));
 
-        if (existing.Count > 0) _context.CandidateInventory.RemoveRange(existing);
-
+        foreach (var item in items) item.ExperimentRunId = experimentRunId;
         var entities = items.Select(x => x.ToEntity()).ToList();
-        if (entities.Count > 0) _context.CandidateInventory.AddRange(entities);
-
+        _context.CandidateInventory.AddRange(entities);
         await _context.SaveChangesAsync(cancellationToken);
 
         return entities.Select(x => x.ToDomain()).ToList();
     }
 
-    public Task<int> CountAsync(
-        TargetSelectionStrategy strategy,
-        CancellationToken cancellationToken = default)
+    /// <param name="experimentRunId">Null counts the selection that belongs to no experiment.</param>
+    public Task<int> CountAsync(int? experimentRunId, CancellationToken cancellationToken = default)
     {
-        var strategyName = strategy.ToString();
         return _context.CandidateInventory
-            .CountAsync(x => x.SelectionStrategy == strategyName, cancellationToken);
+            .CountAsync(x => x.ExperimentRunId == experimentRunId, cancellationToken);
     }
 
-    public Task<int> CountEligibleAsync(
-        TargetSelectionStrategy strategy,
-        CancellationToken cancellationToken = default)
+    /// <param name="experimentRunId">Null counts the selection that belongs to no experiment.</param>
+    public Task<int> CountEligibleAsync(int? experimentRunId, CancellationToken cancellationToken = default)
     {
-        var strategyName = strategy.ToString();
         return _context.CandidateInventory
-            .CountAsync(x =>
-                    x.SelectionStrategy == strategyName &&
-                    x.IsExperimentEligible,
-                cancellationToken);
+            .CountAsync(x => x.ExperimentRunId == experimentRunId && x.IsExperimentEligible, cancellationToken);
     }
 }
