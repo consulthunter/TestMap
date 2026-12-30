@@ -163,6 +163,63 @@ def test_valid_gap_diff(database):
     assert build_metric_diffs([str(path)]).lines_closed.iloc[0] == 2
 
 
+def _make_version_4(con):
+    """The same measurements, but the attempt's code has three lines more above the method, and other numbers."""
+    con.executescript("""
+    ALTER TABLE members ADD COLUMN signature TEXT;
+    ALTER TABLE members ADD COLUMN origin_kind TEXT DEFAULT 'Baseline';
+    ALTER TABLE members ADD COLUMN origin_attempt_id INTEGER;
+    UPDATE members SET signature = name;
+    DROP TABLE mutants;
+    CREATE TABLE mutants(id INTEGER PRIMARY KEY,member_id INTEGER,file_path TEXT,start_line INTEGER,start_column INTEGER,
+        end_line INTEGER,end_column INTEGER,mutator_name TEXT,original_code TEXT,replacement TEXT);
+    CREATE TABLE mutant_results(id INTEGER PRIMARY KEY,mutation_testing_report_id INTEGER,mutant_id INTEGER,
+        stryker_mutant_id TEXT,status TEXT,status_reason TEXT,is_static INTEGER);
+    INSERT INTO mutants VALUES(1,10,'',1,1,1,2,'Boolean','a','b'),(2,10,'',2,1,2,2,'Boolean','c','d');
+    INSERT INTO mutant_results VALUES(1,1,1,'0','Killed','',0),(2,1,2,'1','Survived','',0),
+        (3,2,1,'1','Killed','',0),(4,2,2,'2','Survived','',0);
+    DROP TABLE coverage_gaps;
+    CREATE TABLE coverage_gaps(id INTEGER PRIMARY KEY,member_coverage_id INTEGER,line_number INTEGER);
+    ALTER TABLE member_coverages ADD COLUMN first_line INTEGER;
+    UPDATE member_coverages SET first_line = CASE coverage_report_id WHEN 1 THEN 4 ELSE 7 END;
+    INSERT INTO coverage_gaps VALUES(1,1,5),(2,1,6),(3,2,9);
+    """)
+    con.commit()
+
+
+def test_code_above_the_method_changes_neither_newly_killed_nor_closed(database):
+    path, con = database
+    _make_version_4(con)
+
+    row = build_metric_diffs([str(path)]).iloc[0]
+
+    # Number 1 was a survivor before and is another mutant after. The gap on line 9 is the one that was on line 6.
+    assert row.mutants_newly_killed == 0
+    assert row.lines_closed == 1
+    con.execute("UPDATE mutant_results SET status='Killed' WHERE id=4")
+    con.commit()
+    assert build_metric_diffs([str(path)]).iloc[0].mutants_newly_killed == 1
+
+
+def test_a_target_that_the_attempt_changed_has_a_score_but_no_differences(database):
+    path, con = database
+    _make_version_4(con)
+    con.executescript("""
+    INSERT INTO members(id,object_id,name,signature,origin_kind,origin_attempt_id)
+        VALUES(30,1,'Source','Source','ToolAttempt',1),(31,1,'Source','Source','ToolAttempt',2);
+    INSERT INTO mutants VALUES(3,30,'',1,1,1,2,'Boolean','a','b');
+    UPDATE mutant_results SET mutant_id=3 WHERE id=3;
+    DELETE FROM mutant_results WHERE id=4;
+    """)
+    con.commit()
+
+    row = build_metric_diffs([str(path)]).iloc[0]
+
+    assert pd.isna(row.mutants_newly_killed) and pd.isna(row.lines_closed)
+    assert (row.method_mutation_score_before, row.method_mutation_score_after) == (50, 100)
+    assert row.method_mutants_after == 1
+
+
 def test_method_mutation_score_before_after_delta(database):
     path, _ = database
     row = build_metric_diffs([str(path)]).iloc[0]
@@ -252,6 +309,7 @@ def test_training_reads_the_tables_of_version_4(database):
     UPDATE coverage_gaps SET member_coverage_id = 1;
     ALTER TABLE coverage_gaps DROP COLUMN member_id;
     ALTER TABLE coverage_gaps DROP COLUMN coverage_report_id;
+    ALTER TABLE member_coverages ADD COLUMN first_line INTEGER;
     INSERT INTO coverage_gaps VALUES(3,100,2);
     """)
     row = build_mapping_rows(con).iloc[0]

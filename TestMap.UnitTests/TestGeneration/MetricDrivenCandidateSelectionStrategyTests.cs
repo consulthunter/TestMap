@@ -29,23 +29,9 @@ public sealed class MetricDrivenCandidateSelectionStrategyTests
             SchemaVersion = "test",
             ProjectRoot = "."
         });
-        db.Mutants.AddRange(
-            new MutantEntity
-            {
-                MutationTestingReportId = 1,
-                MemberId = 1,
-                StrykerMutantId = "M1",
-                Status = "Survived",
-                ContentHash = "hash-m1"
-            },
-            new MutantEntity
-            {
-                MutationTestingReportId = 1,
-                MemberId = 2,
-                StrykerMutantId = "M2",
-                Status = "Killed",
-                ContentHash = "hash-m2"
-            });
+        db.MutantResults.AddRange(
+            Mutant(1, "Survived"),
+            Mutant(2, "Killed"));
         await db.SaveChangesAsync();
 
         var strategy = new MetricDrivenCandidateSelectionStrategy(db);
@@ -152,11 +138,7 @@ public sealed class MetricDrivenCandidateSelectionStrategyTests
             Id = 1, SchemaVersion = "test", ProjectRoot = "."
         });
         // Member 1: has surviving mutants → positive delta
-        db.Mutants.Add(new MutantEntity
-        {
-            MutationTestingReportId = 1, MemberId = 1, StrykerMutantId = "M1",
-            Status = "Survived", ContentHash = "h1"
-        });
+        db.MutantResults.Add(Mutant(1, "Survived"));
         // Member 2: no surviving mutants → delta below 0.01 → guardrail fails
         await db.SaveChangesAsync();
 
@@ -303,5 +285,16 @@ public sealed class MetricDrivenCandidateSelectionStrategyTests
             []);
 
         Assert.Empty(selected);
+    }
+
+    private static MutantResultEntity Mutant(int memberId, string status)
+    {
+        return new MutantResultEntity
+        {
+            MutationTestingReportId = 1,
+            StrykerMutantId = $"M{memberId}",
+            Status = status,
+            Mutant = new MutantEntity { MemberId = memberId, ContentHash = $"hash-m{memberId}" }
+        };
     }
 }

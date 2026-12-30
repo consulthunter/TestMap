@@ -11,7 +11,7 @@ using TestMap.Persistence.Ef;
 namespace TestMap.Migrations
 {
     [DbContext(typeof(TestMapDbContext))]
-    [Migration("20261230152940_Version4Layout")]
+    [Migration("20261230155329_Version4Layout")]
     partial class Version4Layout
     {
         /// <inheritdoc />
@@ -1049,6 +1049,10 @@ namespace TestMap.Migrations
                     b.Property<int>("CoverageReportId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("coverage_report_id");
+
+                    b.Property<int?>("FirstLine")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("first_line");
 
                     b.Property<bool>("LineCountsAvailable")
                         .ValueGeneratedOnAdd()
@@ -2422,46 +2426,38 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("content_hash");
 
-                    b.Property<string>("CoveredBy")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("covered_by");
+                    b.Property<int>("EndColumn")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("end_column");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("created_at");
+                    b.Property<int>("EndLine")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("end_line");
 
                     b.Property<string>("FilePath")
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("file_path");
 
-                    b.Property<bool>("IsStatic")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("is_static");
-
-                    b.Property<string>("KilledBy")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("killed_by");
-
-                    b.Property<string>("Location")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("location");
-
                     b.Property<int?>("MemberId")
                         .HasColumnType("INTEGER")
                         .HasColumnName("member_id");
-
-                    b.Property<int>("MutationTestingReportId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("mutation_testing_report_id");
 
                     b.Property<string>("MutatorName")
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("mutator_name");
+
+                    b.Property<int?>("OriginAttemptId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("origin_attempt_id");
+
+                    b.Property<string>("OriginKind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Baseline")
+                        .HasColumnName("origin_kind");
 
                     b.Property<string>("OriginalCode")
                         .IsRequired()
@@ -2472,6 +2468,51 @@ namespace TestMap.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("replacement");
+
+                    b.Property<int>("StartColumn")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("start_column");
+
+                    b.Property<int>("StartLine")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("start_line");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContentHash")
+                        .IsUnique();
+
+                    b.HasIndex("MemberId");
+
+                    b.ToTable("mutants", (string)null);
+                });
+
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.MutationTesting.MutantResultEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("IsStatic")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_static");
+
+                    b.Property<int>("MutantId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("mutant_id");
+
+                    b.Property<int>("MutationTestingReportId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("mutation_testing_report_id");
+
+                    b.Property<int?>("OtherTestsKilled")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("other_tests_killed");
+
+                    b.Property<int?>("OtherTestsReached")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("other_tests_reached");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -2490,12 +2531,33 @@ namespace TestMap.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("MemberId", "MutationTestingReportId");
+                    b.HasIndex("MutationTestingReportId");
 
-                    b.HasIndex("MutationTestingReportId", "StrykerMutantId", "FilePath", "MutatorName", "ContentHash")
+                    b.HasIndex("MutantId", "MutationTestingReportId")
                         .IsUnique();
 
-                    b.ToTable("mutants", (string)null);
+                    b.ToTable("mutant_results", (string)null);
+                });
+
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.MutationTesting.MutantTestEntity", b =>
+                {
+                    b.Property<int>("MutantResultId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("mutant_result_id");
+
+                    b.Property<int>("TestMemberId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("test_member_id");
+
+                    b.Property<bool>("Killed")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("killed");
+
+                    b.HasKey("MutantResultId", "TestMemberId");
+
+                    b.HasIndex("TestMemberId");
+
+                    b.ToTable("mutant_tests", (string)null);
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.MutationTesting.MutationTestingReportEntity", b =>
@@ -3613,14 +3675,40 @@ namespace TestMap.Migrations
                         .WithMany()
                         .HasForeignKey("MemberId")
                         .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.MutationTesting.MutantResultEntity", b =>
+                {
+                    b.HasOne("TestMap.Persistence.Ef.Entities.MutationTesting.MutantEntity", "Mutant")
+                        .WithMany()
+                        .HasForeignKey("MutantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.HasOne("TestMap.Persistence.Ef.Entities.MutationTesting.MutationTestingReportEntity", "MutationTestingReport")
-                        .WithMany("Mutants")
+                        .WithMany("Results")
                         .HasForeignKey("MutationTestingReportId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.Navigation("Mutant");
+
                     b.Navigation("MutationTestingReport");
+                });
+
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.MutationTesting.MutantTestEntity", b =>
+                {
+                    b.HasOne("TestMap.Persistence.Ef.Entities.MutationTesting.MutantResultEntity", null)
+                        .WithMany("Tests")
+                        .HasForeignKey("MutantResultId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TestMap.Persistence.Ef.Entities.Code.MemberEntity", null)
+                        .WithMany()
+                        .HasForeignKey("TestMemberId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.MutationTesting.MutationTestingReportEntity", b =>
@@ -3764,9 +3852,14 @@ namespace TestMap.Migrations
                     b.Navigation("TraceSteps");
                 });
 
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.MutationTesting.MutantResultEntity", b =>
+                {
+                    b.Navigation("Tests");
+                });
+
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.MutationTesting.MutationTestingReportEntity", b =>
                 {
-                    b.Navigation("Mutants");
+                    b.Navigation("Results");
                 });
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Testing.TestRunEntity", b =>

@@ -61,4 +61,6 @@ public class MemberCoverageModel
     [XmlArray("lines")]
     [XmlArrayItem("line")]
     public List<LineCoverageModel> Lines { get; set; } = new();
+
+    [XmlIgnore] public int? FirstLine => Lines.Count == 0 ? null : Lines.Min(x => x.Number);
 }

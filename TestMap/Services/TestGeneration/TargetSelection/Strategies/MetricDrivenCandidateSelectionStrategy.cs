@@ -58,10 +58,12 @@ public sealed class MetricDrivenCandidateSelectionStrategy : ICandidateSelection
             .GroupBy(x => x.MemberId!.Value)
             .ToDictionary(x => x.Key, x => x.First());
 
-        var mutantsByMemberId = (await _dbContext.Mutants
-                .Where(x => x.MemberId.HasValue && memberIds.Contains(x.MemberId.Value))
+        var mutantsByMemberId = (await _dbContext.MutantResults
+                .AsNoTracking()
+                .Include(x => x.Mutant)
+                .Where(x => x.Mutant!.MemberId.HasValue && memberIds.Contains(x.Mutant.MemberId.Value))
                 .ToListAsync(cancellationToken))
-            .GroupBy(x => x.MemberId!.Value)
+            .GroupBy(x => x.Mutant!.MemberId!.Value)
             .ToDictionary(x => x.Key, x => x.ToList());
 
         // The get and the set of a property each have their own gaps. One on the same line counts once.
@@ -78,9 +80,9 @@ public sealed class MetricDrivenCandidateSelectionStrategy : ICandidateSelection
         var coverageGapsByMemberId = coverageGaps.ToDictionary(x => x.MemberId, x => x.Count);
 
         var directTestSignalsByMemberId = await GetDirectTestSignalsAsync(memberIds, cancellationToken);
-        var totalMutants = await _dbContext.Mutants.CountAsync(x => x.MemberId != null, cancellationToken);
-        var totalSurvivingMutants = await _dbContext.Mutants.CountAsync(
-            x => x.MemberId != null &&
+        var totalMutants = await _dbContext.MutantResults.CountAsync(x => x.Mutant!.MemberId != null, cancellationToken);
+        var totalSurvivingMutants = await _dbContext.MutantResults.CountAsync(
+            x => x.Mutant!.MemberId != null &&
                  (x.Status == "Survived" ||
                   x.Status == "survived" ||
                   x.Status == "NoCoverage" ||
@@ -201,7 +203,7 @@ public sealed class MetricDrivenCandidateSelectionStrategy : ICandidateSelection
         CandidateSelectionRow candidate,
         MetricDrivenMetric metric,
         Persistence.Ef.Entities.Coverage.MemberCoverageEntity? coverage,
-        IReadOnlyCollection<Persistence.Ef.Entities.MutationTesting.MutantEntity> mutants,
+        IReadOnlyCollection<Persistence.Ef.Entities.MutationTesting.MutantResultEntity> mutants,
         int coverageGapCount,
         int directTestSignals,
         int totalMutants,

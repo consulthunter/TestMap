@@ -318,6 +318,9 @@ def build_metric_diffs(
     - ``method_mutation_score_before/after/delta`` in percentage points
     - ``method_mutants_before/after`` = valid mutants behind each score
 
+    An attempt that changed the target itself has no ``lines_closed`` and ``mutants_newly_killed``.
+    Its score after is the one of its own version of the method.
+
     Tool lane uses ``tool_attempts.targeted_baseline_id`` (before) +
     ``post_attempt_test_run_id`` (after) — available now. LLM lane uses
     ``generated_test_executions.baseline_test_run_id`` (before) + ``test_run_id`` (after);
@@ -331,6 +334,7 @@ def build_metric_diffs(
         connect,
         get_canonical_attempt_identities,
         get_candidate_methods,
+        get_changed_members,
         get_coverage_gaps,
         get_coverage_reports,
         get_generated_test_executions,
@@ -356,6 +360,7 @@ def build_metric_diffs(
             execs = get_generated_test_executions(conn)
             gen_attempts = get_generation_attempts(conn)
             identities = get_canonical_attempt_identities(conn)
+            changed_members = get_changed_members(conn)
 
         llm_keys = {
             int(row.local_attempt_id): row.attempt_id
@@ -369,6 +374,13 @@ def build_metric_diffs(
         # Only candidate source members are diffed.
         targets = (set(cand_methods["source_member_id"].dropna().astype(int))
                    if not cand_methods.empty else set())
+
+        # The attempt's version of a target that the attempt changed.
+        changed = {
+            (row.origin_kind, int(row.origin_attempt_id), int(row.member_id)): int(row.changed_member_id)
+            for row in changed_members[changed_members["member_id"].isin(targets)
+                                       & changed_members["origin_attempt_id"].notna()].itertuples()
+        }
 
         # Keyed by (test_run_id, source member_id): gap lines, and whether the run's
         # coverage recorded the member at all.
@@ -384,7 +396,7 @@ def build_metric_diffs(
                      .merge(run_of_report, on="coverage_report_id", how="inner")
                      .dropna(subset=["test_run_id", "member_id"]))
                 for (tr, mid), grp in g.groupby(["test_run_id", "member_id"]):
-                    gap_set[(int(tr), int(mid))] = set(grp["line_number"])
+                    gap_set[(int(tr), int(mid))] = set(grp["line_in_method"])
             if not member_covs.empty:
                 mc = (usable_covs[usable_covs["member_id"].isin(targets)]
                       .merge(run_of_report, on="coverage_report_id", how="inner")
@@ -398,13 +410,14 @@ def build_metric_diffs(
         undetected_set: dict = {}
         mutated: set = set()
         if not mutants.empty and not mut_reports.empty and "status" in mutants.columns:
-            s = (mutants[mutants["member_id"].isin(targets)]
+            s = (mutants[mutants["member_id"].isin(targets | set(changed.values()))]
                  .merge(mut_reports[["id", "test_run_id"]].rename(columns={"id": "mutation_testing_report_id"}),
                         on="mutation_testing_report_id", how="inner")
                  .dropna(subset=["test_run_id", "member_id"]))
             if "is_static" in s.columns:
                 s = s[~s["is_static"].fillna(False).astype(bool)]
-            key_col = "stryker_mutant_id" if "stryker_mutant_id" in s.columns else "id"
+            # Stryker numbers the mutants of each run anew, so version 3's numbers only match while no code changed.
+            key_col = next(c for c in ("mutant_id", "stryker_mutant_id", "id") if c in s.columns)
             for (tr, mid), grp in s.groupby(["test_run_id", "member_id"]):
                 k = (int(tr), int(mid))
                 mutated.add(k)
@@ -412,14 +425,19 @@ def build_metric_diffs(
                 detected_set[k] = set(grp.loc[grp["status"].isin(DETECTED_MUTANT_STATUSES), key_col])
                 undetected_set[k] = set(grp.loc[grp["status"].isin(UNDETECTED_MUTANT_STATUSES), key_col])
 
-        def diff(before_run, after_run, member_id):
+        def diff(before_run, after_run, member_id, kind, attempt_id):
             if pd.isna(before_run) or pd.isna(after_run) or pd.isna(member_id):
                 return None
             b, a, m = int(before_run), int(after_run), int(member_id)
             lines_closed, newly_killed = before_after_diff(
                 b, a, m, gap_set, covered, surv_set, detected_set, mutated)
             score_before, n_before = method_mutation_score(b, m, detected_set, undetected_set, mutated)
-            score_after, n_after = method_mutation_score(a, m, detected_set, undetected_set, mutated)
+            # Another version of the method has other lines and mutants, so none of them can be compared one by one.
+            version = changed.get((kind, attempt_id, m))
+            if version is not None:
+                lines_closed = newly_killed = None
+            score_after, n_after = method_mutation_score(
+                a, m if version is None else version, detected_set, undetected_set, mutated)
             return {
                 "lines_closed": lines_closed,
                 "mutants_newly_killed": newly_killed,
@@ -440,7 +458,7 @@ def build_metric_diffs(
             for ta in tool_attempts.itertuples():
                 member = cm_member.get(getattr(ta, "candidate_method_id", None))
                 d = diff(getattr(ta, "targeted_baseline_id", None),
-                         getattr(ta, "post_attempt_test_run_id", None), member)
+                         getattr(ta, "post_attempt_test_run_id", None), member, "ToolAttempt", int(ta.id))
                 if d is None:
                     continue
                 aid = agentic_keys.get(int(ta.id))
@@ -456,11 +474,11 @@ def build_metric_diffs(
             for ex in execs.itertuples():
                 cmid = ga_cm.get(getattr(ex, "generation_attempt_id", None))
                 member = cm_member.get(cmid) if cmid is not None else None
+                gaid = int(ex.generation_attempt_id)
                 d = diff(getattr(ex, "baseline_test_run_id", None),
-                         getattr(ex, "test_run_id", None), member)
+                         getattr(ex, "test_run_id", None), member, "LlmAttempt", gaid)
                 if d is None:
                     continue
-                gaid = int(ex.generation_attempt_id)
                 aid = llm_keys.get(gaid)
                 if aid is None:
                     continue

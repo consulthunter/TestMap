@@ -21,6 +21,7 @@ public static class MemberCoverageMappingExtensions
             BranchRate = SanitizeDouble(model.BranchRate),
             LinesCovered = model.LinesCovered,
             LinesValid = model.LinesValid,
+            FirstLine = model.FirstLine,
             BranchesCovered = model.BranchesCovered,
             BranchesValid = model.BranchesValid,
             LineCountsAvailable = model.LineCountsAvailable,

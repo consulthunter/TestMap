@@ -26,6 +26,7 @@ from typing import Optional
 
 import pandas as pd
 
+from analysis.db import mutant_rows
 from analysis.files import ensure_output_dir
 from analysis.msr_frames import find_databases
 
@@ -317,12 +318,12 @@ class SourceReader:
             return [], 0
         try:
             total = conn.execute(
-                "SELECT COUNT(*) FROM mutants WHERE member_id = ?", (int(member_id),)
+                f"SELECT COUNT(*) FROM {mutant_rows(conn)} WHERE member_id = ?", (int(member_id),)
             ).fetchone()[0]
-            rows = conn.execute("""
+            rows = conn.execute(f"""
                 SELECT stryker_mutant_id, mutator_name, original_code, replacement,
                        status, status_reason, location, is_static
-                FROM mutants WHERE member_id = ?
+                FROM {mutant_rows(conn)} WHERE member_id = ?
                 ORDER BY id LIMIT ?
             """, (int(member_id), limit)).fetchall()
         except sqlite3.Error:

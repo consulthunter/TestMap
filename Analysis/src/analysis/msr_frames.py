@@ -27,7 +27,7 @@ from typing import Iterator, Optional
 
 import pandas as pd
 
-from analysis.db import _has_column, link_columns, metric_entity
+from analysis.db import _has_column, link_columns, metric_entity, mutant_rows
 from analysis.files import glob_paths
 
 
@@ -391,7 +391,7 @@ def load_mutants(conn: sqlite3.Connection) -> pd.DataFrame:
                {status_cols},
                SUM(CASE WHEN is_static = 1 THEN 1 ELSE 0 END) AS static_mutants,
                COUNT(DISTINCT mutator_name) AS distinct_mutators
-        FROM mutants
+        FROM {mutant_rows(conn)}
         WHERE member_id IS NOT NULL
         GROUP BY member_id, mutation_testing_report_id
     """)
@@ -407,13 +407,13 @@ def load_mutant_operators(conn: sqlite3.Connection) -> pd.DataFrame:
     if not _has_table(conn, "mutants"):
         return pd.DataFrame()
 
-    frame = _query(conn, """
+    frame = _query(conn, f"""
         SELECT mutator_name,
                status,
                COUNT(*) AS mutants,
                SUM(CASE WHEN member_id IS NULL THEN 1 ELSE 0 END) AS unattributed,
                SUM(CASE WHEN is_static = 1 THEN 1 ELSE 0 END) AS static_mutants
-        FROM mutants
+        FROM {mutant_rows(conn)}
         GROUP BY mutator_name, status
     """)
     if frame.empty:
@@ -435,7 +435,7 @@ def load_raw_mutant_locations(conn: sqlite3.Connection) -> pd.DataFrame:
     if not _has_table(conn, "mutants"):
         return pd.DataFrame()
 
-    df = _query(conn, "SELECT id, member_id, status, location FROM mutants")
+    df = _query(conn, f"SELECT id, member_id, status, location FROM {mutant_rows(conn)}")
     if df.empty:
         return df
 

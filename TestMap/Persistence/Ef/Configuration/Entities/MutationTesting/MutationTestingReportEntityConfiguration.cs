@@ -35,7 +35,7 @@ public class MutationTestingReportEntityConfiguration : IEntityTypeConfiguration
             .HasForeignKey(x => x.TestRunId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasMany(x => x.Mutants)
+        builder.HasMany(x => x.Results)
             .WithOne(x => x.MutationTestingReport)
             .HasForeignKey(x => x.MutationTestingReportId)
             .OnDelete(DeleteBehavior.Cascade);

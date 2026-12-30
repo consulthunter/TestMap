@@ -325,8 +325,9 @@ rows, and another 53 columns hold an id that nothing checks.** Of the 34 tables,
 - **Rows that stay** ([#117](https://github.com/consulthunter/testmap/issues/117)), built. A row without an attempt is
   never changed by one. What an attempt adds carries its id. Before, an attempt changed the text and metrics of types, the
   smells and the number of calls.
-- **Mutants** ([#118](https://github.com/consulthunter/testmap/issues/118)). Each mutant once, its status for each
-  report, and the tests that reached and killed it, for every attempt.
+- **Mutants** ([#118](https://github.com/consulthunter/testmap/issues/118)), built. Each mutant once, its status for each
+  report, and the tests that reached and killed it, for every attempt. A mutant is known by its place in the method, so
+  neither Stryker's number nor a line added above the method matters.
 - **One table for attempts** ([#119](https://github.com/consulthunter/testmap/issues/119)) that says whether a model
   or an agent made it. Two more hold its steps and the tests it wrote. #27 then joins the code.
 - **Selections** ([#120](https://github.com/consulthunter/testmap/issues/120)). None replaces an earlier one, only the
@@ -524,7 +525,6 @@ repositories fail and why: a few common causes are cheaper to fix in the recipe.
 ## Not checked
 
 - How long a real analysis takes to save its calls. The times above are SQLite's alone, on made-up rows.
-- Whether Stryker finds the same mutants at the same places in two runs on unchanged code.
 - How much of an item's time goes into downloading and compiling.
 - How many repositories build with the recipe of step 4. The trial will say.
 - How tests behave on their own .NET version compared with .NET 10.

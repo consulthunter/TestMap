@@ -113,6 +113,20 @@ compared with.
 - **Missing** means that Stryker left no report. The log says when it was the time limit. A repository with several reports
   has a score as soon as one of them is there, and an experiment measures such a baseline again.
 
+**What an attempt newly killed,** `mutants_newly_killed` in `Analysis`, answers which mutants of the target the attempt's
+tests notice and the tests before didn't.
+
+- **Unit:** a mutant of the target method. It counts when it survived the baseline and was killed or timed out after the
+  attempt. Static ones are left out.
+- **Compared with what:** the same mutant in the attempt's own baseline run, known by its
+  [place in the method and what it changes](../reference/database.md#mutants). Stryker's number isn't used, since code that an
+  agent adds elsewhere changes it. `lines_closed` compares lines by their distance from the method's first one, for the
+  same reason.
+- **Missing** means that one of the runs didn't measure the method, or that the attempt changed the method itself. It then
+  has other lines and other mutants. `method_mutation_score_after` is the one of its new version.
+- **Both lanes** mean the same by it. Only an agent can change production code.
+- **Which test did it** is in the table `mutant_tests`, for every attempt.
+
 ## Flaky tests
 
 Which of a repository's own tests passed in one of the three check runs of its image and failed in another. The rule is
@@ -284,12 +298,13 @@ Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and 
 | Results from | With these | |
 |---|---|---|
 | version 3 | version 4 | no. Read version 3's results with version 3's `Analysis`. Version 4 stops at a result file with another schema than its own, 5.1 |
-| one `prompt_version` | another | no, for what models or agents did with the prompt. From `generation-pipeline-v3` and `agent-tool-task-card-v2` on, prompts give the constructors of the types involved, and no labels or hints |
+| one `prompt_version` | another | no, for what models or agents did with the prompt. `generation-pipeline-v4` names the tests that ran a mutant, where v3 had ids that Stryker made up. From `generation-pipeline-v3` and `agent-tool-task-card-v2` on, prompts give the constructors of the types involved, and no labels or hints |
 | before `coverage-integrity-v1` | later coverage | no. Collect again. Old rows aren't filled in, since the files they came from can't show what went wrong |
 | before `token-accounting-v1` | later token counts | no. The counts covered other parts |
 | one `strength-` version | another | no |
 | one version of a group in `rules_version` | another | no, for what that group decides |
 | `tests-2` | `tests-1` | yes, for which methods are tests. No for `found-tests`: inner test classes with one name in different outer classes counted as one |
+| any version 4 database with `mutant_results` | one without it | not opened. `mutants_newly_killed` compared Stryker's numbers and `lines_closed` the lines of the file. Both are the same as before for an attempt that changed only tests. After a change of production code they could count other mutants and lines |
 | any version 4 database with `objects.origin_kind` | one without it | not opened. An attempt changed the text and the metrics of the repository's classes, added every call that it moved once more, and could leave a smell on the repository's tests. The metrics and smells of a generated test could be those of another attempt's test with the same name. After the first rollback, the code of an attempt was read without its packages, so its links and the check before the build could miss types |
 | any version 4 database with `objects.signature` | one without it | not opened. Types that shared a name in one file had one row, with the text, metrics and coverage of either |
 | `roslyn-source-test-trace-v2` | links of an earlier version | no. A call through an interface was linked to every class that implements it, and counted as a direct one |

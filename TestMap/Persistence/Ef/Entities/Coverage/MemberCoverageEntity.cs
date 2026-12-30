@@ -17,6 +17,12 @@ public class MemberCoverageEntity
     public double BranchRate { get; set; }
     public int LinesCovered { get; set; }
     public int LinesValid { get; set; }
+    /// <summary>
+    /// The method's first line in the report, counted from 1. Its gaps are compared by their distance from it, since an
+    /// attempt can move the method. Null when the report has no lines for it.
+    /// </summary>
+    public int? FirstLine { get; set; }
+
     public int BranchesCovered { get; set; }
     public int BranchesValid { get; set; }
     public double Complexity { get; set; }

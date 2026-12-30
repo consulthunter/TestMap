@@ -21,7 +21,7 @@ namespace TestMap.Services.TestGeneration;
 /// </summary>
 public class TestGenerationPipelineService : ITestGenerationPipelineService
 {
-    private const string PromptVersion = "generation-pipeline-v3";
+    private const string PromptVersion = "generation-pipeline-v4";
     private readonly ProjectContext _context;
     private readonly TestMapConfig _config;
     private readonly Dictionary<AiProvider, IAiGenerationProvider> _providers;

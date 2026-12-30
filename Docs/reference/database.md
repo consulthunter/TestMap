@@ -61,9 +61,10 @@ attempt, and what the attempt added or changed is saved beside it, under the att
 |---|---|
 | `files`, `objects` | only a new file and a new type |
 | `members` | each method, property or field that is new or has another text |
+| `mutants` | each mutant of a member that the attempt added or changed |
 | `invocations`, `code_metrics`, `test_smells`, `test_assertion_strengths`, `source_test_mappings` | rows for those types and members only, and they belong to whom the type or member belongs |
 
-`files`, `objects` and `members` say whose row it is, in `origin_kind` and `origin_attempt_id`.
+`files`, `objects`, `members` and `mutants` say whose row it is, in `origin_kind` and `origin_attempt_id`.
 
 `origin_kind` is `Baseline` for the repository's own rows, `LlmAttempt` for a model and `ToolAttempt` for an agent. A test
 that the `generate` command made is an `LlmAttempt` without an id. So the repository alone is
@@ -75,8 +76,10 @@ What follows from that:
   The file as a model's attempt left it is in `generation_attempts.modified_file_contents`.
 - A line number of a repository's row is that of the commit, not of the file after the attempt.
 - What an attempt causes on code that it left alone isn't saved, such as a smell of a whole class of the repository.
-- The coverage and the mutants of an attempt's run go to the repository's row of a method, so before and after have the same
-  `member_id`. A method that the attempt itself added to production code has none.
+- The coverage of an attempt's run goes to the repository's row of a method, so before and after have the same `member_id`,
+  also when the attempt changed the method. A method that the attempt itself added to production code has none.
+- The mutants of an attempt's run are the repository's as long as the text of their method is the same. In a method that the
+  attempt added or changed they are the attempt's.
 
 ## Paths
 
@@ -84,7 +87,8 @@ Paths start at the top of the repository, with `/` between folders, so they mean
 makes full paths of them when it reads them. Two kinds stay as they are: `projects.directory_path` and
 `projects.database_path`, which say where the checkout and the database are, and paths that lead out of the repository,
 such as the logs of a run. A method's file is found through its type, a result's project by its id: other tables don't
-repeat those paths. Coverage and mutants keep the file that the report names, because it can be one that isn't in `files`.
+repeat those paths. Coverage keeps the file that the report names, because it can be one that isn't in `files`. So does a
+mutant that lies in no known method.
 
 ## The repository
 
@@ -118,7 +122,9 @@ repeat those paths. Coverage and mutants keep the file that the report names, be
 | `member_coverages` | the coverage of a method | choosing methods, results, `Analysis/` |
 | `coverage_gaps` | a line without coverage, of one row in `member_coverages`. The `get` and the `set` of a property have their own | prompts, `Analysis/` |
 | `mutation_testing_reports` | a mutation report, and where [Stryker's own](#strykers-reports) is | results, `Analysis/` |
-| `mutants` | a mutant, with the tests that covered and killed it | prompts, results, `Analysis/` |
+| `mutants` | a [mutant](#mutants), once for all reports | prompts, results, `Analysis/` |
+| `mutant_results` | what one report says about a mutant: its status, and the number that Stryker gave it there | prompts, choosing methods, `Analysis/` |
+| `mutant_tests` | a test that ran the mutant in that report, and whether it `killed` it | prompts, and you |
 
 ## Experiments
 
@@ -137,6 +143,39 @@ repeat those paths. Coverage and mutants keep the file that the report names, be
 | `tool_attempts` | an attempt of an agent | resuming, results, `Analysis/` |
 | `tool_attempt_generated_tests` | a test that such an attempt added or changed | results, `Analysis/` |
 
+## Mutants
+
+A mutant is known by its method, its place in the method, the mutator and the replacement. So a second run on the same code
+adds rows to `mutant_results` and none to `mutants`.
+
+- **The place** is counted from the first line of the method, which is 0. A line that an attempt adds above the method
+  doesn't change it. TestMap finds the method by its text in the code that Stryker saw.
+- **Stryker's number** depends on the code. Don't compare it between reports. Compare `mutant_id`.
+- **A test with several cases** is one row in `mutant_tests`. It killed the mutant when one of its cases did.
+- **Tests that TestMap didn't find** in the code have no row. `other_tests_reached` and `other_tests_killed` count them,
+  and are empty when Stryker doesn't say which tests ran the mutant.
+- **Without a method,** a mutant has its `file_path`, and its place counts from the top of the file.
+
+What an attempt newly killed, and with which tests:
+
+```sql
+SELECT mutant.id, mutant.original_code, mutant.replacement, test.name AS killed_by
+FROM mutant_results after
+JOIN mutant_results before ON before.mutant_id = after.mutant_id
+JOIN mutants mutant ON mutant.id = after.mutant_id
+LEFT JOIN mutant_tests killer ON killer.mutant_result_id = after.id AND killer.killed
+LEFT JOIN members test ON test.id = killer.test_member_id
+WHERE before.mutation_testing_report_id = :report_before AND before.status = 'Survived'
+  AND after.mutation_testing_report_id = :report_after AND after.status IN ('Killed', 'Timeout');
+```
+
+A mutant that timed out has no killer. The reports are the ones of the attempt's two test runs:
+`tool_attempts.targeted_baseline_id` and `post_attempt_test_run_id` for an agent,
+`generated_test_executions.baseline_test_run_id` and `test_run_id` for a model.
+
+`mutant_tests` is by far the largest table: one report of a small library has a hundred thousand rows. It has no row
+number of its own (`WITHOUT ROWID`), which halves it.
+
 ## Stryker's reports
 
 Stryker's report of each run is kept as it came, compressed, in a folder beside the database:
@@ -146,8 +185,8 @@ Stryker's report of each run is kept as it came, compressed, in a folder beside 
 ```
 
 `mutation_testing_reports.report_path` says where, from the folder of the database. TestMap doesn't read the file again:
-the mutants are in `mutants`. It is for everything else that Stryker writes, such as the source of each file and the
-names of the tests. If it can't be saved, the log says so and the path is empty, and the measurement still counts.
+what it says about the mutants is in the tables above. It is for everything else that Stryker writes, such as the source
+of each file. If it can't be saved, the log says so and the path is empty, and the measurement still counts.
 
 ## Columns that nothing reads
 
@@ -171,4 +210,5 @@ changed before it is saved again doesn't count.
 | `test_assertion_strengths`: `strength_rules`, `generated_test_execution_id` | which rules gave the label, and for which attempt |
 | `test_smells`: `analyzed_at_utc` | when the smell was found |
 | `coverage_reports`: `collection_metadata_json` | how coverage was collected |
-| `mutants`: `killed_by` | becomes a table in [#118](https://github.com/consulthunter/testmap/issues/118) |
+| `mutant_tests`: `killed` | which test did the work |
+| `mutant_results`: `other_tests_reached`, `other_tests_killed` | whether `mutant_tests` is complete |

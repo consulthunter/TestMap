@@ -29,6 +29,7 @@ public class MemberCoverageEntityConfiguration : IEntityTypeConfiguration<Member
         builder.Property(x => x.BranchRate).HasColumnName("branch_rate").IsRequired();
         builder.Property(x => x.LinesCovered).HasColumnName("lines_covered").IsRequired();
         builder.Property(x => x.LinesValid).HasColumnName("lines_valid").IsRequired();
+        builder.Property(x => x.FirstLine).HasColumnName("first_line");
         builder.Property(x => x.BranchesCovered).HasColumnName("branches_covered").IsRequired();
         builder.Property(x => x.BranchesValid).HasColumnName("branches_valid").IsRequired();
         builder.Property(x => x.Complexity).HasColumnName("complexity").IsRequired();

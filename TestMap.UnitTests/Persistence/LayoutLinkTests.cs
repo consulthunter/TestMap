@@ -18,7 +18,10 @@ public sealed class LayoutLinkTests : IAsyncLifetime
 
     /// <summary>They mean one of two tables until #119.</summary>
     private static readonly string[] WithoutLink =
-        ["files.origin_attempt_id", "members.origin_attempt_id", "objects.origin_attempt_id"];
+        [
+            "files.origin_attempt_id", "members.origin_attempt_id", "mutants.origin_attempt_id",
+            "objects.origin_attempt_id"
+        ];
 
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
     private TestMapDbContext _db = null!;
@@ -63,6 +66,11 @@ public sealed class LayoutLinkTests : IAsyncLifetime
     {
         { "a method in a type that doesn't exist", Member(99, 99, "M"), "FOREIGN KEY" },
         { "a mutant of a missing method", Mutant(99, 99), "FOREIGN KEY" },
+        { "the same mutant twice", new MutantEntity { ContentHash = "1" }, "UNIQUE" },
+        { "a result of a missing mutant", MutantResult(99, 99), "FOREIGN KEY" },
+        { "two results for a mutant in a report", MutantResult(99, 1), "UNIQUE" },
+        { "a missing test that ran a mutant", new MutantTestEntity { MutantResultId = 1, TestMemberId = 99 }, "FOREIGN KEY" },
+        { "the same test twice for a mutant", new MutantTestEntity { MutantResultId = 1, TestMemberId = Test }, "UNIQUE" },
         { "a test result for method 0", Result("x", 0), "FOREIGN KEY" },
         { "the same test result twice in a run", Result("a", Test), "UNIQUE" },
         { "the same attempt twice", Attempt(99), "UNIQUE" },
@@ -116,8 +124,10 @@ public sealed class LayoutLinkTests : IAsyncLifetime
         await _db.CoverageReports.Where(x => x.Id == Report).ExecuteDeleteAsync();
         await _db.MutationTestingReports.Where(x => x.Id == Report).ExecuteDeleteAsync();
 
-        foreach (var table in new[] { "object_coverages", "member_coverages", "coverage_gaps", "mutants" })
+        foreach (var table in new[] { "object_coverages", "member_coverages", "coverage_gaps", "mutant_results", "mutant_tests" })
             Assert.Equal(["0"], await ReadAsync($"SELECT CAST(COUNT(*) AS TEXT) FROM {table}"));
+        // A mutant is part of the code, and another report can have it too.
+        Assert.Equal(1, await _db.Mutants.CountAsync());
     }
 
     [Fact]
@@ -141,6 +151,8 @@ public sealed class LayoutLinkTests : IAsyncLifetime
         Assert.Null((await _db.TestResults.SingleAsync()).MethodId);
         Assert.Null((await _db.Mutants.SingleAsync(x => x.Id == 2)).MemberId);
         Assert.Empty(await _db.SourceTestMappings.ToListAsync());
+        Assert.Equal(1, await _db.MutantResults.CountAsync());
+        Assert.Empty(await _db.MutantTests.ToListAsync());
     }
 
     [Fact]
@@ -191,7 +203,7 @@ public sealed class LayoutLinkTests : IAsyncLifetime
         await _db.SaveChangesAsync();
         _db.AddRange(
             new ObjectCoverageEntity { Id = 1, CoverageReportId = Report, ObjectId = Type, SourceOrdinal = 0 },
-            Mutant(1, Method),
+            Mutant(1, Method), MutantResult(1, 1),
             new ExperimentMatrixWorkItemEntity
                 { Id = Item, ExperimentRunId = 1, CandidateMethodId = Candidate, MemberId = Method, StableKey = "k" });
         await _db.SaveChangesAsync();
@@ -203,6 +215,7 @@ public sealed class LayoutLinkTests : IAsyncLifetime
             },
             Attempt(1));
         await _db.SaveChangesAsync();
+        _db.Add(new MutantTestEntity { MutantResultId = 1, TestMemberId = Test, Killed = true });
         _db.Add(new CoverageGapEntity { MemberCoverageId = 1, LineNumber = 4, GapKind = "UncoveredLine" });
         await _db.SaveChangesAsync();
         _db.ChangeTracker.Clear();
@@ -232,9 +245,14 @@ public sealed class LayoutLinkTests : IAsyncLifetime
     {
         return new MutantEntity
         {
-            Id = id, MutationTestingReportId = Report, MemberId = method, StrykerMutantId = id.ToString(),
-            FilePath = "src/A.cs", ContentHash = id.ToString()
+            Id = id, MemberId = method, ContentHash = id.ToString()
         };
+    }
+
+    private static MutantResultEntity MutantResult(int id, int mutant)
+    {
+        return new MutantResultEntity
+            { Id = id, MutationTestingReportId = Report, MutantId = mutant, StrykerMutantId = "7", Status = "Killed" };
     }
 
     private static GenerationAttemptEntity Attempt(int id)

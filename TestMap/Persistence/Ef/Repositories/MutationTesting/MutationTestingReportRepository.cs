@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using TestMap.Models.Code;
 using TestMap.Models.MutationTesting;
 using TestMap.Models.Results;
@@ -54,14 +55,14 @@ public class MutationTestingReportRepository
                 await _context.SaveChangesAsync();
             }
 
-            await PersistMutantsAsync(existing.Id, model);
+            await PersistMutantsAsync(existing.Id, model, scope.Attempt ?? MemberAnalysisOrigin.Baseline());
             return existing.Id;
         }
 
         var entity = model.ToEntity(testRunId, mutationScore, scope, sourceProjectId, testProjectId);
         _context.MutationTestingReports.Add(entity);
         await _context.SaveChangesAsync();
-        await PersistMutantsAsync(entity.Id, model);
+        await PersistMutantsAsync(entity.Id, model, scope.Attempt ?? MemberAnalysisOrigin.Baseline());
         return entity.Id;
     }
 
@@ -84,100 +85,196 @@ public class MutationTestingReportRepository
                entity.ProjectRoot != model.projectRoot;
     }
 
-    private async Task PersistMutantsAsync(int reportId, StrykerMutationResults model)
+    /// <summary>
+    /// Saves what the report says about each mutant. A mutant that is known keeps its row, and only a new one gets one.
+    /// </summary>
+    private async Task PersistMutantsAsync(int reportId, StrykerMutationResults model, MemberAnalysisOrigin origin)
     {
-        var existingMutants = await _context.Mutants
-            .Where(x => x.MutationTestingReportId == reportId)
-            .ToListAsync();
-        var memberCandidates = await _context.Members.OfOrigin(MemberAnalysisOrigin.Baseline())
-            .Where(member => !member.IsTestMember)
-            .Join(
-                _context.Objects,
-                member => member.ObjectEntityId,
-                obj => obj.Id,
-                (member, obj) => new { Member = member, Object = obj })
-            .Join(
-                _context.Files,
-                memberObject => memberObject.Object.FileId,
-                file => file.Id,
-                (memberObject, file) => new MemberCandidate(memberObject.Member, file))
-            .ToListAsync();
-        var resolvedMemberIds = new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase);
-        var mutantsByHash = existingMutants.ToDictionary(x => x.ContentHash);
+        var projectRoot = model.projectRoot ?? string.Empty;
+        var membersByFile = await ReadMembersAsync(origin);
+        var testById = FindTests(model, projectRoot, membersByFile);
+        var known = await _context.Mutants.AsNoTracking().SeenBy(origin)
+            .ToDictionaryAsync(x => x.ContentHash, x => x.Id);
 
-        foreach (var (filePath, fileResult) in model.files ?? new Dictionary<string, StrykerFileResult>())
-        foreach (var mutant in fileResult.mutants ?? new List<StrykerMutant>())
-            UpsertMutant(
-                reportId,
-                model.projectRoot,
-                filePath,
-                fileResult.source ?? string.Empty,
-                mutant,
-                memberCandidates,
-                resolvedMemberIds,
-                mutantsByHash);
+        var isOwnTransaction = _context.Database.CurrentTransaction == null;
+        await using var transaction = isOwnTransaction ? await _context.Database.BeginTransactionAsync() : null;
 
-        await _context.SaveChangesAsync();
-    }
+        // The report was read before. What it says now replaces that.
+        await _context.MutantResults.Where(x => x.MutationTestingReportId == reportId).ExecuteDeleteAsync();
 
-    private void UpsertMutant(
-        int reportId,
-        string projectRoot,
-        string filePath,
-        string fileSource,
-        StrykerMutant mutant,
-        IReadOnlyList<MemberCandidate> memberCandidates,
-        IDictionary<string, int?> resolvedMemberIds,
-        IDictionary<string, MutantEntity> mutantsByHash)
-    {
-        var normalizedFilePath = NormalizePath(filePath, projectRoot);
-        var location = ToLocation(mutant.location);
-        var contentHash = Utilities.Utilities.ComputeSha256(
-            $"{reportId}:{normalizedFilePath}:{mutant.id}:{location.StartLineNumber}:{location.BodyStartPosition}:{mutant.mutatorName}:{mutant.replacement}");
-
-        var memberId = ResolveMemberId(
-            filePath,
-            projectRoot,
-            location,
-            memberCandidates,
-            resolvedMemberIds);
-
-        var originalCode = ExtractOriginalCode(fileSource, location);
-
-        if (mutantsByHash.TryGetValue(contentHash, out var existing))
+        var added = new Dictionary<string, MutantEntity>();
+        var seen = new List<(string Hash, StrykerMutant Mutant)>();
+        var timesSeen = new Dictionary<string, int>();
+        foreach (var (reportedPath, file) in model.files ?? [])
         {
-            existing.MemberId = memberId;
-            existing.Status = mutant.status ?? string.Empty;
-            existing.StatusReason = mutant.statusReason ?? string.Empty;
-            existing.CoveredBy = mutant.coveredBy ?? new List<string>();
-            existing.KilledBy = mutant.killedBy ?? new List<string>();
-            // Backfill original_code on rows that predate this column.
-            if (string.IsNullOrEmpty(existing.OriginalCode) && !string.IsNullOrEmpty(originalCode))
-                existing.OriginalCode = originalCode;
-            return;
+            var code = ReportedCode.Read(file.source, MembersIn(membersByFile, reportedPath, projectRoot, false));
+            foreach (var mutant in file.mutants ?? [])
+            {
+                var row = ToMutant(mutant, file.source ?? string.Empty, code);
+                if (row.MemberId == null) row.FilePath = InRepository(reportedPath, projectRoot);
+
+                var owner = row.MemberId?.ToString() ?? _context.Paths.ToSaved(row.FilePath);
+                var place = $"{owner}:{row.StartLine}:{row.StartColumn}:{row.EndLine}:{row.EndColumn}:" +
+                            $"{row.MutatorName}:{row.Replacement}";
+                // No report had one yet, but the same change made twice would have two results.
+                var times = timesSeen[place] = timesSeen.GetValueOrDefault(place) + 1;
+                if (times > 1) place += $":{times}";
+
+                row.ContentHash = Utilities.Utilities.ComputeSha256(place);
+                if (row.MemberId == null && !origin.IsBaseline && !known.ContainsKey(row.ContentHash))
+                {
+                    // Without a method, nothing else says whose code it is.
+                    row.OriginKind = origin.Kind;
+                    row.OriginAttemptId = origin.AttemptId;
+                    row.ContentHash = Utilities.Utilities.ComputeSha256($"{place}:{origin.Kind}:{origin.AttemptId}");
+                }
+
+                if (!known.ContainsKey(row.ContentHash)) added.Add(row.ContentHash, row);
+                seen.Add((row.ContentHash, mutant));
+            }
         }
 
-        var entity = new MutantEntity
+        _context.Mutants.AddRange(added.Values);
+        await _context.SaveChangesAsync();
+        foreach (var (hash, row) in added) known[hash] = row.Id;
+
+        var results = seen.Select(x => ToResult(reportId, known[x.Hash], x.Mutant, testById)).ToList();
+        _context.MutantResults.AddRange(results);
+        await _context.SaveChangesAsync();
+        await InsertTestsAsync(results.Zip(seen, (result, x) => (result.Id, x.Mutant)), testById);
+        if (transaction != null) await transaction.CommitAsync();
+
+        // Every attempt adds thousands, and nobody changes them.
+        foreach (var row in added.Values) _context.Entry(row).State = EntityState.Detached;
+        foreach (var row in results) _context.Entry(row).State = EntityState.Detached;
+    }
+
+    /// <summary>
+    /// The methods of the code that the report describes, by file. For one that an attempt changed, that is only the
+    /// attempt's row.
+    /// </summary>
+    private async Task<List<IGrouping<string, MemberEntity>>> ReadMembersAsync(MemberAnalysisOrigin origin)
+    {
+        var rows = await _context.Members.AsNoTracking().SeenBy(origin)
+            .Join(_context.Objects, member => member.ObjectEntityId, type => type.Id,
+                (member, type) => new { Member = member, type.FileId })
+            .Join(_context.Files, x => x.FileId, file => file.Id, (x, file) => new { x.Member, file.FilePath })
+            .ToListAsync();
+        var changed = rows
+            .Where(x => x.Member.OriginKind != MemberOrigin.Baseline)
+            .Select(x => (x.Member.ObjectEntityId, x.Member.Signature))
+            .ToHashSet();
+        return rows
+            .Where(x => x.Member.OriginKind != MemberOrigin.Baseline ||
+                        !changed.Contains((x.Member.ObjectEntityId, x.Member.Signature)))
+            .GroupBy(x => x.FilePath, x => x.Member)
+            .ToList();
+    }
+
+    private static IEnumerable<MemberEntity> MembersIn(
+        IEnumerable<IGrouping<string, MemberEntity>> membersByFile, string reportedPath, string projectRoot, bool tests)
+    {
+        return membersByFile
+            .Where(x => PathsMatch(x.Key, reportedPath, projectRoot))
+            .SelectMany(x => x)
+            .Where(x => x.IsTestMember == tests);
+    }
+
+    /// <summary>The method of each of the report's test ids. A test with several cases has an id for each.</summary>
+    private static Dictionary<string, int> FindTests(
+        StrykerMutationResults model, string projectRoot, List<IGrouping<string, MemberEntity>> membersByFile)
+    {
+        var testById = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (reportedPath, file) in model.testFiles ?? [])
+        {
+            var code = ReportedCode.Read(file.source, MembersIn(membersByFile, reportedPath, projectRoot, true));
+            foreach (var test in file.tests ?? [])
+                if (test.location?.start is { } start && code.At(start.line - 1) is { } place)
+                    testById[test.id] = place.Member.Id;
+        }
+
+        return testById;
+    }
+
+    private static MutantEntity ToMutant(StrykerMutant mutant, string source, ReportedCode code)
+    {
+        var location = ToLocation(mutant.location);
+        var place = code.At(location.StartLineNumber);
+        var firstLine = place?.FirstLine ?? 0;
+        return new MutantEntity
+        {
+            MemberId = place?.Member.Id,
+            OriginKind = place?.Member.OriginKind ?? MemberOrigin.Baseline,
+            OriginAttemptId = place?.Member.OriginAttemptId,
+            StartLine = location.StartLineNumber - firstLine,
+            StartColumn = location.BodyStartPosition,
+            EndLine = location.EndLineNumber - firstLine,
+            EndColumn = location.BodyEndPosition,
+            MutatorName = mutant.mutatorName ?? string.Empty,
+            OriginalCode = ExtractOriginalCode(source, location),
+            Replacement = mutant.replacement ?? string.Empty
+        };
+    }
+
+    private static MutantResultEntity ToResult(
+        int reportId, int mutantId, StrykerMutant mutant, IReadOnlyDictionary<string, int> testById)
+    {
+        // Stryker has no list for a mutant that it didn't test.
+        var isListed = mutant.coveredBy != null || mutant.killedBy is { Count: > 0 } ||
+                       string.Equals(mutant.status, "NoCoverage", StringComparison.OrdinalIgnoreCase);
+        return new MutantResultEntity
         {
             MutationTestingReportId = reportId,
-            MemberId = memberId,
+            MutantId = mutantId,
             StrykerMutantId = mutant.id ?? string.Empty,
-            FilePath = InRepository(filePath, projectRoot),
-            MutatorName = mutant.mutatorName ?? string.Empty,
-            OriginalCode = originalCode,
-            Replacement = mutant.replacement ?? string.Empty,
             Status = mutant.status ?? string.Empty,
             StatusReason = mutant.statusReason ?? string.Empty,
             IsStatic = mutant.@static,
-            Location = location,
-            CoveredBy = mutant.coveredBy ?? new List<string>(),
-            KilledBy = mutant.killedBy ?? new List<string>(),
-            ContentHash = contentHash,
-            CreatedAt = DateTime.UtcNow
+            OtherTestsReached = isListed ? TestsOf(mutant).Count(x => !testById.ContainsKey(x)) : null,
+            OtherTestsKilled = isListed ? (mutant.killedBy ?? []).Distinct().Count(x => !testById.ContainsKey(x)) : null
         };
+    }
 
-        _context.Mutants.Add(entity);
-        mutantsByHash[contentHash] = entity;
+    /// <summary>A test that killed the mutant also reached it, whether Stryker lists it there or not.</summary>
+    private static IEnumerable<string> TestsOf(StrykerMutant mutant)
+    {
+        return (mutant.coveredBy ?? []).Union(mutant.killedBy ?? []);
+    }
+
+    /// <summary>
+    /// A report of a small repository already has a hundred thousand of these. EF would keep each in memory and take
+    /// many times as long.
+    /// </summary>
+    private async Task InsertTestsAsync(
+        IEnumerable<(int ResultId, StrykerMutant Mutant)> results, IReadOnlyDictionary<string, int> testById)
+    {
+        await using var command = _context.Database.GetDbConnection().CreateCommand();
+        command.Transaction = _context.Database.CurrentTransaction?.GetDbTransaction();
+        command.CommandText =
+            "INSERT INTO mutant_tests (mutant_result_id, test_member_id, killed) VALUES ($result, $test, $killed)";
+        var parameters = new[] { "$result", "$test", "$killed" }.Select(name =>
+        {
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = name;
+            command.Parameters.Add(parameter);
+            return parameter;
+        }).ToList();
+
+        foreach (var (resultId, mutant) in results)
+        {
+            var killedBy = (mutant.killedBy ?? []).ToHashSet(StringComparer.Ordinal);
+            var tests = TestsOf(mutant)
+                .Where(testById.ContainsKey)
+                .GroupBy(x => testById[x])
+                .OrderBy(x => x.Key);
+            foreach (var test in tests)
+            {
+                parameters[0].Value = resultId;
+                parameters[1].Value = test.Key;
+                parameters[2].Value = test.Any(killedBy.Contains) ? 1 : 0;
+                await command.ExecuteNonQueryAsync();
+            }
+        }
     }
 
     /// <summary>
@@ -223,33 +320,6 @@ public class MutationTestingReportRepository
         return sb.ToString().Trim();
     }
 
-    private static int? ResolveMemberId(
-        string reportedFilePath,
-        string projectRoot,
-        Location location,
-        IReadOnlyList<MemberCandidate> memberCandidates,
-        IDictionary<string, int?> resolvedMemberIds)
-    {
-        var cacheKey = string.Join(
-            "|",
-            NormalizeForComparison(reportedFilePath),
-            NormalizeForComparison(projectRoot),
-            location.StartLineNumber,
-            location.EndLineNumber);
-        if (resolvedMemberIds.TryGetValue(cacheKey, out var cached)) return cached;
-
-        var line = location.StartLineNumber;
-        var match = memberCandidates
-            .Where(x => PathsMatch(x.File.FilePath, reportedFilePath, projectRoot))
-            .Where(x => x.Member.Location.StartLineNumber <= line && line <= x.Member.Location.EndLineNumber)
-            .OrderBy(x => Math.Max(0, x.Member.Location.EndLineNumber - x.Member.Location.StartLineNumber))
-            .Select(x => (int?)x.Member.Id)
-            .FirstOrDefault();
-
-        resolvedMemberIds[cacheKey] = match;
-        return match;
-    }
-
     private static Location ToLocation(StrykerLocation? location)
     {
         return new Location(
@@ -264,19 +334,6 @@ public class MutationTestingReportRepository
     {
         var isWhole = path.StartsWith('/') || Path.IsPathFullyQualified(path) || (path.Length > 1 && path[1] == ':');
         return isWhole || string.IsNullOrWhiteSpace(projectRoot) ? path : $"{projectRoot.TrimEnd('/', '\\')}/{path}";
-    }
-
-    private static string NormalizePath(string path, string projectRoot)
-    {
-        var fullPath = Path.IsPathFullyQualified(path)
-            ? path
-            : string.IsNullOrWhiteSpace(projectRoot)
-                ? Path.GetFullPath(path)
-                : Path.GetFullPath(Path.Combine(projectRoot, path));
-
-        return fullPath
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            .ToUpperInvariant();
     }
 
     internal static bool PathsMatch(string storedPath, string reportedPath, string projectRoot)
@@ -313,9 +370,4 @@ public class MutationTestingReportRepository
             .TrimEnd('/')
             .ToUpperInvariant();
     }
-
-    private sealed record MemberCandidate(
-        Persistence.Ef.Entities.Code.MemberEntity Member,
-        Persistence.Ef.Entities.Code.FileEntity File);
-
 }

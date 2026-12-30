@@ -3,6 +3,9 @@ namespace TestMap.Models.MutationTesting;
 /// <summary>The tests that Stryker found in a file. A test with several cases is there once for each.</summary>
 public class StrykerTestFile
 {
+    /// <summary>Null when Stryker left it out.</summary>
+    public string? source { get; set; }
+
     public List<StrykerTest> tests { get; set; } = new();
 }
 

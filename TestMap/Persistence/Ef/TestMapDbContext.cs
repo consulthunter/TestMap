@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using TestMap.Persistence.Ef.Configuration;
 using TestMap.Persistence.Ef.Entities;
 using TestMap.Persistence.Ef.Entities.AgentTools;
 using TestMap.Persistence.Ef.Entities.Code;
@@ -43,6 +45,8 @@ public class TestMapDbContext : DbContext
     public DbSet<ObjectCoverageEntity> ObjectCoverages => Set<ObjectCoverageEntity>();
     public DbSet<MutationTestingReportEntity> MutationTestingReports => Set<MutationTestingReportEntity>();
     public DbSet<MutantEntity> Mutants => Set<MutantEntity>();
+    public DbSet<MutantResultEntity> MutantResults => Set<MutantResultEntity>();
+    public DbSet<MutantTestEntity> MutantTests => Set<MutantTestEntity>();
     public DbSet<TestResultEntity> TestResults => Set<TestResultEntity>();
     public DbSet<TestRunEntity> TestRuns => Set<TestRunEntity>();
     public DbSet<TestDetectionDifferenceEntity> TestDetectionDifferences => Set<TestDetectionDifferenceEntity>();
@@ -73,5 +77,6 @@ public class TestMapDbContext : DbContext
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         optionsBuilder.ReplaceService<IModelCacheKeyFactory, RepositoryModelCacheKeyFactory>();
+        optionsBuilder.ReplaceService<IMigrationsSqlGenerator, LayoutSqlGenerator>();
     }
 }
