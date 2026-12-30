@@ -57,11 +57,13 @@ counts it.
 **An attempt never changes or removes a row of the repository.** The code of the repository is analyzed again after each
 attempt, and what the attempt added or changed is saved beside it, under the attempt's id:
 
-| Table | What an attempt adds | Whose row it is |
-|---|---|---|
-| `files`, `objects` | only a new file and a new type | `origin_kind` and `origin_attempt_id` |
-| `members` | each method, property or field that is new or has another text | `origin_kind` and `origin_attempt_id` |
-| `invocations`, `code_metrics`, `test_smells`, `test_assertion_strengths`, `source_test_mappings` | rows for those types and members only | the type's or member's |
+| Table | What an attempt adds |
+|---|---|
+| `files`, `objects` | only a new file and a new type |
+| `members` | each method, property or field that is new or has another text |
+| `invocations`, `code_metrics`, `test_smells`, `test_assertion_strengths`, `source_test_mappings` | rows for those types and members only, and they belong to whom the type or member belongs |
+
+`files`, `objects` and `members` say whose row it is, in `origin_kind` and `origin_attempt_id`.
 
 `origin_kind` is `Baseline` for the repository's own rows, `LlmAttempt` for a model and `ToolAttempt` for an agent. A test
 that the `generate` command made is an `LlmAttempt` without an id. So the repository alone is
