@@ -59,7 +59,8 @@ public class ExperimentRunRepository
         trackedEntity.CandidateLimit = run.CandidateLimit;
         trackedEntity.Status = string.IsNullOrWhiteSpace(run.Status) ? "Completed" : run.Status;
         trackedEntity.ExperimentSeriesId = run.ExperimentSeriesId;
-        trackedEntity.CandidateCohortId = run.CandidateCohortId;
+        trackedEntity.CandidateList = run.CandidateList;
+        trackedEntity.CandidateListSha256 = run.CandidateListSha256;
         trackedEntity.TargetManifestSha256 = run.TargetManifestSha256;
         trackedEntity.TargetSourceSha256 = run.TargetSourceSha256;
         trackedEntity.MaterializedAtUtc = run.MaterializedAtUtc;

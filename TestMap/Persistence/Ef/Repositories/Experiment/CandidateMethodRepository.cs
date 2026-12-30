@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using TestMap.Models.Experiment;
-using TestMap.Models.Testing;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Mapping.Experiment;
 
@@ -13,18 +12,6 @@ public class CandidateMethodRepository
     public CandidateMethodRepository(TestMapDbContext context)
     {
         _context = context;
-    }
-
-    public async Task<List<CandidateMethod>> GetByExperimentRunIdAsync(int experimentRunId,
-        CancellationToken cancellationToken = default)
-    {
-        var entities = await _context.CandidateMethods
-            .AsNoTracking()
-            .Where(c => c.ExperimentRunId == experimentRunId)
-            .OrderBy(c => c.SourceMethodName)
-            .ToListAsync(cancellationToken);
-
-        return entities.Select(x => x.ToDomain()).ToList();
     }
 
     /// <summary>
@@ -57,31 +44,10 @@ public class CandidateMethodRepository
         var entities = await _context.CandidateMethods
             .AsNoTracking()
             .Where(x => x.ExperimentRunId == firstRunId.Value)
+            .Include(x => x.CandidateInventory)
             .OrderBy(x => x.Id)
             .ToListAsync(cancellationToken);
-        var candidates = entities.Select(x => x.ToDomain()).ToList();
-
-        // Complexity is reported per attempt but not stored on the candidate row. Selection reads
-        // it from the repository baseline, so restore it from the earliest one.
-        foreach (var candidate in candidates)
-            candidate.ComplexityScore = await (
-                    from coverage in _context.MemberCoverages.AsNoTracking()
-                    join report in _context.CoverageReports.AsNoTracking() on coverage.CoverageReportId equals report.Id
-                    where coverage.MemberId == candidate.MemberId
-                          && coverage.AttributionStatus == "Mapped"
-                          && report.ReportRole == TestReportRole.RepositoryBaseline
-                          && report.HasUsableCoverage
-                    orderby report.Id, coverage.Id
-                    select (double?)coverage.Complexity)
-                .FirstOrDefaultAsync(cancellationToken) ?? 0.0;
-
-        return candidates;
-    }
-
-    public Task<List<CandidateMethod>> GetByExperimentAsync(int experimentRunId,
-        CancellationToken cancellationToken = default)
-    {
-        return GetByExperimentRunIdAsync(experimentRunId, cancellationToken);
+        return entities.Select(x => x.ToDomain()).ToList();
     }
 
     public async Task<int> InsertAsync(CandidateMethod candidateMethod, CancellationToken cancellationToken = default)
@@ -90,37 +56,5 @@ public class CandidateMethodRepository
         _context.CandidateMethods.Add(entity);
         await _context.SaveChangesAsync(cancellationToken);
         return entity.Id;
-    }
-
-    public async Task BulkInsertAsync(List<CandidateMethod> candidateMethods,
-        CancellationToken cancellationToken = default)
-    {
-        var entities = candidateMethods.Select(x => x.ToEntity()).ToList();
-        _context.CandidateMethods.AddRange(entities);
-        await _context.SaveChangesAsync(cancellationToken);
-    }
-
-    public async Task UpdateAsync(CandidateMethod candidateMethod, CancellationToken cancellationToken = default)
-    {
-        _context.ChangeTracker.Clear();
-
-        var entity = await _context.CandidateMethods
-            .FirstOrDefaultAsync(c => c.Id == candidateMethod.Id, cancellationToken);
-
-        if (entity == null)
-            throw new InvalidOperationException($"Candidate method '{candidateMethod.Id}' was not found.");
-
-        _context.Entry(entity).CurrentValues.SetValues(candidateMethod.ToEntity());
-        await _context.SaveChangesAsync(cancellationToken);
-    }
-
-    public async Task DeleteAsync(int id, CancellationToken cancellationToken = default)
-    {
-        var entity = await _context.CandidateMethods.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
-        if (entity != null)
-        {
-            _context.CandidateMethods.Remove(entity);
-            await _context.SaveChangesAsync(cancellationToken);
-        }
     }
 }

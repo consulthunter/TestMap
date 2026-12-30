@@ -210,7 +210,7 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             }
         };
 
-        CandidateCohortService.PrepareConfiguration(config);
+        CandidateListService.PrepareConfiguration(config);
 
         Assert.Equal("model-study", config.ExperimentSeriesId);
         Assert.Equal(42, config.CandidateCohort.RandomSeed);
@@ -331,10 +331,8 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
         db.ExperimentRuns.Add(run);
         await db.SaveChangesAsync();
         var repository = new CandidateMethodRepository(db);
-        var firstId = await repository.InsertAsync(
-            new CandidateMethod { ExperimentRunId = run.Id, MemberId = 11, MethodName = "Start" });
-        await repository.InsertAsync(
-            new CandidateMethod { ExperimentRunId = run.Id, MemberId = 12, MethodName = "Add" });
+        var firstId = await TestDatabase.AddCandidateAsync(db, run.Id, 11, "Start");
+        await TestDatabase.AddCandidateAsync(db, run.Id, 12, "Add");
         db.ExperimentMatrixWorkItems.Add(new ExperimentMatrixWorkItemEntity
         {
             ExperimentRunId = run.Id,
@@ -390,7 +388,7 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
         db.ExperimentRuns.Add(run);
         await db.SaveChangesAsync();
         var candidate = new CandidateMethod { ExperimentRunId = run.Id, MemberId = 11, MethodName = "Start" };
-        candidate.Id = await new CandidateMethodRepository(db).InsertAsync(candidate);
+        candidate.Id = await TestDatabase.AddCandidateAsync(db, run.Id, 11, "Start");
         var store = new CandidateBaselineRepository(db);
         // Databases from before this check have keys that end earlier.
         var key = ExperimentResumeService.BuildCandidateBaselineKey(
@@ -434,8 +432,7 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             db.ExperimentMatrixWorkItems.Add(new ExperimentMatrixWorkItemEntity
             {
                 ExperimentRunId = run.Id,
-                CandidateMethodId = await new CandidateMethodRepository(db).InsertAsync(
-                    new CandidateMethod { ExperimentRunId = run.Id, MemberId = 11, MethodName = "Start" }),
+                CandidateMethodId = await TestDatabase.AddCandidateAsync(db, run.Id, 11, "Start"),
                 MemberId = 11,
                 StableKey = $"{ResumeGroupId}|{RepositoryIdentity}|{CommitHash}|TestSuiteExpansion|source-member:11|x",
                 CreatedAt = DateTime.UtcNow
@@ -497,7 +494,7 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             experimentRunRepo: null!,
             workItemRepo: workItemRepository!,
             candidateMethodRepo: candidateMethodRepository!,
-            candidateCohortService: null!,
+            candidateLists: null!,
             attemptRepo: null!,
             generatedTestExecutionService: null!,
             generationValidationService: null!,

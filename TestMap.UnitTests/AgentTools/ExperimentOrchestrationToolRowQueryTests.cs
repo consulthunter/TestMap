@@ -483,9 +483,12 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         var candidate = new CandidateMethodEntity
         {
             ExperimentRunId = run.Id,
-            SourceMemberId = 1,
-            SourceMethodName = "Foo",
-            SourceMethodSignature = "void Foo()"
+            CandidateInventory = new CandidateInventoryEntity
+            {
+                SourceMemberId = 1,
+                SourceMethodName = "Foo",
+                SourceMethodSignature = "void Foo()"
+            }
         };
         db.CandidateMethods.Add(candidate);
         await db.SaveChangesAsync();
@@ -523,7 +526,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
             experimentRunRepo: null!,
             workItemRepo: null!,
             candidateMethodRepo: null!,
-            candidateCohortService: null!,
+            candidateLists: null!,
             attemptRepo: null!,
             generatedTestExecutionService: null!,
             generationValidationService: null!,

@@ -9,9 +9,9 @@ public sealed class ExperimentResultFileRow
 {
     /// <summary>
     /// 5.0 has the count and strength of the assertions in place of 4.0's tracing of them. 5.1 leaves out what prompts
-    /// said about the branches of the method and how to build its inputs.
+    /// said about the branches of the method and how to build its inputs. 5.2 names the saved list of methods and its checksum, in place of ids in one database.
     /// </summary>
-    public const string CurrentSchemaVersion = "5.1";
+    public const string CurrentSchemaVersion = "5.2";
 
     public string ResultsSchemaVersion { get; init; } = CurrentSchemaVersion;
     public string RowKind { get; init; } = "attempt";
@@ -19,8 +19,8 @@ public sealed class ExperimentResultFileRow
     public int ExperimentRunId { get; init; }
     public string ExperimentRunUid { get; init; } = string.Empty;
     public string ExperimentSeriesId { get; init; } = string.Empty;
-    public int? CandidateCohortId { get; init; }
-    public int? CandidateCohortMemberId { get; init; }
+    public string CandidateList { get; init; } = string.Empty;
+    public string CandidateListSha256 { get; init; } = string.Empty;
     public string ProducerLane { get; init; } = "testmap";
     public string ToolId { get; init; } = string.Empty;
     public string ToolRunStatus { get; init; } = string.Empty;

@@ -5,6 +5,9 @@ namespace TestMap.Models.Experiment;
 public class CandidateInventoryItem
 {
     public int Id { get; set; }
+
+    /// <summary>The experiment that looked at the method. Null when no experiment did, but a collection.</summary>
+    public int? ExperimentRunId { get; set; }
     public int SourceMemberId { get; set; }
     public int? SourceTestMappingId { get; set; }
     public int? ExistingTestMemberId { get; set; }
@@ -24,7 +27,6 @@ public class CandidateInventoryItem
     public CandidateActionKind RecommendedAction { get; set; } = CandidateActionKind.None;
     public string TestStateReason { get; set; } = string.Empty;
     public DateTime SelectionTime { get; set; }
-    public DateTime CreatedAt { get; set; }
     public int? BaselineTestRunId { get; set; }
     public string ContextEvidenceKind { get; set; } = "None";
     public string ContextEvidenceSummary { get; set; } = string.Empty;

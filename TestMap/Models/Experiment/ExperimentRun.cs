@@ -17,7 +17,13 @@ public class ExperimentRun
     public int CandidateLimit { get; set; }
     public string Status { get; set; } = string.Empty;
     public string ExperimentSeriesId { get; set; } = string.Empty;
-    public int? CandidateCohortId { get; set; }
+
+    /// <summary>The saved list of methods that the run made or used: its name and file. Empty when it used none.</summary>
+    public string CandidateList { get; set; } = string.Empty;
+
+    /// <summary>The checksum of that file.</summary>
+    public string CandidateListSha256 { get; set; } = string.Empty;
+
     public string TargetId { get; set; } = string.Empty;
     public string RepositoryIdentity { get; set; } = string.Empty;
     public string RequestedCommit { get; set; } = string.Empty;

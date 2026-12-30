@@ -9,7 +9,15 @@ public sealed class CandidateCohortConfig
     /// </summary>
     public const int DefaultRandomSeed = 20261115;
 
+    /// <summary>The name of the saved list.</summary>
     public string? Id { get; set; }
+
+    /// <summary>
+    /// The folder of the list, with a file for each repository. By default <c>candidate-lists/&lt;Id&gt;</c> in the
+    /// output folder.
+    /// </summary>
+    public string? Folder { get; set; }
+
     public CandidateCohortMode Mode { get; set; } = CandidateCohortMode.Disabled;
     public bool Randomize { get; set; } = true;
     public int? RandomSeed { get; set; }

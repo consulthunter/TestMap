@@ -23,7 +23,8 @@ public sealed class GenerationAttemptRepositoryTests : IAsyncLifetime
         _db = new TestMapDbContext(new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(_connection).Options);
         await _db.Database.EnsureCreatedAsync();
         _db.AddRange(
-            new CandidateMethodEntity { Id = Candidate, SourceMemberId = Source },
+            new CandidateMethodEntity
+                { Id = Candidate, CandidateInventory = new CandidateInventoryEntity { SourceMemberId = Source } },
             Link(2, Source + 1), Link(3, Source));
         await _db.SaveChangesAsync();
         _repository = new GenerationAttemptRepository(_db);

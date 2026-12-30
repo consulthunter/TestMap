@@ -54,6 +54,8 @@ public class MethodSelectionService : IMethodSelectionService
     public async Task<List<CandidateMethod>> SelectCandidateMethodsAsync(
         ExperimentConfig config,
         bool requirePassingExistingTest = false,
+        int? experimentRunId = null,
+        IReadOnlyList<ListedMethod>? onlyThese = null,
         CancellationToken cancellationToken = default)
     {
         var candidates = await _candidateMethodSelector.SelectAsync(config, cancellationToken);
@@ -92,16 +94,15 @@ public class MethodSelectionService : IMethodSelectionService
                 index));
         }
 
-        var persistedInventory = await _candidateInventoryRepository.ReplaceForProjectStrategyAsync(
-            config.CandidateSelectionStrategy ?? _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection.Strategy,
-            inventory,
-            cancellationToken);
-        var inventoryIdsBySourceMemberId = persistedInventory
-            .GroupBy(x => x.SourceMemberId)
-            .ToDictionary(x => x.Key, x => x.First().Id);
+        var persistedInventory = await _candidateInventoryRepository.SaveSelectionAsync(
+            experimentRunId, inventory, cancellationToken);
+        var inventoryIdsBySourceMemberId = persistedInventory.ToDictionary(x => x.SourceMemberId, x => x.Id);
         foreach (var enrichedCandidate in enrichedCandidates)
-            if (inventoryIdsBySourceMemberId.TryGetValue(enrichedCandidate.Candidate.MemberId, out var inventoryId))
-                enrichedCandidate.Candidate.CandidateInventoryId = inventoryId;
+            enrichedCandidate.Candidate.CandidateInventoryId =
+                inventoryIdsBySourceMemberId[enrichedCandidate.Candidate.MemberId];
+
+        if (onlyThese != null)
+            return await TakeListedAsync(onlyThese, enrichedCandidates, requirePassingExistingTest, cancellationToken);
 
         var selectionLimit = ResolveFinalSelectionLimit(config);
         var eligibleCandidates = enrichedCandidates
@@ -120,6 +121,52 @@ public class MethodSelectionService : IMethodSelectionService
             .ToList();
     }
 
+    /// <summary>Finds each method of the list among those that were looked at. The reasons of all that can't be used go in one message.</summary>
+    private async Task<List<CandidateMethod>> TakeListedAsync(
+        IReadOnlyList<ListedMethod> listed,
+        IReadOnlyList<EnrichedCandidateSelection> lookedAt,
+        bool requirePassingExistingTest,
+        CancellationToken cancellationToken)
+    {
+        var names = await ListedMethods.LoadAsync(
+            _dbContext, lookedAt.Select(x => x.Candidate.MemberId).ToList(), cancellationToken);
+        // A type that is declared twice in a file, for two frameworks, has the id twice.
+        var byName = lookedAt
+            .GroupBy(x => (names[x.Candidate.MemberId].Path, names[x.Candidate.MemberId].Id))
+            .ToDictionary(x => x.Key, x => x.OrderBy(y => y.Candidate.MemberId).First());
+        var ids = listed.Select(x => x.Id).ToList();
+        var inCode = (await _dbContext.Members.AsNoTracking()
+                .Where(x => EF.Parameter(ids).Contains(x.Signature) && x.OriginKind == MemberOrigin.Baseline)
+                .Select(x => x.Signature)
+                .ToListAsync(cancellationToken))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var taken = new List<CandidateMethod>(listed.Count);
+        var problems = new List<string>();
+        foreach (var method in listed)
+        {
+            var problem = !byName.TryGetValue((method.Path, method.Id), out var found)
+                ? !inCode.Contains(method.Id)
+                    ? "it isn't in the code."
+                    : lookedAt.Any(x => names[x.Candidate.MemberId].Id == method.Id)
+                        ? "it is in another file."
+                        : "it has no measured coverage in the allowed range, or is test code."
+                : requirePassingExistingTest && !found.InventoryItem.IsExperimentEligible
+                    ? found.InventoryItem.IneligibilityReason
+                    : null;
+            if (problem == null) taken.Add(found!.Candidate);
+            else problems.Add($"{method.Id} in {method.Path}: {problem}");
+        }
+
+        if (problems.Count > 0)
+            throw new InvalidOperationException(
+                $"{problems.Count} of the {listed.Count} method(s) in the saved list can't be used here, so no attempt was " +
+                $"started:{string.Concat(problems.Select(x => $"\n  {x}"))}");
+
+        _context.Project.Logger?.Information("Took the {Count} method(s) of the saved list.", taken.Count);
+        return taken;
+    }
+
     [Rule(RuleGroup.Selection, 3, "method-order", "Which of the methods come first?",
         Steps =
         [
@@ -132,8 +179,9 @@ public class MethodSelectionService : IMethodSelectionService
         Notes =
         [
             "The first `CandidateLimit` methods are taken.",
-            "A run that reuses a saved list of methods (`CandidateCohort.Mode` is `Reuse`) keeps that list and " +
-            "never uses the random order."
+            "A run that uses a saved list of methods (`CandidateCohort.Mode` is `Reuse`) takes the methods of that " +
+            "list, in its order. If one of them can't be chosen, the run stops and says why.",
+            "Only what the repository's own tests showed counts for the order, never what an attempt measured or wrote."
         ],
         Recorded = "`candidate_methods`")]
     private async Task<List<EnrichedCandidateSelection>> OrderCandidatesAsync(
@@ -214,8 +262,10 @@ public class MethodSelectionService : IMethodSelectionService
     private async Task<LatestBaselineTestOutcomes> LoadLatestBaselineTestOutcomesAsync(
         CancellationToken cancellationToken)
     {
+        // An attempt or the check of a single method is a run too, and newer. It says nothing about the other tests.
         var latestRun = await _dbContext.TestRuns
             .AsNoTracking()
+            .Where(x => x.ReportRole == TestReportRole.RepositoryBaseline)
             .OrderByDescending(x => x.CreatedAt)
             .ThenByDescending(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);

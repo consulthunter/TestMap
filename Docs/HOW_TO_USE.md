@@ -94,8 +94,8 @@ Then add dimensions one at a time.
 
 ## Chain Runs Across Separately Hosted Models
 
-Use a candidate cohort when only one custom model endpoint can be active at a time. The first run
-creates and freezes a random candidate sample. Later runs reuse that sample while changing the model
+Use a saved list of methods, a candidate cohort, when only one custom model endpoint can be active at a time. The first run
+chooses random methods and saves them as a list in a file. Later runs use that list while changing the model
 or evaluation lane.
 
 Ready-to-run paired examples are available at
@@ -138,12 +138,14 @@ cohort mode and the model/lane settings:
 ```
 
 Each invocation remains a separate execution run with its own attempts and results. The runs share
-the immutable candidate cohort and experiment series. The series ID also acts as the resume group
+the list and the experiment series. The series ID also acts as the resume group
 unless `Resume.ResumeRunId` explicitly overrides it, so rerunning the same model configuration can
 skip completed work while a different model still receives its own work items.
 
-The project must keep using the same `analysis.db`. Reuse fails rather than silently selecting new
-candidates when the cohort is missing or incompatible. Each chained execution still performs its
+The runs don't need the same `analysis.db` or the same computer. Copy the folder `candidate-lists/<Id>` from the output
+folder of the first run, or name a shared one with `CandidateCohort.Folder`
+([the file](CONFIG.md#candidate-cohorts-and-chained-runs)). TestMap stops rather than silently choosing other methods
+when the list is missing or doesn't fit. Each chained execution still performs its
 normal baseline and post-attempt measurement workflow.
 
 ## Run Tool Evaluation
@@ -214,7 +216,7 @@ workspace and then measure what changed. Both are summarized in the experiment C
 
 Use the CSV for quick analysis:
 
-- experiment series and candidate cohort identifiers for joining chained runs
+- experiment series, and the name and checksum of the list of methods, for joining chained runs
 - provider and model
 - budget mode and attempt number
 - generated test name

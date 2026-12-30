@@ -7,7 +7,11 @@ import sqlite3
 import pytest
 
 from analysis.candidate_paths import _load_member_metrics
-from analysis.db import get_attempt_artifacts, get_attempts, get_coverage_gaps, get_mutants
+from analysis.db import (
+    get_attempt_artifacts, get_attempts, get_candidate_methods, get_coverage_gaps, get_existing_tests_by_source_member,
+    get_mutants,
+)
+from analysis.export_training_dataset import build_candidate_rows, build_mapping_rows
 from analysis.msr_checks import check_test_results
 from analysis.msr_frames import (
     load_code_metrics, load_entities, load_files, load_mutant_operators, load_mutants, load_raw_mutant_locations,
@@ -137,6 +141,64 @@ def test_attempts_of_both_layouts_read_the_same(layout, agent):
     assert artifacts.astype(object).where(artifacts.notna(), None).values.tolist() == [
         ["llm", 1, "all of it", "[Fact]", "T.cs", "class T", "model.log"],
         ["agentic", agent, None, None, None, None, "agent.log"]]
+
+
+SELECTED = "source_member_id, existing_test_member_id, source_method_name, source_method_signature, " \
+           "initial_coverage, metric_driven_score, test_state, recommended_action"
+SELECTION = f"id, {SELECTED}, source_test_mapping_id, complexity_score, access_path_strategy, context_evidence_kind"
+SELECTIONS_OF_VERSION_3 = f"""
+    CREATE TABLE candidate_inventory (project_id, {SELECTION});
+    CREATE TABLE candidate_methods (id, experiment_run_id, candidate_inventory_id, {SELECTED});
+    INSERT INTO candidate_inventory VALUES (1, 4, 10, 20, 'Run', 'void Run()', 0.5, 9, 'Tested', 'Extend', 1, 3, 'Direct',
+        'Direct'), (1, 6, 11, 20, 'Other', 'void Other()', 0.5, 2, 'Untested', 'Skip', 1, 3, 'Direct', 'Direct');
+    INSERT INTO candidate_methods VALUES (5, 2, 4, 10, 20, 'Run', 'void Run()', 0.5, 9, 'Tested', 'Extend');
+"""
+SELECTIONS_OF_VERSION_4 = f"""
+    CREATE TABLE candidate_inventory (experiment_run_id, {SELECTION});
+    CREATE TABLE candidate_methods (id, experiment_run_id, candidate_inventory_id);
+    INSERT INTO candidate_inventory VALUES
+        (NULL, 1, 10, 20, 'Run', 'void Run()', 0.5, 7, 'Old', 'Old', 1, 3, 'Direct', 'Direct'),
+        (1, 3, 10, 20, 'Run', 'void Run()', 0.5, 8, 'Old', 'Old', 1, 3, 'Direct', 'Direct'),
+        (2, 4, 10, 20, 'Run', 'void Run()', 0.5, 9, 'Tested', 'Extend', 1, 3, 'Direct', 'Direct'),
+        (2, 6, 11, 20, 'Other', 'void Other()', 0.5, 2, 'Untested', 'Skip', 1, 3, 'Direct', 'Direct');
+    INSERT INTO candidate_methods VALUES (5, 2, 4);
+"""
+
+
+@pytest.mark.parametrize("layout", [SELECTIONS_OF_VERSION_3, SELECTIONS_OF_VERSION_4], ids=["version 3", "version 4"])
+def test_selections_of_both_layouts_read_the_same(layout):
+    """Version 4 keeps the selection of each experiment. A link is still one row, with what the newest one says.
+
+    A method without a test of its own can borrow the example of another method, which says nothing about that link.
+    """
+    connection = sqlite3.connect(":memory:")
+    connection.executescript(layout + """
+        CREATE TABLE projects (id, owner, repo_name, last_analyzed_commit);
+        CREATE TABLE experiment_runs (id, objective);
+        CREATE TABLE files (id, file_path);
+        CREATE TABLE objects (id, file_id, full_string);
+        CREATE TABLE members (id, object_id, name, full_string, start_line_number, modifiers);
+        CREATE TABLE source_test_mappings (id, project_id, source_member_id, test_member_id, link_kind, stryker_agrees,
+            mutants_reached, access_path_strategy, path_length);
+        CREATE TABLE code_metrics (id, member_id, object_id, cyclomatic_complexity);
+        CREATE TABLE test_smells (id, member_id, smell_id);
+        CREATE TABLE mutants (id, member_id, status);
+        INSERT INTO projects VALUES (1, 'owner', 'repo', 'abc');
+        INSERT INTO experiment_runs VALUES (1, 'Expand'), (2, 'Expand');
+        INSERT INTO files VALUES (5, 'T.cs');
+        INSERT INTO objects VALUES (1, 5, 'class T');
+        INSERT INTO members VALUES (10, 1, 'Run', '', 1, ''), (20, 1, 'Run_Works', '', 5, '');
+        INSERT INTO source_test_mappings VALUES (1, 1, 10, 20, 'Direct', NULL, NULL, 'Direct', 1);
+    """)
+
+    assert get_candidate_methods(connection).values.tolist() == [[5, 10, 20]]
+    assert get_existing_tests_by_source_member(connection).values.tolist()[0] == [10, "class T", "T.cs"]
+    chosen = build_candidate_rows(connection)
+    columns = ["repo_name", "source_method_name", "initial_coverage", "metric_driven_score", "test_state",
+               "source_complexity", "objective", "has_mapped_test"]
+    assert chosen[columns].values.tolist() == [["repo", "Run", 0.5, 9, "Tested", 3, "Expand", 1]]
+    links = build_mapping_rows(connection)
+    assert links[["mapping_id", "metric_driven_score", "test_state"]].values.tolist() == [[1, 9, "Tested"]]
 
 
 MUTANT = "mutator_name, original_code, replacement"

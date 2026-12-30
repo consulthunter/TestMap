@@ -82,6 +82,24 @@ public sealed class ExperimentConfigurationValidatorTests
         Assert.Contains("CandidateCohort.Id", exception.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>The id is the name of the list's folder.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("study-2026_a.1", true)]
+    [InlineData("../other", false)]
+    [InlineData("a:b", false)]
+    [InlineData("..", false)]
+    public void ValidateMatrixSettings_CohortIdHasToBeAFolderName(string id, bool allowed)
+    {
+        var config = ValidExperimentConfig();
+        config.CandidateCohort = new CandidateCohortConfig { Id = id, Mode = CandidateCohortMode.Create };
+
+        var validate = () => ExperimentConfigurationValidator.ValidateMatrixSettings(config);
+
+        if (allowed) validate();
+        else Assert.Contains("name of a folder", Assert.Throws<InvalidOperationException>(validate).Message);
+    }
+
     [Fact]
     [Trait("Category", "Unit")]
     public void ValidateMatrixSettings_ReuseRejectsSeedOverride()
@@ -97,7 +115,7 @@ public sealed class ExperimentConfigurationValidatorTests
         var exception = Assert.Throws<InvalidOperationException>(
             () => ExperimentConfigurationValidator.ValidateMatrixSettings(config));
 
-        Assert.Contains("must be omitted", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("the saved list has the order", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     private static ExperimentConfig ValidExperimentConfig()

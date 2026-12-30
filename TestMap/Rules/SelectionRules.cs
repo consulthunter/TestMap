@@ -18,7 +18,7 @@ public static class SelectionRules
         ],
         Notes =
         [
-            "The newest saved test run counts, which an experiment makes just before it chooses. A test with several " +
+            "The newest run of the repository's own tests counts, never one that measured an attempt. A test with several " +
             "cases, such as a theory, passed only when every case passed."
         ],
         Recorded = "`candidate_inventory.is_experiment_eligible`, with the reason in `ineligibility_reason`")]

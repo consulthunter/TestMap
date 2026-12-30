@@ -131,14 +131,33 @@ mutant that lies in no known method.
 |---|---|---|
 | `experiment_runs` | an experiment on this repository | resuming, `Analysis/` |
 | `experiment_matrix_work_items` | a method with one model or tool and its settings | resuming, `Analysis/` |
-| `candidate_inventory` | a method that was looked at, and why it can or can't be chosen | choosing methods, `Analysis/` |
-| `candidate_methods` | a method that was chosen | resuming, results, `Analysis/` |
-| `candidate_cohorts` | a saved list of methods for several runs | runs that reuse it |
-| `candidate_cohort_members` | a method in such a list | runs that reuse it |
+| `candidate_inventory` | a method that an experiment looked at when it [chose](#selections) its methods, and why it can or can't be chosen | choosing methods, `Analysis/` |
+| `candidate_methods` | a method that a run works on. It points to its row in `candidate_inventory` | resuming, results, `Analysis/` |
 | `candidate_baselines` | the measurements of a method before any attempt. `stable_key` ends in what it was measured with | resuming, results, `Analysis/` |
 | `attempts` | an [attempt](#attempts) of a model or an agent | resuming, `Analysis/` |
 | `attempt_steps` | a step of it: a prompt and its answer, or what an agent did | `Analysis/` |
 | `attempt_tests` | a test that it added or changed, with its method and the link to the method under test | results, `Analysis/` |
+
+## Selections
+
+Every experiment keeps what it looked at: `candidate_inventory` has one row for each method and `experiment_run_id`. The
+rows of a run never change after it chose. Without an `experiment_run_id` they are the last selection outside an
+experiment, of `collect-tests` or `generate-tests`, and the next one replaces only those.
+
+`candidate_methods` holds the choice and nothing else. A resumed run chooses nothing itself: it points to the rows of the
+run it goes on with. The reasons of one method in every experiment:
+
+```sql
+SELECT experiment_run_id, is_experiment_eligible, ineligibility_reason, metric_driven_score, metric_selection_reason
+FROM candidate_inventory
+WHERE source_member_id = :method
+ORDER BY id;
+```
+
+`Analysis/` reads the newest selection where it wants one row for a method.
+
+A saved list of methods is [a file](../CONFIG.md#candidate-cohorts-and-chained-runs). `experiment_runs` has its name and
+its checksum, and both are empty without one.
 
 ## Attempts
 
@@ -222,11 +241,9 @@ changed before it is saved again doesn't count.
 | `attempts`: `changed_files_count`, `production_files_changed`, `test_files_changed`, `project_files_changed`, `deleted_files_count` | what an agent changed, for the same reason |
 | `attempt_steps`: `step_name`, `status`, `skip_reason`, `started_at`, `ended_at`, `response`, `success`, `error_message`, `input_tokens`, `output_tokens`, `usage_status`, `usage_source`, `usage_policy_version` | what a model answered or an agent did, and what the step used |
 | `attempt_tests`: `test_name` | the name of a test that never became part of its project, and so has no method |
-| `experiment_runs`: `candidate_limit`, `materialized_at_utc` | how a run was set up |
+| `experiment_runs`: `candidate_limit`, `candidate_list`, `candidate_list_sha256`, `materialized_at_utc` | how a run was set up |
 | `experiment_matrix_work_items`: `completed_at`, `effective_profile_json` | when an item was done, and all settings of a model |
-| `candidate_cohorts`: `candidate_limit`, `random_seed`, `selection_strategy` | how a saved list of methods was made |
 | `candidate_inventory`: `ineligibility_reason`, `context_evidence_summary`, `existing_test_method_name`, `baseline_test_run_id`, `test_state_reason`, `expected_metric_delta`, `metric_guardrail_status`, `metric_selection_reason` | why a method could or couldn't be chosen |
-| `candidate_methods`: `test_state_reason`, `expected_metric_delta`, `metric_guardrail_status`, `metric_selection_reason` | why a method was chosen |
 | `members`: `test_detection`, `test_detection_reason` | why something counts as a test |
 | `test_detection_differences`: `test_assembly` | where a test ran that wasn't found |
 | `test_assertion_strengths`: `strength_rules`, `attempt_test_id` | which rules gave the label, and for which attempt |

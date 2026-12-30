@@ -339,12 +339,14 @@ def audit_pinned_provenance(df: pd.DataFrame) -> list[dict]:
             findings.append({"check": "target_identity_collision", "severity": "error",
                              "count": int(conflicts.sum()), "detail": "A target_id maps to multiple repository revisions."})
 
-    if {"candidate_cohort_id", "resolved_commit"} <= set(df.columns):
-        cohort = df.dropna(subset=["candidate_cohort_id"]).groupby("candidate_cohort_id")["resolved_commit"].nunique()
-        conflicts = cohort.gt(1)
+    # Before schema 5.2 a list had an id of the database instead.
+    for column in ("candidate_list_sha256", "candidate_cohort_id"):
+        if not {column, "resolved_commit"} <= set(df.columns):
+            continue
+        conflicts = df.dropna(subset=[column]).groupby(column)["resolved_commit"].nunique().gt(1)
         if conflicts.any():
             findings.append({"check": "cohort_revision_mismatch", "severity": "error",
-                             "count": int(conflicts.sum()), "detail": "A candidate cohort spans multiple resolved commits."})
+                             "count": int(conflicts.sum()), "detail": "A saved list of methods spans multiple resolved commits."})
 
     if "workspace_integrity_status" in df.columns:
         verified = {"VerifiedClean", "VerifiedExpectedChanges"}

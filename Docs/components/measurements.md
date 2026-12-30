@@ -297,18 +297,20 @@ Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and 
 
 | Results from | With these | |
 |---|---|---|
-| version 3 | version 4 | no. Read version 3's results with version 3's `Analysis`. Version 4 stops at a result file with another schema than its own, 5.1 |
+| version 3 | version 4 | no. Read version 3's results with version 3's `Analysis`. Version 4 stops at a result file with another schema than its own, 5.2 |
 | one `prompt_version` | another | no, for what models or agents did with the prompt. `generation-pipeline-v4` and `agent-tool-task-card-v3` name the tests that ran a mutant, where the versions before had ids that Stryker made up. From `generation-pipeline-v3` and `agent-tool-task-card-v2` on, prompts give the constructors of the types involved, and no labels or hints |
 | before `coverage-integrity-v1` | later coverage | no. Collect again. Old rows aren't filled in, since the files they came from can't show what went wrong |
 | before `token-accounting-v1` | later token counts | no. The counts covered other parts |
 | one `strength-` version | another | no |
 | one version of a group in `rules_version` | another | no, for what that group decides |
 | `tests-2` | `tests-1` | yes, for which methods are tests. No for `found-tests`: inner test classes with one name in different outer classes counted as one |
+| any version 4 database with `candidate_cohorts` | one without it | not opened. A later experiment replaced the reasons of an earlier one. The result files have `candidate_list` and `candidate_list_sha256` instead of the ids of a cohort |
 | any version 4 database with `attempts` | one without it | not opened. The result files have the same values, but `generation_attempt_id` and `tool_attempt_id` count together now. `mapping_id` in `tool_generated_test_links.csv` is the link to the method that the attempt was about, and empty without one. Before, it could be a link to another method |
 | any version 4 database with `mutant_results` | one without it | not opened. `mutants_newly_killed` compared Stryker's numbers and `lines_closed` the lines of the file. Both are the same as before for an attempt that changed only tests. After a change of production code they could count other mutants and lines |
 | any version 4 database with `objects.origin_kind` | one without it | not opened. An attempt changed the text and the metrics of the repository's classes, added every call that it moved once more, and could leave a smell on the repository's tests. The metrics and smells of a generated test could be those of another attempt's test with the same name. After the first rollback, the code of an attempt was read without its packages, so its links and the check before the build could miss types |
 | any version 4 database with `objects.signature` | one without it | not opened. Types that shared a name in one file had one row, with the text, metrics and coverage of either |
 | `roslyn-source-test-trace-v2` | links of an earlier version | no. A call through an interface was linked to every class that implements it, and counted as a direct one |
+| `selection-5` | `selection-4` | yes for the first experiment on a database, and for all without `metric-driven-improvement`. With it, runs of earlier experiments and tests of agents counted in the scores, so a later experiment could choose other methods than on a fresh database |
 | `selection-4` | `selection-3` | yes, except for a property. The lines without coverage of its `get` and its `set` both count now, and before only those of the one that the report named last. So its place among the chosen methods and the lines that a prompt names can differ |
 | `selection-3` | `selection-2` | no, for which methods are chosen and which example a prompt shows. A config of an earlier version that still has `ContextMappingMode` works. The setting is ignored |
 | `tests-1` | results without a `tests-` version | no, for which methods are tests, their framework, and which methods can be chosen. Before it, tests were found by a list of names in the configuration |

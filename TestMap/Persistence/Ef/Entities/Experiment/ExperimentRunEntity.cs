@@ -15,15 +15,14 @@ public class ExperimentRunEntity
     public int CandidateLimit { get; set; }
     [MaxLength(50)] public string Status { get; set; } = string.Empty;
     [MaxLength(200)] public string ExperimentSeriesId { get; set; } = string.Empty;
-    public int? CandidateCohortId { get; set; }
+    [MaxLength(500)] public string CandidateList { get; set; } = string.Empty;
+    [MaxLength(64)] public string CandidateListSha256 { get; set; } = string.Empty;
     [MaxLength(64)] public string TargetManifestSha256 { get; set; } = string.Empty;
     [MaxLength(64)] public string TargetSourceSha256 { get; set; } = string.Empty;
     public DateTime? MaterializedAtUtc { get; set; }
     [MaxLength(50)] public string WorkspaceIntegrityStatus { get; set; } = string.Empty;
     [MaxLength(64)] public string ProvenancePolicyVersion { get; set; } = string.Empty;
     [MaxLength(200)] public string RulesVersion { get; set; } = string.Empty;
-
-    public virtual CandidateCohortEntity? CandidateCohort { get; set; }
 
     public virtual ICollection<CandidateMethodEntity> CandidateMethods { get; set; } =
         new List<CandidateMethodEntity>();

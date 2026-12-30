@@ -134,8 +134,7 @@ public sealed class RoslynSourceTestTraceServiceTests
             SourceMemberId = 10,
             SourceTestMappingId = first.Id,
             SourceMethodName = "Entry",
-            SelectionTime = DateTime.UtcNow,
-            CreatedAt = DateTime.UtcNow
+            SelectionTime = DateTime.UtcNow
         });
         await db.SaveChangesAsync();
 

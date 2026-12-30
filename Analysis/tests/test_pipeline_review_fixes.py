@@ -8,7 +8,7 @@ from analysis.build_evaluation_dataset import build_metric_diffs, build_mutation
 from analysis.build_evaluation_dataset import run as build_datasets
 from analysis.audit_evaluation_data import audit_assertion_strength
 from analysis.build_msr_datasets import _CsvAppender
-from analysis.db import get_candidates, get_canonical_attempt_identities
+from analysis.db import get_canonical_attempt_identities
 from analysis.export_training_dataset import build_mapping_rows, build_pair_rows
 from analysis.files import read_result_grains
 from analysis.msr_frames import load_mappings
@@ -119,15 +119,10 @@ def test_a_database_without_repeated_project_ids_gives_the_same_rows(database):
     _, con = database
     con.executescript("""
     INSERT INTO generation_attempts VALUES(1,1,1,1);
-    ALTER TABLE candidate_methods ADD COLUMN candidate_inventory_id INTEGER;
-    INSERT INTO candidate_methods VALUES(2,10,20,1,NULL);
-    UPDATE candidate_methods SET candidate_inventory_id=1 WHERE id=1;
     ALTER TABLE projects ADD COLUMN resolved_commit TEXT;
     UPDATE projects SET resolved_commit='revision';
-    ALTER TABLE projects ADD COLUMN web_url TEXT;
-    ALTER TABLE projects ADD COLUMN directory_path TEXT;
     """)
-    readers = [build_mapping_rows, build_pair_rows, get_canonical_attempt_identities, get_candidates]
+    readers = [build_mapping_rows, build_pair_rows, get_canonical_attempt_identities]
     before = [read(con) for read in readers]
     for table in ("source_test_mappings", "candidate_inventory", "test_runs", "coverage_reports",
                   "mutation_testing_reports", "experiment_runs"):
@@ -138,7 +133,6 @@ def test_a_database_without_repeated_project_ids_gives_the_same_rows(database):
         assert len(old) > 0
         pd.testing.assert_frame_equal(old, new)
     assert before[0].project_id.tolist() == [1]
-    assert before[3].repo_name.isna().tolist() == [False, True]
 
 
 @pytest.mark.parametrize("change", ["member", "report", "attribution", "legacy"])

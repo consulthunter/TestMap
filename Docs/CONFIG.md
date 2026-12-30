@@ -192,11 +192,11 @@ Core fields:
   recorded failures (timeouts, crashes) as outcomes and run only the remaining work.
   A resumed run keeps the candidates its group's first run chose, in the same order, instead of
   selecting again. A lower `CandidateLimit` keeps the first ones; a higher one adds none and logs
-  a warning. Runs with a `CandidateCohort` mode use the cohort instead. Prompts are rebuilt from
+  a warning. A run that uses a saved list of methods takes the methods of the list instead. Prompts are rebuilt from
   the repository baseline the first run started from, never from evidence recorded by attempts.
   A run whose image, tools, `StrykerConcurrency` or rules differ from the ones its group was measured
   with [stops before its first attempt](SETUP.md#experiments-from-a-saved-image).
-- `CandidateCohort`: freezes a randomly sampled candidate set for reuse by later runs.
+- `CandidateCohort`: saves the chosen methods as a list in a file, or uses such a list.
 - `OutputPath`: CSV path or output directory.
 - `Evaluation.TestMap.Enabled`: built-in LLM lane.
 - `Evaluation.Tools.Enabled`: Docker agent-tool lanes.
@@ -209,7 +209,7 @@ defaults, and acceptance policy.
 
 ### Candidate Cohorts And Chained Runs
 
-Use a candidate cohort when an experiment must be executed in separate CLI invocations, such as
+Use a saved list of methods, a candidate cohort, when an experiment must be executed in separate CLI invocations, such as
 when only one custom model can be hosted at a time.
 
 First run:
@@ -227,9 +227,8 @@ First run:
 ```
 
 `create` selects eligible candidates, randomly orders them after context and eligibility checks,
-takes `CandidateLimit`, and stores an immutable snapshot. When `RandomSeed` is omitted, TestMap
-generates one and stores it in the experiment configuration and cohort record. Set `RandomSeed`
-explicitly when you need a predetermined sample.
+takes `CandidateLimit`, and saves them as a file. When `RandomSeed` is omitted, TestMap uses the same
+fixed seed each time, so the same commit gives the same methods. Set another `RandomSeed` for another sample.
 
 Later runs:
 
@@ -244,20 +243,40 @@ Later runs:
 }
 ```
 
-`reuse` loads the exact stored candidate snapshots in their original order. Do not specify
-`RandomSeed` in reuse mode. TestMap rejects reuse when the repository, commit, objective, selection
-strategy, context mode, candidate limit, or coverage thresholds differ. Provider, model, budget,
+`reuse` takes the methods of the list, in its order. Do not specify `RandomSeed` in reuse mode. TestMap
+stops, and names each difference, when the repository, commit, objective, selection strategy, candidate limit, or
+coverage thresholds differ. It also stops when a method of the list isn't in the code or can't be chosen any more,
+and names each one with the reason. Provider, model, budget,
 evaluation-lane, and tool settings may differ because they are the dimensions being compared.
 
 Modes:
 
 - `disabled`: existing behavior; select candidates independently for this invocation.
-- `create`: create a new immutable cohort; fail if that ID already exists for the project.
-- `reuse`: require and load an existing cohort; never silently choose replacement candidates.
+- `create`: save a new list; stop before anything is measured if it already has a file for this
+  repository and commit.
+- `reuse`: use a saved list; never silently choose other methods.
 
-Candidate cohorts are stored in the project analysis database. Keep the same analysis database
-between chained runs. A stable source identity (file, containing type, method, and content hash) is
-stored so TestMap can resolve a changed database member ID after re-ingestion of the same commit.
+A list is a folder with one file for each repository and commit, so a study of many repositories can run them side by
+side. The folder is `candidate-lists/<Id>` in the output folder, or `Folder` when it is set. The file is written once
+and never changed:
+
+```yaml
+schema_version: 1
+name: custom-model-study-cohort-a
+repository: owner/repo
+commit: 0f1e2d3c4b5a69788796a5b4c3d2e1f001234567
+selection:
+  objective: TestSuiteExpansion
+  candidate_limit: 10
+methods:
+- path: src/Shop/Order.cs
+  id: M:Shop.Order.Add(System.Int32)
+```
+
+The example leaves out some settings. A method is named by its file and the id that the compiler gives it, so the list
+fits any database of the same commit. To use it on another computer, copy the folder. The run saves the name of the file
+and its checksum, `candidate_list` and `candidate_list_sha256`, in the database and in the result file. Runs with the
+same checksum worked from the same list.
 
 ## Provider And Model Overrides
 

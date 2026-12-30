@@ -1,8 +1,11 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using TestMap.Models.Code;
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Testing.Generation;
+using TestMap.Models.Testing;
 using TestMap.Persistence.Ef;
+using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
 using TestMap.Services.TestGeneration.TargetSelection;
@@ -169,6 +172,104 @@ public sealed class MetricDrivenCandidateSelectionStrategyTests
         Assert.Equal(2, selected.Count);
         Assert.Equal(1, selected[0].MemberId);              // positive delta first
         Assert.Equal("failed", selected[1].MetricGuardrailStatus);
+    }
+
+    /// <summary>
+    /// What an earlier experiment left behind must not change what the next one chooses: its attempts, its baselines for
+    /// single methods, the tests that it wrote, and an older baseline of the whole repository.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(MetricDrivenMetric.MutationScore)]
+    [InlineData(MetricDrivenMetric.SurvivingMutants)]
+    [InlineData(MetricDrivenMetric.LineCoverage)]
+    [InlineData(MetricDrivenMetric.BranchCoverage)]
+    [InlineData(MetricDrivenMetric.CoverageGaps)]
+    [InlineData(MetricDrivenMetric.UncoveredPublicMethods)]
+    [InlineData(MetricDrivenMetric.SourceMethodsWithNoTests)]
+    [InlineData(MetricDrivenMetric.AssertionQuality)]
+    public async Task SelectAsync_AfterAnotherExperiment_ScoresLikeOnAFreshDatabase(MetricDrivenMetric metric)
+    {
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
+        await connection.OpenAsync();
+        await using var db = new TestMapDbContext(
+            new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).Options);
+        await db.Database.EnsureCreatedAsync();
+        // Method 3 is outside the pool, and counts in the totals.
+        for (var member = 1; member <= 3; member++)
+        {
+            db.Members.Add(new MemberEntity { Id = member, Name = $"M{member}", Signature = $"M{member}", ContentHash = $"m{member}" });
+            db.Mutants.Add(new MutantEntity { Id = member, MemberId = member, ContentHash = $"a{member}" });
+            db.Mutants.Add(new MutantEntity { Id = member + 10, MemberId = member, ContentHash = $"b{member}" });
+        }
+
+        db.Members.Add(new MemberEntity { Id = 20, Name = "Test", Signature = "Test", IsTestMember = true, ContentHash = "t" });
+        db.Invocations.Add(new InvocationEntity { MemberId = 20, InvokedMemberId = 2, ContentHash = "call" });
+        await AddMeasurementAsync(db, 5, TestReportRole.RepositoryBaseline, ["Survived", "Killed"], covered: 2, gaps: 3);
+        await AddMeasurementAsync(db, 6, TestReportRole.RepositoryBaseline, ["NoCoverage", "Killed"], covered: 4, gaps: 2, only: 2);
+        var fresh = await ScoreAsync();
+
+        // Ids tell which is newer. The old baseline is older, all others are newer.
+        await AddMeasurementAsync(db, 1, TestReportRole.RepositoryBaseline, ["Survived", "Survived"], covered: 0, gaps: 9);
+        await AddMeasurementAsync(db, 7, TestReportRole.TargetedBaseline, ["Survived", "Survived"], covered: 1, gaps: 7, only: 1);
+        await AddMeasurementAsync(db, 8, TestReportRole.AttemptMeasurement, ["Killed", "Killed"], covered: 10, gaps: 1, only: 2);
+        db.Members.Add(new MemberEntity
+        {
+            Id = 21, Name = "Agent", Signature = "Agent", IsTestMember = true, ContentHash = "x",
+            OriginKind = MemberOrigin.ToolAttempt, OriginAttemptId = 1
+        });
+        db.Invocations.Add(new InvocationEntity { MemberId = 21, InvokedMemberId = 1, ContentHash = "call2" });
+        await db.SaveChangesAsync();
+
+        Assert.Equal(fresh, await ScoreAsync());
+
+        async Task<List<(int, double?, double?, string)>> ScoreAsync()
+        {
+            var selected = await new MetricDrivenCandidateSelectionStrategy(db).SelectAsync(
+                new CandidateSelectionContext
+                {
+                    ExperimentConfiguration = new ExperimentConfig(),
+                    TargetSelection = new TargetSelectionConfig
+                        { MetricDrivenImprovement = new MetricDrivenImprovementConfig { Metric = metric } },
+                    SelectionTime = DateTime.UtcNow,
+                    EffectiveLimit = 2
+                },
+                [
+                    new CandidateSelectionRow(1, "M1", "public void M1() { }", 0.0, 1),
+                    new CandidateSelectionRow(2, "M2", "public void M2() { }", 0.4, 1)
+                ]);
+            return selected
+                .Select(x => (x.MemberId, x.MetricDrivenScore, x.ExpectedMetricDelta, x.MetricSelectionReason))
+                .ToList();
+        }
+    }
+
+    private static async Task AddMeasurementAsync(
+        TestMapDbContext db, int id, string role, string[] mutants, int covered, int gaps, int? only = null)
+    {
+        db.CoverageReports.Add(new CoverageReportEntity
+        {
+            Id = id, ReportRole = role, HasUsableCoverage = true, MeasurementPolicyVersion = "coverage-integrity-v1"
+        });
+        db.MutationTestingReports.Add(new MutationTestingReportEntity { Id = id, TestRunId = id, ReportRole = role });
+        for (var member = 1; member <= 3; member++)
+        {
+            if (only.HasValue && only != member) continue;
+            var coverage = new MemberCoverageEntity
+            {
+                CoverageReportId = id, MemberId = member, AttributionStatus = "Mapped", LineRate = covered / 10.0,
+                LinesValid = 10, LinesCovered = covered, BranchesValid = 10, BranchesCovered = covered
+            };
+            db.CoverageGaps.AddRange(Enumerable.Range(1, gaps).Select(line => new CoverageGapEntity
+                { MemberCoverage = coverage, LineNumber = line, GapKind = "UncoveredLine" }));
+            db.MutantResults.AddRange(
+                new MutantResultEntity
+                    { MutationTestingReportId = id, MutantId = member, StrykerMutantId = "1", Status = mutants[0] },
+                new MutantResultEntity
+                    { MutationTestingReportId = id, MutantId = member + 10, StrykerMutantId = "2", Status = mutants[1] });
+        }
+
+        await db.SaveChangesAsync();
     }
 
     /// <summary>

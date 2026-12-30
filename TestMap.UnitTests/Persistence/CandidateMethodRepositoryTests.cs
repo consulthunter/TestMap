@@ -2,9 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
-using TestMap.Models.Testing;
 using TestMap.Persistence.Ef;
-using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Services.Experiment.Execution;
@@ -14,98 +12,58 @@ namespace TestMap.UnitTests.Persistence;
 
 /// <summary>
 /// Tests for <see cref="CandidateMethodRepository"/> using an in-memory SQLite database.
-/// Covers insert, experiment-scoped queries, the "unprocessed" filter that checks for the
-/// absence of generation attempts, and the update/delete lifecycle.
+/// Covers what a chosen method knows through its selection, and which methods a resumed run works on.
 /// </summary>
 public sealed class CandidateMethodRepositoryTests
 {
-    /// <summary>
-    /// InsertAsync persists the candidate method and returns a positive auto-assigned ID.
-    /// </summary>
+    /// <summary>A chosen method is read back with everything that its selection knows about it.</summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task InsertAsync_PersistsCandidateMethod_ReturnsPositiveId()
+    public async Task InsertAsync_SavesOnlyTheLinkToTheSelection()
     {
         await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
-        var repo = new CandidateMethodRepository(db);
-        var expRunId = await InsertExperimentRunAsync(db);
+        var run = await InsertExperimentRunAsync(db);
+        var selected = Assert.Single(await new CandidateInventoryRepository(db).SaveSelectionAsync(run,
+        [
+            new CandidateInventoryItem
+            {
+                SourceMemberId = 100, ExistingTestMemberId = 200, SourceMethodName = "Calculate",
+                SourceMethodSignature = "public int Calculate()", ExistingTestMethodName = "Calculate_Works",
+                InitialCoverage = 0.4, ComplexityScore = 7, MetricDrivenScore = 55, ExpectedMetricDelta = 0.2,
+                MetricGuardrailStatus = "passed", MetricSelectionReason = "metric=x",
+                TestState = CandidateTestState.NeedsTestExtension,
+                RecommendedAction = CandidateActionKind.ExtendExistingTestSuite, TestStateReason = "gaps"
+            }
+        ]));
 
-        var id = await repo.InsertAsync(MakeMethod(experimentRunId: expRunId));
+        var id = await new CandidateMethodRepository(db).InsertAsync(
+            new CandidateMethod { ExperimentRunId = run, CandidateInventoryId = selected.Id });
 
-        Assert.True(id > 0);
-        Assert.Equal(1, await db.CandidateMethods.CountAsync());
+        var read = (await db.CandidateMethods.AsNoTracking().Include(x => x.CandidateInventory).SingleAsync()).ToDomain();
+        Assert.Equal((id, run, 100, (int?)200), (read.Id, read.ExperimentRunId, read.MemberId, read.ExistingTestMemberId));
+        Assert.Equal(
+            ("Calculate", "public int Calculate()", "Calculate_Works", 0.4, 7.0),
+            (read.MethodName, read.Signature, read.ExistingTestMethodName, read.BaselineCoverage, read.ComplexityScore));
+        Assert.Equal(
+            (55.0, 0.2, "passed", "metric=x"),
+            (read.MetricDrivenScore, read.ExpectedMetricDelta, read.MetricGuardrailStatus, read.MetricSelectionReason));
+        Assert.Equal(
+            (CandidateTestState.NeedsTestExtension, CandidateActionKind.ExtendExistingTestSuite, "gaps"),
+            (read.TestState, read.RecommendedAction, read.TestStateReason));
     }
 
-    /// <summary>
-    /// GetByExperimentRunIdAsync returns only the methods associated with the given
-    /// experiment run, sorted alphabetically by source method name.
-    /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task GetByExperimentRunIdAsync_ReturnsSortedMethodsForExperiment()
+    public async Task InsertAsync_MethodThatNoSelectionLookedAt_IsRefused()
     {
         await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
-        var repo = new CandidateMethodRepository(db);
-        var expRunId = await InsertExperimentRunAsync(db);
-        var otherExpRunId = await InsertExperimentRunAsync(db);
 
-        await repo.InsertAsync(MakeMethod(experimentRunId: expRunId, name: "Zebra"));
-        await repo.InsertAsync(MakeMethod(experimentRunId: expRunId, name: "Alpha"));
-        await repo.InsertAsync(MakeMethod(experimentRunId: otherExpRunId, name: "OtherExp"));
-
-        var methods = await repo.GetByExperimentRunIdAsync(experimentRunId: expRunId);
-
-        Assert.Equal(2, methods.Count);
-        Assert.Equal("Alpha", methods[0].MethodName);
-        Assert.Equal("Zebra", methods[1].MethodName);
-    }
-
-    /// <summary>
-    /// UpdateAsync reflects the changed domain object so subsequent reads return the
-    /// updated field values.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task UpdateAsync_ModifiesExistingMethod()
-    {
-        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new CandidateMethodRepository(db);
-        var expRunId = await InsertExperimentRunAsync(db);
-        var method = MakeMethod(experimentRunId: expRunId, name: "Original");
-        method.Id = await repo.InsertAsync(method);
-
-        method.MethodName = "Renamed";
-        await repo.UpdateAsync(method);
-
-        var updated = (await db.CandidateMethods.AsNoTracking().SingleAsync(x => x.Id == method.Id)).ToDomain();
-        Assert.NotNull(updated);
-        Assert.Equal("Renamed", updated!.MethodName);
-    }
-
-    /// <summary>
-    /// DeleteAsync removes the method so subsequent reads return null and the table is empty.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task DeleteAsync_RemovesMethod()
-    {
-        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new CandidateMethodRepository(db);
-        var expRunId = await InsertExperimentRunAsync(db);
-        var id = await repo.InsertAsync(MakeMethod(experimentRunId: expRunId));
-
-        await repo.DeleteAsync(id);
-
-        Assert.False(await db.CandidateMethods.AnyAsync(x => x.Id == id));
-        Assert.Equal(0, await db.CandidateMethods.CountAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new CandidateMethodRepository(db).InsertAsync(
+            new CandidateMethod { ExperimentRunId = 1, MethodName = "Calculate" }));
     }
 
     /// <summary>
@@ -123,9 +81,9 @@ public sealed class CandidateMethodRepositoryTests
         var repo = new CandidateMethodRepository(db);
         var firstRun = await InsertExperimentRunAsync(db);
         var laterRun = await InsertExperimentRunAsync(db);
-        var zebra = await repo.InsertAsync(MakeMethod(firstRun, "Zebra"));
-        await repo.InsertAsync(MakeMethod(firstRun, "NeverStarted"));
-        var other = await repo.InsertAsync(MakeMethod(laterRun, "Reselected"));
+        var zebra = await TestDatabase.AddCandidateAsync(db, firstRun, 100, "Zebra");
+        await TestDatabase.AddCandidateAsync(db, firstRun, 101, "NeverStarted");
+        var other = await TestDatabase.AddCandidateAsync(db, laterRun, 102, "Reselected");
         await InsertWorkItemAsync(db, laterRun, other, "1|owner/repo|abc|TestSuiteExpansion|source-member:9|x");
         await InsertWorkItemAsync(db, firstRun, zebra, "tool|1|owner/repo|abc|TestSuiteExpansion|source-member:100|x");
 
@@ -151,35 +109,12 @@ public sealed class CandidateMethodRepositoryTests
         await using var db = await CreateDbAsync(connection);
         var repo = new CandidateMethodRepository(db);
         var run = await InsertExperimentRunAsync(db);
-        var candidate = await repo.InsertAsync(MakeMethod(run));
+        var candidate = await TestDatabase.AddCandidateAsync(db, run, 100, "Calculate");
         await InsertWorkItemAsync(db, run, candidate, "1|owner/repo|abc|TestSuiteExpansion|source-member:100|x");
 
         var candidates = await repo.GetForResumeGroupAsync(Prefixes(group, commit));
 
         Assert.Equal(expected, candidates.Count);
-    }
-
-    /// <summary>
-    /// Complexity is reported with every result row but not stored on the candidate, so it comes
-    /// back from the repository baseline and not from an attempt's own measurement.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task GetForResumeGroupAsync_RestoresComplexityFromRepositoryBaseline()
-    {
-        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
-        await connection.OpenAsync();
-        await using var db = await CreateDbAsync(connection);
-        var repo = new CandidateMethodRepository(db);
-        var run = await InsertExperimentRunAsync(db);
-        var candidate = await repo.InsertAsync(MakeMethod(run));
-        await InsertWorkItemAsync(db, run, candidate, "1|owner/repo|abc|TestSuiteExpansion|source-member:100|x");
-        await InsertCoverageAsync(db, TestReportRole.AttemptMeasurement, complexity: 99);
-        await InsertCoverageAsync(db, TestReportRole.RepositoryBaseline, complexity: 7);
-
-        var single = Assert.Single(await repo.GetForResumeGroupAsync(Prefixes("1")));
-
-        Assert.Equal(7, single.ComplexityScore);
     }
 
     // ─── Infrastructure ───────────────────────────────────────────────────────
@@ -198,22 +133,6 @@ public sealed class CandidateMethodRepositoryTests
             StableKey = stableKey,
             Status = ExperimentMatrixWorkItemStatus.Completed,
             CreatedAt = DateTime.UtcNow
-        });
-        await db.SaveChangesAsync();
-    }
-
-    private static async Task InsertCoverageAsync(TestMapDbContext db, string role, int complexity)
-    {
-        var report = new CoverageReportEntity { ReportRole = role, HasUsableCoverage = true };
-        db.CoverageReports.Add(report);
-        await db.SaveChangesAsync();
-        db.MemberCoverages.Add(new MemberCoverageEntity
-        {
-            CoverageReportId = report.Id,
-            MemberId = 100,
-            Name = "Calculate",
-            AttributionStatus = "Mapped",
-            Complexity = complexity
         });
         await db.SaveChangesAsync();
     }
@@ -241,20 +160,4 @@ public sealed class CandidateMethodRepositoryTests
         await db.SaveChangesAsync();
         return run.Id;
     }
-
-    private static CandidateMethod MakeMethod(int experimentRunId, string name = "Calculate") => new()
-    {
-        ExperimentRunId = experimentRunId,
-        MemberId = 100,
-        MethodName = name,
-        Signature = $"public void {name}()"
-    };
-
-    private static AttemptEntity MakeAttempt(int candidateMethodId) => new()
-    {
-        Kind = AttemptKind.Model,
-        CandidateMethodId = candidateMethodId,
-        StartedAt = DateTime.UtcNow,
-        Status = "Completed"
-    };
 }

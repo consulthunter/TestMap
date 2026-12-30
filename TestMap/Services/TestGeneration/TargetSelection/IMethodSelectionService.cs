@@ -13,11 +13,22 @@ public interface IMethodSelectionService
     /// Selects candidate methods based on coverage criteria specified in the experiment configuration.
     /// </summary>
     /// <param name="config">Experiment configuration with selection criteria</param>
+    /// <param name="requirePassingExistingTest">Whether a method needs an existing test that passed in the baseline.</param>
+    /// <param name="experimentRunId">
+    /// The experiment that chooses, which keeps the selection. Null for a selection of no experiment, which the next one
+    /// like it replaces.
+    /// </param>
+    /// <param name="onlyThese">
+    /// Takes exactly these methods in this order, instead of choosing. One that can't be taken stops the run, with the
+    /// reason for each.
+    /// </param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>List of candidate methods ready for test generation</returns>
     Task<List<CandidateMethod>> SelectCandidateMethodsAsync(
         ExperimentConfig config,
         bool requirePassingExistingTest = false,
+        int? experimentRunId = null,
+        IReadOnlyList<ListedMethod>? onlyThese = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

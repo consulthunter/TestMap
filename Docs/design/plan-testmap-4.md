@@ -331,8 +331,9 @@ rows, and another 53 columns hold an id that nothing checks.** Of the 34 tables,
 - **One table for attempts** ([#119](https://github.com/consulthunter/testmap/issues/119)), built. It says whether a
   model or an agent made it. Two more hold its steps and the tests it wrote. An attempt is saved before it starts, and
   every row that it adds has a checked link to it. #27 then joins the code.
-- **Selections** ([#120](https://github.com/consulthunter/testmap/issues/120)). None replaces an earlier one, only the
-  baseline counts when methods are chosen, and a saved list of methods is a file of the study.
+- **Selections** ([#120](https://github.com/consulthunter/testmap/issues/120)), built. Every experiment keeps its own,
+  with the reasons. Only the repository's baseline counts when methods are chosen, so a second experiment chooses like the
+  first. A saved list of methods is a file for each repository, which works with any database of the same commit.
 
 A database that an earlier build of version 4 made is refused and not converted, since no study has run with
 version 4.

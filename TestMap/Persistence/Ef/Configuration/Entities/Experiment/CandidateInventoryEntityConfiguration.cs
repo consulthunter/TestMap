@@ -15,6 +15,7 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Id).HasColumnName("id");
+        builder.Property(x => x.ExperimentRunId).HasColumnName("experiment_run_id");
         builder.Property(x => x.SourceMemberId).HasColumnName("source_member_id").IsRequired();
         builder.Property(x => x.SourceTestMappingId).HasColumnName("source_test_mapping_id");
         builder.Property(x => x.ExistingTestMemberId).HasColumnName("existing_test_member_id");
@@ -39,16 +40,15 @@ public class CandidateInventoryEntityConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(x => x.ContextEvidenceSummary).HasColumnName("context_evidence_summary");
         builder.Property(x => x.AccessPathStrategy).HasColumnName("access_path_strategy");
         builder.Property(x => x.TraceJson).HasColumnName("trace_json");
-        builder.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
 
-        builder.HasIndex(x => new { x.SelectionStrategy, x.IsExperimentEligible });
-        builder.HasIndex(x => new { x.SelectionStrategy, x.ContextEvidenceKind });
+        builder.HasIndex(x => new { x.ExperimentRunId, x.SourceMemberId }).IsUnique();
         builder.HasIndex(x => x.SourceTestMappingId);
 
         builder.HasOne(x => x.SourceTestMapping)
             .WithMany()
             .HasForeignKey(x => x.SourceTestMappingId)
             .OnDelete(DeleteBehavior.SetNull);
+        builder.BelongsTo<ExperimentRunEntity>(nameof(CandidateInventoryEntity.ExperimentRunId));
         builder.Needs<MemberEntity>(
             nameof(CandidateInventoryEntity.SourceMemberId), nameof(CandidateInventoryEntity.ExistingTestMemberId));
         builder.Needs<TestRunEntity>(nameof(CandidateInventoryEntity.BaselineTestRunId));

@@ -11,7 +11,8 @@ internal static class AttemptTestLinks
     {
         return await (
             from link in context.SourceTestMappings.AsNoTracking()
-            join candidate in context.CandidateMethods on link.SourceMemberId equals candidate.SourceMemberId
+            join selected in context.CandidateInventory on link.SourceMemberId equals selected.SourceMemberId
+            join candidate in context.CandidateMethods on selected.Id equals candidate.CandidateInventoryId
             where candidate.Id == candidateMethodId && testMemberIds.Contains(link.TestMemberId)
             select new { link.TestMemberId, link.Id }
         ).ToDictionaryAsync(x => x.TestMemberId, x => x.Id, cancellationToken);

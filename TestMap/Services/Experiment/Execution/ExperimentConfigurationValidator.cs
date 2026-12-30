@@ -40,10 +40,17 @@ public static class ExperimentConfigurationValidator
             throw new InvalidOperationException(
                 "ExperimentConfig.CandidateCohort.Id is required when candidate cohort mode is create or reuse.");
 
+        if (config.CandidateCohort.Mode != CandidateCohortMode.Disabled &&
+            (config.CandidateCohort.Id!.Trim() is "." or ".." ||
+             config.CandidateCohort.Id.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0))
+            throw new InvalidOperationException(
+                $"ExperimentConfig.CandidateCohort.Id '{config.CandidateCohort.Id}' can't be the name of a folder, " +
+                "which the saved list needs. Use letters, digits, '-', '_' and '.'.");
+
         if (config.CandidateCohort.Mode == CandidateCohortMode.Reuse &&
             config.CandidateCohort.RandomSeed.HasValue)
             throw new InvalidOperationException(
-                "ExperimentConfig.CandidateCohort.RandomSeed is defined by the stored cohort and must be omitted in reuse mode.");
+                "ExperimentConfig.CandidateCohort.RandomSeed has no meaning in reuse mode, because the saved list has the order. Remove it.");
     }
 
     /// <summary>

@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using TestMap.Models.Code;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
+using TestMap.Models.Testing;
 using TestMap.Persistence.Ef;
 
 namespace TestMap.Services.TestGeneration.TargetSelection.Strategies;
@@ -52,44 +54,42 @@ public sealed class MetricDrivenCandidateSelectionStrategy : ICandidateSelection
                 where coverage.MemberId.HasValue && memberIds.Contains(coverage.MemberId.Value)
                       && coverage.AttributionStatus == "Mapped"
                       && report.MeasurementPolicyVersion == "coverage-integrity-v1"
+                      && report.ReportRole == TestReportRole.RepositoryBaseline
                       && report.HasUsableCoverage
                 orderby coverage.CoverageReportId descending, coverage.Id descending
                 select coverage).ToListAsync(cancellationToken))
             .GroupBy(x => x.MemberId!.Value)
             .ToDictionary(x => x.Key, x => x.First());
 
-        var mutantsByMemberId = (await _dbContext.MutantResults
-                .AsNoTracking()
-                .Include(x => x.Mutant)
-                .Where(x => x.Mutant!.MemberId.HasValue && memberIds.Contains(x.Mutant.MemberId.Value))
-                .ToListAsync(cancellationToken))
-            .GroupBy(x => x.Mutant!.MemberId!.Value)
-            .ToDictionary(x => x.Key, x => x.ToList());
+        var mutantsByMemberId = await LoadBaselineMutantsAsync(cancellationToken);
 
-        // The get and the set of a property each have their own gaps. One on the same line counts once.
-        var coverageGaps = await _dbContext.CoverageGaps
-            .Where(x => x.MemberCoverage!.MemberId != null)
-            .Select(x => new
-            {
-                MemberId = x.MemberCoverage!.MemberId!.Value, x.MemberCoverage.CoverageReportId, x.LineNumber, x.GapKind
-            })
-            .Distinct()
-            .GroupBy(x => x.MemberId)
-            .Select(x => new { MemberId = x.Key, Count = x.Count() })
-            .ToListAsync(cancellationToken);
-        var coverageGapsByMemberId = coverageGaps.ToDictionary(x => x.MemberId, x => x.Count);
+        // The gaps in the newest baseline that measured the method, also for methods outside the pool, which count in the
+        // total. The get and the set of a property each have their own gaps. One on the same line counts once.
+        var newestReportByMemberId = await (
+                from coverage in _dbContext.MemberCoverages
+                join report in _dbContext.CoverageReports on coverage.CoverageReportId equals report.Id
+                where coverage.MemberId != null && report.ReportRole == TestReportRole.RepositoryBaseline
+                group report.Id by coverage.MemberId!.Value
+                into reports
+                select new { MemberId = reports.Key, ReportId = reports.Max() })
+            .ToDictionaryAsync(x => x.MemberId, x => x.ReportId, cancellationToken);
+        var coverageGapsByMemberId = (await _dbContext.CoverageGaps
+                .Where(x => x.MemberCoverage!.MemberId != null)
+                .Select(x => new
+                {
+                    MemberId = x.MemberCoverage!.MemberId!.Value, x.MemberCoverage.CoverageReportId, x.LineNumber, x.GapKind
+                })
+                .Distinct()
+                .GroupBy(x => new { x.MemberId, x.CoverageReportId })
+                .Select(x => new { x.Key.MemberId, x.Key.CoverageReportId, Count = x.Count() })
+                .ToListAsync(cancellationToken))
+            .Where(x => newestReportByMemberId.TryGetValue(x.MemberId, out var newest) && newest == x.CoverageReportId)
+            .ToDictionary(x => x.MemberId, x => x.Count);
 
         var directTestSignalsByMemberId = await GetDirectTestSignalsAsync(memberIds, cancellationToken);
-        var totalMutants = await _dbContext.MutantResults.CountAsync(x => x.Mutant!.MemberId != null, cancellationToken);
-        var totalSurvivingMutants = await _dbContext.MutantResults.CountAsync(
-            x => x.Mutant!.MemberId != null &&
-                 (x.Status == "Survived" ||
-                  x.Status == "survived" ||
-                  x.Status == "NoCoverage" ||
-                  x.Status == "noCoverage" ||
-                  x.Status == "nocoverage"),
-            cancellationToken);
-        var totalCoverageGaps = coverageGaps.Sum(x => x.Count);
+        var totalMutants = mutantsByMemberId.Values.Sum(x => x.Count);
+        var totalSurvivingMutants = mutantsByMemberId.Values.Sum(x => x.Count(IsUndetectedMutantStatus));
+        var totalCoverageGaps = coverageGapsByMemberId.Values.Sum();
         var latestCoverageRows = latestCoverageByMemberId.Values.ToList();
         var poolLinesValid = Math.Max(1, latestCoverageRows.Sum(x => x.LinesValid));
         var poolBranchesValid = Math.Max(1, latestCoverageRows.Sum(x => x.BranchesValid));
@@ -152,12 +152,40 @@ public sealed class MetricDrivenCandidateSelectionStrategy : ICandidateSelection
                     config.Metric,
                     coverage,
                     mutants?.Count ?? 0,
-                    mutants?.Count(x => IsUndetectedMutantStatus(x.Status)) ?? 0,
+                    mutants?.Count(IsUndetectedMutantStatus) ?? 0,
                     coverageGapCount,
                     directTestSignals));
         }
 
         return results;
+    }
+
+    /// <returns>For each method, the status of its mutants in the newest baseline that has any for it.</returns>
+    private async Task<Dictionary<int, List<string>>> LoadBaselineMutantsAsync(CancellationToken cancellationToken)
+    {
+        var rows = await (
+                from result in _dbContext.MutantResults.AsNoTracking()
+                join mutant in _dbContext.Mutants.AsNoTracking() on result.MutantId equals mutant.Id
+                join report in _dbContext.MutationTestingReports.AsNoTracking()
+                    on result.MutationTestingReportId equals report.Id
+                where mutant.MemberId != null && report.ReportRole == TestReportRole.RepositoryBaseline
+                select new { MemberId = mutant.MemberId!.Value, ReportId = report.Id, report.TestRunId, result.Status })
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .GroupBy(x => x.MemberId)
+            .ToDictionary(
+                x => x.Key,
+                x =>
+                {
+                    // One baseline can write several reports, for example one for each solution.
+                    var newest = x.MaxBy(row => row.ReportId)!;
+                    return x
+                        .Where(row => row.ReportId == newest.ReportId ||
+                                      (row.TestRunId != null && row.TestRunId == newest.TestRunId))
+                        .Select(row => row.Status)
+                        .ToList();
+                });
     }
 
     private async Task<Dictionary<int, int>> GetDirectTestSignalsAsync(
@@ -169,7 +197,8 @@ public sealed class MetricDrivenCandidateSelectionStrategy : ICandidateSelection
                 join member in _dbContext.Members on invocation.MemberId equals member.Id
                 where invocation.InvokedMemberId.HasValue &&
                       memberIds.Contains(invocation.InvokedMemberId.Value) &&
-                      member.IsTestMember
+                      member.IsTestMember &&
+                      member.OriginKind == MemberOrigin.Baseline
                 group invocation by invocation.InvokedMemberId!.Value
                 into grouped
                 select new { MemberId = grouped.Key, Count = grouped.Count() })
@@ -203,7 +232,7 @@ public sealed class MetricDrivenCandidateSelectionStrategy : ICandidateSelection
         CandidateSelectionRow candidate,
         MetricDrivenMetric metric,
         Persistence.Ef.Entities.Coverage.MemberCoverageEntity? coverage,
-        IReadOnlyCollection<Persistence.Ef.Entities.MutationTesting.MutantResultEntity> mutants,
+        IReadOnlyCollection<string> mutants,
         int coverageGapCount,
         int directTestSignals,
         int totalMutants,
@@ -214,7 +243,7 @@ public sealed class MetricDrivenCandidateSelectionStrategy : ICandidateSelection
         int uncoveredPublicMethodCount,
         int noTestSignalCount)
     {
-        var undetectedMutants = mutants.Count(x => IsUndetectedMutantStatus(x.Status));
+        var undetectedMutants = mutants.Count(IsUndetectedMutantStatus);
         return Clamp01(metric switch
         {
             MetricDrivenMetric.MutationScore => totalMutants > 0 ? (double)undetectedMutants / totalMutants : 0.0,

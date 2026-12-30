@@ -12,27 +12,6 @@ namespace TestMap.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
-                name: "candidate_cohorts",
-                columns: table => new
-                {
-                    id = table.Column<int>(type: "INTEGER", nullable: false)
-                        .Annotation("Sqlite:Autoincrement", true),
-                    cohort_key = table.Column<string>(type: "TEXT", maxLength: 200, nullable: false),
-                    repository_identity = table.Column<string>(type: "TEXT", maxLength: 500, nullable: false),
-                    commit_hash = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    objective = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    selection_strategy = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    selection_configuration_hash = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    candidate_limit = table.Column<int>(type: "INTEGER", nullable: false),
-                    random_seed = table.Column<int>(type: "INTEGER", nullable: true),
-                    created_at = table.Column<DateTime>(type: "TEXT", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_candidate_cohorts", x => x.id);
-                });
-
-            migrationBuilder.CreateTable(
                 name: "csharp_solutions",
                 columns: table => new
                 {
@@ -62,6 +41,36 @@ namespace TestMap.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_environment_records", x => x.id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "experiment_runs",
+                columns: table => new
+                {
+                    id = table.Column<int>(type: "INTEGER", nullable: false)
+                        .Annotation("Sqlite:Autoincrement", true),
+                    run_uid = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
+                    start_time = table.Column<DateTime>(type: "TEXT", nullable: false),
+                    end_time = table.Column<DateTime>(type: "TEXT", nullable: true),
+                    objective = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
+                    candidate_selection_strategy = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
+                    configuration = table.Column<string>(type: "TEXT", maxLength: 4000, nullable: false),
+                    results_file_path = table.Column<string>(type: "TEXT", nullable: false),
+                    candidate_limit = table.Column<int>(type: "INTEGER", nullable: false),
+                    status = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
+                    experiment_series_id = table.Column<string>(type: "TEXT", maxLength: 200, nullable: false),
+                    candidate_list = table.Column<string>(type: "TEXT", maxLength: 500, nullable: false),
+                    candidate_list_sha256 = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    target_manifest_sha256 = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    target_source_sha256 = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    materialized_at_utc = table.Column<DateTime>(type: "TEXT", nullable: true),
+                    workspace_integrity_status = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
+                    provenance_policy_version = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    rules_version = table.Column<string>(type: "TEXT", maxLength: 200, nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_experiment_runs", x => x.id);
                 });
 
             migrationBuilder.CreateTable(
@@ -113,41 +122,6 @@ namespace TestMap.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_test_runs", x => x.id);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "experiment_runs",
-                columns: table => new
-                {
-                    id = table.Column<int>(type: "INTEGER", nullable: false)
-                        .Annotation("Sqlite:Autoincrement", true),
-                    run_uid = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                    start_time = table.Column<DateTime>(type: "TEXT", nullable: false),
-                    end_time = table.Column<DateTime>(type: "TEXT", nullable: true),
-                    objective = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    candidate_selection_strategy = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    configuration = table.Column<string>(type: "TEXT", maxLength: 4000, nullable: false),
-                    results_file_path = table.Column<string>(type: "TEXT", nullable: false),
-                    candidate_limit = table.Column<int>(type: "INTEGER", nullable: false),
-                    status = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
-                    experiment_series_id = table.Column<string>(type: "TEXT", maxLength: 200, nullable: false),
-                    candidate_cohort_id = table.Column<int>(type: "INTEGER", nullable: true),
-                    target_manifest_sha256 = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    target_source_sha256 = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    materialized_at_utc = table.Column<DateTime>(type: "TEXT", nullable: true),
-                    workspace_integrity_status = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
-                    provenance_policy_version = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
-                    rules_version = table.Column<string>(type: "TEXT", maxLength: 200, nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_experiment_runs", x => x.id);
-                    table.ForeignKey(
-                        name: "FK_experiment_runs_candidate_cohorts_candidate_cohort_id",
-                        column: x => x.candidate_cohort_id,
-                        principalTable: "candidate_cohorts",
-                        principalColumn: "id",
-                        onDelete: ReferentialAction.SetNull);
                 });
 
             migrationBuilder.CreateTable(
@@ -620,39 +594,6 @@ namespace TestMap.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "candidate_cohort_members",
-                columns: table => new
-                {
-                    id = table.Column<int>(type: "INTEGER", nullable: false)
-                        .Annotation("Sqlite:Autoincrement", true),
-                    candidate_cohort_id = table.Column<int>(type: "INTEGER", nullable: false),
-                    ordinal = table.Column<int>(type: "INTEGER", nullable: false),
-                    source_member_id = table.Column<int>(type: "INTEGER", nullable: false),
-                    source_method_name = table.Column<string>(type: "TEXT", maxLength: 500, nullable: false),
-                    source_method_signature = table.Column<string>(type: "TEXT", maxLength: 2000, nullable: false),
-                    source_file_path = table.Column<string>(type: "TEXT", nullable: false),
-                    containing_type = table.Column<string>(type: "TEXT", maxLength: 1000, nullable: false),
-                    source_content_hash = table.Column<string>(type: "TEXT", maxLength: 128, nullable: false),
-                    candidate_snapshot_json = table.Column<string>(type: "TEXT", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_candidate_cohort_members", x => x.id);
-                    table.ForeignKey(
-                        name: "FK_candidate_cohort_members_candidate_cohorts_candidate_cohort_id",
-                        column: x => x.candidate_cohort_id,
-                        principalTable: "candidate_cohorts",
-                        principalColumn: "id",
-                        onDelete: ReferentialAction.Cascade);
-                    table.ForeignKey(
-                        name: "FK_candidate_cohort_members_members_source_member_id",
-                        column: x => x.source_member_id,
-                        principalTable: "members",
-                        principalColumn: "id",
-                        onDelete: ReferentialAction.Restrict);
-                });
-
-            migrationBuilder.CreateTable(
                 name: "code_metrics",
                 columns: table => new
                 {
@@ -1027,6 +968,7 @@ namespace TestMap.Migrations
                 {
                     id = table.Column<int>(type: "INTEGER", nullable: false)
                         .Annotation("Sqlite:Autoincrement", true),
+                    experiment_run_id = table.Column<int>(type: "INTEGER", nullable: true),
                     source_member_id = table.Column<int>(type: "INTEGER", nullable: false),
                     source_test_mapping_id = table.Column<int>(type: "INTEGER", nullable: true),
                     existing_test_member_id = table.Column<int>(type: "INTEGER", nullable: true),
@@ -1050,12 +992,17 @@ namespace TestMap.Migrations
                     context_evidence_kind = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
                     context_evidence_summary = table.Column<string>(type: "TEXT", nullable: false),
                     access_path_strategy = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
-                    trace_json = table.Column<string>(type: "TEXT", nullable: false),
-                    created_at = table.Column<DateTime>(type: "TEXT", nullable: false)
+                    trace_json = table.Column<string>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_candidate_inventory", x => x.id);
+                    table.ForeignKey(
+                        name: "FK_candidate_inventory_experiment_runs_experiment_run_id",
+                        column: x => x.experiment_run_id,
+                        principalTable: "experiment_runs",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
                     table.ForeignKey(
                         name: "FK_candidate_inventory_members_existing_test_member_id",
                         column: x => x.existing_test_member_id,
@@ -1172,56 +1119,23 @@ namespace TestMap.Migrations
                     id = table.Column<int>(type: "INTEGER", nullable: false)
                         .Annotation("Sqlite:Autoincrement", true),
                     experiment_run_id = table.Column<int>(type: "INTEGER", nullable: false),
-                    candidate_cohort_member_id = table.Column<int>(type: "INTEGER", nullable: true),
-                    candidate_inventory_id = table.Column<int>(type: "INTEGER", nullable: true),
-                    source_member_id = table.Column<int>(type: "INTEGER", nullable: false),
-                    existing_test_member_id = table.Column<int>(type: "INTEGER", nullable: true),
-                    source_method_name = table.Column<string>(type: "TEXT", maxLength: 500, nullable: false),
-                    source_method_signature = table.Column<string>(type: "TEXT", maxLength: 2000, nullable: false),
-                    existing_test_method_name = table.Column<string>(type: "TEXT", maxLength: 500, nullable: false),
-                    initial_coverage = table.Column<double>(type: "REAL", nullable: false),
-                    metric_driven_score = table.Column<double>(type: "REAL", nullable: true),
-                    expected_metric_delta = table.Column<double>(type: "REAL", nullable: true),
-                    metric_guardrail_status = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
-                    metric_selection_reason = table.Column<string>(type: "TEXT", nullable: false),
-                    test_state = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
-                    recommended_action = table.Column<string>(type: "TEXT", maxLength: 50, nullable: false),
-                    test_state_reason = table.Column<string>(type: "TEXT", nullable: false),
-                    selection_time = table.Column<DateTime>(type: "TEXT", nullable: false)
+                    candidate_inventory_id = table.Column<int>(type: "INTEGER", nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_candidate_methods", x => x.id);
                     table.ForeignKey(
-                        name: "FK_candidate_methods_candidate_cohort_members_candidate_cohort_member_id",
-                        column: x => x.candidate_cohort_member_id,
-                        principalTable: "candidate_cohort_members",
-                        principalColumn: "id",
-                        onDelete: ReferentialAction.SetNull);
-                    table.ForeignKey(
                         name: "FK_candidate_methods_candidate_inventory_candidate_inventory_id",
                         column: x => x.candidate_inventory_id,
                         principalTable: "candidate_inventory",
                         principalColumn: "id",
-                        onDelete: ReferentialAction.SetNull);
+                        onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_candidate_methods_experiment_runs_experiment_run_id",
                         column: x => x.experiment_run_id,
                         principalTable: "experiment_runs",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Cascade);
-                    table.ForeignKey(
-                        name: "FK_candidate_methods_members_existing_test_member_id",
-                        column: x => x.existing_test_member_id,
-                        principalTable: "members",
-                        principalColumn: "id",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_candidate_methods_members_source_member_id",
-                        column: x => x.source_member_id,
-                        principalTable: "members",
-                        principalColumn: "id",
-                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateTable(
@@ -1392,29 +1306,6 @@ namespace TestMap.Migrations
                 column: "test_run_id");
 
             migrationBuilder.CreateIndex(
-                name: "IX_candidate_cohort_members_candidate_cohort_id_ordinal",
-                table: "candidate_cohort_members",
-                columns: new[] { "candidate_cohort_id", "ordinal" },
-                unique: true);
-
-            migrationBuilder.CreateIndex(
-                name: "IX_candidate_cohort_members_candidate_cohort_id_source_member_id",
-                table: "candidate_cohort_members",
-                columns: new[] { "candidate_cohort_id", "source_member_id" },
-                unique: true);
-
-            migrationBuilder.CreateIndex(
-                name: "IX_candidate_cohort_members_source_member_id",
-                table: "candidate_cohort_members",
-                column: "source_member_id");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_candidate_cohorts_cohort_key",
-                table: "candidate_cohorts",
-                column: "cohort_key",
-                unique: true);
-
-            migrationBuilder.CreateIndex(
                 name: "IX_candidate_inventory_baseline_test_run_id",
                 table: "candidate_inventory",
                 column: "baseline_test_run_id");
@@ -1425,14 +1316,10 @@ namespace TestMap.Migrations
                 column: "existing_test_member_id");
 
             migrationBuilder.CreateIndex(
-                name: "IX_candidate_inventory_selection_strategy_context_evidence_kind",
+                name: "IX_candidate_inventory_experiment_run_id_source_member_id",
                 table: "candidate_inventory",
-                columns: new[] { "selection_strategy", "context_evidence_kind" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_candidate_inventory_selection_strategy_is_experiment_eligible",
-                table: "candidate_inventory",
-                columns: new[] { "selection_strategy", "is_experiment_eligible" });
+                columns: new[] { "experiment_run_id", "source_member_id" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_candidate_inventory_source_member_id",
@@ -1445,29 +1332,15 @@ namespace TestMap.Migrations
                 column: "source_test_mapping_id");
 
             migrationBuilder.CreateIndex(
-                name: "IX_candidate_methods_candidate_cohort_member_id",
-                table: "candidate_methods",
-                column: "candidate_cohort_member_id");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_candidate_methods_candidate_inventory_id",
                 table: "candidate_methods",
                 column: "candidate_inventory_id");
 
             migrationBuilder.CreateIndex(
-                name: "IX_candidate_methods_existing_test_member_id",
+                name: "IX_candidate_methods_experiment_run_id_candidate_inventory_id",
                 table: "candidate_methods",
-                column: "existing_test_member_id");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_candidate_methods_experiment_run_id",
-                table: "candidate_methods",
-                column: "experiment_run_id");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_candidate_methods_source_member_id",
-                table: "candidate_methods",
-                column: "source_member_id");
+                columns: new[] { "experiment_run_id", "candidate_inventory_id" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_code_metrics_member_id",
@@ -1562,11 +1435,6 @@ namespace TestMap.Migrations
                 table: "experiment_matrix_work_items",
                 column: "stable_key",
                 unique: true);
-
-            migrationBuilder.CreateIndex(
-                name: "IX_experiment_runs_candidate_cohort_id",
-                table: "experiment_runs",
-                column: "candidate_cohort_id");
 
             migrationBuilder.CreateIndex(
                 name: "IX_experiment_runs_experiment_series_id",
@@ -2006,9 +1874,6 @@ namespace TestMap.Migrations
                 name: "candidate_methods");
 
             migrationBuilder.DropTable(
-                name: "candidate_cohort_members");
-
-            migrationBuilder.DropTable(
                 name: "candidate_inventory");
 
             migrationBuilder.DropTable(
@@ -2019,9 +1884,6 @@ namespace TestMap.Migrations
 
             migrationBuilder.DropTable(
                 name: "test_runs");
-
-            migrationBuilder.DropTable(
-                name: "candidate_cohorts");
 
             migrationBuilder.DropTable(
                 name: "members");

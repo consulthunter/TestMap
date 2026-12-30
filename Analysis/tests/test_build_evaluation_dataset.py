@@ -24,7 +24,7 @@ COMMIT_B = "89abcdef0123456789abcdef0123456789abcdef"
 
 def _llm_row(**kwargs) -> dict:
     row = {
-        "results_schema_version": "5.1",
+        "results_schema_version": "5.2",
         "row_kind": "attempt",
         "attempt_id": "llm-1",
         "experiment_run_uid": "run-1",
@@ -67,7 +67,7 @@ def _llm_row(**kwargs) -> dict:
 
 def _agentic_row(**kwargs) -> dict:
     row = {
-        "results_schema_version": "5.1",
+        "results_schema_version": "5.2",
         "row_kind": "attempt",
         "attempt_id": "agent-101",
         "experiment_run_uid": "run-1",

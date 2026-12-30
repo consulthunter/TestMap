@@ -7,19 +7,16 @@ namespace TestMap.UnitTests.Persistence;
 
 /// <summary>
 /// Tests for <see cref="CandidateInventoryMappingExtensions"/>. Covers round-trip fidelity,
-/// enum parsing, and the CreatedAt preservation fix on <c>ToEntity</c>.
 /// </summary>
 public sealed class CandidateInventoryMappingExtensionsTests
 {
     /// <summary>
     /// ToDomain maps all scalar fields from the entity to the domain model, including
-    /// the CreatedAt timestamp that was previously silently dropped.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
     public void ToDomain_MapsAllFields()
     {
-        var createdAt = new DateTime(2026, 3, 15, 10, 0, 0, DateTimeKind.Utc);
         var entity = new CandidateInventoryEntity
         {
             Id = 7,
@@ -33,7 +30,6 @@ public sealed class CandidateInventoryMappingExtensionsTests
             TestState = "NeedsTestImprovement",
             RecommendedAction = "GenerateNewTest",
             SelectionTime = new DateTime(2026, 4, 1, 0, 0, 0, DateTimeKind.Utc),
-            CreatedAt = createdAt,
             TraceJson = "{}",
         };
 
@@ -48,41 +44,6 @@ public sealed class CandidateInventoryMappingExtensionsTests
         Assert.Equal(3.0, item.ComplexityScore);
         Assert.Equal(CandidateTestState.NeedsTestImprovement, item.TestState);
         Assert.Equal(CandidateActionKind.GenerateNewTest, item.RecommendedAction);
-        Assert.Equal(createdAt, item.CreatedAt);
-    }
-
-    /// <summary>
-    /// ToEntity preserves a non-default CreatedAt from the domain model rather than
-    /// overwriting it with DateTime.UtcNow on every save.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public void ToEntity_PreservesCreatedAtWhenAlreadySet()
-    {
-        var originalCreatedAt = new DateTime(2026, 1, 10, 8, 0, 0, DateTimeKind.Utc);
-        var item = MakeItem();
-        item.CreatedAt = originalCreatedAt;
-
-        var entity = item.ToEntity();
-
-        Assert.Equal(originalCreatedAt, entity.CreatedAt);
-    }
-
-    /// <summary>
-    /// ToEntity defaults CreatedAt to a recent UtcNow when the domain model has the
-    /// zero-value default, i.e. the item was never read from the database.
-    /// </summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public void ToEntity_DefaultsCreatedAtToUtcNowWhenNotSet()
-    {
-        var before = DateTime.UtcNow.AddSeconds(-1);
-        var item = MakeItem(); // CreatedAt stays default(DateTime)
-
-        var entity = item.ToEntity();
-
-        Assert.True(entity.CreatedAt >= before);
-        Assert.True(entity.CreatedAt <= DateTime.UtcNow.AddSeconds(1));
     }
 
     /// <summary>
@@ -108,13 +69,11 @@ public sealed class CandidateInventoryMappingExtensionsTests
 
     /// <summary>
     /// A full round-trip (domain → entity → domain) preserves all fields including the
-    /// CreatedAt timestamp, enum values, and scalar numeric fields.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
     public void RoundTrip_ToEntity_ToDomain_PreservesAllFields()
     {
-        var createdAt = new DateTime(2026, 2, 20, 12, 0, 0, DateTimeKind.Utc);
         var original = new CandidateInventoryItem
         {
             Id = 1,
@@ -127,7 +86,6 @@ public sealed class CandidateInventoryMappingExtensionsTests
             SelectionStrategy = TargetSelectionStrategy.MetricDrivenImprovement,
             TestState = CandidateTestState.NoKnownTest,
             RecommendedAction = CandidateActionKind.GenerateNewTest,
-            CreatedAt = createdAt,
             TraceJson = "{}",
         };
 
@@ -140,7 +98,6 @@ public sealed class CandidateInventoryMappingExtensionsTests
         Assert.Equal(original.SelectionStrategy, restored.SelectionStrategy);
         Assert.Equal(original.TestState, restored.TestState);
         Assert.Equal(original.RecommendedAction, restored.RecommendedAction);
-        Assert.Equal(createdAt, restored.CreatedAt);
     }
 
     // ─── Infrastructure ───────────────────────────────────────────────────────

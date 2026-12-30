@@ -46,7 +46,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     private readonly ExperimentRunRepository _experimentRunRepo;
     private readonly ExperimentMatrixWorkItemRepository _workItemRepo;
     private readonly CandidateMethodRepository _candidateMethodRepo;
-    private readonly CandidateCohortService _candidateCohortService;
+    private readonly CandidateListService _candidateLists;
     private readonly GenerationAttemptRepository _attemptRepo;
     private readonly IGeneratedTestExecutionService _generatedTestExecutionService;
     private readonly IGenerationValidationService _generationValidationService;
@@ -95,7 +95,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         ExperimentRunRepository experimentRunRepo,
         ExperimentMatrixWorkItemRepository workItemRepo,
         CandidateMethodRepository candidateMethodRepo,
-        CandidateCohortService candidateCohortService,
+        CandidateListService candidateLists,
         GenerationAttemptRepository attemptRepo,
         IGeneratedTestExecutionService generatedTestExecutionService,
         IGenerationValidationService generationValidationService,
@@ -129,7 +129,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         _experimentRunRepo = experimentRunRepo;
         _workItemRepo = workItemRepo;
         _candidateMethodRepo = candidateMethodRepo;
-        _candidateCohortService = candidateCohortService;
+        _candidateLists = candidateLists;
         _attemptRepo = attemptRepo;
         _generatedTestExecutionService = generatedTestExecutionService;
         _generationValidationService = generationValidationService;
@@ -191,7 +191,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         _activeExperimentConfig = config;
         ExperimentConfigurationValidator.ValidateMatrixSettings(config);
         ExperimentResultsWriter.RequireCurrentColumns(ResolveResultsFilePath(config));
-        CandidateCohortService.PrepareConfiguration(config);
+        CandidateListService.PrepareConfiguration(config);
         // Held for the whole run. If the process dies mid-attempt, the next start finds the marker
         // unheld and knows the workspace's uncommitted changes are that attempt's leftovers.
         using var workspaceInUse = ExperimentWorkspaceMarker.Hold(_context.Project.DirectoryPath);
@@ -199,6 +199,12 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         var revision = _context.MaterializedRevision is { Status: MaterializationStatus.Available, ResolvedCommit: not null } materialized
             ? materialized
             : throw new InvalidOperationException("Measured experiments require an available pinned repository revision.");
+        // A missing or unusable list stops the run here, before anything is measured.
+        var savedList = config.CandidateCohort.Mode == CandidateCohortMode.Reuse
+            ? await _candidateLists.ReadAsync(config, GetRepositoryIdentity(), GetCommitHash(), cancellationToken)
+            : null;
+        if (config.CandidateCohort.Mode == CandidateCohortMode.Create)
+            _candidateLists.RequireNoList(config, GetRepositoryIdentity(), GetCommitHash());
         var startIntegrity = await RequireVerifiedIntegrityAsync(
             IntegrityCheckpoint.ExperimentStart, false, null, null, null, cancellationToken);
         var measuredWith = await _buildTestService.DescribeMeasurementAsync();
@@ -247,56 +253,38 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         {
             var repositoryIdentity = GetRepositoryIdentity();
             var commitHash = GetCommitHash();
-            CandidateCohortResolution? cohortResolution = null;
-            List<CandidateMethod> candidateMethods;
             DateTime? baselineRecordedBefore = null;
 
-            if (config.CandidateCohort.Mode == CandidateCohortMode.Reuse)
-            {
-                cohortResolution = await _candidateCohortService.ReuseAsync(
-                    config,
-                    _config,
-                    repositoryIdentity,
-                    commitHash,
-                    cancellationToken);
-                candidateMethods = cohortResolution.Candidates.ToList();
-            }
+            var candidateMethods = await LoadResumedCandidatesAsync(
+                config,
+                ResolveResumeGroupId(experimentRun),
+                repositoryIdentity,
+                commitHash,
+                cancellationToken);
+            if (candidateMethods.Count > 0)
+                // The resumed run has just measured a baseline of its own. Prompts keep using the
+                // one the group started from, so arms that already ran stay comparable.
+                baselineRecordedBefore = (await _experimentRunRepo.GetByIdAsync(
+                    candidateMethods[0].ExperimentRunId, cancellationToken))?.StartedAt;
             else
-            {
-                candidateMethods = await LoadResumedCandidatesAsync(
+                candidateMethods = await _methodSelection.SelectCandidateMethodsAsync(
                     config,
-                    ResolveResumeGroupId(experimentRun),
-                    repositoryIdentity,
-                    commitHash,
+                    ShouldRequirePassingExistingTest(config.Objective),
+                    experimentRun.Id,
+                    savedList?.List.Methods,
                     cancellationToken);
-                if (candidateMethods.Count > 0)
-                    // The resumed run has just measured a baseline of its own. Prompts keep using the
-                    // one the group started from, so arms that already ran stay comparable.
-                    baselineRecordedBefore = (await _experimentRunRepo.GetByIdAsync(
-                        candidateMethods[0].ExperimentRunId, cancellationToken))?.StartedAt;
-                else
-                    candidateMethods = await _methodSelection.SelectCandidateMethodsAsync(
-                        config,
-                        requirePassingExistingTest: ShouldRequirePassingExistingTest(config.Objective),
-                        cancellationToken);
 
-                if (config.CandidateCohort.Mode == CandidateCohortMode.Create)
-                {
-                    cohortResolution = await _candidateCohortService.CreateAsync(
-                        config,
-                        _config,
-                        repositoryIdentity,
-                        commitHash,
-                        candidateMethods,
-                        cancellationToken);
-                    candidateMethods = cohortResolution.Candidates.ToList();
-                }
-            }
+            if (config.CandidateCohort.Mode == CandidateCohortMode.Create)
+                savedList = await _candidateLists.CreateAsync(
+                    config, repositoryIdentity, commitHash, candidateMethods, cancellationToken);
 
-            if (cohortResolution != null)
+            if (savedList != null)
             {
-                experimentRun.CandidateCohortId = cohortResolution.Cohort.Id;
+                experimentRun.CandidateList = savedList.Label;
+                experimentRun.CandidateListSha256 = savedList.Sha256;
                 await _experimentRunRepo.UpdateAsync(experimentRun, cancellationToken);
+                _context.Project.Logger?.Information(
+                    "Using the list of methods {List} with checksum {Sha256}.", savedList.Label, savedList.Sha256);
             }
             _context.Project.Logger?.Information($"Selected {candidateMethods.Count} candidate methods");
 
@@ -370,7 +358,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
 
                 candidateMethod.ExistingTestMemberId = methodContext.Method.ExistingTestMemberId;
                 candidateMethod.ExistingTestMethodName = methodContext.Method.ExistingTestMethodName;
-                await _candidateMethodRepo.UpdateAsync(candidateMethod, cancellationToken);
 
                 if (config.Evaluation.TestMap.Enabled)
                 {
@@ -1226,8 +1213,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             ExperimentRunId = experimentRun.Id,
             ExperimentRunUid = experimentRun.RunUid,
             ExperimentSeriesId = experimentRun.ExperimentSeriesId,
-            CandidateCohortId = experimentRun.CandidateCohortId,
-            CandidateCohortMemberId = candidateMethod.CandidateCohortMemberId,
+            CandidateList = experimentRun.CandidateList,
+            CandidateListSha256 = experimentRun.CandidateListSha256,
             RepoUrl = _context.Project.GitHubUrl,
             RepoOwner = _context.Project.Owner,
             RepoName = _context.Project.RepoName,
@@ -1458,8 +1445,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 ExperimentRunId = experimentRun.Id,
                 ExperimentRunUid = experimentRun.RunUid,
                 ExperimentSeriesId = experimentRun.ExperimentSeriesId,
-                CandidateCohortId = experimentRun.CandidateCohortId,
-                CandidateCohortMemberId = candidateMethod.CandidateCohortMemberId,
+                CandidateList = experimentRun.CandidateList,
+                CandidateListSha256 = experimentRun.CandidateListSha256,
                 ProducerLane = "agent-tool",
                 ToolId = attempt.ToolId,
                 ToolRunStatus = attempt.RunStatus.ToString(),

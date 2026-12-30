@@ -18,8 +18,8 @@ from pathlib import Path
 import pandas as pd
 
 from analysis.db import (
-    connect, _has_table, _has_column, _optional_table, get_coverage_gaps, link_columns, metric_entity, mutant_rows,
-    project_join, usable_member_line_coverage,
+    chosen_methods, connect, _has_table, _has_column, _optional_table, get_coverage_gaps, link_columns, metric_entity,
+    mutant_rows, newest_selection, project_join, usable_member_line_coverage,
 )
 from analysis.files import ensure_output_dir
 from analysis.schema import TRAINING_LABELS, TRAINING_MAPPING_FIELDS
@@ -221,7 +221,8 @@ def build_mapping_rows(conn) -> pd.DataFrame:
         LEFT JOIN objects o_tst ON o_tst.id = m_tst.object_id
         LEFT JOIN files f_tst ON f_tst.id = o_tst.file_id
         LEFT JOIN projects p ON {project_join(conn, "source_test_mappings", "stm")}
-        LEFT JOIN candidate_inventory ci ON ci.source_test_mapping_id = stm.id
+        LEFT JOIN {newest_selection(conn)} ci ON ci.source_test_mapping_id = stm.id
+            AND ci.source_member_id = stm.source_member_id
         LEFT JOIN code_metrics cm2 ON {metric_id} = m_src.id AND {metric_kind} = 'member'
         LEFT JOIN smell_summary ts ON ts.member_id = m_tst.id
     """
@@ -250,7 +251,7 @@ def build_candidate_rows(conn) -> pd.DataFrame:
             ci.context_evidence_kind,
             er.objective,
             CASE WHEN ci.source_test_mapping_id IS NOT NULL THEN 1 ELSE 0 END AS has_mapped_test
-        FROM candidate_methods cm
+        FROM {chosen_methods(conn)} cm
         LEFT JOIN candidate_inventory ci ON ci.id = cm.candidate_inventory_id
         LEFT JOIN projects p ON {project_join(conn, "candidate_inventory", "ci")}
         LEFT JOIN experiment_runs er ON er.id = cm.experiment_run_id

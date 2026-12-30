@@ -16,6 +16,8 @@ using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
+using TestMap.Persistence.Ef.Entities.Testing;
+using TestMap.Models.Experiment;
 using TestMap.Models.Testing;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Services.StaticAnalysis;
@@ -761,6 +763,106 @@ public sealed class MethodSelectionServiceContextMappingTests
         var inventoryItem = await db.CandidateInventory.SingleAsync();
         Assert.False(inventoryItem.IsExperimentEligible);
         Assert.Contains("No paired existing test", inventoryItem.IneligibilityReason);
+    }
+
+    /// <summary>
+    /// The second experiment finds attempts of the first one in the database, with a newer run in which the test of the
+    /// method failed. Each keeps its own selection, and both choose the same.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task SelectCandidateMethodsAsync_SecondExperiment_ChoosesTheSameAndKeepsTheFirstSelection()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDatabaseAsync(connection);
+        await SeedSelectionProjectAsync(db);
+        db.ExperimentRuns.AddRange(new ExperimentRunEntity { Id = 1 }, new ExperimentRunEntity { Id = 2 });
+        await SeedTestRunAsync(db, 1, TestReportRole.RepositoryBaseline, "Passed");
+        var service = await CreateServiceAsync(db);
+        var config = new ExperimentConfig { CandidateLimit = 5, MaxCoverageThreshold = 1.0 };
+
+        var first = await service.SelectCandidateMethodsAsync(config, true, 1);
+        await SeedTestRunAsync(db, 2, TestReportRole.AttemptMeasurement, "Failed");
+        await SeedTestRunAsync(db, 3, TestReportRole.TargetedBaseline, "Failed");
+        var second = await service.SelectCandidateMethodsAsync(config, true, 2);
+
+        Assert.Equal(11, Assert.Single(first).MemberId);
+        Assert.Equal(11, Assert.Single(second).MemberId);
+        Assert.NotEqual(first[0].CandidateInventoryId, second[0].CandidateInventoryId);
+        var saved = await db.CandidateInventory.AsNoTracking().ToListAsync();
+        Assert.Equal([(1, 10), (1, 11), (2, 10), (2, 11)],
+            saved.Select(x => (x.ExperimentRunId!.Value, x.SourceMemberId)).Order());
+        Assert.All(saved, x => Assert.Equal(1, x.BaselineTestRunId));
+        Assert.All(saved, x => Assert.Equal(x.SourceMemberId == 10, x.IneligibilityReason.Length > 0));
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task SelectCandidateMethodsAsync_WithAList_TakesItsMethodsInItsOrder()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDatabaseAsync(connection);
+        await SeedSelectionProjectAsync(db);
+        var service = await CreateServiceAsync(db);
+        ListedMethod target = Listed("Target"), direct = Listed("DirectTarget");
+
+        // The limit has no say: the list has as many as it has.
+        var config = new ExperimentConfig { CandidateLimit = 1, MaxCoverageThreshold = 1.0 };
+        var selected = await service.SelectCandidateMethodsAsync(config, onlyThese: [target, direct]);
+        var turned = await service.SelectCandidateMethodsAsync(config, onlyThese: [direct, target]);
+
+        Assert.Equal([10, 11], selected.Select(x => x.MemberId));
+        Assert.Equal([11, 10], turned.Select(x => x.MemberId));
+        Assert.All(selected, x => Assert.NotNull(x.CandidateInventoryId));
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task SelectCandidateMethodsAsync_ListWithMethodsThatNoLongerFit_NamesEachWithItsReason()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDatabaseAsync(connection);
+        await SeedSelectionProjectAsync(db);
+        await SeedTestRunAsync(db, 1, TestReportRole.RepositoryBaseline, "Passed");
+        db.Members.Add(new MemberEntity
+        {
+            Id = 12, ObjectEntityId = 1, Name = "Unmeasured", Signature = "Unmeasured", Kind = "method",
+            ContentHash = "unmeasured"
+        });
+        await db.SaveChangesAsync();
+        var service = await CreateServiceAsync(db);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.SelectCandidateMethodsAsync(
+            new ExperimentConfig { CandidateLimit = 5, MaxCoverageThreshold = 1.0 }, true, null,
+            [
+                Listed("DirectTarget"), Listed("Target"), Listed("Gone"), Listed("Unmeasured"),
+                new ListedMethod { Path = "src/Other.cs", Id = "DirectTarget" }
+            ]));
+
+        Assert.Contains("4 of the 5 method(s)", error.Message);
+        Assert.Contains("Target in src/Source/TargetService.cs: No paired existing test", error.Message);
+        Assert.Contains("Gone in src/Source/TargetService.cs: it isn't in the code", error.Message);
+        Assert.Contains("Unmeasured in src/Source/TargetService.cs: it has no measured coverage", error.Message);
+        Assert.Contains("DirectTarget in src/Other.cs: it is in another file", error.Message);
+        Assert.DoesNotContain("DirectTarget in src/Source", error.Message);
+    }
+
+    private static ListedMethod Listed(string id)
+    {
+        return new ListedMethod { Path = "src/Source/TargetService.cs", Id = id };
+    }
+
+    private static async Task SeedTestRunAsync(TestMapDbContext db, int id, string role, string outcome)
+    {
+        db.TestRuns.Add(new TestRunEntity { Id = id, RunId = $"run{id}", ReportRole = role, CreatedAt = EvidenceTime(id) });
+        db.TestResults.Add(new TestResultEntity
+        {
+            TestRunId = id, MethodId = 21, TestId = "21", TestName = "DirectTarget_InvokesProductionMethod", Outcome = outcome
+        });
+        await db.SaveChangesAsync();
     }
 
     [Theory]
