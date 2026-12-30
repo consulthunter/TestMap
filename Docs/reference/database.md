@@ -17,6 +17,7 @@ itself when it opens a database:
 |---|---|
 | `RemovePromptLabels` | drops the columns that held a test's category and intent, and what prompts said about the branches and inputs of a method |
 | `TestDetection` | adds a test's framework and how it was found to `members`, and the table `test_detection_differences` |
+| `LookupIndexes` | adds indexes for the searches that ran through a whole table, and drops the ones that a longer index covers. No row changes |
 
 ## The repository
 

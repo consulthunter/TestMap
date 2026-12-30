@@ -22,6 +22,7 @@ using TestMap.Services.StaticAnalysis;
 using TestMap.Services.TestGeneration.TargetSelection;
 using TestMap.Services.TestGeneration.TargetSelection.Strategies;
 using Location = TestMap.Models.Code.Location;
+using TestMap.UnitTests.Persistence;
 
 namespace TestMap.UnitTests.TestGeneration;
 
@@ -370,6 +371,71 @@ public sealed class MethodSelectionServiceContextMappingTests
     /// Selection is randomized by default, and a resumed run (or the other lane) re-runs
     /// selection, so the default seed must draw the same candidates every time.
     /// </summary>
+    /// <summary>All methods of one selection share the calls that were loaded for the first of them.</summary>
+    /// <summary>
+    /// Two overloads of one test are alike in everything the choice looks at. The one whose call was saved first is
+    /// taken, whichever index SQLite reads the calls through.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("DirectInvocation", 10)]
+    [InlineData("IndirectInvocation", 12)]
+    [InlineData("HelperMediatedPath", 30)]
+    public async Task GetMethodContextAsync_BetweenEqualTests_TakesTheCallSavedFirst(string route, int called)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDatabaseAsync(connection);
+        await SeedProjectAsync(db, route == "DirectInvocation");
+        if (route == "IndirectInvocation") await SeedIndirectInvocationAsync(db);
+        if (route == "HelperMediatedPath") await SeedHelperMediatedInvocationAsync(db);
+        db.Members.Add(new MemberEntity
+        {
+            Id = 19,
+            ObjectEntityId = 2,
+            Name = "Target_InvokesProductionMethod",
+            Signature = "overload",
+            Kind = "method",
+            IsTestMember = true,
+            FullString = "[Theory] public void Target_InvokesProductionMethod(int value) { }",
+            Location = new Location(1, 1, 1, 1),
+            ContentHash = "overload"
+        });
+        db.Invocations.Add(new InvocationEntity
+        {
+            Id = 100,
+            MemberId = 19,
+            InvokedMemberId = called,
+            FullString = "Overload()",
+            ContentHash = "overload-invocation"
+        });
+        await db.SaveChangesAsync();
+
+        var context = await CreateService(db, TestContextMappingMode.DirectInvocationOnly).GetMethodContextAsync(10);
+
+        Assert.Equal(route, context!.ContextEvidenceKind);
+        Assert.Equal(20, context.Method.ExistingTestMemberId);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task SelectCandidateMethodsAsync_LoadsAllCallsOnce()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await SeedSelectionProjectAsync(await CreateDatabaseAsync(connection));
+        var recorder = new CommandRecorder();
+        await using var db = new TestMapDbContext(
+            new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).AddInterceptors(recorder).Options);
+
+        var selected = await CreateService(db, TestContextMappingMode.DirectInvocationOnly)
+            .SelectCandidateMethodsAsync(new ExperimentConfig { CandidateLimit = 5, MaxCoverageThreshold = 1.0 });
+
+        Assert.Equal(2, selected.Count);
+        Assert.Single(recorder.Commands, x =>
+            x.StartsWith("SELECT \"i\".\"member_id\" AS \"Caller\"", StringComparison.Ordinal));
+    }
+
     [Fact]
     [Trait("Category", "Unit")]
     public async Task SelectCandidateMethodsAsync_DefaultConfig_RandomOrderIsRepeatable()

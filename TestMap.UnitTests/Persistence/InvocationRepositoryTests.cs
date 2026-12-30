@@ -2,43 +2,37 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TestMap.Models.Code;
 using TestMap.Persistence.Ef;
+using TestMap.Persistence.Ef.Entities.Code;
+using TestMap.Persistence.Ef.Mapping.Code;
 using TestMap.Persistence.Ef.Repositories.Code;
 
 namespace TestMap.UnitTests.Persistence;
 
 /// <summary>
 /// Tests for <see cref="InvocationRepository"/> using an in-memory SQLite database.
-/// Covers the two-phase deduplication in InsertOrUpdateAsync: primary lookup by ContentHash,
-/// secondary lookup by (MemberId, InvokedMemberId, FullString, Location) when the hash
-/// has changed.
+/// A call keeps its row as long as (MemberId, InvokedMemberId, FullString, Location) stay the same, also when
+/// something else about it changes.
 /// </summary>
 public sealed class InvocationRepositoryTests
 {
-    /// <summary>
-    /// InsertOrUpdateAsync with a brand-new invocation inserts the row and returns a positive ID.
-    /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task InsertOrUpdateAsync_NewInvocation_InsertsAndReturnsPositiveId()
+    public async Task SaveAllAsync_NewCall_AddsARow()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
-        var repo = new InvocationRepository(db);
 
-        var id = await repo.InsertOrUpdateAsync(MakeInvocation(memberId: 1, line: 10));
+        await new InvocationRepository(db).SaveAllAsync([MakeInvocation(memberId: 1, line: 10)]);
 
-        Assert.True(id > 0);
-        Assert.Equal(1, await db.Invocations.CountAsync());
+        var row = await db.Invocations.SingleAsync();
+        Assert.True(row.Id > 0);
+        Assert.Equal("obj.Method(10)", row.FullString);
     }
 
-    /// <summary>
-    /// Calling InsertOrUpdateAsync twice with identical field values (same ContentHash) returns
-    /// the original row's ID without inserting a duplicate row.
-    /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task InsertOrUpdateAsync_SameContentHash_IsIdempotent()
+    public async Task SaveAllAsync_SameCallAgain_AddsNothing()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -46,47 +40,107 @@ public sealed class InvocationRepositoryTests
         var repo = new InvocationRepository(db);
         var invocation = MakeInvocation(memberId: 2, line: 20);
 
-        var firstId = await repo.InsertOrUpdateAsync(invocation);
-        var secondId = await repo.InsertOrUpdateAsync(invocation);
+        await repo.SaveAllAsync([invocation, invocation]);
+        var firstId = (await db.Invocations.AsNoTracking().SingleAsync()).Id;
+        await repo.SaveAllAsync([invocation]);
 
-        Assert.Equal(firstId, secondId);
-        Assert.Equal(1, await db.Invocations.CountAsync());
+        Assert.Equal(firstId, (await db.Invocations.AsNoTracking().SingleAsync()).Id);
     }
 
     /// <summary>
-    /// When the ContentHash has changed but MemberId, InvokedMemberId, FullString, and
-    /// Location still match, the secondary lookup finds the existing row, updates it in place,
-    /// and returns the original ID rather than inserting a new row.
+    /// The content hash has the resolution status in it. A call that differs only in that keeps its row, and the row
+    /// gets the new values.
     /// </summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task InsertOrUpdateAsync_SameMemberAndLocationButDifferentHash_UpdatesInPlace()
+    public async Task SaveAllAsync_SameMemberAndLocationButDifferentHash_UpdatesInPlace()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
         await using var db = await CreateDbAsync(connection);
         var repo = new InvocationRepository(db);
+        await repo.SaveAllAsync([MakeInvocation(memberId: 3, line: 30, isAssertion: false, resolutionStatus: "Resolved")]);
+        var original = await db.Invocations.AsNoTracking().SingleAsync();
 
-        // First insert
-        var original = MakeInvocation(memberId: 3, line: 30, isAssertion: false,
-            resolutionStatus: "Resolved");
-        var originalId = await repo.InsertOrUpdateAsync(original);
+        var changed = MakeInvocation(memberId: 3, line: 30, isAssertion: true, resolutionStatus: "Unresolved");
+        await repo.SaveAllAsync([changed]);
 
-        // Same MemberId / InvokedMemberId / FullString / Location but different resolutionStatus
-        // → ContentHash changes (it includes ResolutionStatus in its hash inputs)
-        var updated = MakeInvocation(memberId: 3, line: 30, isAssertion: true,
-            resolutionStatus: "Unresolved");
+        var row = await db.Invocations.AsNoTracking().SingleAsync();
+        Assert.Equal(original.Id, row.Id);
+        Assert.True(row.IsAssertion);
+        Assert.Equal("Unresolved", row.ResolutionStatus);
+        Assert.Equal(changed.ContentHash, row.ContentHash);
+    }
 
-        var updatedId = await repo.InsertOrUpdateAsync(updated);
+    /// <summary>
+    /// Until #113, each call was looked up in the whole table and saved on its own. The rows have to be the same, with
+    /// the same ids: for new calls, for the same ones again, and for calls that come twice, changed or without a target.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task SaveAllAsync_GivesTheRowsThatSavingOneByOneGave()
+    {
+        await using var oneByOneConnection = new SqliteConnection("Data Source=:memory:");
+        await oneByOneConnection.OpenAsync();
+        await using var oneByOne = await CreateDbAsync(oneByOneConnection);
+        await using var togetherConnection = new SqliteConnection("Data Source=:memory:");
+        await togetherConnection.OpenAsync();
+        await using var together = await CreateDbAsync(togetherConnection);
+        var random = new Random(113);
 
-        // Should reuse the existing row
-        Assert.Equal(originalId, updatedId);
-        Assert.Equal(1, await db.Invocations.CountAsync());
+        for (var pass = 0; pass < 4; pass++)
+        {
+            var calls = Enumerable.Range(0, 300).Select(_ => RandomCall(random)).ToList();
+            foreach (var call in calls) await SaveOneAsBeforeAsync(oneByOne, call);
+            await new InvocationRepository(together).SaveAllAsync(calls);
 
-        // The entity fields should reflect the update
-        var entity = await db.Invocations.FindAsync(originalId);
-        Assert.True(entity!.IsAssertion);
-        Assert.Equal("Unresolved", entity.ResolutionStatus);
+            var expected = await ReadRowsAsync(oneByOne);
+            Assert.True(expected.Count < 300 * (pass + 1), "Some calls have to be known already.");
+            Assert.Equal(expected, await ReadRowsAsync(together));
+        }
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(1)]
+    [InlineData(500)]
+    public async Task SaveAllAsync_KnownCalls_TakeOneQueryAndNoWrite(int count)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using (var db = await CreateDbAsync(connection))
+            await new InvocationRepository(db).SaveAllAsync(Calls());
+        var recorder = new CommandRecorder();
+        await using var again = new TestMapDbContext(
+            new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).AddInterceptors(recorder).Options);
+
+        await new InvocationRepository(again).SaveAllAsync(Calls());
+
+        Assert.Equal(1, recorder.CountReads("invocations"));
+        Assert.Equal(0, recorder.CountWrites("invocations"));
+        Assert.Empty(again.ChangeTracker.Entries());
+        Assert.Equal(count, await again.Invocations.CountAsync());
+
+        List<InvocationModel> Calls() =>
+            Enumerable.Range(1, count).Select(x => MakeInvocation(memberId: x, line: x)).ToList();
+    }
+
+    /// <summary>When one row can't be saved, none is, and the next save of the context doesn't try them again.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task SaveAllAsync_WhenOneCallFails_SavesNone()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var broken = MakeInvocation(memberId: 2, line: 2);
+        broken.FullString = null!;
+
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            new InvocationRepository(db).SaveAllAsync([MakeInvocation(memberId: 1, line: 1), broken]));
+
+        await db.SaveChangesAsync();
+        Assert.Equal(0, await db.Invocations.CountAsync());
     }
 
     /// <summary>
@@ -103,7 +157,7 @@ public sealed class InvocationRepositoryTests
         var repo = new InvocationRepository(db);
 
         var model = MakeInvocation(memberId: 4, line: 40);
-        await repo.InsertOrUpdateAsync(model);
+        await repo.SaveAllAsync([model]);
 
         var found = await repo.GetByContentHashAsync(model.ContentHash);
         var notFound = await repo.GetByContentHashAsync("no-such-hash");
@@ -125,9 +179,12 @@ public sealed class InvocationRepositoryTests
         await using var db = await CreateDbAsync(connection);
         var repo = new InvocationRepository(db);
 
-        await repo.InsertOrUpdateAsync(MakeInvocation(memberId: 1, line: 1));
-        await repo.InsertOrUpdateAsync(MakeInvocation(memberId: 2, line: 2));
-        await repo.InsertOrUpdateAsync(MakeInvocation(memberId: 3, line: 3));
+        await repo.SaveAllAsync(
+        [
+            MakeInvocation(memberId: 1, line: 1),
+            MakeInvocation(memberId: 2, line: 2),
+            MakeInvocation(memberId: 3, line: 3)
+        ]);
 
         var all = await repo.GetAllAsync();
 
@@ -135,6 +192,80 @@ public sealed class InvocationRepositoryTests
     }
 
     // ─── Infrastructure ───────────────────────────────────────────────────────
+
+    /// <summary>How each call was saved until #113, word for word.</summary>
+    private static async Task SaveOneAsBeforeAsync(TestMapDbContext db, InvocationModel model)
+    {
+        var existing = await db.Invocations.FirstOrDefaultAsync(x => x.ContentHash == model.ContentHash);
+        if (existing == null)
+        {
+            var candidates = await db.Invocations
+                .Where(x =>
+                    x.MemberId == model.MemberId &&
+                    x.InvokedMemberId == model.InvokedMemberId &&
+                    x.FullString == model.FullString)
+                .ToListAsync();
+
+            existing = candidates.FirstOrDefault(x =>
+                x.Location.StartLineNumber == model.Location.StartLineNumber &&
+                x.Location.BodyStartPosition == model.Location.BodyStartPosition);
+        }
+
+        if (existing != null)
+        {
+            if (existing.ContentHash != model.ContentHash ||
+                existing.IsAssertion != model.IsAssertion ||
+                existing.ResolutionStatus != model.ResolutionStatus ||
+                existing.TargetSymbol != model.TargetSymbol ||
+                existing.SyntaxKind != model.SyntaxKind ||
+                existing.CallerMemberSymbol != model.CallerMemberSymbol ||
+                existing.CallerFilePath != model.CallerFilePath)
+            {
+                existing.ContentHash = model.ContentHash;
+                existing.IsAssertion = model.IsAssertion;
+                existing.ResolutionStatus = model.ResolutionStatus;
+                existing.TargetSymbol = model.TargetSymbol;
+                existing.SyntaxKind = model.SyntaxKind;
+                existing.CallerMemberSymbol = model.CallerMemberSymbol;
+                existing.CallerFilePath = model.CallerFilePath;
+                await db.SaveChangesAsync();
+            }
+
+            return;
+        }
+
+        db.Invocations.Add(model.ToEntity());
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>From few enough values that the same call comes up again and again, whole or in part.</summary>
+    private static InvocationModel RandomCall(Random random)
+    {
+        var line = random.Next(1, 4);
+        var column = random.Next(0, 2);
+        return new InvocationModel(
+            new Location(line, column, line + random.Next(0, 2), random.Next(10, 12)),
+            memberId: random.Next(1, 7),
+            invokedMemberId: random.Next(0, 4) is var target and > 0 ? target : null,
+            isAssertion: random.Next(0, 2) == 0,
+            fullString: random.Next(0, 2) == 0 ? "a.B()" : "a.b()",
+            resolutionStatus: random.Next(0, 2) == 0 ? "Resolved" : "UnresolvedTarget",
+            targetSymbol: random.Next(0, 2) == 0 ? "T.B()" : "T.C()",
+            syntaxKind: "InvocationExpression",
+            callerMemberSymbol: random.Next(0, 2) == 0 ? "One" : "Two",
+            callerFilePath: random.Next(0, 2) == 0 ? "/src/One.cs" : "/src/Two.cs");
+    }
+
+    private static async Task<List<string>> ReadRowsAsync(TestMapDbContext db)
+    {
+        return (await db.Invocations.AsNoTracking().OrderBy(x => x.Id).ToListAsync()).Select(Describe).ToList();
+    }
+
+    private static string Describe(InvocationEntity x)
+    {
+        return string.Join('|', x.Id, x.MemberId, x.InvokedMemberId, x.IsAssertion, x.FullString, x.Location,
+            x.ResolutionStatus, x.TargetSymbol, x.SyntaxKind, x.CallerMemberSymbol, x.CallerFilePath, x.ContentHash);
+    }
 
     private static async Task<TestMapDbContext> CreateDbAsync(SqliteConnection connection)
     {

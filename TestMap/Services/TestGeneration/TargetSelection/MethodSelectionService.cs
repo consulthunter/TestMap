@@ -59,6 +59,7 @@ public class MethodSelectionService : IMethodSelectionService
         var latestBaseline = await LoadLatestBaselineTestOutcomesAsync(cancellationToken);
         var inventory = new List<CandidateInventoryItem>();
         var enrichedCandidates = new List<EnrichedCandidateSelection>();
+        var callers = new BaselineCallers();
 
         for (var index = 0; index < candidates.Count; index++)
         {
@@ -69,7 +70,9 @@ public class MethodSelectionService : IMethodSelectionService
             var context = await GetMethodContextAsync(
                 candidate.MemberId,
                 contextMappingMode,
-                cancellationToken: cancellationToken);
+                null,
+                callers,
+                cancellationToken);
             if (context == null) continue;
 
             candidate.ExistingTestMemberId = context.Method.ExistingTestMemberId;
@@ -421,11 +424,22 @@ public class MethodSelectionService : IMethodSelectionService
             cancellationToken: cancellationToken);
     }
 
-    public async Task<CandidateMethodContext?> GetMethodContextAsync(
+    public Task<CandidateMethodContext?> GetMethodContextAsync(
         int memberId,
         TestContextMappingMode contextMappingMode,
         DateTime? baselineRecordedBefore = null,
         CancellationToken cancellationToken = default)
+    {
+        return GetMethodContextAsync(
+            memberId, contextMappingMode, baselineRecordedBefore, new BaselineCallers(), cancellationToken);
+    }
+
+    private async Task<CandidateMethodContext?> GetMethodContextAsync(
+        int memberId,
+        TestContextMappingMode contextMappingMode,
+        DateTime? baselineRecordedBefore,
+        BaselineCallers callers,
+        CancellationToken cancellationToken)
     {
         var memberEntity = await _dbContext.Members
             .FirstOrDefaultAsync(x => x.Id == memberId, cancellationToken);
@@ -511,8 +525,9 @@ public class MethodSelectionService : IMethodSelectionService
             sourceFile,
             project,
             solution.FilePath,
+            callers,
             cancellationToken);
-        var testSignals = await GetReachableTestSignalCountAsync(memberId, cancellationToken);
+        var testSignals = await GetReachableTestSignalCountAsync(memberId, callers, cancellationToken);
         var undetectedMutants = await GetUndetectedMutantsAsync(
             memberId,
             baselineRecordedBefore,
@@ -821,7 +836,10 @@ public class MethodSelectionService : IMethodSelectionService
         return "Mutation evidence to target:\n" + string.Join("\n", mutantLines);
     }
 
-    private async Task<int> GetReachableTestSignalCountAsync(int memberId, CancellationToken cancellationToken)
+    private async Task<int> GetReachableTestSignalCountAsync(
+        int memberId,
+        BaselineCallers callers,
+        CancellationToken cancellationToken)
     {
         var relationshipSignals = await _dbContext.MemberRelationships
             .AsNoTracking()
@@ -840,10 +858,10 @@ public class MethodSelectionService : IMethodSelectionService
                 select invocation)
             .CountAsync(cancellationToken);
 
-        var invocationEdges = await LoadBaselineInvocationEdgesAsync(cancellationToken);
+        var callersByInvokedMemberId = await LoadCallersAsync(callers, cancellationToken);
         var maxDepth = _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection
             .MaxIndirectInvocationDepth;
-        var reachableEntrypointIds = FindCallerPaths(memberId, invocationEdges, maxDepth)
+        var reachableEntrypointIds = FindCallerPaths(memberId, callersByInvokedMemberId, maxDepth)
             .Keys
             .ToList();
         var indirectInvocationSignals = reachableEntrypointIds.Count == 0
@@ -965,6 +983,7 @@ public class MethodSelectionService : IMethodSelectionService
         FileModel sourceFile,
         CSharpProjectModel sourceProject,
         string solutionFilePath,
+        BaselineCallers callers,
         CancellationToken cancellationToken)
     {
         var persistedMappingCandidate = await FindPersistedSourceTestMappingContextAsync(
@@ -993,6 +1012,7 @@ public class MethodSelectionService : IMethodSelectionService
             sourceMemberVisibility,
             sourceObject.Name,
             sourceProject,
+            callers,
             cancellationToken);
 
         if (indirectInvocationCandidate != null) return indirectInvocationCandidate;
@@ -1002,6 +1022,7 @@ public class MethodSelectionService : IMethodSelectionService
             sourceMemberName,
             sourceObject.Name,
             sourceProject,
+            callers,
             cancellationToken);
 
         if (helperMediatedCandidate != null) return helperMediatedCandidate;
@@ -1204,7 +1225,8 @@ public class MethodSelectionService : IMethodSelectionService
                       && testProject.SolutionId == sourceProject.SolutionId
                 orderby testMember.IsGenerated,
                     testFile.FilePath.Length,
-                    testMember.Name
+                    testMember.Name,
+                    invocation.Id
                 select new TestContextEvidenceRow(
                     testMember,
                     testObject,
@@ -1246,12 +1268,13 @@ public class MethodSelectionService : IMethodSelectionService
         MemberVisibility sourceMemberVisibility,
         string sourceObjectName,
         CSharpProjectModel sourceProject,
+        BaselineCallers callers,
         CancellationToken cancellationToken)
     {
-        var invocationEdges = await LoadBaselineInvocationEdgesAsync(cancellationToken);
+        var callersByInvokedMemberId = await LoadCallersAsync(callers, cancellationToken);
         var maxDepth = _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection
             .MaxIndirectInvocationDepth;
-        var pathsByEntrypoint = FindCallerPaths(sourceMemberId, invocationEdges, maxDepth);
+        var pathsByEntrypoint = FindCallerPaths(sourceMemberId, callersByInvokedMemberId, maxDepth);
         if (pathsByEntrypoint.Count == 0) return null;
 
         var entrypointIds = pathsByEntrypoint.Keys.ToList();
@@ -1273,6 +1296,7 @@ public class MethodSelectionService : IMethodSelectionService
                       && testObject.IsTestObject
                       && testProject.SolutionId == sourceProject.SolutionId
                       && entrypointProject.SolutionId == sourceProject.SolutionId
+                orderby invocation.Id
                 select new
                 {
                     TestMember = testMember,
@@ -1337,12 +1361,13 @@ public class MethodSelectionService : IMethodSelectionService
         string sourceMemberName,
         string sourceObjectName,
         CSharpProjectModel sourceProject,
+        BaselineCallers callers,
         CancellationToken cancellationToken)
     {
-        var invocationEdges = await LoadBaselineInvocationEdgesAsync(cancellationToken);
+        var callersByInvokedMemberId = await LoadCallersAsync(callers, cancellationToken);
         var maxDepth = _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection
             .MaxIndirectInvocationDepth;
-        var pathsByEntrypoint = FindCallerPaths(sourceMemberId, invocationEdges, maxDepth);
+        var pathsByEntrypoint = FindCallerPaths(sourceMemberId, callersByInvokedMemberId, maxDepth);
         if (pathsByEntrypoint.Count == 0) return null;
 
         var entrypointIds = pathsByEntrypoint.Keys.ToList();
@@ -1367,6 +1392,7 @@ public class MethodSelectionService : IMethodSelectionService
                       && testMember.Kind == "method"
                       && testObject.IsTestObject
                       && testProject.SolutionId == sourceProject.SolutionId
+                orderby entrypointMember.Id, testInvocation.Id, helperInvocation.Id
                 select new
                 {
                     TestMember = testMember,
@@ -2022,27 +2048,33 @@ public class {testClassName}
         public int? SourceTestMappingId { get; init; }
     }
 
-    private Task<List<InvocationEdge>> LoadBaselineInvocationEdgesAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Loads who calls whom in the baseline, the first time a method needs it. The other methods of the same
+    /// selection use it again, since nothing saves calls in between.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<int, List<int>>> LoadCallersAsync(
+        BaselineCallers callers,
+        CancellationToken cancellationToken)
     {
-        return (
+        if (callers.ByInvokedMemberId is { } loaded) return loaded;
+
+        var calls = await (
                 from invocation in _dbContext.Invocations.AsNoTracking()
                 join caller in _dbContext.Members.AsNoTracking() on invocation.MemberId equals caller.Id
                 where invocation.InvokedMemberId.HasValue && caller.OriginKind == MemberOrigin.Baseline
-                select new InvocationEdge(invocation.MemberId, invocation.InvokedMemberId!.Value))
+                select new { Caller = invocation.MemberId, Invoked = invocation.InvokedMemberId!.Value })
             .ToListAsync(cancellationToken);
+        return callers.ByInvokedMemberId = calls
+            .Where(x => x.Caller != x.Invoked)
+            .GroupBy(x => x.Invoked)
+            .ToDictionary(x => x.Key, x => x.Select(call => call.Caller).Distinct().OrderBy(id => id).ToList());
     }
 
     private static IReadOnlyDictionary<int, IReadOnlyList<int>> FindCallerPaths(
         int targetMemberId,
-        IReadOnlyCollection<InvocationEdge> edges,
+        IReadOnlyDictionary<int, List<int>> callersByInvokedMemberId,
         int maxDepth)
     {
-        var callersByInvokedMemberId = edges
-            .Where(x => x.CallerMemberId != x.InvokedMemberId)
-            .GroupBy(x => x.InvokedMemberId)
-            .ToDictionary(
-                x => x.Key,
-                x => x.Select(edge => edge.CallerMemberId).Distinct().OrderBy(id => id).ToList());
         var pathsByEntrypoint = new Dictionary<int, IReadOnlyList<int>>();
         var queue = new Queue<IReadOnlyList<int>>();
         queue.Enqueue([targetMemberId]);
@@ -2474,7 +2506,13 @@ public class {testClassName}
         };
     }
 
-    private sealed record InvocationEdge(int CallerMemberId, int InvokedMemberId);
+    /// <summary>
+    /// The callers of each member in the baseline. It lasts for one selection and no longer: an attempt adds calls.
+    /// </summary>
+    private sealed class BaselineCallers
+    {
+        public IReadOnlyDictionary<int, List<int>>? ByInvokedMemberId { get; set; }
+    }
 
     private sealed record RoslynReferenceCandidate(string FilePath, string MemberName);
 

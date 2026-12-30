@@ -23,5 +23,7 @@ public class FileEntityConfiguration : IEntityTypeConfiguration<FileEntity>
             .IsRequired();
         builder.Property(x => x.FilePath).HasColumnName("file_path").IsRequired();
         builder.Property(x => x.ContentHash).HasColumnName("content_hash");
+
+        builder.HasIndex(x => x.CSharpProjectId);
     }
 }

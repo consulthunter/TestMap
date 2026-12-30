@@ -54,5 +54,7 @@ public class ObjectEntityConfiguration : IEntityTypeConfiguration<ObjectEntity>
                 .IsRequired();
         });
         builder.Property(x => x.ContentHash).HasColumnName("content_hash");
+
+        builder.HasIndex(x => x.FileId);
     }
 }

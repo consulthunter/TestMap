@@ -84,7 +84,6 @@ public class ToolAttemptEntityConfiguration : IEntityTypeConfiguration<ToolAttem
             .HasForeignKey(x => x.CandidateMethodId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasIndex(x => x.ExperimentRunId);
         builder.HasIndex(x => x.CandidateMethodId);
         builder.HasIndex(x => new { x.ExperimentRunId, x.ToolId });
     }

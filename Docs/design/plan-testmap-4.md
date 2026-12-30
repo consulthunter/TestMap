@@ -305,10 +305,11 @@ Before #100. The tables are mostly the right ones, and little ties them together
 rows, and another 53 columns hold an id that nothing checks.** Of the 34 tables, 4 stay, 23 change, 4 become two, and
 3 go. With four new ones that makes 33.
 
-- **Saving calls** ([#113](https://github.com/consulthunter/testmap/issues/113)). Each call is searched for in the
-  whole table before it is saved. In a made-up database with 27,468 calls, SQLite alone needs 132 seconds for
-  them and the relations between methods, and 71 seconds again after each attempt. With indexes it is 8 and 0.3
-  seconds, and with one search for all of them less than one.
+- **Saving calls** ([#113](https://github.com/consulthunter/testmap/issues/113)), built. Each call was searched for in
+  the whole table before it was saved. Now the calls that are known are read once for each project, the new ones are
+  compared with them in memory, and all are saved together. Choosing methods reads all calls once, not three times
+  for each method. Searches by member, by called member and by report have an index. Where two example tests are
+  equally good, the one whose call was saved first is still taken.
 - **What nothing reads** ([#114](https://github.com/consulthunter/testmap/issues/114)): one table and at least 38
   columns. Two of them hold Stryker's whole report and are more than half of a made-up study's database. The report
   becomes a file.

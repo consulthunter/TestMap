@@ -31,5 +31,8 @@ public class InvocationEntityConfiguration : IEntityTypeConfiguration<Invocation
                 v => JsonSerializer.Deserialize<Location>(v, (JsonSerializerOptions?)null) ?? new Location(0, 0, 0, 0))
             .IsRequired();
         builder.Property(x => x.ContentHash).HasColumnName("content_hash");
+
+        builder.HasIndex(x => x.MemberId);
+        builder.HasIndex(x => new { x.InvokedMemberId, x.MemberId });
     }
 }

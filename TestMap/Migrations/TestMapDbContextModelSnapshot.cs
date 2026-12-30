@@ -296,8 +296,6 @@ namespace TestMap.Migrations
 
                     b.HasIndex("CandidateMethodId");
 
-                    b.HasIndex("ExperimentRunId");
-
                     b.HasIndex("MatrixWorkItemId");
 
                     b.HasIndex("ExperimentRunId", "ToolId");
@@ -473,6 +471,8 @@ namespace TestMap.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CSharpProjectId");
+
                     b.ToTable("files", (string)null);
                 });
 
@@ -538,6 +538,10 @@ namespace TestMap.Migrations
                         .HasColumnName("target_symbol");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MemberId");
+
+                    b.HasIndex("InvokedMemberId", "MemberId");
 
                     b.ToTable("invocations", (string)null);
                 });
@@ -637,6 +641,8 @@ namespace TestMap.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Name");
+
                     b.HasIndex("ObjectEntityId", "Signature", "OriginKind", "OriginAttemptId");
 
                     b.ToTable("members", (string)null);
@@ -729,6 +735,8 @@ namespace TestMap.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("FileId");
+
                     b.ToTable("objects", (string)null);
                 });
 
@@ -782,6 +790,8 @@ namespace TestMap.Migrations
                         .HasColumnName("source_text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MemberId", "CoverageReportId");
 
                     b.HasIndex("CoverageReportId", "MemberId", "LineNumber", "GapKind")
                         .IsUnique();
@@ -1074,6 +1084,10 @@ namespace TestMap.Migrations
                         .HasColumnName("source_ordinal");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CoverageReportId");
+
+                    b.HasIndex("MemberId", "CoverageReportId");
 
                     b.HasIndex("ObjectCoverageId", "SourceOrdinal")
                         .IsUnique()
@@ -1535,11 +1549,7 @@ namespace TestMap.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProjectId");
-
                     b.HasIndex("SourceTestMappingId");
-
-                    b.HasIndex("ProjectId", "SelectionStrategy");
 
                     b.HasIndex("ProjectId", "SelectionStrategy", "ContextEvidenceKind");
 
@@ -2428,8 +2438,6 @@ namespace TestMap.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProjectId");
-
                     b.HasIndex("SourceMemberId");
 
                     b.HasIndex("TestMemberId");
@@ -2481,8 +2489,6 @@ namespace TestMap.Migrations
                         .HasColumnName("to_member_id");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("SourceTestMappingId");
 
                     b.HasIndex("FromMemberId", "ToMemberId");
 
@@ -2571,6 +2577,8 @@ namespace TestMap.Migrations
                         .HasColumnName("stryker_mutant_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MemberId", "MutationTestingReportId");
 
                     b.HasIndex("MutationTestingReportId", "StrykerMutantId", "FilePath", "MutatorName", "ContentHash")
                         .IsUnique();
@@ -3026,6 +3034,8 @@ namespace TestMap.Migrations
 
                     b.HasIndex("TestRunId");
 
+                    b.HasIndex("MethodId", "TestRunId");
+
                     b.ToTable("test_results", (string)null);
                 });
 
@@ -3165,8 +3175,6 @@ namespace TestMap.Migrations
                     b.HasIndex("MemberId");
 
                     b.HasIndex("ObjectId");
-
-                    b.HasIndex("ProjectId");
 
                     b.HasIndex("SmellId");
 

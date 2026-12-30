@@ -491,6 +491,7 @@ public class AnalyzeProjectService : IAnalyzeProjectService
 
     private async Task PersistRelationshipsAsync(AnalysisState state)
     {
+        var relationships = new List<MemberRelationshipModel>();
         foreach (var relationship in state.MemberRelationships)
         {
             if (!state.MemberIds.TryGetValue(relationship.SourceKey, out var sourceId) ||
@@ -498,50 +499,40 @@ public class AnalyzeProjectService : IAnalyzeProjectService
                 sourceId == targetId)
                 continue;
 
-            await _memberRelationshipRepository.InsertOrUpdateAsync(
-                new MemberRelationshipModel(sourceId, targetId, relationship.RelationshipType));
+            relationships.Add(new MemberRelationshipModel(sourceId, targetId, relationship.RelationshipType));
         }
 
+        await _memberRelationshipRepository.SaveAllAsync(relationships);
+
+        var invocations = new List<InvocationModel>();
         foreach (var invocation in state.Invocations)
         {
             if (!state.MemberIds.TryGetValue(invocation.SourceKey, out var memberId)) continue;
 
             int? invokedMemberId = null;
+            var resolutionStatus = invocation.ResolutionStatus;
             if (invocation.TargetKey != null)
             {
-                if (!state.MemberIds.TryGetValue(invocation.TargetKey, out var resolvedInvokedMemberId))
-                {
-                    await _invocationRepository.InsertOrUpdateAsync(
-                        new InvocationModel(
-                            invocation.Location,
-                            memberId: memberId,
-                            invokedMemberId: null,
-                            isAssertion: invocation.IsAssertion,
-                            fullString: invocation.FullString,
-                            resolutionStatus: "UnresolvedTarget",
-                            targetSymbol: invocation.TargetSymbol,
-                            syntaxKind: invocation.SyntaxKind,
-                            callerMemberSymbol: invocation.CallerMemberSymbol,
-                            callerFilePath: invocation.CallerFilePath));
-                    continue;
-                }
-
-                invokedMemberId = resolvedInvokedMemberId;
+                if (state.MemberIds.TryGetValue(invocation.TargetKey, out var resolvedMemberId))
+                    invokedMemberId = resolvedMemberId;
+                else
+                    resolutionStatus = "UnresolvedTarget";
             }
 
-            await _invocationRepository.InsertOrUpdateAsync(
-                new InvocationModel(
-                    invocation.Location,
-                    memberId: memberId,
-                    invokedMemberId: invokedMemberId,
-                    isAssertion: invocation.IsAssertion,
-                    fullString: invocation.FullString,
-                    resolutionStatus: invocation.ResolutionStatus,
-                    targetSymbol: invocation.TargetSymbol,
-                    syntaxKind: invocation.SyntaxKind,
-                    callerMemberSymbol: invocation.CallerMemberSymbol,
-                    callerFilePath: invocation.CallerFilePath));
+            invocations.Add(new InvocationModel(
+                invocation.Location,
+                memberId: memberId,
+                invokedMemberId: invokedMemberId,
+                isAssertion: invocation.IsAssertion,
+                fullString: invocation.FullString,
+                resolutionStatus: resolutionStatus,
+                targetSymbol: invocation.TargetSymbol,
+                syntaxKind: invocation.SyntaxKind,
+                callerMemberSymbol: invocation.CallerMemberSymbol,
+                callerFilePath: invocation.CallerFilePath));
         }
+
+        await _invocationRepository.SaveAllAsync(invocations);
     }
 
     private bool IsAssertionInvocation(SyntaxNode node, bool isTestMember, ISymbol symbol)

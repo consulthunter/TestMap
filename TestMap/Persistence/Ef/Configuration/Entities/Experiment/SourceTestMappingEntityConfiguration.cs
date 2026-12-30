@@ -25,7 +25,6 @@ public class SourceTestMappingEntityConfiguration : IEntityTypeConfiguration<Sou
         builder.Property(x => x.ResolverVersion).HasColumnName("resolver_version").IsRequired();
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
 
-        builder.HasIndex(x => x.ProjectId);
         builder.HasIndex(x => x.SourceMemberId);
         builder.HasIndex(x => x.TestMemberId);
         builder.HasIndex(x => new { x.ProjectId, x.SourceMemberId, x.TestMemberId, x.EvidenceKind })

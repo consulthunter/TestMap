@@ -115,6 +115,7 @@ public class CodeMetricsService : ICodeMetricsService
 
         var files = await _dbContext.Files
             .Where(file => projectIds.Contains(file.CSharpProjectId))
+            .OrderBy(file => file.Id)
             .ToListAsync(cancellationToken);
         var fileIds = files.Select(file => file.Id).ToList();
 

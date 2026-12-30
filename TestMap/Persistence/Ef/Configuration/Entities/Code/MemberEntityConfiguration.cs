@@ -60,5 +60,6 @@ public class MemberEntityConfiguration : IEntityTypeConfiguration<MemberEntity>
         builder.Property(x => x.OriginKind).HasColumnName("origin_kind").HasDefaultValue(MemberOrigin.Baseline).IsRequired();
         builder.Property(x => x.OriginAttemptId).HasColumnName("origin_attempt_id");
         builder.HasIndex(x => new { x.ObjectEntityId, x.Signature, x.OriginKind, x.OriginAttemptId });
+        builder.HasIndex(x => x.Name);
     }
 }
