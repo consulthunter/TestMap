@@ -232,6 +232,7 @@ namespace TestMap.Migrations
                     project_root = table.Column<string>(type: "TEXT", nullable: false),
                     mutation_score = table.Column<double>(type: "REAL", nullable: false),
                     report_path = table.Column<string>(type: "TEXT", nullable: true),
+                    ran_all_tests = table.Column<bool>(type: "INTEGER", nullable: false),
                     created_at = table.Column<DateTime>(type: "TEXT", nullable: true)
                 },
                 constraints: table =>

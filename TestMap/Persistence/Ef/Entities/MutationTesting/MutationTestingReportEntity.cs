@@ -15,6 +15,7 @@ public class MutationTestingReportEntity
     public string ProjectRoot { get; set; } = string.Empty;
     public double MutationScore { get; set; }
     public string? ReportPath { get; set; }
+    public bool RanAllTests { get; set; }
     public DateTime? CreatedAt { get; set; }
 
     public virtual TestMap.Persistence.Ef.Entities.Testing.TestRunEntity? TestRun { get; set; }

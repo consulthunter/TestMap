@@ -170,6 +170,7 @@
           "/app/project/tests/A.Tests/A.Tests.csproj",
           "--test-project",
           "/app/project/tests/B.Tests/B.Tests.csproj",
+          "--disable-bail",
           "--concurrency",
           "4",
           "-r",

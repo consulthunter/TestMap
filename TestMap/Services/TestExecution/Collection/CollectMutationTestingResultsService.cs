@@ -40,6 +40,8 @@ public class CollectMutationTestingResultsService(ProjectContext context)
 
                 if (result != null)
                 {
+                    // Every run of the plan has --disable-bail.
+                    result.RanAllTests = true;
                     result.SavedReportPath = await SaveReportAsync(reportPath, runId, reportDir);
                     reports.Add(result);
                     rawReports.Add(json);

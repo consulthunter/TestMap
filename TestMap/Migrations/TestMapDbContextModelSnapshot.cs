@@ -2030,6 +2030,10 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("project_root");
 
+                    b.Property<bool>("RanAllTests")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("ran_all_tests");
+
                     b.Property<string>("ReportPath")
                         .HasColumnType("TEXT")
                         .HasColumnName("report_path");

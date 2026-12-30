@@ -127,6 +127,17 @@ tests notice and the tests before didn't.
 - **Both lanes** mean the same by it. Only an agent can change production code.
 - **Which test did it** is in the table `mutant_tests`, for every attempt.
 
+**Which tests kill a mutant** is answered for all of them: Stryker goes on after the first test that fails.
+
+- **A missing killing test** means that the test didn't reach the mutant, or that Stryker saw it reach the mutant and named
+  no failure. That is nearly always a test that passed with the mutant. For a mutant that timed out it means nothing,
+  because Stryker lists no test for it.
+- **About two in a hundred are missing** by accident. That many of the killing tests of one run weren't named in another run
+  of the same code (`yellowfeather/dbfdatareader`, Stryker 5.2.0). Stryker had seen nearly all of them reach the mutant, and
+  why they weren't named isn't known. Testing several mutants in one run doesn't seem to be the reason. So don't call a test
+  redundant because of a single mutant.
+- **A line without a mutant** says nothing about its tests: `mutant_tests` can't tell which of them reached it.
+
 ## Flaky tests
 
 Which of a repository's own tests passed in one of the three check runs of its image and failed in another. The rule is
@@ -304,6 +315,7 @@ Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and 
 | one `strength-` version | another | no |
 | one version of a group in `rules_version` | another | no, for what that group decides |
 | `tests-2` | `tests-1` | yes, for which methods are tests. No for `found-tests`: inner test classes with one name in different outer classes counted as one |
+| any version 4 database without `mutation_testing_reports.ran_all_tests` | one with it | not opened. Stryker stopped at the first failing test, so `mutant_tests` had less than half of the tests that kill a mutant, and other ones in each run |
 | any version 4 database with `candidate_cohorts` | one without it | not opened. A later experiment replaced the reasons of an earlier one. The result files have `candidate_list` and `candidate_list_sha256` instead of the ids of a cohort |
 | any version 4 database with `attempts` | one without it | not opened. The result files have the same values, but `generation_attempt_id` and `tool_attempt_id` count together now. `mapping_id` in `tool_generated_test_links.csv` is the link to the method that the attempt was about, and empty without one. Before, it could be a link to another method |
 | any version 4 database with `mutant_results` | one without it | not opened. `mutants_newly_killed` compared Stryker's numbers and `lines_closed` the lines of the file. Both are the same as before for an attempt that changed only tests. After a change of production code they could count other mutants and lines |
@@ -316,4 +328,5 @@ Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and 
 | `tests-1` | results without a `tests-` version | no, for which methods are tests, their framework, and which methods can be chosen. Before it, tests were found by a list of names in the configuration |
 | `collect-tests` from `environment-3` on | `collect-tests` before it | no, for tests, coverage and mutation. They run on another .NET version, without a network and in another image. The `image` answer in `environment_records` says which |
 | `experiment` from `environment-4` on | `experiment` before it | no, for the same reason. A resumed experiment stops instead of mixing them |
+| any run from `environment-7` on | runs before it | yes, for the mutation score. No, for which tests kill a mutant. An experiment that was started before stops instead of mixing them |
 | any run from `environment-6` on | runs before it | no, for a repository with several solutions, with test projects whose coverage tools differ, or whose tests ran twice. The answers `what-to-test`, `coverage-tool` and `what-to-mutate` in `environment_records` say what was chosen |

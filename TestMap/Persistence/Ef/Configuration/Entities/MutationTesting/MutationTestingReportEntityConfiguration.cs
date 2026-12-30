@@ -28,6 +28,7 @@ public class MutationTestingReportEntityConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.ProjectRoot).HasColumnName("project_root").IsRequired();
         builder.Property(x => x.MutationScore).HasColumnName("mutation_score").IsRequired();
         builder.Property(x => x.ReportPath).HasColumnName("report_path");
+        builder.Property(x => x.RanAllTests).HasColumnName("ran_all_tests").IsRequired();
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
 
         builder.HasOne(x => x.TestRun)
