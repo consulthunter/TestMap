@@ -21,8 +21,7 @@ public class InvocationRepository
     /// <remarks>
     /// A call is the same one when the calling member, the called member and its position are the same. Chained calls
     /// start at the same place, so the position has the end too. A call that is already there keeps its row and how
-    /// sure it was, and gets the new text,
-    /// also when it comes twice in <paramref name="models"/>.
+    /// sure it was, and gets the new text, also when it comes twice in <paramref name="models"/>.
     /// </remarks>
     public async Task SaveAllAsync(IReadOnlyCollection<InvocationModel> models)
     {

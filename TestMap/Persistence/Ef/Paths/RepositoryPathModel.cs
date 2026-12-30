@@ -1,6 +1,8 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using TestMap.Models.Code;
 using TestMap.Persistence.Ef.Entities.AgentTools;
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Coverage;
@@ -38,6 +40,22 @@ public static class RepositoryPathModel
         var converter = new ValueConverter<string, string>(x => paths.ToSaved(x), x => paths.ToFull(x));
         foreach (var (entity, property) in Columns)
             modelBuilder.Entity(entity).Property(property).HasConversion(converter);
+        modelBuilder.Entity<CSharpProjectEntity>().Property(x => x.BuildMetadata)
+            .HasConversion(x => Write(x, paths), x => Read(x, paths));
+    }
+
+    private static string Write(ProjectBuildMetadataModel metadata, RepositoryPaths paths)
+    {
+        var json = JsonSerializer.SerializeToNode(metadata)!;
+        json[nameof(metadata.GlobalJsonPath)] = paths.ToSaved(metadata.GlobalJsonPath);
+        return json.ToJsonString();
+    }
+
+    private static ProjectBuildMetadataModel Read(string json, RepositoryPaths paths)
+    {
+        var metadata = JsonSerializer.Deserialize<ProjectBuildMetadataModel>(json) ?? new ProjectBuildMetadataModel();
+        metadata.GlobalJsonPath = paths.ToFull(metadata.GlobalJsonPath);
+        return metadata;
     }
 }
 

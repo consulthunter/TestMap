@@ -66,7 +66,6 @@ public partial class ProjectBuildAnalysisService : IProjectBuildAnalysisService
             CoverageCollector = coverageCollector,
             Notes = BuildNotes(
                 sdkVersion,
-                nearestGlobalJson,
                 buildTargets,
                 coverageCollector,
                 windows.Requirement,
@@ -170,7 +169,6 @@ public partial class ProjectBuildAnalysisService : IProjectBuildAnalysisService
 
     private static string BuildNotes(
         string sdkVersion,
-        string? globalJsonPath,
         List<string> buildTargets,
         CoverageCollectorType coverageCollector,
         WindowsRequirementType windowsRequirement,
@@ -179,8 +177,6 @@ public partial class ProjectBuildAnalysisService : IProjectBuildAnalysisService
         var parts = new List<string>();
 
         if (!string.IsNullOrWhiteSpace(sdkVersion)) parts.Add($"SDK {sdkVersion}");
-
-        if (!string.IsNullOrWhiteSpace(globalJsonPath)) parts.Add($"global.json: {globalJsonPath}");
 
         if (buildTargets.Count > 0) parts.Add($"targets: {string.Join(", ", buildTargets)}");
 

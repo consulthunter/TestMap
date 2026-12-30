@@ -50,12 +50,21 @@ public sealed class RepositoryPathsTests
             await db.Database.EnsureCreatedAsync();
             db.CSharpSolutions.Add(new CSharpSolutionEntity { FilePath = file });
             await db.SaveChangesAsync();
+            db.CSharpProjects.Add(new CSharpProjectEntity
+            {
+                SolutionId = 1, FilePath = Path.Combine(Root, "A.csproj"),
+                BuildMetadata = { GlobalJsonPath = Path.Combine(Root, "global.json") }
+            });
+            await db.SaveChangesAsync();
             Assert.Equal(1, await db.CSharpSolutions.CountAsync(x => x.FilePath == file));
         }
 
         await using var plain = Open(null);
         Assert.Equal("a.sln", (await plain.CSharpSolutions.SingleAsync()).FilePath);
+        Assert.Equal("global.json", (await plain.CSharpProjects.SingleAsync()).BuildMetadata.GlobalJsonPath);
         await using var moved = Open(Root + "-moved");
+        Assert.Equal(Path.Combine(Root + "-moved", "global.json"),
+            (await moved.CSharpProjects.SingleAsync()).BuildMetadata.GlobalJsonPath);
         Assert.Equal(Path.Combine(Root + "-moved", "a.sln"), (await moved.CSharpSolutions.SingleAsync()).FilePath);
 
         TestMapDbContext Open(string? root) => new(
