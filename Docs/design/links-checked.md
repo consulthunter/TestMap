@@ -1,6 +1,6 @@
 # Links from tests to methods, checked
 
-Status: reference · last checked 2026-12-30 at 9db2363 · left: Stryker's reports of real runs, and reports of attempts ([#118](https://github.com/consulthunter/testmap/issues/118))
+Status: reference · last checked 2026-12-30 at 79a3ad7 · left: reports of attempts ([#118](https://github.com/consulthunter/testmap/issues/118))
 
 How well [the links](../components/measurements.md#links-from-tests-to-methods) of `roslyn-source-test-trace-v2` hold up, for
 [#108](https://github.com/consulthunter/testmap/issues/108). **Claude judged them by reading the code, not a person.** Every link
@@ -44,6 +44,25 @@ that the test has nothing to do with. 882 are new. Of 292 chosen methods, 152 ha
 one. Of the 17, 15 had a test of another type as their example. The other two were called without being named, by a
 `using` and by taking an object apart, and TestMap doesn't follow that. A second analysis of the same code adds no calls and
 no links in any of the three.
+
+## Compared with a real Stryker report
+
+Full mutation testing of [yellowfeather/dbfdatareader](https://github.com/yellowfeather/dbfdatareader) at `4f6ac3e` with real
+Docker, on 2026-12-30:
+
+| Kind | Agrees | Doesn't agree | Report doesn't say |
+|---|---|---|---|
+| Direct | 376 | 11 | 26 |
+| Helper | 680 | 49 | 2 |
+| Possible | 2 | 2 | 0 |
+
+The 62 that don't agree:
+
+- **28** come from a static field of the test class. It is filled once, so Stryker credits one test. The link is right.
+- **21** go through a helper that adds parameters in a loop and is called without any.
+- **10** are other calls that the test never reaches.
+- **2** are possible links to a class that the test didn't use.
+- **1** ran the method, but reached only mutants that Stryker ignored, and those don't count.
 
 ## Questions for a change of what is measured
 
