@@ -74,7 +74,7 @@ repeat those paths. Coverage and mutants keep the file that the report names, be
 | `code_metrics` | the code metrics of a type or of a method. Only one of `object_id` and `member_id` is set | results, `Analysis/` |
 | `source_test_mappings` | a test and a method that it reaches, how the link was found, and whether Stryker's report agrees ([links](../components/measurements.md#links-from-tests-to-methods)) | choosing methods, prompts, `Analysis/` |
 | `source_test_mapping_trace_steps` | a step on the way from that test to the method | `Analysis/` |
-| `test_smells` | a smell in a test | prompts, results, `Analysis/` |
+| `test_smells` | a smell of a test, or of a whole class: then only `object_id` is set | prompts, results, `Analysis/` |
 | `test_assertion_strengths` | a test's assertions, counted ([assertions](../ASSERTIONS.md)) | results |
 
 ## Runs and measurements
