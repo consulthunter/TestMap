@@ -13,6 +13,7 @@ using TestMap.Persistence.Ef.Entities;
 using TestMap.Persistence.Ef.Repositories.Code;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Services.StaticAnalysis;
+using TestMap.UnitTests.Persistence;
 
 namespace TestMap.UnitTests.StaticAnalysis;
 
@@ -126,6 +127,80 @@ public sealed class AnalyzeProjectServiceInvocationTests
             new Dictionary<string, int>(StringComparer.Ordinal));
 
         Assert.Equal(expectedAssertions, await db.Invocations.CountAsync(x => x.IsAssertion));
+    }
+
+    /// <summary>
+    /// Analyzing the same code again adds and changes no call or relationship, and reads the known ones with one
+    /// query for each project, however many calls there are.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(1)]
+    [InlineData(40)]
+    public async Task AnalyzeProjectAsync_SameCodeAgain_AddsNothingAndSearchesOnce(int calls)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDbAsync(connection);
+        await SeedProjectEntityAsync(db);
+        var lines = Enumerable.Range(1, calls).ToList();
+        var (solution, sourceProjPath, testProjPath) = CreateTwoProjectSolution(
+            productionCode: $$"""
+                namespace Source;
+                public class TargetService
+                {
+                    public int Compute(int value) => value;
+                    public void All() { {{string.Concat(lines.Select(x => $"Compute({x});\n"))}} }
+                }
+                """,
+            testCode: $$"""
+                namespace Source.Tests;
+                public class TargetServiceTests
+                {
+                    [Fact]
+                    public void Computes()
+                    {
+                        var sut = new Source.TargetService();
+                        {{string.Concat(lines.Select(x => $"sut.Compute({x});\n"))}}
+                    }
+                }
+                """);
+        await AnalyzeAsync(db);
+        var before = await ReadAsync(db);
+        Assert.Equal(2 * calls + 1, before.Calls.Count); // And the constructor, whose target has no row.
+        Assert.NotEmpty(before.Relationships);
+        var recorder = new CommandRecorder();
+        await using var again = new TestMapDbContext(
+            new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(connection).AddInterceptors(recorder).Options);
+
+        await AnalyzeAsync(again);
+
+        const int projects = 2;
+        Assert.Equal(projects, recorder.CountReads("invocations"));
+        Assert.Equal(1, recorder.CountReads("member_relationships")); // The tests have none in their own project.
+        Assert.Equal(0, recorder.CountWrites("invocations"));
+        Assert.Equal(0, recorder.CountWrites("member_relationships"));
+        var after = await ReadAsync(again);
+        Assert.Equal(before.Calls, after.Calls);
+        Assert.Equal(before.Relationships, after.Relationships);
+
+        async Task AnalyzeAsync(TestMapDbContext context)
+        {
+            var service = CreateService(
+                context, new InMemoryStaticAnalysisWorkspace(solution), CreateProjectContext(sourceProjPath, testProjPath));
+            var memberIds = new Dictionary<string, int>(StringComparer.Ordinal);
+            await service.AnalyzeProjectAsync(MakeProjectModel(sourceProjPath, projectReferences: []), memberIds);
+            await service.AnalyzeProjectAsync(MakeProjectModel(testProjPath, projectReferences: [sourceProjPath]), memberIds);
+        }
+
+        static async Task<(List<string> Calls, List<string> Relationships)> ReadAsync(TestMapDbContext context)
+        {
+            return (
+                (await context.Invocations.AsNoTracking().OrderBy(x => x.Id).ToListAsync())
+                    .Select(x => $"{x.Id}|{x.MemberId}|{x.InvokedMemberId}|{x.FullString}|{x.Location}|{x.ContentHash}").ToList(),
+                (await context.MemberRelationships.AsNoTracking().OrderBy(x => x.Id).ToListAsync())
+                    .Select(x => $"{x.Id}|{x.SourceId}|{x.TargetId}|{x.RelationshipType}").ToList());
+        }
     }
 
     // ─── Test 2: BCL call is not recorded ────────────────────────────────────
