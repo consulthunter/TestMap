@@ -267,7 +267,7 @@ public sealed class SourceTestMappingPersistenceTests
         db.Objects.Add(new ObjectEntity
         {
             Id = 1, FileId = 1, Namespace = "Tests", Name = "Tests", Kind = "class", IsTestObject = true,
-            FullString = "public class Tests {}", ContentHash = "o"
+            FullString = "public class Tests {}"
         });
         foreach (var (id, originKind, originAttemptId) in members)
             db.Members.Add(new MemberEntity

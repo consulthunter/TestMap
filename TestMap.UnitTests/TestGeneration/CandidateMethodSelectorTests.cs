@@ -316,8 +316,7 @@ public sealed class CandidateMethodSelectorTests
         {
             Id = objectId, FileId = fileId,
             Namespace = "Ns", Name = "Cls", Kind = "class",
-            IsTestObject = isTestObject, FullString = "public class Cls {}",
-            ContentHash = $"object-{objectId}"
+            IsTestObject = isTestObject, FullString = "public class Cls {}"
         });
 
         db.Members.Add(new MemberEntity

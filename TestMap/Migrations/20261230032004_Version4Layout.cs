@@ -254,7 +254,7 @@ namespace TestMap.Migrations
                     end_line_number = table.Column<int>(type: "INTEGER", nullable: false),
                     body_start_position = table.Column<int>(type: "INTEGER", nullable: false),
                     body_end_position = table.Column<int>(type: "INTEGER", nullable: false),
-                    content_hash = table.Column<string>(type: "TEXT", nullable: false)
+                    signature = table.Column<string>(type: "TEXT", nullable: false, defaultValue: "")
                 },
                 constraints: table =>
                 {
@@ -1282,9 +1282,9 @@ namespace TestMap.Migrations
                 filter: "source_ordinal >= 0");
 
             migrationBuilder.CreateIndex(
-                name: "IX_objects_file_id",
+                name: "IX_objects_file_id_signature",
                 table: "objects",
-                column: "file_id");
+                columns: new[] { "file_id", "signature" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_projects_repository_identity_resolved_commit",

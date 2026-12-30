@@ -7,6 +7,7 @@ using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Repositories.Experiment;
+using TestMap.Services.StaticAnalysis;
 
 namespace TestMap.Services.Experiment.Execution;
 
@@ -247,6 +248,7 @@ public sealed class CandidateCohortService
                     sourceFile.FilePath,
                     sourceObject.Namespace,
                     TypeName = sourceObject.Name,
+                    TypeSignature = sourceObject.Signature,
                     member.ContentHash
                 })
             .ToListAsync(cancellationToken);
@@ -256,7 +258,7 @@ public sealed class CandidateCohortService
                 x.MemberId,
                 x.MethodName,
                 x.FilePath,
-                BuildContainingType(x.Namespace, x.TypeName),
+                TypeId.FullName(x.TypeSignature, x.Namespace, x.TypeName),
                 x.ContentHash))
             .ToDictionary(x => x.MemberId);
     }
@@ -279,6 +281,7 @@ public sealed class CandidateCohortService
                     sourceFile.FilePath,
                     sourceObject.Namespace,
                     TypeName = sourceObject.Name,
+                    TypeSignature = sourceObject.Signature,
                     member.ContentHash
                 })
             .ToListAsync(cancellationToken);
@@ -287,7 +290,7 @@ public sealed class CandidateCohortService
                 x.MemberId,
                 x.MethodName,
                 x.FilePath,
-                BuildContainingType(x.Namespace, x.TypeName),
+                TypeId.FullName(x.TypeSignature, x.Namespace, x.TypeName),
                 x.ContentHash))
             .ToList();
     }
@@ -336,13 +339,6 @@ public sealed class CandidateCohortService
     private static string NormalizePath(string path)
     {
         return (path ?? string.Empty).Replace('\\', '/').Trim();
-    }
-
-    private static string BuildContainingType(string sourceNamespace, string typeName)
-    {
-        return string.IsNullOrWhiteSpace(sourceNamespace)
-            ? typeName
-            : $"{sourceNamespace}.{typeName}";
     }
 
     private sealed record SourceIdentity(

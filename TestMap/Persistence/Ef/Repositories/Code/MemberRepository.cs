@@ -72,15 +72,6 @@ public class MemberRepository
             x.Signature == model.Signature &&
             x.OriginKind == MemberOrigin.Baseline);
 
-        // Adopt pre-migration rows on their first analysis pass. Their signature was not stored,
-        // but an unchanged content hash identifies the exact legacy version safely.
-        if (baseline == null)
-        {
-            baseline = await _context.Members.FirstOrDefaultAsync(x =>
-                x.ContentHash == model.ContentHash &&
-                x.OriginKind == MemberOrigin.Baseline);
-        }
-
         // Attempt-time analysis must not rewrite baseline evidence. Unchanged members reuse the
         // baseline row; changed/new members are versioned within their originating attempt.
         if (model.OriginKind != MemberOrigin.Baseline && baseline?.ContentHash == model.ContentHash)

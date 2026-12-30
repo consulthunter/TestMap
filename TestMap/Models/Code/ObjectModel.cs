@@ -11,7 +11,8 @@ public class ObjectModel(
     string kind = "",
     string fullString = "",
     bool isTestObject = false,
-    string testFramework = "")
+    string testFramework = "",
+    string signature = "")
 {
     public int Id { get; set; } = id;
     public int FileId { get; set; } = fileId;
@@ -24,5 +25,7 @@ public class ObjectModel(
     public bool IsTestObject { get; set; } = isTestObject;
     public string TestFramework { get; set; } = testFramework;
     public Location Location { get; set; } = location;
-    public string ContentHash => Utilities.Utilities.ComputeObjectIdentityHash(FileId, Namespace, Name, Kind);
+
+    /// <summary>The compiler's id. It has the outer types and the number of type parameters: <c>T:Shop.Order.Line`1</c>.</summary>
+    public string Signature { get; set; } = signature;
 }

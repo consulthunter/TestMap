@@ -269,8 +269,7 @@ public sealed class RoslynSourceTestTraceServiceTests
                 Namespace = "Source",
                 Name = "Svc",
                 Kind = "class",
-                FullString = "public class Svc {}",
-                ContentHash = "source-object"
+                FullString = "public class Svc {}"
             },
             new ObjectEntity
             {
@@ -280,8 +279,7 @@ public sealed class RoslynSourceTestTraceServiceTests
                 Name = "SvcTests",
                 Kind = "class",
                 IsTestObject = true,
-                FullString = "public class SvcTests {}",
-                ContentHash = "test-object"
+                FullString = "public class SvcTests {}"
             });
         db.Members.AddRange(
             new MemberEntity
@@ -677,12 +675,12 @@ public sealed class RoslynSourceTestTraceServiceTests
             new ObjectEntity
             {
                 Id = 1, FileId = 1, Namespace = "Source", Name = "Widget", Kind = "class",
-                FullString = "public class Widget {}", ContentHash = "source-object"
+                FullString = "public class Widget {}"
             },
             new ObjectEntity
             {
                 Id = 2, FileId = 2, Namespace = "Source.Tests", Name = "WidgetTests", Kind = "class",
-                IsTestObject = true, FullString = "public class WidgetTests {}", ContentHash = "test-object"
+                IsTestObject = true, FullString = "public class WidgetTests {}"
             });
         db.Members.AddRange(
             new MemberEntity
@@ -831,12 +829,12 @@ public sealed class RoslynSourceTestTraceServiceTests
             new ObjectEntity
             {
                 Id = 1, FileId = 1, Namespace = "Source", Name = "Svc", Kind = "class",
-                FullString = "public class Svc {}", ContentHash = "source-object"
+                FullString = "public class Svc {}"
             },
             new ObjectEntity
             {
                 Id = 2, FileId = 2, Namespace = "Source.Tests", Name = "SvcTests", Kind = "class",
-                IsTestObject = true, FullString = "public class SvcTests {}", ContentHash = "test-object"
+                IsTestObject = true, FullString = "public class SvcTests {}"
             });
         db.Members.AddRange(sourceMembers);
         db.Members.AddRange(testMembers);

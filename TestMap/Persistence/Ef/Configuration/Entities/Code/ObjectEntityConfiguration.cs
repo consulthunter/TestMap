@@ -52,8 +52,8 @@ public class ObjectEntityConfiguration : IEntityTypeConfiguration<ObjectEntity>
                 .HasColumnName("body_end_position")
                 .IsRequired();
         });
-        builder.Property(x => x.ContentHash).HasColumnName("content_hash");
+        builder.Property(x => x.Signature).HasColumnName("signature").HasDefaultValue(string.Empty).IsRequired();
 
-        builder.HasIndex(x => x.FileId);
+        builder.HasIndex(x => new { x.FileId, x.Signature });
     }
 }

@@ -18,7 +18,8 @@ public static class ObjectMappingExtensions
             FullString = model.FullString,
             IsTestObject = model.IsTestObject,
             TestFramework = model.TestFramework,
-            Location = model.Location
+            Location = model.Location,
+            Signature = model.Signature
         };
     }
 
@@ -35,7 +36,8 @@ public static class ObjectMappingExtensions
             entity.Kind,
             entity.FullString,
             entity.IsTestObject,
-            entity.TestFramework
+            entity.TestFramework,
+            entity.Signature
         );
     }
 }

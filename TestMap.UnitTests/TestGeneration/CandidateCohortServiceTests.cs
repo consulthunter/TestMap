@@ -244,8 +244,7 @@ public sealed class CandidateCohortServiceTests
             Namespace = "App",
             Name = "Runner",
             Kind = "class",
-            FullString = "public class Runner {}",
-            ContentHash = "object"
+            FullString = "public class Runner {}"
         });
         await SeedMemberOnlyAsync(db, memberId);
     }

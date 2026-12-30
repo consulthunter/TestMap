@@ -70,7 +70,8 @@ public sealed class RoslynMemberSymbolIndex
                     sourceProject.FilePath,
                     sourceProject.BuildMetadata.IsTestCode,
                     member.Location,
-                    member.Signature))
+                    member.Signature,
+                    sourceObject.Signature))
             .ToListAsync(cancellationToken);
     }
 
@@ -278,7 +279,8 @@ public sealed record RoslynMemberSymbolRow(
     string ProjectPath,
     bool IsTestCode,
     CodeLocation Location,
-    string Signature = "")
+    string Signature = "",
+    string ObjectSignature = "")
 {
     public bool IsProduction =>
         Kind is "method" or "property" or "field" or "constructor" &&

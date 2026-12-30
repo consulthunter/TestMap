@@ -3,11 +3,12 @@ using System.Text.RegularExpressions;
 namespace TestMap.Rules;
 
 /// <summary>A class of the repository, as the code analysis has it. A partial class has one for each file.</summary>
+/// <param name="FullName">With its namespace and the classes around it, without type parameters.</param>
 /// <param name="Bases">The names of its base types, without namespace and type arguments.</param>
 /// <param name="Frameworks">The target frameworks that its project lists.</param>
 /// <param name="Methods">Its methods, and whether each was found to be a test.</param>
 internal sealed record AnalyzedClass(
-    string Namespace,
+    string FullName,
     string Name,
     bool IsAbstract,
     IReadOnlyList<string> Bases,
@@ -124,7 +125,7 @@ internal static partial class FoundTestRules
             where method.IsTest && !seen.Contains(method.MemberId)
             select new TestDifference(
                 FoundNotRun,
-                $"{NameOf(type)}.{method.Name}",
+                $"{type.FullName}.{method.Name}",
                 type.ProjectPath,
                 method.MemberId,
                 WhyNotRun(type, projectsThatRan, classesWithUnmatched)));
@@ -136,7 +137,7 @@ internal static partial class FoundTestRules
     {
         if (type.IsAbstract) return "Its class is abstract, and no class that inherits from it gave a result for it.";
         if (!type.IsInTestProject) return "Its project isn't a test project.";
-        if (classesWithUnmatched.Any(x => IsNameOf(x, type)))
+        if (classesWithUnmatched.Contains(type.FullName))
             return "Its class has results that match no method, so this one may have run.";
         return projectsThatRan.Contains(type.ProjectPath)
             ? "Other tests of its project ran." + NoteOnFrameworks(type)
@@ -174,20 +175,7 @@ internal static partial class FoundTestRules
 
     private static IReadOnlyList<AnalyzedClass> FindClasses(string fullName, ILookup<string, AnalyzedClass> byName)
     {
-        return byName[fullName[(fullName.LastIndexOf('.') + 1)..]].Where(x => IsNameOf(fullName, x)).ToList();
-    }
-
-    /// <summary>The code analysis doesn't save the class around a nested one, so there may be more in between.</summary>
-    private static bool IsNameOf(string fullName, AnalyzedClass type)
-    {
-        return fullName == NameOf(type) ||
-               (fullName.EndsWith("." + type.Name, StringComparison.Ordinal) &&
-                (type.Namespace.Length == 0 || fullName.StartsWith(type.Namespace + ".", StringComparison.Ordinal)));
-    }
-
-    private static string NameOf(AnalyzedClass type)
-    {
-        return type.Namespace.Length == 0 ? type.Name : $"{type.Namespace}.{type.Name}";
+        return byName[fullName[(fullName.LastIndexOf('.') + 1)..]].Where(x => x.FullName == fullName).ToList();
     }
 
     private static (string Assembly, string Name) Split(string text)

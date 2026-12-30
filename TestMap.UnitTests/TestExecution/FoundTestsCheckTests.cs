@@ -96,12 +96,12 @@ public sealed class FoundTestsCheckTests : IDisposable
             new ObjectEntity
             {
                 Id = 1, FileId = 1, Namespace = "N", Name = "Spec", Kind = "class", Modifiers = ["public", "abstract"],
-                FullString = "public abstract class Spec { }", ContentHash = "o1"
+                FullString = "public abstract class Spec { }"
             },
             new ObjectEntity
             {
                 Id = 2, FileId = 1, Namespace = "N", Name = "JsonTests", Kind = "class", Modifiers = ["public"],
-                FullString = "public class JsonTests : Spec { }", ContentHash = "o2"
+                FullString = "public class JsonTests : Spec { }"
             });
         db.Members.AddRange(Test(1, 1, "RoundTrips"), Test(2, 2, "Skipped"));
         await db.SaveChangesAsync();

@@ -15,5 +15,5 @@ public class ObjectEntity
     public bool IsTestObject { get; set; }
     public string TestFramework { get; set; } = string.Empty;
     public Location Location { get; set; } = new(0, 0, 0, 0);
-    public string ContentHash { get; set; } = string.Empty;
+    public string Signature { get; set; } = string.Empty;
 }

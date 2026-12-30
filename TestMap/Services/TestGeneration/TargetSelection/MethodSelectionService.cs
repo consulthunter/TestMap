@@ -551,9 +551,10 @@ public class MethodSelectionService : IMethodSelectionService
             SourceTestMappingId = testContext?.SourceTestMappingId,
             MethodSignature = methodSignature,
             ContainingClass = sourceObject.FullString,
-            ContainingType = ContainingTypeIdentity.Resolve(sourceObject, sourceFile.FilePath),
+            ContainingType = TypeId.FullName(sourceObject.Signature, sourceObject.Namespace, sourceObject.Name),
             TestNamespace = ResolveTestNamespace(testContext, sourceObject.Namespace, project),
             TestClassName = ResolveTestClassName(testContext, sourceObject.Name),
+            TestClassId = testContext?.TestClass.Signature ?? string.Empty,
             TestFilePath = ResolveTestFilePath(testContext, sourceFile.FilePath, sourceObject.Name, project),
             SourceFilePath = sourceFile.FilePath,
             SourceLocation = new CandidateSourceLocation

@@ -62,6 +62,9 @@ public class CandidateMethodContext
     public string ContainingType { get; init; } = string.Empty;
     public required string TestNamespace { get; init; }
     public required string TestClassName { get; init; }
+
+    /// <summary>The compiler's id of the test class. Empty when there is none yet. Two classes of a file can share a name.</summary>
+    public string TestClassId { get; init; } = string.Empty;
     public required string TestFilePath { get; init; }
     public required string SourceFilePath { get; init; }
     public required CandidateSourceLocation SourceLocation { get; init; }

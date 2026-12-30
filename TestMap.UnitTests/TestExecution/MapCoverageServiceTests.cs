@@ -221,8 +221,7 @@ public sealed class MapCoverageServiceTests
             Name = "Widget",
             Kind = "class",
             FullString = "class Widget",
-            Location = new Location(0, 0, 50, 0),
-            ContentHash = "widget-object-duplicate"
+            Location = new Location(0, 0, 50, 0)
         });
         await db.SaveChangesAsync();
         var report = new CoverageReportModel
@@ -286,6 +285,65 @@ public sealed class MapCoverageServiceTests
             member => Assert.Equal("ParentUnmatched", member.AttributionStatus));
     }
 
+    /// <summary>
+    /// Coverage tools write <c>Result&lt;T&gt;</c> also for a generic method of <c>Result</c>, so the lines decide and not the
+    /// name. Before, both had one row.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task MapAsync_TypesThatShareANameInOneFile_GetTheirOwnCoverage()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        db.Files.Add(new FileEntity { Id = 1, CSharpProjectId = 1, FilePath = "C:/fixture/src/Types.cs", ContentHash = "f" });
+        (string Id, int Start)[] types =
+            [("T:N.Result", 0), ("T:N.Result`1", 10), ("T:N.Order.Line", 21), ("T:N.Invoice.Line", 31), ("T:N.Line", 40)];
+        foreach (var (id, start) in types)
+        {
+            var type = new ObjectEntity
+            {
+                FileId = 1, Namespace = "N", Name = id.Split('.')[^1].Split('`')[0], Kind = "class", Signature = id,
+                Location = new Location(start, 0, start + 8, 0)
+            };
+            db.Objects.Add(type);
+            await db.SaveChangesAsync();
+            db.Members.Add(NewMember(type.Id, "Text", "method", "string Text()", start + 2, start + 3, id));
+        }
+
+        await db.SaveChangesAsync();
+        (string Name, int Line, string Id)[] classes =
+        [
+            ("N.Result", 3, "T:N.Result"), ("N.Result<T>", 4, "T:N.Result"), ("N.Result`1", 13, "T:N.Result`1"),
+            ("N.Order/Line", 24, "T:N.Order.Line"), ("N.Invoice.Line", 34, "T:N.Invoice.Line"), ("N.Line", 43, "T:N.Line")
+        ];
+        await CreateService(db).MapAsync(new CoverageReportModel
+        {
+            RunId = "shared-names",
+            Packages =
+            [
+                new PackageCoverage
+                {
+                    Name = "N",
+                    Classes = classes.Select(x => new ObjectCoverageModel
+                    {
+                        Name = x.Name, Filename = "src/Types.cs",
+                        Methods = [NewCoverageMember("Text", "System.String()", x.Line, 1)]
+                    }).ToList()
+                }
+            ]
+        });
+
+        var mapped = await (
+                from coverage in db.ObjectCoverages
+                join type in db.Objects on coverage.ObjectId equals type.Id
+                join member in db.MemberCoverages on coverage.Id equals member.ObjectCoverageId
+                orderby coverage.SourceOrdinal
+                select new { coverage.Name, Type = type.Signature, Method = db.Members.Single(x => x.Id == member.MemberId).ContentHash })
+            .ToListAsync();
+        Assert.Equal(classes.Select(x => (x.Name, x.Id, x.Id)), mapped.Select(x => (x.Name, x.Type, x.Method)));
+    }
+
     private static async Task<TestMapDbContext> CreateDbAsync(SqliteConnection connection)
     {
         var db = new TestMapDbContext(
@@ -323,8 +381,7 @@ public sealed class MapCoverageServiceTests
             Name = "Widget",
             Kind = "class",
             FullString = "class Widget",
-            Location = new Location(0, 0, 50, 0),
-            ContentHash = "widget-object"
+            Location = new Location(0, 0, 50, 0)
         };
         db.Objects.Add(widget);
         await db.SaveChangesAsync();

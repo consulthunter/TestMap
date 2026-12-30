@@ -277,6 +277,127 @@ public sealed class AnalyzeProjectServiceMemberIdentityTests
             (added.AssertionCount, added.AssertionStrength, added.Basis, added.StrengthRules));
     }
 
+    private const string TypesThatShareAName = """
+        namespace Source;
+        public class Result
+        {
+            public static Result<T> Ok<T>(T value) => new Result<T>(value);
+            public string Text(int number) { if (number > 1) return "many"; return "one"; }
+        }
+        public sealed class Result<T>
+        {
+            public Result(T value) { Value = value; }
+            public T Value { get; }
+            public string Text(int number) => "typed";
+        }
+        public class Order
+        {
+            public class Line { public int Price() => 1; }
+        }
+        public class Invoice
+        {
+            private class Line { public int Price() => 2; }
+        }
+        public partial class Split { public int First() => 1; }
+        public partial class Split { public int Second() => 2; }
+        """;
+
+    /// <summary>
+    /// <c>Result</c> and <c>Result&lt;T&gt;</c>, and inner classes of different outer ones, share file, namespace, name and
+    /// kind. The last one took the row of the others, and the methods of all belonged to it.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task AnalyzeProjectAsync_TypesThatShareANameInOneFile_HaveARowEach()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var db = await CreateDbAsync(connection);
+        var service = CreateService(db, CreateSolution(
+            [
+                ("src/Source/Types.cs", TypesThatShareAName),
+                ("src/Source/Split.Other.cs", "namespace Source; public partial class Split { public int Third() => 3; }")
+            ],
+            []));
+
+        // The second time nothing is new.
+        await service.AnalyzeProjectAsync(MakeProjectModel(SourceProjPath, []));
+        await service.AnalyzeProjectAsync(MakeProjectModel(SourceProjPath, []));
+
+        var types = await db.Objects.OrderBy(x => x.Id).ToListAsync();
+        Assert.Equal(
+            [
+                "T:Source.Result", "T:Source.Result`1", "T:Source.Order", "T:Source.Invoice", "T:Source.Order.Line",
+                "T:Source.Invoice.Line", "T:Source.Split", "T:Source.Split"
+            ],
+            types.Select(x => x.Signature).OrderBy(x => x.EndsWith("Split") ? 2 : x.EndsWith("Line") ? 1 : 0));
+
+        async Task<string> MethodsOf(string signature, string text)
+        {
+            var type = types.Single(x => x.Signature == signature && x.FullString.Contains(text));
+            return string.Join(
+                ' ',
+                await db.Members.Where(x => x.ObjectEntityId == type.Id).OrderBy(x => x.Id).Select(x => x.Name).ToListAsync());
+        }
+
+        Assert.Equal("Ok Text", await MethodsOf("T:Source.Result", "many"));
+        Assert.Equal(".ctor Value Text", await MethodsOf("T:Source.Result`1", "typed"));
+        Assert.Equal("Price", await MethodsOf("T:Source.Order.Line", "=> 1"));
+        Assert.Equal("Price", await MethodsOf("T:Source.Invoice.Line", "=> 2"));
+        Assert.Equal(["private"], types.Single(x => x.Signature == "T:Source.Invoice.Line").Modifiers);
+
+        // The parts of a partial type are one type: a row for each file, with the methods of that file.
+        Assert.Equal("First Second", await MethodsOf("T:Source.Split", "First"));
+        Assert.Equal("Third", await MethodsOf("T:Source.Split", "Third"));
+    }
+
+    /// <summary>The metrics come with the compiler's id, and each belongs to the type or method that has it.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task CollectCodeMetricsAsync_TypesThatShareANameInOneFile_HaveTheirOwnMetrics()
+    {
+        var folder = Directory.CreateTempSubdirectory("testmap-metrics-");
+        try
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var db = await CreateDbAsync(connection);
+            var solution = CreateSolution([("src/Source/Types.cs", TypesThatShareAName)], []);
+            var context = CreateContext();
+            context.Project.Solutions[0].FilePath = Path.Combine(folder.FullName, "solution.sln");
+            await File.WriteAllTextAsync(context.Project.Solutions[0].FilePath, string.Empty);
+            var project = MakeProjectModel(SourceProjPath, []);
+            context.Project.Projects = [project];
+            await CreateService(db, solution, context).AnalyzeProjectAsync(project);
+
+            await new CodeMetricsService(
+                    context, new FileRepository(db), new ObjectRepository(db), new MemberRepository(db),
+                    new CodeMetricRepository(db), db, new InMemoryStaticAnalysisWorkspace(solution))
+                .CollectCodeMetricsAsync(context.Project.Solutions[0]);
+
+            var types = await (
+                    from metric in db.CodeMetrics
+                    join type in db.Objects on metric.EntityId equals type.Id
+                    where metric.EntityType == "object"
+                    select new { type.Signature, metric.CyclomaticComplexity })
+                .ToDictionaryAsync(x => x.Signature, x => x.CyclomaticComplexity);
+            Assert.Equal(7, types.Count);
+            Assert.True(types["T:Source.Result"] > 2, "Its Text has an if.");
+            var methods = await (
+                    from metric in db.CodeMetrics
+                    join member in db.Members on metric.EntityId equals member.Id
+                    where metric.EntityType == "member" && member.Name == "Text"
+                    select new { member.Signature, metric.CyclomaticComplexity })
+                .ToDictionaryAsync(x => x.Signature, x => x.CyclomaticComplexity);
+            Assert.Equal(2, methods["M:Source.Result.Text(System.Int32)"]);
+            Assert.Equal(1, methods["M:Source.Result`1.Text(System.Int32)"]);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     // ─── helpers ─────────────────────────────────────────────────────────────
 
     private static async Task<TestMapDbContext> CreateDbAsync(SqliteConnection connection)
@@ -336,7 +457,7 @@ public sealed class AnalyzeProjectServiceMemberIdentityTests
             filePath: filePath);
     }
 
-    private static AnalyzeProjectService CreateService(TestMapDbContext db, Solution solution)
+    private static ProjectContext CreateContext()
     {
         var config = new TestMapConfig();
         var project = new ProjectModel(config: config)
@@ -349,7 +470,13 @@ public sealed class AnalyzeProjectServiceMemberIdentityTests
                     filePath: "solution.sln")
             ]
         };
-        var context = new ProjectContext(project);
+        return new ProjectContext(project);
+    }
+
+    private static AnalyzeProjectService CreateService(
+        TestMapDbContext db, Solution solution, ProjectContext? context = null)
+    {
+        context ??= CreateContext();
         var workspace = new InMemoryStaticAnalysisWorkspace(solution);
         var traceService = new RoslynSourceTestTraceService(context, db, workspace);
         var mappingService = new SourceTestMappingRefreshService(context, db, traceService);

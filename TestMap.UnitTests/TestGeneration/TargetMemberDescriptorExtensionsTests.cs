@@ -1,45 +1,10 @@
 using TestMap.Models.Experiment;
-using TestMap.Models.Code;
 using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.UnitTests.TestGeneration;
 
 public sealed class TargetMemberDescriptorExtensionsTests
 {
-    [Fact]
-    [Trait("Category", "Unit")]
-    public void ContainingTypeIdentity_ResolvesNestedGenericTypePath()
-    {
-        var path = Path.Combine(Path.GetTempPath(), $"nested-type-{Guid.NewGuid():N}.cs");
-        try
-        {
-            File.WriteAllText(path, """
-                namespace Demo;
-                public class Outer<T>
-                {
-                    public class Inner<TValue>
-                    {
-                        public void Target() { }
-                    }
-                }
-                """);
-            var sourceObject = new ObjectModel(
-                [],
-                [],
-                new Location(3, 0, 6, 1),
-                @namespace: "Demo",
-                name: "Inner");
-
-            var identity = ContainingTypeIdentity.Resolve(sourceObject, path);
-
-            Assert.Equal("Demo.Outer.Inner", identity);
-        }
-        finally
-        {
-            if (File.Exists(path)) File.Delete(path);
-        }
-    }
-
     [Fact]
     [Trait("Category", "Unit")]
     public void ToTargetMemberDescriptor_UsesQualifiedTypeIdentityInsteadOfClassSource()
