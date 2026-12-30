@@ -20,6 +20,23 @@ internal static partial class TestMethodName
         return WithoutArguments($"{className}.{name}") is { } method && ClassAndMethod().IsMatch(method) ? method : null;
     }
 
+    /// <summary>Writes <c>Pair&lt;Int32,List&lt;String&gt;&gt;</c>, as NUnit names a generic class, the way the compiler does: <c>Pair`2</c>.</summary>
+    public static string CountTypeArguments(string className)
+    {
+        var kept = new StringBuilder();
+        var depth = 0;
+        var count = 0;
+        foreach (var c in className)
+        {
+            if (c == '<' && depth++ == 0) count = 1;
+            else if (c == ',' && depth == 1) count++;
+            else if (c == '>' && --depth == 0) kept.Append('`').Append(count);
+            else if (depth == 0) kept.Append(c);
+        }
+
+        return depth == 0 ? kept.ToString() : className;
+    }
+
     /// <summary>
     /// Takes out the brackets and what is in them. A dot or a bracket in a text argument doesn't count. Null when
     /// the brackets don't fit, or when text follows one: then it is no list of arguments.

@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TestMap.App;
@@ -195,6 +196,48 @@ public sealed class CollectTestResultsServiceTests : IDisposable
             Assert.Equal("Demo.Tests.dll", x.TestAssembly);
             Assert.Equal("a", x.TestId);
         });
+    }
+
+    /// <summary>NUnit writes the arguments into the name of the method and of the class, and the logger then cuts at the last dot.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("Demo.Sums", "Add(1)", "Add")]
+    [InlineData("Demo.Sums", "Add(\"a.b (c)\",null)", "Add")]
+    [InlineData("Demo.Sums", "Add", "Add")]
+    [InlineData("Demo.Sums.Add(1", "5d)", "Add")]
+    [InlineData("Demo.Sums(\"x\")", "Add(1)", "Add")]
+    [InlineData("Demo.Sums+Inner", "Add(1)", "InnerAdd")]
+    [InlineData("Demo.Typed<Int32>", "Add(1)", "TypedAdd")]
+    [InlineData("Demo.Typed<Dictionary<String,Int32>>", "Add", "TypedAdd")]
+    [InlineData("Demo.Typed<Int32,String>", "Add(1)", "TypedTwiceAdd")]
+    [InlineData("Demo.Sums", "adds two numbers", null)]
+    public async Task CollectAsync_NamesOfNUnit_FindTheMethod(string className, string name, string? expected)
+    {
+        var projectDirectory = CreateTemporaryDirectory();
+        var coverageDirectory = Directory.CreateDirectory(Path.Combine(projectDirectory, "coverage")).FullName;
+        var definition = new XElement(
+            "TestRun",
+            new XElement("Results", new XElement(
+                "UnitTestResult", new XAttribute("testId", "a"), new XAttribute("testName", name), new XAttribute("outcome", "Passed"))),
+            new XElement("TestDefinitions", new XElement(
+                "UnitTest", new XAttribute("id", "a"),
+                new XElement("TestMethod", new XAttribute("className", className), new XAttribute("name", name)))));
+        await File.WriteAllTextAsync(Path.Combine(coverageDirectory, "results.trx"), definition.ToString());
+        await using var db = CreateDbContext();
+        // Every class has the method, so that its name alone isn't enough.
+        var members = new Dictionary<string, int>
+        {
+            ["Add"] = await SeedTestMemberAsync(db, "Demo", "Sums", "Add", "T:Demo.Sums"),
+            ["InnerAdd"] = await SeedTestMemberAsync(db, "Demo", "Inner", "Add", "T:Demo.Sums.Inner"),
+            ["TypedAdd"] = await SeedTestMemberAsync(db, "Demo", "Typed", "Add", "T:Demo.Typed`1"),
+            ["TypedTwiceAdd"] = await SeedTestMemberAsync(db, "Demo", "Typed", "Add", "T:Demo.Typed`2")
+        };
+
+        var (results, _) = await new CollectTestResultsService(CreateContext(projectDirectory), db)
+            .CollectAsync("run-1", "2026-04-28");
+
+        Assert.Equal(expected == null ? null : members[expected], Assert.Single(results).MethodId);
+        Assert.Equal(name, results[0].TestName);
     }
 
     public void Dispose()

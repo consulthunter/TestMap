@@ -314,6 +314,7 @@ Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and 
 | before `token-accounting-v1` | later token counts | no. The counts covered other parts |
 | one `strength-` version | another | no |
 | one version of a group in `rules_version` | another | no, for what that group decides |
+| `tests-3` | `tests-2` | no, for a repository with NUnit, when you count results by test method or ask which methods can be chosen. The results of a test with cases, such as `[TestCase(1)]`, had no `method_id`, so the methods that only such tests cover were left out. The outcomes themselves are the same. Other frameworks aren't affected |
 | `tests-2` | `tests-1` | yes, for which methods are tests. No for `found-tests`: inner test classes with one name in different outer classes counted as one |
 | any version 4 database without `mutation_testing_reports.ran_all_tests` | one with it | not opened. Stryker stopped at the first failing test, so `mutant_tests` had less than half of the tests that kill a mutant, and other ones in each run |
 | any version 4 database with `experiment_runs.objective` | one with `experiment_runs.task` | not opened. The result files have `task`, `subject_kind`, `subject_name` and `task_succeeded`, and no `objective`. The labels and numbers of `add-tests` are those of `TestSuiteExpansion` |
