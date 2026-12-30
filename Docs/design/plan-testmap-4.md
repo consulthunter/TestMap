@@ -362,9 +362,14 @@ edits and judges. A method qualifies by its line coverage, and mutants only chan
 - **One definition for each task** ([#140](https://github.com/consulthunter/testmap/issues/140)): what it works on, what makes one
   eligible, what an attempt may change, and when it succeeded. Adding tests is the first one and stays as it is. The layout
   gets room for a test, a group of tests or a bug, where only a method fits now.
+- **A config picks a task by its name** and can't change what success means. An experiment has one task, fixed when it
+  starts. `generate-tests` has one for each run, and adds tests when nothing is set.
 - **Mutation gaps** ([#141](https://github.com/consulthunter/testmap/issues/141)). A method whose lines are all covered, but whose
-  mutants survive, can be chosen too. Methods are drawn from each kind of gap by itself, with a fixed seed, and every
-  experiment saves its list.
+  mutants survive, can be chosen too. A config says which gaps count: coverage, mutation, or both, which is the default.
+  Only coverage stays close to how version 3 chooses.
+- **The draw** has a seed, and can take a number of methods from each group. A method with both gaps counts once, in the
+  coverage group, and both are saved. Every experiment saves its list with these settings, and one that goes on with others
+  is refused.
 
 ### One database for each repository ([#100](https://github.com/consulthunter/testmap/issues/100))
 
@@ -583,6 +588,8 @@ repositories fail and why: a few common causes are cheaper to fix in the recipe.
 | Decided on December 30, 2026 | |
 |---|---|
 | More kinds of methods and tasks | part of this plan, in the order of the table at the top |
+| The task | picked by name in the config, for an experiment and for `generate-tests`. What success means stays in the code |
+| The kinds of gap and the draw | settings. Both gaps by default |
 
 **Not planned:** languages other than C#, and scores for choosing repositories.
 
