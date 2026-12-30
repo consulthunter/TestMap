@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from analysis.db import connect, _has_table, _has_column, _optional_table, project_join, usable_member_line_coverage
+from analysis.db import connect, _has_table, _has_column, _optional_table, link_columns, project_join, usable_member_line_coverage
 from analysis.files import ensure_output_dir
 from analysis.schema import TRAINING_LABELS, TRAINING_MAPPING_FIELDS
 
@@ -190,9 +190,7 @@ def build_mapping_rows(conn) -> pd.DataFrame:
             m_tst.id       AS test_member_id,
             m_tst.name     AS test_method_name,
             f_tst.file_path AS test_file_path,
-            stm.evidence_kind          AS mapping_evidence_kind,
-            stm.is_grounded            AS mapping_is_grounded,
-            stm.confidence             AS mapping_confidence,
+            {link_columns(conn, "stm")},
             stm.access_path_strategy   AS access_path_strategy,
             stm.path_length            AS path_length,
             ts.test_smell_count,
@@ -200,8 +198,7 @@ def build_mapping_rows(conn) -> pd.DataFrame:
             ci.metric_driven_score,
             ci.test_state,
             ci.recommended_action,
-            CASE WHEN stm.id IS NOT NULL THEN 1 ELSE 0 END AS has_mapped_test,
-            stm.is_grounded AS is_grounded_mapping
+            CASE WHEN stm.id IS NOT NULL THEN 1 ELSE 0 END AS has_mapped_test
         FROM source_test_mappings stm
         JOIN members m_src ON m_src.id = stm.source_member_id
         JOIN members m_tst ON m_tst.id = stm.test_member_id
@@ -237,7 +234,6 @@ def build_candidate_rows(conn) -> pd.DataFrame:
             ci.complexity_score AS source_complexity,
             ci.access_path_strategy,
             ci.context_evidence_kind,
-            ci.has_grounded_test_context,
             er.objective,
             CASE WHEN ci.source_test_mapping_id IS NOT NULL THEN 1 ELSE 0 END AS has_mapped_test
         FROM candidate_methods cm
@@ -259,9 +255,7 @@ def build_pair_rows(conn) -> pd.DataFrame:
             m_src.name AS source_method_name,
             m_tst.id   AS test_member_id,
             m_tst.name AS test_method_name,
-            stm.evidence_kind,
-            stm.is_grounded,
-            stm.confidence,
+            {link_columns(conn, "stm")},
             stm.path_length
         FROM source_test_mappings stm
         JOIN members m_src ON m_src.id = stm.source_member_id

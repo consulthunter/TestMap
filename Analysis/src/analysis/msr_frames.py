@@ -27,6 +27,7 @@ from typing import Iterator, Optional
 
 import pandas as pd
 
+from analysis.db import link_columns
 from analysis.files import glob_paths
 
 
@@ -484,11 +485,9 @@ def load_mappings(conn: sqlite3.Connection) -> pd.DataFrame:
         SELECT stm.id AS observation_id,
                stm.source_member_id,
                stm.test_member_id,
-               stm.evidence_kind,
-               stm.is_grounded,
+               {link_columns(conn, "stm")},
                stm.access_path_strategy,
                stm.path_length,
-               stm.confidence,
                stm.resolver_version
         FROM source_test_mappings stm{baseline_only}
     """)

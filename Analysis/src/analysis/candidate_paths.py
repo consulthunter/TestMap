@@ -21,8 +21,13 @@ from pathlib import Path
 import click
 import pandas as pd
 
-# Mirrors MethodSelectionService.GetContextSelectionPriority.
-_EVIDENCE_PRIORITY = {
+from analysis.db import _has_column
+
+# Mirrors MethodSelectionService.GetContextSelectionPriority. The order of version 3 is another one, so the two
+# versions don't mix in one export.
+_EXAMPLE_PRIORITY = {"Direct": 0, "Helper": 1, "Indirect": 2, "Possible": 3}
+
+_EVIDENCE_PRIORITY_V3 = {
     "DirectMethodInvocation": 0,
     "DirectInvocation": 0,
     "HelperMediatedPath": 2,
@@ -33,9 +38,14 @@ _EVIDENCE_PRIORITY = {
 }
 
 
-def selection_priority(evidence_kind: str, is_grounded: bool) -> int:
-    if evidence_kind in _EVIDENCE_PRIORITY:
-        return _EVIDENCE_PRIORITY[evidence_kind]
+def selection_priority(evidence_kind: str) -> int:
+    """A candidate without an example comes last."""
+    return _EXAMPLE_PRIORITY.get(evidence_kind, len(_EXAMPLE_PRIORITY))
+
+
+def selection_priority_v3(evidence_kind: str, is_grounded: bool) -> int:
+    if evidence_kind in _EVIDENCE_PRIORITY_V3:
+        return _EVIDENCE_PRIORITY_V3[evidence_kind]
     if is_grounded:
         return 7
     return 9 if evidence_kind == "WeakHeuristic" else 8
@@ -48,9 +58,11 @@ def _repo_key(db_path: str) -> str:
 
 def load_candidate_paths(db_path: str) -> pd.DataFrame:
     with sqlite3.connect(db_path) as conn:
+        is_v3 = _has_column(conn, "candidate_inventory", "has_grounded_test_context")
         try:
             rows = pd.read_sql(
-                """select id, source_member_id, context_evidence_kind, has_grounded_test_context,
+                f"""select id, source_member_id, context_evidence_kind,
+                          {"has_grounded_test_context," if is_v3 else ""}
                           access_path_strategy, trace_json
                    from candidate_inventory where is_experiment_eligible = 1""",
                 conn,
@@ -72,9 +84,9 @@ def load_candidate_paths(db_path: str) -> pd.DataFrame:
         "path_hops": access.map(lambda a: int(a.get("Distance") or 0) + 1),
         "setup_bindings": traces.map(lambda t: len(t.get("SetupBindings") or [])),
         "selection_priority": [
-            selection_priority(k, bool(g))
+            selection_priority_v3(k, bool(g))
             for k, g in zip(rows["context_evidence_kind"], rows["has_grounded_test_context"])
-        ],
+        ] if is_v3 else rows["context_evidence_kind"].map(selection_priority),
     }).merge(metrics, on="source_member_id", how="left")
 
 

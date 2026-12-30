@@ -119,7 +119,13 @@ duplicate member-coverage observations are collapsed; conflicting values become 
 that duplicate a mapping are rejected rather than expanding the training population.
 
 `source_test_mappings` holds both baseline and attempt-time mappings, updated in place by
-`(source_member_id, test_member_id, evidence_kind)`, so mapping IDs are stable.
+`(source_member_id, test_member_id)`, so mapping IDs are stable. `link_kind` says how a link was found: `Direct`,
+`Helper` (through code of the tests) or `Possible` (the call can also go to another method). `stryker_agrees` is true
+when the test ran a mutant of the method in the repository's baseline, false when it ran none, and empty when the report
+doesn't say. `mutants_reached` is the part of the method's mutants that it ran. A database of version 3 keeps its own
+names in `link_kind`, such as `DirectMethodInvocation`, and has the other two empty. Its `is_grounded` and `confidence`
+aren't exported anymore. Links with another `resolver_version` don't compare: version 3 linked a call through an
+interface to every class that implements it.
 Baseline mappings are the rows whose test member has `members.origin_kind = 'Baseline'`; the
 training export and the MSR mapping frame keep only those. An attempt's mappings are reached
 through `tool_attempt_generated_tests.mapping_id` (tool lane) or the LLM row's

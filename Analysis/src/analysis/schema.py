@@ -303,9 +303,9 @@ TRAINING_MAPPING_FIELDS: list[str] = [
     "test_member_id",
     "test_method_name",
     "test_file_path",
-    "mapping_evidence_kind",
-    "mapping_is_grounded",
-    "mapping_confidence",
+    "link_kind",
+    "stryker_agrees",
+    "mutants_reached",
     "access_path_strategy",
     "path_length",
     "test_smell_count",
@@ -324,7 +324,6 @@ TRAINING_MAPPING_FIELDS: list[str] = [
 
 TRAINING_LABELS: list[str] = [
     "has_mapped_test",
-    "is_grounded_mapping",
     "generation_succeeded",
     "validated_success",
     "coverage_improved",
