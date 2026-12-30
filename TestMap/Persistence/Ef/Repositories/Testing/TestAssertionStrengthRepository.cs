@@ -24,17 +24,16 @@ public class TestAssertionStrengthRepository
         MemberAnalysisOrigin origin,
         CancellationToken cancellationToken = default)
     {
+        if (!origin.IsBaseline && await _context.Members.AnyAsync(
+                x => x.Id == memberId && x.OriginKind == MemberOrigin.Baseline, cancellationToken))
+            return;
+
         var entity = await _context.TestAssertionStrengths
             .FirstOrDefaultAsync(x => x.MemberId == memberId, cancellationToken);
         if (entity == null)
         {
             entity = new TestAssertionStrengthEntity { MemberId = memberId };
             _context.TestAssertionStrengths.Add(entity);
-        }
-        else if (origin.Kind != MemberOrigin.Baseline && await _context.Members.AnyAsync(
-                     x => x.Id == memberId && x.OriginKind == MemberOrigin.Baseline, cancellationToken))
-        {
-            return;
         }
 
         Fill(entity, new TestAssertions(counts, AssertionBasis.Project));

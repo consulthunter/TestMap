@@ -129,8 +129,10 @@ interface to every class that implements it.
 Baseline mappings are the rows whose test member has `members.origin_kind = 'Baseline'`; the
 training export and the MSR mapping frame keep only those. An attempt's mappings are reached
 through `tool_attempt_generated_tests.mapping_id` (tool lane) or the LLM row's
-`generated_test_member_id` joined to `test_member_id`. LLM-generated tests with the same name
-in the same file share one member row, so its mapping reflects the latest attempt.
+`generated_test_member_id` joined to `test_member_id`. Each attempt has its own member rows
+(`origin_attempt_id`), also for a test of the same name in the same file. `generated_test_smells`
+and the metrics of a generated test are those of that row. They are empty when the test never
+became part of its project, and `None` means that it was looked at and has no smell.
 
 ## Empty datasets and rebuilds
 

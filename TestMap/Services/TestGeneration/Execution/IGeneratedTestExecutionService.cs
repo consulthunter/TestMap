@@ -9,6 +9,7 @@ namespace TestMap.Services.TestGeneration.Execution;
 
 public interface IGeneratedTestExecutionService
 {
+    /// <remarks>What the test adds to the code graph is saved under <c>attemptId</c>. The generate command has no attempts.</remarks>
     Task<GeneratedTestExecutionResult> ExecuteAsync(
         CandidateMethodContext context,
         string generatedTest,
@@ -16,6 +17,7 @@ public interface IGeneratedTestExecutionService
         TestActionExecutorMode? mode = null,
         int? experimentRunId = null,
         int? baselineTestRunId = null,
+        int? attemptId = null,
         CancellationToken cancellationToken = default);
 }
 

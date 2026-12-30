@@ -23,6 +23,6 @@ public class XNoseNextService
             return;
         }
 
-        await _testSmellService.CollectAsync(solutionOrProjectPath, cancellationToken);
+        await _testSmellService.CollectAsync(solutionOrProjectPath, cancellationToken: cancellationToken);
     }
 }

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TestMap.App;
+using TestMap.Models.Code;
 using TestMap.Models.Results;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Code;
@@ -13,8 +14,14 @@ namespace TestMap.Services.StaticAnalysis.Enrichment;
 
 public interface ITestSmellService
 {
+    /// <param name="solutionOrProjectPath">What to look at.</param>
+    /// <param name="origin">
+    /// Who the smells are for. Of an attempt, only the smells on types and members that it added or changed are saved.
+    /// </param>
+    /// <param name="cancellationToken">Stops the search.</param>
     Task CollectAsync(
         string solutionOrProjectPath,
+        MemberAnalysisOrigin? origin = null,
         CancellationToken cancellationToken = default);
 }
 
@@ -51,8 +58,10 @@ public class TestSmellService : ITestSmellService
 
     public async Task CollectAsync(
         string solutionOrProjectPath,
+        MemberAnalysisOrigin? origin = null,
         CancellationToken cancellationToken = default)
     {
+        origin ??= MemberAnalysisOrigin.Baseline();
         if (string.IsNullOrWhiteSpace(solutionOrProjectPath))
             throw new ArgumentException("Solution or project path is required.", nameof(solutionOrProjectPath));
 
@@ -65,7 +74,7 @@ public class TestSmellService : ITestSmellService
             _ => await _detector.AnalyzeAsync(solutionOrProjectPath, cancellationToken)
         };
 
-        var memberCandidates = await _dbContext.Members
+        var memberCandidates = await _dbContext.Members.OfOrigin(origin)
             .Join(
                 _dbContext.Objects,
                 member => member.ObjectEntityId,
@@ -78,7 +87,7 @@ public class TestSmellService : ITestSmellService
                 file => file.Id,
                 (memberObject, file) => new MemberCandidate(memberObject.Member, memberObject.Object, file))
             .ToListAsync(cancellationToken);
-        var objectCandidates = await _dbContext.Objects
+        var objectCandidates = await _dbContext.Objects.OfOrigin(origin)
             .Join(
                 _dbContext.Files,
                 obj => obj.FileId,
@@ -105,7 +114,7 @@ public class TestSmellService : ITestSmellService
         {
             var ordered = group.OrderBy(x => x.Id).ToList();
             smellsByKey[group.Key] = ordered[0];
-            if (ordered.Count > 1)
+            if (ordered.Count > 1 && origin.IsBaseline)
                 _dbContext.TestSmells.RemoveRange(ordered.Skip(1));
         }
 
@@ -113,10 +122,14 @@ public class TestSmellService : ITestSmellService
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var memberId = ResolveMemberId(finding, memberCandidatesByKey);
+            var memberId = ResolveMemberId(finding, memberCandidatesByKey, origin);
             var objectId = memberId == null
                 ? ResolveObjectId(finding, objectCandidatesByType)
                 : null;
+
+            // It is on code that the attempt left alone. An attempt can cause a smell there, such as an assertion that
+            // two tests now share, but that isn't a smell of the repository.
+            if (!origin.IsBaseline && memberId == null && objectId == null) continue;
 
             if (memberId == null && finding.TestMethod != null)
                 _context.Logger?.Warning(
@@ -141,7 +154,8 @@ public class TestSmellService : ITestSmellService
 
     private static int? ResolveMemberId(
         TestSmellFinding finding,
-        IReadOnlyDictionary<string, List<MemberCandidate>> memberCandidatesByKey)
+        IReadOnlyDictionary<string, List<MemberCandidate>> memberCandidatesByKey,
+        MemberAnalysisOrigin origin)
     {
         if (finding.TestMethod == null) return null;
 
@@ -153,9 +167,14 @@ public class TestSmellService : ITestSmellService
         var normalizedFindingPath = NormalizePath(finding.FileLocation.FilePath);
         var lineZeroBased = finding.TestMethod.Location.Line is int line ? line - 1 : (int?)null;
 
-        // Earlier attempts that generated a test of this name left their own member rows behind,
-        // each carrying the position it had then. Nearest line picks the version in the file being
-        // analysed now; the newest id breaks ties so a stale row cannot win outright.
+        // The candidates of an attempt lack the repository's overload of the same name, so a smell of that one must not
+        // go to the attempt's. The lines of an attempt's own members are those of the file as it is now.
+        if (!origin.IsBaseline && lineZeroBased is { } current)
+            candidates = candidates
+                .Where(x => x.Member.Location.StartLineNumber <= current && current <= x.Member.Location.EndLineNumber)
+                .ToList();
+
+        // Overloads share a name, and the nearest line tells them apart.
         return candidates
             .Where(x => NormalizePath(x.File.FilePath) == normalizedFindingPath)
             .OrderBy(x => lineZeroBased == null

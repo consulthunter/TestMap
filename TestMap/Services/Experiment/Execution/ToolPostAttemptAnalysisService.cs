@@ -85,26 +85,28 @@ public sealed class ToolPostAttemptAnalysisService : IToolPostAttemptAnalysisSer
         // tool are registered in the database before code metrics and test smell collection.
         // Production projects must come before the test project that references them so that
         // cross-project invocation edges resolve correctly.
+        var origin = MemberAnalysisOrigin.ToolAttempt(toolAttemptId);
         var sharedMemberIds = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var project in TopologicallySorted(_context.Project.Projects))
             await _analyzeProjectService.AnalyzeProjectAsync(
                 project,
                 sharedMemberIds,
-                MemberAnalysisOrigin.ToolAttempt(toolAttemptId));
+                origin);
 
         // Trace the tests this attempt added or changed, so LinkAsync finds their mappings.
         await _analyzeProjectService.RefreshSourceTestMappingsAsync(
             sharedMemberIds.Values,
-            MemberAnalysisOrigin.ToolAttempt(toolAttemptId),
+            origin,
             cancellationToken);
 
         // Collect code metrics scoped to the test project only.
-        await _codeMetricsService.CollectCodeMetricsAsync(testProject, cancellationToken);
+        await _codeMetricsService.CollectCodeMetricsAsync(testProject, origin, cancellationToken);
 
         // Collect test smells scoped to the test project.
         if (_context.Project.DbId != 0)
             await _testSmellService.CollectAsync(
                 methodContext.TestProjectPath,
+                origin,
                 cancellationToken);
 
         return new ToolPostAttemptAnalysisResult

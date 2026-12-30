@@ -39,9 +39,10 @@ public class MapCoverageService(
         var existingReport = await FindReportAsync(report);
         var reportId = await coverageReportRepository.InsertOrUpdateAsync(report, existingReport);
         if (collectionFailedBeforeAttribution) return;
-        var objects = await objectRepository.GetAllAsync();
-        var members = await memberRepository.GetAllAsync();
-        var files = await fileRepository.GetAllAsync();
+        // Also after an attempt: the method that it was to test is a row of the repository.
+        var objects = await objectRepository.GetBaselineAsync();
+        var members = await memberRepository.GetBaselineAsync();
+        var files = await fileRepository.GetBaselineAsync();
         var existingCoverageGaps = await dbContext.CoverageGaps
             .Where(x => x.MemberCoverage!.CoverageReportId == reportId)
             .ToListAsync();

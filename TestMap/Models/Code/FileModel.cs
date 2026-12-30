@@ -29,5 +29,7 @@ public class FileModel(
     public int AnalysisProjectId { get; set; } = analysisProjectId;
     public List<string> UsingStatements { get; set; } = usingStatements;
     public string FilePath { get; set; } = filePath;
+    public string OriginKind { get; set; } = MemberOrigin.Baseline;
+    public int? OriginAttemptId { get; set; }
     public string ContentHash => Utilities.Utilities.ComputeSha256(FilePath);
 }

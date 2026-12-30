@@ -74,6 +74,7 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
         TestActionExecutorMode? mode = null,
         int? experimentRunId = null,
         int? baselineTestRunId = null,
+        int? attemptId = null,
         CancellationToken cancellationToken = default)
     {
         var executionMode = mode ??
@@ -95,6 +96,7 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
             };
         }
 
+        var origin = MemberAnalysisOrigin.LlmAttempt(attemptId);
         try
         {
             var roslynBefore = _config.TestingConfig.GenerationConfig.Steps.EnableRoslynValidation
@@ -305,14 +307,13 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
                 };
             }
 
-            await RefreshProjectMetadataAsync(context.TestProjectPath, cancellationToken);
+            await RefreshProjectMetadataAsync(context.TestProjectPath, origin, cancellationToken);
 
             // Resolve the persisted generated-test member (post-analysis) and mark it generated,
             // so its invocations/assertions can be linked back to this execution.
             var generatedTestMemberId = await _memberRepository.ResolveAndMarkGeneratedTestMemberAsync(
-                testMethodName, actionResult.AppliedFilePath);
+                testMethodName, actionResult.AppliedFilePath, origin);
 
-            // Read now: the next attempt may give its test the same name, and then takes this member over.
             var assertions = generatedTestMemberId is { } memberId
                 ? (await _assertionStrengthRepository.GetForMembersAsync([memberId], cancellationToken))
                 .GetValueOrDefault(memberId)
@@ -321,7 +322,8 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
             var buildResult = await RunScopedValidationMetricsAsync(
                 context,
                 experimentRunId,
-                isMutationBaseline: false);
+                isMutationBaseline: false,
+                origin);
             var metrics = baselineTestRunId.HasValue
                 ? await CompareWithSharedBaselineAsync(context, baselineTestRunId.Value, buildResult, cancellationToken)
                 : AttemptMetrics.FromRuns(baseline, buildResult);
@@ -529,7 +531,8 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
     private Task<TestRunModel> RunScopedValidationMetricsAsync(
         CandidateMethodContext context,
         int? experimentRunId,
-        bool isMutationBaseline)
+        bool isMutationBaseline,
+        MemberAnalysisOrigin? attempt = null)
     {
         return _buildTestService.BuildTestAsync(
             BuildTestRunRequest.CreateIteration(
@@ -538,7 +541,8 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
                 context.ToTargetMemberDescriptor(),
                 string.IsNullOrWhiteSpace(context.SourceProjectPath) ? null : context.SourceProjectPath,
                 experimentRunId,
-                isMutationBaseline));
+                isMutationBaseline,
+                attempt));
     }
 
     private static double? ResolveScopedMethodCoverage(TestRunModel run)
@@ -557,6 +561,7 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
 
     private async Task RefreshProjectMetadataAsync(
         string testProjectPath,
+        MemberAnalysisOrigin origin,
         CancellationToken cancellationToken)
     {
         var analysisProject = _context.Project.Projects.FirstOrDefault(x =>
@@ -575,16 +580,16 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
             await _analyzeProjectService.AnalyzeProjectAsync(
                 project,
                 sharedMemberIds,
-                MemberAnalysisOrigin.LlmAttempt(null));
+                origin);
         await _analyzeProjectService.RefreshSourceTestMappingsAsync(
             sharedMemberIds.Values,
-            MemberAnalysisOrigin.LlmAttempt(null),
+            origin,
             cancellationToken);
 
-        await _codeMetricsService.CollectCodeMetricsAsync(analysisProject, cancellationToken);
+        await _codeMetricsService.CollectCodeMetricsAsync(analysisProject, origin, cancellationToken);
 
         if (_context.Project.DbId != 0)
-            await _testSmellService.CollectAsync(testProjectPath, cancellationToken);
+            await _testSmellService.CollectAsync(testProjectPath, origin, cancellationToken);
     }
 
     /// <summary>

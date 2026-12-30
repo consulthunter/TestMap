@@ -248,7 +248,9 @@ namespace TestMap.Migrations
                         .Annotation("Sqlite:Autoincrement", true),
                     csharp_project_id = table.Column<int>(type: "INTEGER", nullable: false),
                     using_statements = table.Column<string>(type: "TEXT", nullable: false),
-                    file_path = table.Column<string>(type: "TEXT", nullable: false)
+                    file_path = table.Column<string>(type: "TEXT", nullable: false),
+                    origin_kind = table.Column<string>(type: "TEXT", nullable: false, defaultValue: "Baseline"),
+                    origin_attempt_id = table.Column<int>(type: "INTEGER", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -381,7 +383,9 @@ namespace TestMap.Migrations
                     end_line_number = table.Column<int>(type: "INTEGER", nullable: false),
                     body_start_position = table.Column<int>(type: "INTEGER", nullable: false),
                     body_end_position = table.Column<int>(type: "INTEGER", nullable: false),
-                    signature = table.Column<string>(type: "TEXT", nullable: false, defaultValue: "")
+                    signature = table.Column<string>(type: "TEXT", nullable: false, defaultValue: ""),
+                    origin_kind = table.Column<string>(type: "TEXT", nullable: false, defaultValue: "Baseline"),
+                    origin_attempt_id = table.Column<int>(type: "INTEGER", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -1627,9 +1631,16 @@ namespace TestMap.Migrations
                 column: "csharp_project_id");
 
             migrationBuilder.CreateIndex(
-                name: "IX_files_file_path",
+                name: "IX_files_file_path_baseline",
                 table: "files",
                 column: "file_path",
+                unique: true,
+                filter: "origin_kind = 'Baseline'");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_files_file_path_origin_kind_origin_attempt_id",
+                table: "files",
+                columns: new[] { "file_path", "origin_kind", "origin_attempt_id" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
@@ -1771,9 +1782,16 @@ namespace TestMap.Migrations
                 column: "object_id");
 
             migrationBuilder.CreateIndex(
-                name: "IX_objects_file_id_signature",
+                name: "IX_objects_file_id_signature_baseline",
                 table: "objects",
                 columns: new[] { "file_id", "signature" },
+                unique: true,
+                filter: "origin_kind = 'Baseline'");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_objects_file_id_signature_origin_kind_origin_attempt_id",
+                table: "objects",
+                columns: new[] { "file_id", "signature", "origin_kind", "origin_attempt_id" },
                 unique: true);
 
             migrationBuilder.CreateIndex(

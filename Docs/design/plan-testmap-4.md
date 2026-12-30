@@ -322,8 +322,9 @@ rows, and another 53 columns hold an id that nothing checks.** Of the 34 tables,
 - **Links and doubles** ([#116](https://github.com/consulthunter/testmap/issues/116)), built. Every id is a checked link,
   unknown is empty, and a second row for the same thing is refused. From a mutant to its method, coverage and test
   results, a query uses ids only. Paths start at the top of the repository.
-- **Rows that stay** ([#117](https://github.com/consulthunter/testmap/issues/117)). A row without an attempt is never
-  changed by one. Today an attempt changes the text of types, the smells and the number of calls.
+- **Rows that stay** ([#117](https://github.com/consulthunter/testmap/issues/117)), built. A row without an attempt is
+  never changed by one. What an attempt adds carries its id. Before, an attempt changed the text and metrics of types, the
+  smells and the number of calls.
 - **Mutants** ([#118](https://github.com/consulthunter/testmap/issues/118)). Each mutant once, its status for each
   report, and the tests that reached and killed it, for every attempt.
 - **One table for attempts** ([#119](https://github.com/consulthunter/testmap/issues/119)) that says whether a model

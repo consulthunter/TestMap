@@ -290,6 +290,7 @@ Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and 
 | one `strength-` version | another | no |
 | one version of a group in `rules_version` | another | no, for what that group decides |
 | `tests-2` | `tests-1` | yes, for which methods are tests. No for `found-tests`: inner test classes with one name in different outer classes counted as one |
+| any version 4 database with `objects.origin_kind` | one without it | not opened. An attempt changed the text and the metrics of the repository's classes, added every call that it moved once more, and could leave a smell on the repository's tests. The metrics and smells of a generated test could be those of another attempt's test with the same name |
 | any version 4 database with `objects.signature` | one without it | not opened. Types that shared a name in one file had one row, with the text, metrics and coverage of either |
 | `roslyn-source-test-trace-v2` | links of an earlier version | no. A call through an interface was linked to every class that implements it, and counted as a direct one |
 | `selection-4` | `selection-3` | yes, except for a property. The lines without coverage of its `get` and its `set` both count now, and before only those of the one that the report named last. So its place among the chosen methods and the lines that a prompt names can differ |

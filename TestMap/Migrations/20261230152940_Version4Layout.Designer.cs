@@ -11,7 +11,7 @@ using TestMap.Persistence.Ef;
 namespace TestMap.Migrations
 {
     [DbContext(typeof(TestMapDbContext))]
-    [Migration("20261230135312_Version4Layout")]
+    [Migration("20261230152940_Version4Layout")]
     partial class Version4Layout
     {
         /// <inheritdoc />
@@ -460,6 +460,17 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("file_path");
 
+                    b.Property<int?>("OriginAttemptId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("origin_attempt_id");
+
+                    b.Property<string>("OriginKind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Baseline")
+                        .HasColumnName("origin_kind");
+
                     b.Property<string>("UsingStatements")
                         .IsRequired()
                         .HasColumnType("TEXT")
@@ -469,8 +480,12 @@ namespace TestMap.Migrations
 
                     b.HasIndex("CSharpProjectId");
 
-                    b.HasIndex("FilePath")
+                    b.HasIndex("FilePath", "OriginKind", "OriginAttemptId")
                         .IsUnique();
+
+                    b.HasIndex(new[] { "FilePath" }, "IX_files_file_path_baseline")
+                        .IsUnique()
+                        .HasFilter("origin_kind = 'Baseline'");
 
                     b.ToTable("files", (string)null);
                 });
@@ -672,6 +687,17 @@ namespace TestMap.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("namespace");
 
+                    b.Property<int?>("OriginAttemptId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("origin_attempt_id");
+
+                    b.Property<string>("OriginKind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Baseline")
+                        .HasColumnName("origin_kind");
+
                     b.Property<string>("Signature")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -686,8 +712,12 @@ namespace TestMap.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("FileId", "Signature")
+                    b.HasIndex("FileId", "Signature", "OriginKind", "OriginAttemptId")
                         .IsUnique();
+
+                    b.HasIndex(new[] { "FileId", "Signature" }, "IX_objects_file_id_signature_baseline")
+                        .IsUnique()
+                        .HasFilter("origin_kind = 'Baseline'");
 
                     b.ToTable("objects", (string)null);
                 });

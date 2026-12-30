@@ -1,3 +1,4 @@
+using TestMap.Models.Code;
 using TestMap.Models.AgentTools;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef.Repositories.AgentTools;
@@ -85,7 +86,8 @@ public sealed class ToolPostAttemptMeasurementService : IToolPostAttemptMeasurem
                 methodContext.ToTargetMemberDescriptor(candidate),
                 methodContext.SourceProjectPath,
                 attempt.ExperimentRunId,
-                isMutationBaseline: false));
+                isMutationBaseline: false,
+                attempt: MemberAnalysisOrigin.ToolAttempt(attempt.Id)));
 
         int? testRunId = run.DbId > 0 ? run.DbId : null;
         var comparison = await _metricComparisonService.CompareAsync(

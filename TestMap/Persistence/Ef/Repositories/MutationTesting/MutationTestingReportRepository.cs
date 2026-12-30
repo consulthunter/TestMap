@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using TestMap.Models.Code;
 using TestMap.Models.MutationTesting;
 using TestMap.Models.Results;
+using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
 using TestMap.Persistence.Ef.Mappings;
 using TestMap.Persistence.Ef.Repositories.Code;
@@ -88,7 +89,7 @@ public class MutationTestingReportRepository
         var existingMutants = await _context.Mutants
             .Where(x => x.MutationTestingReportId == reportId)
             .ToListAsync();
-        var memberCandidates = await _context.Members
+        var memberCandidates = await _context.Members.OfOrigin(MemberAnalysisOrigin.Baseline())
             .Where(member => !member.IsTestMember)
             .Join(
                 _context.Objects,

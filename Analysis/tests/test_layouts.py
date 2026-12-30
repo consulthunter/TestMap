@@ -7,7 +7,7 @@ import sqlite3
 import pytest
 
 from analysis.candidate_paths import _load_member_metrics
-from analysis.db import get_coverage_gaps
+from analysis.db import get_coverage_gaps, get_generation_attempts
 from analysis.msr_checks import check_test_results
 from analysis.msr_frames import load_code_metrics, load_entities, load_files, load_test_results, load_test_smells
 
@@ -87,3 +87,13 @@ def test_a_result_without_a_method_is_unattributed(conn):
     check_test_results(rows, "o/r", load_entities(conn), load_test_results(conn))
 
     assert next(r for r in rows if r["check"] == "test_results_unattributed")["numerator"] == 1
+
+
+def test_attempt_that_never_ended_is_left_out():
+    connection = sqlite3.connect(":memory:")
+    connection.executescript("""
+        CREATE TABLE generation_attempts (id, end_time);
+        INSERT INTO generation_attempts VALUES (1, '2026-12-30 10:00:00'), (2, NULL);
+    """)
+
+    assert get_generation_attempts(connection)["id"].tolist() == [1]

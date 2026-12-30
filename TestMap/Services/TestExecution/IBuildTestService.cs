@@ -1,3 +1,4 @@
+using TestMap.Models.Code;
 using TestMap.Models.Results;
 using TestMap.Models.MutationTesting;
 using TestMap.Models.Testing;
@@ -26,6 +27,9 @@ public sealed class BuildTestRunRequest
     public bool IsMutationBaseline { get; init; }
     public string? TargetFramework { get; init; }
     public TargetMemberDescriptor? TargetMember { get; init; }
+
+    /// <summary>The attempt whose code is run, or null when it is the repository's.</summary>
+    public MemberAnalysisOrigin? Attempt { get; init; }
 
     /// <summary>Only for a baseline: build an image of the repository's own, and run in that.</summary>
     public bool UseRepositoryImage { get; init; }
@@ -66,7 +70,8 @@ public sealed class BuildTestRunRequest
         TargetMemberDescriptor? targetMember,
         string? mutationSourceProjectPath = null,
         int? experimentRunId = null,
-        bool isMutationBaseline = false)
+        bool isMutationBaseline = false,
+        MemberAnalysisOrigin? attempt = null)
     {
         return new BuildTestRunRequest
         {
@@ -77,7 +82,8 @@ public sealed class BuildTestRunRequest
             ExperimentRunId = experimentRunId,
             IsMutationBaseline = isMutationBaseline,
             TargetFramework = string.IsNullOrWhiteSpace(targetFramework) ? null : targetFramework,
-            TargetMember = targetMember
+            TargetMember = targetMember,
+            Attempt = attempt
         };
     }
 

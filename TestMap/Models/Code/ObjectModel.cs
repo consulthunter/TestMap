@@ -28,4 +28,7 @@ public class ObjectModel(
 
     /// <summary>The compiler's id. It has the outer types and the number of type parameters: <c>T:Shop.Order.Line`1</c>.</summary>
     public string Signature { get; set; } = signature;
+
+    public string OriginKind { get; set; } = MemberOrigin.Baseline;
+    public int? OriginAttemptId { get; set; }
 }

@@ -15,6 +15,7 @@ public class GenerationAttemptRepository
         _context = context;
     }
 
+    /// <summary>The attempts that ended. One that stopped halfway has a row too, but no end and no result.</summary>
     public async Task<List<GenerationAttempt>> GetByCandidateMethodIdAsync(int candidateMethodId,
         CancellationToken cancellationToken = default)
     {
@@ -22,7 +23,7 @@ public class GenerationAttemptRepository
             .AsNoTracking()
             .Include(g => g.GenerationSteps)
             .Include(g => g.TestExecution)
-            .Where(g => g.CandidateMethodId == candidateMethodId)
+            .Where(g => g.CandidateMethodId == candidateMethodId && g.EndTime != null)
             .OrderBy(g => g.StartTime)
             .ToListAsync(cancellationToken);
 
@@ -52,8 +53,6 @@ public class GenerationAttemptRepository
 
     public async Task UpdateAsync(GenerationAttempt attempt, CancellationToken cancellationToken = default)
     {
-        _context.ChangeTracker.Clear();
-
         var entity = await _context.GenerationAttempts
             .FirstOrDefaultAsync(g => g.Id == attempt.Id, cancellationToken);
 

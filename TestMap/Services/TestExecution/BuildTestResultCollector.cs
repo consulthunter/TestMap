@@ -1,4 +1,5 @@
 using TestMap.App;
+using TestMap.Models.Code;
 using TestMap.Models.Coverage;
 using TestMap.Models.MutationTesting;
 using TestMap.Models.Results;
@@ -42,7 +43,8 @@ public sealed class BuildTestResultCollector
         string runId,
         string runDate,
         IReadOnlyList<string> mutationReportFolders,
-        CoverageReportScope? coverageScope = null)
+        CoverageReportScope? coverageScope = null,
+        MemberAnalysisOrigin? attempt = null)
     {
         coverageScope ??= new CoverageReportScope(
             "Solution",
@@ -51,7 +53,7 @@ public sealed class BuildTestResultCollector
             string.Empty,
             string.Empty,
             string.Empty);
-        var (testResults, testResultRaw) = await _collectTestResultsService.CollectAsync(runId, runDate);
+        var (testResults, testResultRaw) = await _collectTestResultsService.CollectAsync(runId, runDate, attempt);
         _context.Project.TestResults = testResults;
 
         CoverageReportModel? coverageReport;

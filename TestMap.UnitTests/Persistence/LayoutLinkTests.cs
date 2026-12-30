@@ -16,8 +16,9 @@ public sealed class LayoutLinkTests : IAsyncLifetime
 {
     private const int Type = 1, Method = 10, Test = 20, Report = 1, Run = 1, Item = 1, Candidate = 1;
 
-    /// <summary>It means one of two tables until #119.</summary>
-    private const string WithoutLink = "members.origin_attempt_id";
+    /// <summary>They mean one of two tables until #119.</summary>
+    private static readonly string[] WithoutLink =
+        ["files.origin_attempt_id", "members.origin_attempt_id", "objects.origin_attempt_id"];
 
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
     private TestMapDbContext _db = null!;
@@ -54,7 +55,7 @@ public sealed class LayoutLinkTests : IAsyncLifetime
             }
         }
 
-        Assert.Equal([WithoutLink], withoutLink);
+        Assert.Equal(WithoutLink, withoutLink.Order());
         Assert.Empty(withoutIndex);
     }
 
