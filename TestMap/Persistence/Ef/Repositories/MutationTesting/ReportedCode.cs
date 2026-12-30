@@ -1,4 +1,5 @@
 using System.Text;
+using TestMap.Models.Code;
 using TestMap.Persistence.Ef.Entities.Code;
 
 namespace TestMap.Persistence.Ef.Repositories.MutationTesting;
@@ -35,7 +36,8 @@ internal sealed class ReportedCode
             }
 
             // The row of an attempt has its place in the attempt's code.
-            var expected = saved.StartLineNumber + (member.OriginAttemptId == null ? moved : 0);
+            var isOfRepository = member.OriginKind == MemberOrigin.Baseline;
+            var expected = saved.StartLineNumber + (isOfRepository ? moved : 0);
             Place? nearest = null;
             for (var at = text.IndexOf(wanted, StringComparison.Ordinal);
                  at >= 0;
@@ -44,7 +46,7 @@ internal sealed class ReportedCode
                     nearest = new Place(member, lines[at], lines[at + wanted.Length - 1]);
 
             if (nearest == null) continue;
-            if (member.OriginAttemptId == null) moved = nearest.FirstLine - saved.StartLineNumber;
+            if (isOfRepository) moved = nearest.FirstLine - saved.StartLineNumber;
             places.Add(nearest);
         }
 

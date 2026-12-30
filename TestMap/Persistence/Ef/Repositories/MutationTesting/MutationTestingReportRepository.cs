@@ -174,10 +174,24 @@ public class MutationTestingReportRepository
     private static IEnumerable<MemberEntity> MembersIn(
         IEnumerable<IGrouping<string, MemberEntity>> membersByFile, string reportedPath, string projectRoot, bool tests)
     {
+        // Program.cs of one project also ends like that of another. The right one has the most folders in common.
         return membersByFile
             .Where(x => PathsMatch(x.Key, reportedPath, projectRoot))
+            .GroupBy(x => SameEnd(x.Key, InRepository(reportedPath, projectRoot)))
+            .OrderByDescending(x => x.Key)
+            .Take(1)
+            .SelectMany(x => x)
             .SelectMany(x => x)
             .Where(x => x.IsTestMember == tests);
+    }
+
+    /// <summary>How many parts of the two paths are the same, from the end.</summary>
+    private static int SameEnd(string one, string other)
+    {
+        return NormalizeForComparison(one).Split('/').Reverse()
+            .Zip(NormalizeForComparison(other).Split('/').Reverse())
+            .TakeWhile(x => x.First == x.Second)
+            .Count();
     }
 
     /// <summary>The method of each of the report's test ids. A test with several cases has an id for each.</summary>

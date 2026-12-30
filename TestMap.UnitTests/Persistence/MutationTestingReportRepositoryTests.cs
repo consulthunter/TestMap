@@ -149,6 +149,22 @@ public sealed class MutationTestingReportRepositoryTests
 
     [Fact]
     [Trait("Category", "Unit")]
+    public async Task InsertOrUpdateAsync_AFileWithTheSameNameAndCodeInAnotherProject_IsNotTaken()
+    {
+        await using var study = await Study.CreateAsync();
+        study.Db.AddRange(
+            new FileEntity { Id = 3, CSharpProjectId = 1, FilePath = "other/A.cs" },
+            new ObjectEntity { Id = 3, FileId = 3, Name = "A", Kind = "class", Signature = "T:A" });
+        await study.Db.SaveChangesAsync();
+        await study.AddMemberAsync(5, 3, "Add", "int Add(int a) { return a + 1; }", 2);
+
+        await study.SaveAsync(null, Code, Tests, [("0", "a + 1", "a - 1", "Survived", ["old"], [])]);
+
+        Assert.Equal(Study.Add, (await study.Db.Mutants.AsNoTracking().SingleAsync()).MemberId);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
     public async Task InsertOrUpdateAsync_TheSameReportAgain_ReplacesItsResults()
     {
         await using var study = await Study.CreateAsync();
