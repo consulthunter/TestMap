@@ -59,7 +59,7 @@ Docker, on 2026-12-30:
 The 62 that don't agree:
 
 - **28** come from a static field of the test class. It is filled once, so Stryker credits one test. The link is right.
-- **21** go through a helper that adds parameters in a loop and is called without any.
+- **21** go through a helper that adds parameters in a loop (4) or behind an `if` (17), and is called without any.
 - **10** are other calls that the test never reaches.
 - **2** are possible links to a class that the test didn't use.
 - **1** ran the method, but reached only mutants that Stryker ignored, and those don't count.
