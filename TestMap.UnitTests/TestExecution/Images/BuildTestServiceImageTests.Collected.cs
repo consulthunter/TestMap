@@ -66,7 +66,7 @@ public sealed partial class BuildTestServiceImageTests
     [InlineData("commit", "It has no saved image that is in the list.")]
     [InlineData("image", "It has no saved image that is in the list.")]
     [InlineData("tools", "Stryker or a coverage tool (dotnet-stryker 1 then, dotnet-stryker 2 now)")]
-    [InlineData("concurrency", "the setting StrykerConcurrency (4 then, 7 now)")]
+    [InlineData("concurrency", "when it was collected: the setting StrykerConcurrency (4 then, 7 now).")]
     [InlineData("assertions", "the setting ProjectAssertions (none then, ")]
     [InlineData("call depth", "the setting MaxTestCodeDepth (")]
     [InlineData("frameworks", "the answer about ")]

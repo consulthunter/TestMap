@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using YamlDotNet.Serialization;
 
 namespace TestMap.Services.TestExecution.Images;
 
@@ -26,6 +27,7 @@ public sealed partial record SavedDatabase
     public string CollectedWith { get; init; } = string.Empty;
 
     /// <summary>Whether the folder is one that TestMap would give. No other one is ever read, written or removed.</summary>
+    [YamlIgnore]
     public bool HasSafeFolder => SafeFolder().IsMatch(Folder) && !Folder.StartsWith('.');
 
     [GeneratedRegex(@"\A[a-z0-9._-]+/[0-9a-f]{12}-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\z")]

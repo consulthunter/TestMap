@@ -372,7 +372,7 @@ order.
 
 ### One database for each repository ([#100](https://github.com/consulthunter/testmap/issues/100))
 
-After #99, #107, #108, the tables and the candidates and tasks above, built. Not run for real yet. Before, the database of a
+After #99, #107, #108, the tables and the candidates and tasks above, built, and run for real on the example repository. Before, the database of a
 repository held what was collected from it and what an experiment did with it, in the output folder of the run. So a study
 with a new output folder collected everything again.
 

@@ -29,7 +29,7 @@ public sealed partial class SavedImageCommandsTests
 
         var lines = _output.ToString().Split('\n').Select(x => x.TrimEnd()).ToList();
         Assert.StartsWith("owner/a", lines[1]);
-        Assert.Matches(@"^  database .* 0\.00 GB +2026-12-01 +a newer one was collected with the same$", lines[2]);
+        Assert.Matches(@"^  database .* 0\.0 MB +2026-12-01 +a newer one was collected with the same$", lines[2]);
         Assert.Matches("2026-12-02 +ready$", lines[3]);
         Assert.Matches("2026-12-03 +from a TestMap with other rules", lines[4]);
         Assert.Matches("2026-12-04 +its image was built again since$", lines[5]);
@@ -205,6 +205,7 @@ public sealed partial class SavedImageCommandsTests
         await _list.AddAsync(Entry(A) with { ImageId = "sha256:new" });
 
         Assert.Equal([saved], Assert.Single(await _list.ReadAsync()).Databases);
+        Assert.DoesNotContain("has_safe_folder", await File.ReadAllTextAsync(_list.Path));
         // A run that ends now collected in the image of before.
         Assert.False(await _list.AddDatabaseAsync(A, saved with { Folder = saved.Folder[..^1] + "0" }));
     }

@@ -269,14 +269,14 @@ public class BuildTestService : IBuildTestService
 
     /// <summary>
     /// Of every command that the baseline runs. The time limits are the same for every config here, because they aren't part of
-    /// what a collection is made with.
+    /// what a collection is made with. The setting for Stryker's sessions is too, because the key names it by itself.
     /// </summary>
     private string PlanChecksum(RepositoryEnvironment environment)
     {
         var limits = new StepLimitConfig { BuildMinutes = 1, TestMinutes = 1, MutationMinutes = 1 };
         var plan = PlanWriter.ForRepository(
             "run", _pathMapper.GetProjectRoot(ResolveDockerContext(environment.RequiresWindows)), environment, limits,
-            StrykerConcurrency).Plan;
+            1).Plan;
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(plan.ToJson())))[..12];
     }
 

@@ -33,10 +33,10 @@ public sealed class SavedImageCommands(
                 : id != image.ImageId ? "changed since, is checked again when it is used"
                 : "ready";
             output.WriteLine(
-                $"{image.Repository,-40} {Start(image.Commit),-12} {RepositoryImageName.FingerprintOf(image.Image),-12} {image.Tests,6} {CountFlaky(image),6} {Gigabytes(image.SizeBytes),9}  {image.SavedAtUtc,-20} {state}");
+                $"{image.Repository,-40} {Start(image.Commit),-12} {RepositoryImageName.FingerprintOf(image.Image),-12} {image.Tests,6} {CountFlaky(image),6} {SizeOf(image.SizeBytes),9}  {image.SavedAtUtc,-20} {state}");
             foreach (var database in image.Databases)
                 output.WriteLine(
-                    $"{"  database",-79}{Gigabytes(database.SizeBytes),9}  {database.SavedAtUtc,-20} {WhyUnused(image, database) ?? "ready"}");
+                    $"{"  database",-79}{SizeOf(database.SizeBytes),9}  {database.SavedAtUtc,-20} {WhyUnused(image, database) ?? "ready"}");
         }
 
         var listed = saved.Select(x => x.Image).ToHashSet();
@@ -53,11 +53,11 @@ public sealed class SavedImageCommands(
 
         output.WriteLine();
         output.WriteLine(
-            $"{saved.Count} saved, {Gigabytes(saved.Where(x => ids.ContainsKey(x.Image)).Sum(x => x.SizeBytes))} on top of " +
+            $"{saved.Count} saved, {SizeOf(saved.Where(x => ids.ContainsKey(x.Image)).Sum(x => x.SizeBytes))} on top of " +
             $"the .NET image. Docker shares equal layers, so they take less. List: {list.Path}");
         var collected = saved.SelectMany(x => x.Databases).ToList();
         output.WriteLine(
-            $"{collected.Count} databases, {Gigabytes(collected.Sum(x => x.SizeBytes))}, in {databases.Path}");
+            $"{collected.Count} databases, {SizeOf(collected.Sum(x => x.SizeBytes))}, in {databases.Path}");
     }
 
     /// <summary>
@@ -176,10 +176,10 @@ public sealed class SavedImageCommands(
         var usable = image.Databases.Where(x => WhyUnused(image, x) == null).ToList();
         if (usable.Count > 0) await PackAsync(usable, DatabasesPath(path));
         await File.WriteAllTextAsync(EntryPath(path), SavedImageList.Write([image with { Databases = usable }]));
-        output.WriteLine($"Wrote {image.Image} to {path}, {Gigabytes(new FileInfo(path).Length)}, and its entry beside it.");
+        output.WriteLine($"Wrote {image.Image} to {path}, {SizeOf(new FileInfo(path).Length)}, and its entry beside it.");
         output.WriteLine(usable.Count == 0
             ? "Nothing that a run could use was collected in it."
-            : $"Wrote {usable.Count} databases to {DatabasesPath(path)}, {Gigabytes(new FileInfo(DatabasesPath(path)).Length)}.");
+            : $"Wrote {usable.Count} databases to {DatabasesPath(path)}, {SizeOf(new FileInfo(DatabasesPath(path)).Length)}.");
         output.WriteLine("They hold other people's code and packages, so don't publish them.");
     }
 
@@ -457,9 +457,12 @@ public sealed class SavedImageCommands(
         return commit.Length <= 12 ? commit : commit[..12];
     }
 
-    private static string Gigabytes(long bytes)
+    private static string SizeOf(long bytes)
     {
-        return string.Create(CultureInfo.InvariantCulture, $"{bytes / 1e9:0.00} GB");
+        // A database can be far smaller than an image.
+        return bytes is > 0 and < 100_000_000
+            ? string.Create(CultureInfo.InvariantCulture, $"{bytes / 1e6:0.0} MB")
+            : string.Create(CultureInfo.InvariantCulture, $"{bytes / 1e9:0.00} GB");
     }
 
     private sealed record Choice(DockerImage Image, string Reason, bool Goes);
