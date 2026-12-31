@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "project": "/app/project",
   "steps": {
     "build": [
@@ -15,7 +15,8 @@
         ],
         "folder": ".",
         "limit_minutes": 60,
-        "results": []
+        "results": [],
+        "environment": {}
       }
     ],
     "tests": [
@@ -42,7 +43,10 @@
         "results": [
           "coverage/*.trx",
           "coverage/**/*.cobertura.xml"
-        ]
+        ],
+        "environment": {
+          "VSTEST_DISABLE_ARTIFACTS_POSTPROCESSING": "1"
+        }
       },
       {
         "name": "tests-2",
@@ -67,7 +71,10 @@
         "results": [
           "coverage/*.trx",
           "coverage/**/*.cobertura.xml"
-        ]
+        ],
+        "environment": {
+          "VSTEST_DISABLE_ARTIFACTS_POSTPROCESSING": "1"
+        }
       }
     ],
     "tests-other": [
@@ -94,7 +101,10 @@
         "results": [
           "coverage/*.trx",
           "coverage/**/*.cobertura.xml"
-        ]
+        ],
+        "environment": {
+          "VSTEST_DISABLE_ARTIFACTS_POSTPROCESSING": "1"
+        }
       },
       {
         "name": "tests-other-2",
@@ -119,7 +129,10 @@
         "results": [
           "coverage/*.trx",
           "coverage/**/*.cobertura.xml"
-        ]
+        ],
+        "environment": {
+          "VSTEST_DISABLE_ARTIFACTS_POSTPROCESSING": "1"
+        }
       }
     ],
     "merge": [
@@ -131,6 +144,10 @@
           {
             "files": [
               "coverage/**/*.cobertura.xml"
+            ],
+            "order_by": [
+              "<package [^>]*?\\bname=\"([^\"]*)\"",
+              "<line number=\"(\\d+)\" hits=\"0\""
             ]
           },
           "--output",
@@ -142,7 +159,8 @@
         "limit_minutes": 60,
         "results": [
           "coverage/merged_baseline_1_raw.cobertura.xml"
-        ]
+        ],
+        "environment": {}
       },
       {
         "name": "merge-2",
@@ -157,7 +175,8 @@
         "limit_minutes": 60,
         "results": [
           "coverage/report_baseline_1/Cobertura.xml"
-        ]
+        ],
+        "environment": {}
       }
     ],
     "mutation": [
@@ -188,7 +207,8 @@
         "limit_minutes": 720,
         "results": [
           "mutation/Library_baseline_1/reports/mutation-report.json"
-        ]
+        ],
+        "environment": {}
       }
     ]
   }

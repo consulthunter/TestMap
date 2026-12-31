@@ -15,7 +15,7 @@ public sealed record RunPlan(string Project, IReadOnlyDictionary<string, IReadOn
 
     /// <summary>Raise it together with the one in <c>run.py</c>, which refuses any other.</summary>
     [JsonPropertyOrder(-1)]
-    public int Version { get; } = 1;
+    public int Version { get; } = 2;
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -45,21 +45,31 @@ public sealed record PlanCommand(
     IReadOnlyList<PlanArgument> Command,
     string Folder,
     int LimitMinutes,
-    IReadOnlyList<string> Results);
+    IReadOnlyList<string> Results)
+{
+    /// <summary>What it gets besides the variables of the container.</summary>
+    public IReadOnlyDictionary<string, string> Environment { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>A word of a command, or the files that match a pattern when the command starts.</summary>
+/// <param name="OrderBy">
+/// Regular expressions with one group each. What the first one finds in a file gives its place among the others, then what the second finds.
+/// </param>
 [JsonConverter(typeof(Converter))]
-public sealed record PlanArgument(string? Word, IReadOnlyList<string>? Files)
+public sealed record PlanArgument(string? Word, IReadOnlyList<string>? Files, IReadOnlyList<string>? OrderBy = null)
 {
     public static implicit operator PlanArgument(string word)
     {
         return new PlanArgument(word, null);
     }
 
-    /// <summary>Each different file once: test tools leave a second copy of a coverage file.</summary>
-    public static PlanArgument EachFile(params string[] patterns)
+    /// <summary>
+    /// Each different file once: test tools leave a second copy of a coverage file. Their names are other ones in each run,
+    /// so the order comes from what is in them.
+    /// </summary>
+    public static PlanArgument EachFile(string pattern, IReadOnlyList<string> orderBy)
     {
-        return new PlanArgument(null, patterns);
+        return new PlanArgument(null, [pattern], orderBy);
     }
 
     public override string ToString()
@@ -85,6 +95,8 @@ public sealed record PlanArgument(string? Word, IReadOnlyList<string>? Files)
             writer.WriteStartObject();
             writer.WritePropertyName("files");
             JsonSerializer.Serialize(writer, value.Files, options);
+            writer.WritePropertyName("order_by");
+            JsonSerializer.Serialize(writer, value.OrderBy ?? [], options);
             writer.WriteEndObject();
         }
     }

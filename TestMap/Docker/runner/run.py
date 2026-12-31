@@ -15,13 +15,14 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-PLAN_VERSION = 1
+PLAN_VERSION = 2
 NOT_FOUND = 127
 TIMED_OUT = 124
 
@@ -69,7 +70,7 @@ def run(command: dict, project: Path, home: Path) -> dict:
         try:
             process = subprocess.Popen(
                 words, cwd=folder, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
-                start_new_session=os.name != "nt")
+                env=os.environ | command["environment"], start_new_session=os.name != "nt")
             try:
                 exit_code = process.wait(limit * 60)
             except subprocess.TimeoutExpired:
@@ -101,19 +102,30 @@ def run(command: dict, project: Path, home: Path) -> dict:
 
 
 def expand(command: list, project: Path) -> tuple[list[str], list[str]]:
-    """Puts files in the place of an argument like {"files": ["coverage/**/*.xml"]}. Equal files go in once."""
+    """Puts files in the place of an argument like {"files": ["coverage/**/*.xml"], "order_by": ["name='(.*?)'"]}.
+
+    Equal files go in once. What the patterns find in a file decides its place, and its path only when they find the same."""
     words, inputs, seen = [], [], set()
     for argument in command:
         if isinstance(argument, str):
             words.append(argument)
             continue
+        files = []
         for path in sorted(find(project, argument["files"])):
-            content = hashlib.sha256((project / path).read_bytes()).hexdigest()
-            if content not in seen:
-                seen.add(content)
-                inputs.append(path)
-                words.append(str(project / path))
+            content = (project / path).read_bytes()
+            digest = hashlib.sha256(content).hexdigest()
+            if digest not in seen:
+                seen.add(digest)
+                files.append(([digest_of(x, content) for x in argument["order_by"]], path))
+        for _, path in sorted(files):
+            inputs.append(path)
+            words.append(str(project / path))
     return words, inputs
+
+
+def digest_of(pattern: str, content: bytes) -> str:
+    """Stands for everything that the group of the pattern finds, in whatever order. A coverage file has too much of it to keep."""
+    return hashlib.sha256(b"\0".join(sorted(x.group(1) for x in re.finditer(pattern.encode(), content)))).hexdigest()
 
 
 def find(project: Path, patterns: list[str]) -> dict[str, tuple[int, int]]:
