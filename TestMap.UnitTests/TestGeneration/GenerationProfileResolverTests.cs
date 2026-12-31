@@ -97,6 +97,29 @@ public sealed class GenerationProfileResolverTests
         Assert.Equal(750, profile.StepRetryDelayMs);
     }
 
+    /// <summary>
+    /// An experiment lost EnableSpeculativePlanning on the way, so no model got the prompt for one step (#123). Turning every
+    /// setting around also finds the next one that a copy forgets.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Generate_EveryStepSetting_ReachesTheAttempts()
+    {
+        var steps = new GenerationStepConfig();
+        var settings = typeof(GenerationStepConfig).GetProperties().Where(x => x.Name != nameof(steps.VariantId)).ToList();
+        foreach (var setting in settings) setting.SetValue(steps, !(bool)setting.GetValue(steps)!);
+        var config = new TestMapConfig();
+        config.TestingConfig.GenerationConfig.Steps = steps;
+
+        var item = new GenerationExperimentMatrixGenerator(config, new StepAblationVariantGenerator())
+            .Generate(new ExperimentConfig { Approaches = [TestGenerationApproach.Naive] }, [AiProvider.OpenAi])
+            .Items[0];
+
+        Assert.All(new[] { item.Steps, item.EffectiveProfile.Steps }, copy => Assert.Equal(
+            settings.Select(x => $"{x.Name}: {x.GetValue(steps)}"), settings.Select(x => $"{x.Name}: {x.GetValue(copy)}")));
+        Assert.Equal("baseline", item.EffectiveProfile.Steps.VariantId);
+    }
+
     [Fact]
     [Trait("Category", "Unit")]
     public void ResolveEffectiveProfile_ClonesStepVariantSoBaselineIsNotMutated()
