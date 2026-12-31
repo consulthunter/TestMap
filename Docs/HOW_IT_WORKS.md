@@ -92,6 +92,10 @@ Depending on the command and project support, TestMap collects:
 `collect-tests` and `experiment` run the tests in [an image of the repository's own](SETUP.md#an-image-for-each-repository).
 `generate-tests` and everything on Windows use the shared validation image.
 
+What is collected is saved once it is complete, and nothing writes to it any more. Every experiment on the same commit works
+on a copy, so it repeats none of this, and its attempts can't change what the next one starts from
+([saved databases](SETUP.md#saved-databases)).
+
 Coverage gaps and surviving or no-coverage mutants become evidence for target selection and prompt
 construction.
 

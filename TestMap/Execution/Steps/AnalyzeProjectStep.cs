@@ -16,7 +16,7 @@ public class AnalyzeProjectStep : IPipelineStep
 
     public async Task ExecuteAsync(ProjectContext? context = null)
     {
-        if (context == null) return;
+        if (context == null || context.IsAnalyzed) return;
 
         context.Logger.Information(
             $"Number of projects in {context.Project.ProjectId}: {context.Project.Projects.Count}");
@@ -40,6 +40,7 @@ public class AnalyzeProjectStep : IPipelineStep
             catch (Exception e)
             {
                 context.Logger.Error(e, "Project analysis failed for {ProjectFilePath}", project.FilePath);
+                context.AnalysisProblems.Add($"{Path.GetFileName(project.FilePath)} couldn't be analyzed.");
             }
 
         // One mapping trace for the whole pass, once every project's members are persisted.
@@ -52,6 +53,7 @@ public class AnalyzeProjectStep : IPipelineStep
         catch (Exception e)
         {
             context.Logger.Error(e, "Source-test mapping refresh failed for {ProjectId}", context.Project.ProjectId);
+            context.AnalysisProblems.Add("The links from tests to methods couldn't be saved.");
         }
     }
 

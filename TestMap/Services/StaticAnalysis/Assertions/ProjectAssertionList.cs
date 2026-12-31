@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using TestMap.Models.Configuration.Testing;
 using TestMap.Models.Testing;
@@ -19,6 +21,17 @@ public sealed partial class ProjectAssertionList
     }
 
     public static ProjectAssertionList Empty { get; } = new([]);
+
+    /// <summary>The same for the same entries, in whatever order the config has them. <c>none</c> without any.</summary>
+    public string Checksum
+    {
+        get
+        {
+            if (_kinds.Count == 0) return "none";
+            var entries = _kinds.Select(x => $"{x.Key.Name}/{x.Key.Arguments}={x.Value}").Order(StringComparer.Ordinal);
+            return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', entries))))[..12];
+        }
+    }
 
     /// <exception cref="InvalidOperationException">An entry isn't a method, or a repository isn't owner/name.</exception>
     public static ProjectAssertionList ForRepository(TestingConfig config, string owner, string name)

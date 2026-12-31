@@ -11,6 +11,12 @@ public interface IStaticAnalysisWorkspace
     /// </summary>
     IReadOnlyList<IgnoredSdkPin> IgnoredSdkPins => [];
 
+    /// <summary>
+    /// The solutions and projects whose packages couldn't be fetched, because the network or a feed didn't answer. Their code
+    /// is read without the types of those packages, and another time it can be read completely.
+    /// </summary>
+    IReadOnlyCollection<string> UnreachablePackages => [];
+
     void ClearWorkspaceFailures();
 
     /// <summary>

@@ -156,6 +156,7 @@ public static class RulesPage
         page.Append("| Rules | Version |\n|---|---|\n");
         foreach (var group in Enum.GetValues<RuleGroup>())
             page.Append($"| {TitleOf(group)} | `{RuleVersions.For(group)}` |\n");
+        page.Append($"| The code analysis | `{RuleVersions.Analysis}` |\n");
         page.Append($"| [Assertions and how strong they are](../ASSERTIONS.md) | `{Models.Testing.AssertionCounts.RulesVersion}` |\n");
         foreach (var task in TaskCatalog.BuiltIn.All)
             page.Append($"| The task [{task.Name}](#{task.Name}) | `{RuleVersions.NameOf(task)}` |\n");

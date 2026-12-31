@@ -14,10 +14,11 @@ using TestMap.Persistence.Ef.Entities.Testing;
 using TestMap.Runs;
 using TestMap.Services;
 using TestMap.Services.Configuration;
+using TestMap.Services.TestExecution.Images;
 
 namespace TestMap.EndToEndTests;
 
-public sealed class CollectTestsEndToEndTests : IDisposable
+public sealed partial class CollectTestsEndToEndTests : IDisposable
 {
     private readonly List<string> _directoriesToDelete = [];
     private readonly List<IDisposable> _disposables = [];
@@ -217,18 +218,25 @@ public sealed class CollectTestsEndToEndTests : IDisposable
         Action<string> writeRepository)
     {
         var rootPath = CreateTemporaryDirectory();
-        var logsPath = Path.Combine(rootPath, "Logs");
-        var tempPath = Path.Combine(rootPath, "Temp");
-        var outputPath = Path.Combine(rootPath, "Output");
-        var dataPath = Path.Combine(rootPath, "Data");
-        Directory.CreateDirectory(logsPath);
-        Directory.CreateDirectory(tempPath);
-        Directory.CreateDirectory(outputPath);
-        Directory.CreateDirectory(dataPath);
-
-        var targetRepoPath = Path.Combine(tempPath, "TestMap-Example");
+        var targetRepoPath = Path.Combine(rootPath, "Temp", "TestMap-Example");
         writeRepository(targetRepoPath);
         InitializeGitRepository(targetRepoPath);
+        return await StartAsync(rootPath, "Output");
+    }
+
+    /// <summary>A start of the program for the repository that is in the folder already.</summary>
+    /// <param name="output">The name of the output folder. Another study has another one.</param>
+    /// <param name="docker">A stand-in for Docker, for the steps that need it.</param>
+    private async Task<(ProjectModel Project, ProjectContext Context, ServiceProvider Provider, string OutputPath)> StartAsync(
+        string rootPath, string output, IDockerCli? docker = null)
+    {
+        var logsPath = Path.Combine(rootPath, "Logs");
+        var tempPath = Path.Combine(rootPath, "Temp");
+        var outputPath = Path.Combine(rootPath, output);
+        var dataPath = Path.Combine(rootPath, "Data");
+        Directory.CreateDirectory(logsPath);
+        Directory.CreateDirectory(outputPath);
+        Directory.CreateDirectory(dataPath);
 
         var targetFilePath = Path.Combine(dataPath, "targets.txt");
         await File.WriteAllTextAsync(
@@ -253,7 +261,7 @@ public sealed class CollectTestsEndToEndTests : IDisposable
         if (project.Logger is IDisposable loggerDisposable) _disposables.Add(loggerDisposable);
         var context = new ProjectContext(project);
 
-        var provider = BuildServiceProvider(configurationService, config, context);
+        var provider = BuildServiceProvider(configurationService, config, context, docker);
         _disposables.Add(provider);
         await InitializeDatabaseAsync(provider);
         return (project, context, provider, outputPath);
@@ -270,10 +278,12 @@ public sealed class CollectTestsEndToEndTests : IDisposable
     private static ServiceProvider BuildServiceProvider(
         IConfigurationService configurationService,
         TestMapConfig config,
-        ProjectContext context)
+        ProjectContext context,
+        IDockerCli? docker)
     {
         var services = new ServiceCollection();
         services.AddTestMapServices(configurationService, config, context);
+        if (docker != null) services.AddScoped(_ => docker);
         return services.BuildServiceProvider();
     }
 
@@ -307,7 +317,7 @@ public sealed class CollectTestsEndToEndTests : IDisposable
                     DefaultContext = "desktop-linux",
                     Images =
                     {
-                        ValidationSdkAll = "testmap-runner"
+                        ValidationSdkAll = "testmap4/validation-sdk-all:latest"
                     }
                 },
                 Project =

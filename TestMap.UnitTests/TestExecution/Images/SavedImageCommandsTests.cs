@@ -3,11 +3,12 @@ using System.Text;
 using System.Text.Json.Nodes;
 using TestMap.CLIOptions;
 using TestMap.Models.Configuration;
+using TestMap.Services.TestExecution.Collection;
 using TestMap.Services.TestExecution.Images;
 
 namespace TestMap.UnitTests.TestExecution.Images;
 
-public sealed class SavedImageCommandsTests : IDisposable
+public sealed partial class SavedImageCommandsTests : IDisposable
 {
     private const string CommitA = "867ab17d3141bc0e6d696486bd8edb67546c00d1";
     private const string CommitB = "c609cb1d3141bc0e6d696486bd8edb67546c00d1";
@@ -18,16 +19,20 @@ public sealed class SavedImageCommandsTests : IDisposable
     private readonly FakeDocker _docker = new();
     private readonly StringWriter _output = new();
     private readonly SavedImageList _list;
+    private readonly CollectedDatabaseFolder _databases;
     private readonly SavedImageCommands _commands;
 
     public SavedImageCommandsTests()
     {
         _list = new SavedImageList(Path.Combine(_root, "images.yaml"));
-        _commands = new SavedImageCommands(_docker, "desktop-linux", _list, _output);
+        _databases = new CollectedDatabaseFolder(Path.Combine(_root, "databases"));
+        _commands = new SavedImageCommands(_docker, "desktop-linux", _list, _databases, _output);
     }
 
     public void Dispose()
     {
+        foreach (var file in Directory.GetFiles(_root, "*", SearchOption.AllDirectories))
+            File.SetAttributes(file, FileAttributes.Normal);
         Directory.Delete(_root, true);
     }
 
@@ -247,7 +252,7 @@ public sealed class SavedImageCommandsTests : IDisposable
         _docker.Images.Clear();
         var other = new SavedImageList(Path.Combine(_root, "other", "images.yaml"));
 
-        await new SavedImageCommands(_docker, "desktop-linux", other, _output).ImportAsync(file);
+        await new SavedImageCommands(_docker, "desktop-linux", other, _databases, _output).ImportAsync(file);
 
         var expected = (await _list.ReadAsync())[0] with { ImageId = id };
         var imported = Assert.Single(await other.ReadAsync());

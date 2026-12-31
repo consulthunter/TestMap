@@ -24,6 +24,12 @@ public class ProjectContext
         : null;
     public TestBootstrapRuntimeState? TestBootstrapState { get; set; }
 
+    /// <summary>Whether the database already holds the analysis of the repository's code, so that no step does it again.</summary>
+    public bool IsAnalyzed { get; set; }
+
+    /// <summary>What the analysis of the repository's code left out for a reason that can be gone the next time.</summary>
+    public List<string> AnalysisProblems { get; } = [];
+
     public ProjectContext(
         ProjectModel project
     )

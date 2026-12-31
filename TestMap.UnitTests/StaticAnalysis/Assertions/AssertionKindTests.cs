@@ -205,6 +205,24 @@ public sealed class AssertionKindTests
         var list = ProjectAssertionList.ForRepository(OwnConfig(), "owner", "other");
 
         Assert.Null(list.Find("BeSuccess", 0));
+        Assert.Equal("none", list.Checksum);
+    }
+
+    /// <summary>A saved collection is compared by it, so only what counts for the repository may change it.</summary>
+    [Fact]
+    public void Checksum_IsAboutTheEntriesAndNotTheirOrder()
+    {
+        string Of(params (string Method, AssertionKind Kind)[] entries)
+        {
+            var config = new TestingConfig { ProjectAssertions = { ["owner/repo"] = entries.ToDictionary(x => x.Method, x => x.Kind) } };
+            return ProjectAssertionList.ForRepository(config, "owner", "repo").Checksum;
+        }
+
+        var checksum = Of(("Same", AssertionKind.Value), ("Is(value)", AssertionKind.Boolean));
+        Assert.Matches("^[0-9a-f]{12}$", checksum);
+        Assert.Equal(checksum, Of(("Is(value)", AssertionKind.Boolean), ("Same", AssertionKind.Value)));
+        Assert.NotEqual(checksum, Of(("Is(value)", AssertionKind.Boolean), ("Same", AssertionKind.Type)));
+        Assert.NotEqual(checksum, Of(("Is", AssertionKind.Boolean), ("Same", AssertionKind.Value)));
     }
 
     [Theory]

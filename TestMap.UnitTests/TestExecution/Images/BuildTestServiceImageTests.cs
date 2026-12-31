@@ -11,6 +11,7 @@ using TestMap.Rules;
 using TestMap.Services;
 using TestMap.Services.Configuration;
 using TestMap.Services.TestExecution;
+using TestMap.Services.TestExecution.Collection;
 using TestMap.Services.TestExecution.Images;
 
 namespace TestMap.UnitTests.TestExecution.Images;
@@ -28,6 +29,7 @@ public sealed partial class BuildTestServiceImageTests : IAsyncLifetime
     private ServiceProvider _provider = null!;
     private TestMapDbContext _db = null!;
     private TestMapConfig _config = null!;
+    private ProjectContext _context = null!;
 
     private string TestProject => Path.Combine(_repository.Directory, "src", "A.Tests", "A.Tests.csproj");
     private string SourceProject => Path.Combine(_repository.Directory, "src", "A", "A.csproj");
@@ -49,7 +51,7 @@ public sealed partial class BuildTestServiceImageTests : IAsyncLifetime
         _project = new ProjectModel(
             "https://github.com/owner/name", "owner", "name", directoryPath: _repository.Directory,
             logsDirPath: Path.Combine(_root, "Logs"), outputDirPath: Path.Combine(_root, "Output"),
-            databasePath: Path.Combine(_root, "test.db"), config: config)
+            databasePath: Path.Combine(_root, "study-1", "analysis.db"), config: config)
         {
             Commit = _repository.Commit("src/A.sln", "src/A.Tests/A.Tests.csproj", "src/A/A.csproj"),
             Solutions = [new CSharpSolutionModel([tests, source], filePath: solution)],
@@ -65,27 +67,43 @@ public sealed partial class BuildTestServiceImageTests : IAsyncLifetime
         _project.EnsureProjectLogDir();
         _project.EnsureProjectOutputDir();
 
-        CreateServices();
-        await _db.Database.EnsureCreatedAsync();
-        _project.DbId = await _provider.GetRequiredService<ProjectRepository>().InsertOrUpdateAsync(_project);
+        await CreateServicesAsync();
     }
 
     public async Task DisposeAsync()
     {
         (_project.Logger as IDisposable)?.Dispose();
-        using (var connection = new SqliteConnection(_db.Database.GetConnectionString())) SqliteConnection.ClearPool(connection);
+        ReleaseDatabase();
         await _provider.DisposeAsync();
         _repository.Dispose();
+        foreach (var file in Directory.GetFiles(_root, "*", SearchOption.AllDirectories))
+            File.SetAttributes(file, FileAttributes.Normal);
         Directory.Delete(_root, true);
     }
 
-    private void CreateServices()
+    private void ReleaseDatabase()
+    {
+        using var connection = new SqliteConnection(_db.Database.GetConnectionString());
+        SqliteConnection.ClearPool(connection);
+    }
+
+    /// <summary>As the program does it for each repository: its services, and a database with the layout.</summary>
+    private async Task CreateServicesAsync()
     {
         var services = new ServiceCollection();
-        services.AddTestMapServices(new ConfigurationService(_config), _config, new ProjectContext(_project));
+        _context = new ProjectContext(_project);
+        services.AddTestMapServices(new ConfigurationService(_config), _config, _context);
         services.AddScoped<IDockerCli>(_ => _docker);
         _provider = services.BuildServiceProvider();
         _db = _provider.GetRequiredService<TestMapDbContext>();
+        Directory.CreateDirectory(Path.GetDirectoryName(_project.DatabasePath!)!);
+        await new TestMapDatabaseInitializer().InitializeAsync(_db);
+        await SaveProjectAsync();
+    }
+
+    private async Task SaveProjectAsync()
+    {
+        _project.DbId = await _provider.GetRequiredService<ProjectRepository>().InsertOrUpdateAsync(_project);
     }
 
     [Fact]

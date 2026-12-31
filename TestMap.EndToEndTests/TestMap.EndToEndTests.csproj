@@ -23,12 +23,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\TestMap\TestMap.csproj" />
+    <!-- For its stand-in for Docker. -->
+    <ProjectReference Include="..\TestMap.UnitTests\TestMap.UnitTests.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Remove="Fixtures\CollectTestsProject\**\*.cs" />
-    <None Remove="Fixtures\CollectTestsProject\**\*" />
-    <Content Include="Fixtures\CollectTestsProject\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Remove="Fixtures\CollectTestsProject\**\*.cs;Fixtures\AnalyzedRepository\**\*.cs" />
+    <None Remove="Fixtures\CollectTestsProject\**\*;Fixtures\AnalyzedRepository\**\*" />
+    <Content Include="Fixtures\CollectTestsProject\**\*;Fixtures\AnalyzedRepository\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

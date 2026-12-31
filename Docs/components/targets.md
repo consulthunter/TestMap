@@ -103,7 +103,8 @@ that.
 **Keep the files together.** A target file names the report it came from and the report's fingerprint. If that
 report is missing or was changed, TestMap refuses the target file. Don't edit any of them by hand: make a new one.
 
-Each target has its own folder, database and artifacts, so two commits of one repository never share anything:
+Each target has its own folder, database and artifacts, so two commits of one repository never share anything. A study's
+database is a copy of [what was collected](../SETUP.md#saved-databases) at that commit:
 
 ```text
 <TempDirPath>/<owner>/<repository>/<commit>/               the working copy

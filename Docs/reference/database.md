@@ -14,6 +14,10 @@ The layout is one migration, `Version4Layout`. No study uses version 4 yet, so a
 migration. It makes this one anew, with another date in its id, and by that id an older database is known. From the
 first study on, a change is a migration after it, and TestMap applies those by itself when it opens a database.
 
+**What is collected is saved once more, in a database that nothing writes to any more.** The `analysis.db` in an output folder
+is a copy of it, or the one that it was copied from ([saved databases](../SETUP.md#saved-databases)). A new layout can't use
+it, so the repository is collected again.
+
 To make it anew, remove the files in `TestMap/Migrations` and run `dotnet ef migrations add Version4Layout --project
 TestMap`.
 
@@ -112,7 +116,7 @@ mutant that lies in no known method.
 
 | Table | One row for | Read by |
 |---|---|---|
-| `environment_records` | an answer about the environment, with its source ([rules](rules.md#environment)) | `project-validation.csv`, experiments that use earlier results |
+| `environment_records` | an answer about the environment, with its source ([rules](rules.md#environment)), and what the database was collected with ([rule](rules.md#collection)) | `project-validation.csv`, experiments that start from what is collected |
 | `test_detection_differences` | a test that ran and wasn't found, or was found and never ran ([rules](rules.md#found-tests)) | the log, and you |
 | `test_runs` | a run of tests | choosing methods, results, `Analysis/` |
 | `test_results` | a test in such a run, with its test project and framework. `test_id` is the id in the result file, `method_id` is its [method](rules.md#result-method), and `repeat_number` counts results with the same id: NUnit gives cases with the same arguments one id | choosing methods, results, `Analysis/` |
@@ -243,7 +247,8 @@ Stryker's report of each run is kept as it came, compressed, in a folder beside 
 <folder of analysis.db>/mutation-reports/<run>/<report>.json.gz
 ```
 
-`mutation_testing_reports.report_path` says where, from the folder of the database. TestMap doesn't read the file again:
+`mutation_testing_reports.report_path` says where, from the folder of the database. A saved database has them too, and so has
+each copy. TestMap doesn't read the file again:
 what it says about the mutants is in the tables above. It is for everything else that Stryker writes, such as the source
 of each file. If it can't be saved, the log says so and the path is empty, and the measurement still counts.
 

@@ -37,3 +37,5 @@ coverage/
 images.yaml
 images.yaml.lock
 .images.yaml.*.tmp
+# What was collected in them, in the same place
+TestMap/Data/databases/

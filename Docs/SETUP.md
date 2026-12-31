@@ -206,7 +206,8 @@ When an image can't be made, the repository fails with a category that names the
 ### Saved images
 
 An image is used again: the next `collect-tests` on the same commit builds nothing, and runs the tests once for its
-baseline. [Experiments](#experiments-from-a-saved-image) use it too. What is known about each image is in **`images.yaml`, beside the target file**, with its id, size, date and
+baseline. [Experiments](#experiments-from-a-saved-image) use it too, and start from [what was collected in
+it](#saved-databases). What is known about each image is in **`images.yaml`, beside the target file**, with its id, size, date and
 number of tests. The file is about this machine, so git ignores it. When an image isn't in it, the next run checks that
 image again and adds it. When an entry is broken, the run stops and names it.
 
@@ -223,6 +224,7 @@ dotnet run --project .\TestMap\TestMap.csproj -- images prune --yes --config <co
 - **`images prune`** without a choice takes what nothing uses any more: older images of a commit that has a newer one,
   and unchecked ones that are older than a day. `--repository <owner>/<name>` takes every image of one repository, and
   `--all` takes those of every one. It removes nothing without `--yes`, and it covers the images of every target file.
+  The [databases](#saved-databases) of an image go with it.
 - **What prune shows but leaves alone:** an image from before names had a fingerprint, unless you choose it with
   `--repository` or `--all`. Also any image whose name isn't one of TestMap's: Docker gives whatever is built on a
   repository's image the same labels, so only the name tells. That includes an image that lost its name to a rebuilt
@@ -232,7 +234,8 @@ dotnet run --project .\TestMap\TestMap.csproj -- images prune --yes --config <co
   [`Docker.RepositoryImages.RebuildChanged`](CONFIG.md#runtimeconfig) to build a new one.
 - **Size limit:** when the saved images reach `Docker.RepositoryImages.SizeLimitGb`, a new image is still built, checked
   and used, and then removed. It keeps its `-unchecked` name meanwhile. The log says so, and `image-check.json` has
-  `"saved": false`. An image that was there before is never removed for the limit.
+  `"saved": false`. An image that was there before is never removed for the limit. What is collected in an image that
+  isn't saved isn't kept for other experiments either.
 - **`docker system prune -a` would remove them all.** Docker's build cache is separate and also grows:
   `docker builder prune` empties it for every project on the machine, and Docker Desktop's disk file on
   Windows doesn't shrink by itself.
@@ -241,8 +244,36 @@ dotnet run --project .\TestMap\TestMap.csproj -- images prune --yes --config <co
   them. When one commit has several images, `--fingerprint` chooses one.
   `images import --input <file>.tar` loads it there. It checks every part of the file and refuses one that holds
   anything but that image, then gives Docker a clean copy, so it needs the size of the file once more in the temporary
-  folder. It never replaces an image. The file holds other people's code and packages, so don't publish it. And import
+  folder. The databases that were collected in it come along in a third file, `<file>.tar.databases.tar.gz`. Keep the three
+  together. Without that one, the image is loaded and the next experiment collects again. It never replaces an image. The files hold other people's code and packages, so don't publish it. And import
   only files you trust: the check says that the image is the one in the entry, not that its content is harmless.
+
+### Saved databases
+
+**A repository is collected once, and every study starts from a copy.** When `collect-tests` or the first `experiment` has
+collected a repository completely, TestMap saves a copy of `analysis.db`, with Stryker's reports. Nothing writes to it any
+more. The next `experiment` on that commit, also one with another `OutputDirPath`, copies it into its output folder and goes
+on from there. It analyzes no code, builds nothing, runs no test for the baseline and no mutant. What its attempts add is
+only in its own copy.
+
+- **Where:** in the folder `databases` beside `images.yaml`. Set
+  [`FilePaths.DatabasesDirPath`](CONFIG.md#runtimeconfig) for another place. `images.yaml` names each one under the image that
+  it was collected in, with its checksum.
+- **When a repository is collected again:** when the commit, the image, Stryker or a coverage tool, an answer about the
+  environment, a setting that can change the result, the rules, the code analysis or the layout of the database isn't the
+  same any more. The log says which one, and what it was then and is now. The new collection gets a database of its own, and
+  the earlier one stays. The whole list is in the rule [collection](reference/rules.md#collection).
+- **To collect again although nothing changed,** run `collect-tests`. It never uses a saved database, and the next
+  experiment gets the newest one that fits.
+- **What isn't kept:** a collection that was interrupted, failed, or lacks coverage or a mutation report. One whose code
+  wasn't read completely, because a project couldn't be analyzed or a package feed didn't answer. One in the shared image
+  or on Windows. And whatever `generate-tests` made.
+- **An output folder keeps what its experiments started from.** `collect-tests` replaces the database in it, unless that holds generated
+  tests, to which it adds. When it holds an experiment, `collect-tests` stops, and so does an `experiment` for which
+  something of the above has changed. Choose another `OutputDirPath` then. Nothing in the folder is changed.
+- **Size:** `images list` shows each database under its image, with its size, and whether an experiment would use it. They
+  don't count for `SizeLimitGb`, and TestMap never removes one by itself. `images prune` shows the ones that nothing can use
+  any more and those with a newer one for the same, and removes them with `--yes`.
 
 ### Experiments from a saved image
 
@@ -251,14 +282,12 @@ On Linux, `experiment` uses the repository's own image too, and builds it when t
 - **Every attempt runs in a new container of it.** Only the files that the attempt changed go in. There is no network,
   except while the packages are restored after an agent changed a project file. The rule is
   [attempt-container](reference/rules.md#attempt-container).
-- **The results of `collect-tests` are used again,** so an experiment, also a restarted one, builds nothing and repeats no
-  mutation testing. They have to be complete, and from the same commit, image, tools, settings and build of TestMap. The log
-  says what is missing or different. The rule is [collection](reference/rules.md#collection).
+- **What is already collected is used again,** so an experiment, also a restarted one, builds nothing and repeats no
+  mutation testing ([saved databases](#saved-databases)).
 - **An experiment that goes on needs the image that it started with.** With another image, other tools, another
   `StrykerConcurrency` or other rules it stops before the first attempt and names the difference, because the attempts that
   are done don't compare with the rest. So don't remove an image while an experiment on it is unfinished: one that is built
-  again usually has another id. To start from the beginning, set another
-  [`ExperimentSeriesId` or `ResumeRunId`](CONFIG.md#experimentconfig).
+  again usually has another id. To start from the beginning, choose another `OutputDirPath`.
 - **When the size limit is reached,** the image lasts for one start of the experiment and is then removed. Such an
   experiment is measured again from the baseline at every start, and can only go on when the new image has the same id. Make
   room or raise the limit before a long one.
@@ -281,7 +310,7 @@ To move to a newer version, change it in `TestMap/Docker/validation/linux`, in `
 for .NET, in `agentic-tools/testmap-dotnet-agent-base`, and run `setup`. For .NET, also change `KnownSdks` in
 `TestMap/Rules/ImageRules.cs` and `BaseImage` in `RepositoryImageRecipe.cs`. The unit tests check that all of
 them agree. Saved images stay, and only the layer with that tool is built again. Do it between studies, never during one:
-another Stryker makes other mutants, so `experiment` then measures the repository again, and one that is going on stops.
+another Stryker makes other mutants, so the next `experiment` collects the repository again, and one that is going on stops.
 
 Not fixed: the packages of the Linux distribution (Python, git), the Visual Studio Build Tools in the
 Windows image, and the npm packages that Claude, Codex, Copilot and Gemini bring along.

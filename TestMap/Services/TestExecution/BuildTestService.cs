@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using TestMap.App;
@@ -10,6 +12,8 @@ using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Rules;
 using TestMap.Services.ProjectDiscovery;
 using TestMap.Services.ProjectDiscovery.Ci;
+using TestMap.Services.StaticAnalysis;
+using TestMap.Services.StaticAnalysis.Assertions;
 using TestMap.Services.TestExecution.Collection;
 using TestMap.Services.TestExecution.Images;
 using TestMap.Services.TestExecution.Plan;
@@ -40,6 +44,12 @@ public class BuildTestService : IBuildTestService
 
     /// <summary>Set once a baseline chose the repository's own image. From then on nothing runs in the shared one.</summary>
     private OwnImage? _ownImage;
+
+    /// <summary>The image that <see cref="DescribeCollectionAsync"/> found.</summary>
+    private OwnImage? _found;
+
+    /// <summary>Set by <see cref="UseCollectedAsync"/>: the baseline that the experiment starts from.</summary>
+    private TestRunModel? _collected;
 
     public string? LatestLogPath { get; private set; }
     public List<TestResultModel> LatestTestResults { get; private set; } = new();
@@ -103,10 +113,11 @@ public class BuildTestService : IBuildTestService
 
         var result = request.IsBaseline ? new TestRunModel() : new GeneratedTestRunModel();
         string? processDiagnostics = null;
-        // Outside of the part that stores a failure: when Docker doesn't answer here, that must not take the place of
-        // results that are already collected.
-        if (request.IsForExperiment && await FindEarlierBaselineAsync(request) is { } earlier)
+        if (request.IsForExperiment && _collected is { } earlier)
+        {
+            ShowCollected(earlier);
             return earlier;
+        }
 
         try
         {
@@ -224,8 +235,8 @@ public class BuildTestService : IBuildTestService
             await _projectRepository.InsertOrUpdateAsync(_context.Project);
         }
 
-        if (request.IsBaseline && _ownImage?.Image is { IsSaved: true } image && HasEveryResult())
-            await _collectedResults.SaveAsync(_runId, CollectionKey(image));
+        if (request.IsBaseline && _ownImage is { Image: { IsSaved: true } image } own && HasEveryResult())
+            await _collectedResults.SaveAsync(_runId, CollectionKey(image, own.Environment));
 
         _artifactCleanupService.CleanupProjectDirectory(ShouldPreserveArtifactsAfterRun());
     }
@@ -239,9 +250,34 @@ public class BuildTestService : IBuildTestService
                _latestMutationReports.Count > 0 && _latestMutationReports.Count == _plannedMutations.Count;
     }
 
-    private string CollectionKey(PreparedImage image)
+    private string CollectionKey(PreparedImage image, RepositoryEnvironment environment)
     {
-        return CollectionRules.Key(image.Id, image.Tools, StrykerConcurrency, CollectedResultsStore.Build);
+        return CollectionRules.Key(new CollectionInputs
+        {
+            Image = image.Id,
+            Tools = image.Tools,
+            StrykerConcurrency = StrykerConcurrency,
+            Commit = ImageCommit,
+            Plan = PlanChecksum(environment),
+            Assertions = ProjectAssertionList.ForRepository(
+                _context.Project.Config.TestingConfig, _context.Project.Owner, _context.Project.RepoName).Checksum,
+            CallDepth = _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection.MaxTestCodeDepth,
+            Layout = CollectedResultsStore.Layout,
+            Libraries = AnalysisLibraries.Versions
+        });
+    }
+
+    /// <summary>
+    /// Of every command that the baseline runs. The time limits are the same for every config here, because they aren't part of
+    /// what a collection is made with. The setting for Stryker's sessions is too, because the key names it by itself.
+    /// </summary>
+    private string PlanChecksum(RepositoryEnvironment environment)
+    {
+        var limits = new StepLimitConfig { BuildMinutes = 1, TestMinutes = 1, MutationMinutes = 1 };
+        var plan = PlanWriter.ForRepository(
+            "run", _pathMapper.GetProjectRoot(ResolveDockerContext(environment.RequiresWindows)), environment, limits,
+            1).Plan;
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(plan.ToJson())))[..12];
     }
 
     public async Task<DockerCompilationValidationResult> ValidateBuildAsync(
@@ -437,22 +473,19 @@ public class BuildTestService : IBuildTestService
     }
 
     /// <summary>
-    /// Finds the baseline that an experiment can use again. Nothing is stored here, so that the rows about the last
-    /// baseline stay as they are when it is used.
+    /// What a collection of the repository would be made with now. Nothing runs and nothing is stored for that.
     /// </summary>
-    private async Task<TestRunModel?> FindEarlierBaselineAsync(BuildTestRunRequest request)
+    public async Task<CollectionNow> DescribeCollectionAsync()
     {
-        var environment = DecideEnvironment(request.Solutions, request.UseRepositoryImage);
-        if (environment.ImageDotNet == null) return null;
+        _found = null;
+        var solutions = _context.Project.Solutions.Select(x => x.FilePath).ToList();
+        if (solutions.Count == 0) return new CollectionNow(ImageRules.SharedImage, null, null, []);
+
+        var environment = DecideEnvironment(solutions, true);
+        if (environment.ImageDotNet == null)
+            return new CollectionNow(environment.Image, null, null, environment.Answers);
 
         var dockerContext = ResolveDockerContext(environment.RequiresWindows);
-        var earlier = await _collectedResults.FindAsync();
-        if (earlier == null)
-        {
-            LogReuse(CollectionRules.Reuse(null, environment.Answers, string.Empty).Reason);
-            return null;
-        }
-
         PreparedImage? image;
         try
         {
@@ -462,37 +495,35 @@ public class BuildTestService : IBuildTestService
         catch (RepositoryImageException)
         {
             // Preparing the image meets the same obstacle, and stores it as the result.
-            return null;
+            image = null;
         }
 
-        if (image == null)
-        {
-            LogReuse("The repository has no saved image that is in the list.");
-            return null;
-        }
+        if (image == null) return new CollectionNow(environment.Image, null, null, environment.Answers);
+        _found = new OwnImage(dockerContext, environment, image);
+        return new CollectionNow(environment.Image, image.Id, CollectionKey(image, environment), environment.Answers);
+    }
 
-        var (canReuse, reason) = CollectionRules.Reuse(earlier, environment.Answers, CollectionKey(image));
-        if (!canReuse || await _testRunRepository.GetByRunIdAsync(earlier.RunId) is not { } run)
-        {
-            LogReuse(reason);
-            return null;
-        }
+    /// <summary>
+    /// From now on the baseline of the experiment is this run, which is in the database already. Its attempts run in the image
+    /// that <see cref="DescribeCollectionAsync"/> found.
+    /// </summary>
+    public async Task UseCollectedAsync(string runId)
+    {
+        var found = _found ?? throw new InvalidOperationException("The repository has no saved image.");
+        _collected = await _testRunRepository.GetByRunIdAsync(runId) ??
+                     throw new InvalidOperationException($"The run {runId} isn't in the database.");
+        _ownImage = found;
+    }
 
-        _context.Project.Logger?.Information("Using the results that are already collected. {Reason}", reason);
-        _ownImage = new OwnImage(dockerContext, environment, image);
-        LatestDockerContext = dockerContext;
+    private void ShowCollected(TestRunModel run)
+    {
+        LatestDockerContext = _ownImage!.DockerContext;
         LatestDockerOs = ResolveDockerOs(LatestDockerContext);
         LatestRestoreSucceeded = LatestBuildSucceeded = LatestTestsExecuted = true;
         LatestSuccess = run.Success;
         LatestCoverage = run.Coverage;
         LatestMutationScore = run.MutationScore;
         LatestLogPath = run.LogPath;
-        return run;
-    }
-
-    private void LogReuse(string reason)
-    {
-        _context.Project.Logger?.Information("Collecting the results of the repository first. {Reason}", reason);
     }
 
     /// <summary>
@@ -853,6 +884,12 @@ public class BuildTestService : IBuildTestService
         int? Column,
         string Project);
 }
+
+/// <summary>What a collection would be made with now.</summary>
+/// <param name="Image">The name of the repository's own image, or <see cref="ImageRules.SharedImage"/>.</param>
+/// <param name="ImageId">Null when the image isn't saved, so that what is collected can't be compared.</param>
+/// <param name="Key">From <see cref="CollectionRules.Key"/>. Null in the same case.</param>
+public sealed record CollectionNow(string Image, string? ImageId, string? Key, IReadOnlyList<EnvironmentAnswer> Answers);
 
 public sealed record DockerCompilationValidationResult(bool IsSuccess, string? LogText, string? StructuredErrors)
 {

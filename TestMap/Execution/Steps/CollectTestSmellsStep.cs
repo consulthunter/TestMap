@@ -14,7 +14,7 @@ public class CollectTestSmellsStep : IPipelineStep
 
     public async Task ExecuteAsync(ProjectContext? context = null)
     {
-        if (context == null || context.Project.DbId == 0) return;
+        if (context == null || context.IsAnalyzed || context.Project.DbId == 0) return;
 
         foreach (var solution in context.Project.Solutions)
             await _testSmellService.CollectAsync(solution.FilePath);

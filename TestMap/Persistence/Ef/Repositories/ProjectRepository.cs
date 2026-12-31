@@ -35,6 +35,7 @@ public class ProjectRepository
                 existing.RepoName = model.RepoName;
                 existing.Branch = model.Branch ?? existing.Branch;
                 existing.LastAnalyzedCommit = model.LastAnalyzedCommit ?? existing.LastAnalyzedCommit;
+                existing.DirectoryPath = model.DirectoryPath;
                 existing.DatabasePath = model.DatabasePath ?? existing.DatabasePath;
                 existing.TargetId = model.MaterializedRevision?.TargetId ?? existing.TargetId;
                 existing.RepositoryIdentity = model.MaterializedRevision?.RepositoryIdentity ?? existing.RepositoryIdentity;
@@ -69,6 +70,7 @@ public class ProjectRepository
                existing.RepoName != model.RepoName ||
                existing.Branch != model.Branch ||
                existing.LastAnalyzedCommit != model.LastAnalyzedCommit ||
+               existing.DirectoryPath != model.DirectoryPath ||
                existing.DatabasePath != model.DatabasePath ||
                existing.TargetId != model.MaterializedRevision?.TargetId ||
                existing.ResolvedCommit != model.MaterializedRevision?.ResolvedCommit ||

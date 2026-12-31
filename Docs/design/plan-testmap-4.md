@@ -1,6 +1,6 @@
 # Plan: TestMap 4
 
-Status: live plan · last checked 2026-12-30 at abc592e · left: in step 4 one database for each repository and the rest of the images, and steps 5 to 8
+Status: live plan · last checked 2026-12-31 at 8748ab6 · left: in step 4 the rest of the images, and steps 5 to 8
 
 Approved on December 27, 2026. The steps are the sub-issues of
 [#35](https://github.com/consulthunter/testmap/issues/35), which says how far each one is. This page has the
@@ -372,15 +372,18 @@ order.
 
 ### One database for each repository ([#100](https://github.com/consulthunter/testmap/issues/100))
 
-After #99, #107, #108, the tables and the candidates and tasks above. The database of a repository holds what was collected from it and what an experiment did with it, in the output
-folder of the run. So a study with a new output folder collects everything again, also after #49.
+After #99, #107, #108, the tables and the candidates and tasks above, built, and run for real on the example repository. Before, the database of a
+repository held what was collected from it and what an experiment did with it, in the output folder of the run. So a study
+with a new output folder collected everything again.
 
-- What is collected goes into a database of its own, kept with the saved image. **Once it is complete, nothing writes to
-  it.** Each experiment works on a copy, so its attempts can't change what the next study starts from.
-- Its key covers everything that can change a result: commit, image and layers, steps, tool versions, settings, rules,
-  database layout, and a version of the code analysis, which has none today. When one differs, the repository is
-  collected again.
-- Paths have to be saved from the top of the repository for this. Today they are full paths of one checkout.
+- What is collected goes into a [database of its own](../SETUP.md#saved-databases), kept with the saved image. **Once it is
+  complete, nothing writes to it.** Each experiment works on a copy, so its attempts can't change what the next study starts
+  from.
+- Its [key](../reference/rules.md#collection) covers everything that can change a result: commit, image and layers, steps,
+  tool versions, settings, rules, database layout, and the version of the code analysis, `analysis-1`. When one differs,
+  the repository is collected again, and the log names it. The build of TestMap isn't in it any more.
+- The time limits aren't in it: a limit only takes a result away, and a collection that lacks one isn't kept.
+- It is about whole repositories. To collect only what changed isn't planned here.
 
 ## Step 5: Runs
 
