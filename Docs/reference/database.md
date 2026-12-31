@@ -115,7 +115,7 @@ mutant that lies in no known method.
 | `environment_records` | an answer about the environment, with its source ([rules](rules.md#environment)) | `project-validation.csv`, experiments that use earlier results |
 | `test_detection_differences` | a test that ran and wasn't found, or was found and never ran ([rules](rules.md#found-tests)) | the log, and you |
 | `test_runs` | a run of tests | choosing methods, results, `Analysis/` |
-| `test_results` | a test in such a run, with its test project and framework. `test_id` is the id in the result file, and `repeat_number` counts results with the same id: NUnit gives cases with the same arguments one id | choosing methods, results, `Analysis/` |
+| `test_results` | a test in such a run, with its test project and framework. `test_id` is the id in the result file, `method_id` is its [method](rules.md#result-method), and `repeat_number` counts results with the same id: NUnit gives cases with the same arguments one id | choosing methods, results, `Analysis/` |
 | `coverage_reports` | a coverage report | choosing methods, results, `Analysis/` |
 | `object_coverages` | the coverage of a type | `Analysis/` |
 | `member_coverages` | the coverage of a method | choosing methods, results, `Analysis/` |

@@ -5,7 +5,9 @@ using TestMap.Models.Code;
 using TestMap.Models.Results;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Code;
+using TestMap.Rules;
 using TestMap.Services.StaticAnalysis;
+using TestMap.Services.TestExecution.Images;
 
 namespace TestMap.Services.TestExecution.Collection;
 
@@ -140,6 +142,14 @@ public class CollectTestResultsService(ProjectContext context, TestMapDbContext 
             if (string.IsNullOrWhiteSpace(className) || string.IsNullOrWhiteSpace(methodName)) continue;
 
             var assembly = (string?)testMethod?.Attribute("codeBase") ?? (string?)unitTest.Attribute("storage") ?? string.Empty;
+            // NUnit has the arguments of a case in here, and a dot in them can move the cut between the two. A case with a
+            // name of its own stays as it is: the file doesn't say whose it is.
+            if (TestMethodName.Read(className, methodName) is { } method)
+            {
+                var lastDot = method.LastIndexOf('.');
+                (className, methodName) = (method[..lastDot], method[(lastDot + 1)..]);
+            }
+
             var identity = new TestMethodIdentity(className, methodName, assembly);
             if (!string.IsNullOrWhiteSpace(testId)) definitions[testId] = identity;
             if (!string.IsNullOrWhiteSpace(executionId)) definitions[executionId] = identity;
@@ -195,6 +205,22 @@ public class CollectTestResultsService(ProjectContext context, TestMapDbContext 
         }
 
         /// <returns>The method, or null when there is none or several fit.</returns>
+        [Rule(RuleGroup.Tests, 4, "result-method", "Which test method does a result belong to?",
+            Steps =
+            [
+                "The one with the class and the method that the result file names. The arguments of a case are taken off first: " +
+                "NUnit writes `Add(1)` as the name of the method, and `Sums(\"x\")` or `Typed<Int32>` as that of the class.",
+                "Otherwise the only test method in the repository with that name, such as one in a base class.",
+                "Otherwise none, and `method_id` is empty."
+            ],
+            Notes =
+            [
+                "Every case of a test with arguments belongs to its method, so a method can have many results in one run.",
+                "A case with a name of its own, such as NUnit's `TestName`, has no method, because the file doesn't say whose it is.",
+                "The result of an attempt goes to the attempt's version of the test, when it changed that one.",
+                "A method can only be chosen when the test that covers it has a result ([eligible-method](#eligible-method))."
+            ],
+            Recorded = "`test_results.method_id`")]
         public int? Resolve(TestMethodIdentity identity)
         {
             if (string.IsNullOrWhiteSpace(identity.MethodName)) return null;
@@ -225,7 +251,7 @@ public class CollectTestResultsService(ProjectContext context, TestMapDbContext 
 
         private static string NormalizeClassName(string className)
         {
-            return className.Replace('+', '.').Trim();
+            return TestMethodName.CountTypeArguments(className).Replace('+', '.').Trim();
         }
     }
 

@@ -9,7 +9,7 @@ which writes it again.
 
 ## Contents
 
-- **Finding tests:** [test](#test), [test-projects](#test-projects), [found-tests](#found-tests)
+- **Finding tests:** [test](#test), [test-projects](#test-projects), [found-tests](#found-tests), [result-method](#result-method)
 - **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [what-to-test](#what-to-test), [coverage-tool](#coverage-tool), [what-to-mutate](#what-to-mutate), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [what-to-mutate-for-a-method](#what-to-mutate-for-a-method), [time-limit](#time-limit), [collection](#collection)
 - **Choosing methods:** [candidate-method](#candidate-method), [gap](#gap), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test)
 - **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test)
@@ -68,6 +68,21 @@ Saved in: `csharp_projects.build_metadata`: `IsTestProject`, `TestProjectReason`
 - Without any result there is nothing to compare, and the reason says that.
 
 Saved in: `test_detection_differences`, one row for each such test with its reason, and the counts in `environment_records` under `found-tests`. Decided by: `FoundTestRules.Compare`.
+
+### result-method
+
+**Which test method does a result belong to?**
+
+1. The one with the class and the method that the result file names. The arguments of a case are taken off first: NUnit writes `Add(1)` as the name of the method, and `Sums("x")` or `Typed<Int32>` as that of the class.
+2. Otherwise the only test method in the repository with that name, such as one in a base class.
+3. Otherwise none, and `method_id` is empty.
+
+- Every case of a test with arguments belongs to its method, so a method can have many results in one run.
+- A case with a name of its own, such as NUnit's `TestName`, has no method, because the file doesn't say whose it is.
+- The result of an attempt goes to the attempt's version of the test, when it changed that one.
+- A method can only be chosen when the test that covers it has a result ([eligible-method](#eligible-method)).
+
+Saved in: `test_results.method_id`. Decided by: `TestMemberIndex.Resolve`.
 
 ## Environment
 
@@ -572,7 +587,7 @@ Each group has a version, which goes up when one of its rules decides differentl
 
 | Rules | Version |
 |---|---|
-| Finding tests | `tests-2` |
+| Finding tests | `tests-3` |
 | Environment | `environment-7` |
 | Choosing methods | `selection-6` |
 | Results | `outcome-3` |
