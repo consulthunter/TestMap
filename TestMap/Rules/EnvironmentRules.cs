@@ -75,6 +75,7 @@ public static class EnvironmentRules
         Notes =
         [
             "One such project is enough, also when it isn't a test project.",
+            "A framework that a project lists only on Windows doesn't count, as long as it lists others.",
             "When the CI tests only on Windows or macOS and no project needs Windows, TestMap takes Linux and the " +
             "reason names the job. It doesn't try Windows afterwards.",
             "In a repository's own image, the later runs for one method follow this answer too. In the shared image it " +
@@ -221,11 +222,13 @@ public static class EnvironmentRules
         ],
         Notes =
         [
-            "This decides for the baseline run of the whole repository. The later runs for one method, which are " +
-            "its own baseline and every attempt, use the **first** framework that its test project lists. That " +
-            "can be another one.",
-            "A framework set in `Directory.Build.props` isn't seen. A project without one of its own counts as " +
-            "sharing none."
+            "Which ones a project lists is what MSBuild says about the finished project, after `Directory.Build.props` and " +
+            "all other imported files, for Linux: a project can list more for Windows alone. Only a project that has none on " +
+            "Linux gets those for Windows. When MSBuild can't read a project, its file alone counts.",
+            "A condition with `IsOSPlatform` asks the machine that TestMap runs on, not the container. So on a Windows machine " +
+            "such a project can still have frameworks that are only for Windows.",
+            "This decides for everything that is measured in the whole repository: its tests, their coverage and mutation " +
+            "testing. [project-framework](#project-framework) says what follows for each project."
         ],
         Recorded = "`environment_records`")]
     public static EnvironmentAnswer TargetFramework(EnvironmentInput input, CiChoice ci)
@@ -258,6 +261,34 @@ public static class EnvironmentRules
             (testProjects.Count == 1
                 ? "The newest framework that the test project lists."
                 : $"The newest framework that all {testProjects.Count} test projects list.") + note);
+    }
+
+    [Rule(RuleGroup.Environment, 14, "project-framework", "For which target framework is a project's code read?",
+        Steps =
+        [
+            "The one that the tests run as, by [target-framework](#target-framework), when the project lists it.",
+            "Otherwise the one that MSBuild builds for tests of that framework: the newest of the same family that isn't " +
+            "newer, then .NET Core, then .NET Standard.",
+            "Otherwise the newest that the project lists. That is so when the test projects share no framework."
+        ],
+        Notes =
+        [
+            "Code after a condition such as `#if NET8_0_OR_GREATER` is there for some frameworks only. So everything that has " +
+            "to do with a project uses this one: its methods, tests, metrics and smells, and the links between them.",
+            "**The runs for one method**, which are its own baseline and every attempt, test and mutate with this framework of " +
+            "the test project. So they build the code that the method was chosen from.",
+            "A library that another one uses in another framework, such as one for .NET Standard, is read in that one as well, but " +
+            "only to follow calls through it."
+        ],
+        Recorded = "`csharp_projects.default_build_target`, and all that the project lists in `build_targets`")]
+    public static string ProjectFramework(CSharpProjectModel project, string? testFramework)
+    {
+        var listed = FrameworksOf(project);
+        return (string.IsNullOrEmpty(testFramework) || testFramework == EveryFramework
+                   ? null
+                   : TargetFrameworks.Nearest(testFramework, listed)) ??
+               TargetFrameworks.Newest(listed) ??
+               string.Empty;
     }
 
     [Rule(RuleGroup.Environment, 7, TestCommandId, "Which command runs the tests?",

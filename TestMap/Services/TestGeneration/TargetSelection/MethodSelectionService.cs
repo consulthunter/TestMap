@@ -687,12 +687,7 @@ public class MethodSelectionService : IMethodSelectionService
         try
         {
             var solution = await _staticAnalysisWorkspace.OpenSolutionAsync(solutionFilePath, cancellationToken);
-            var normalizedSourcePath = Path.GetFullPath(sourceFilePath);
-            return solution.Projects
-                .SelectMany(project => project.Documents)
-                .FirstOrDefault(document =>
-                    !string.IsNullOrWhiteSpace(document.FilePath) &&
-                    string.Equals(Path.GetFullPath(document.FilePath), normalizedSourcePath, StringComparison.OrdinalIgnoreCase));
+            return RoslynAnalysisUtilities.FindDocumentByPath(solution, sourceFilePath);
         }
         catch (Exception ex)
         {

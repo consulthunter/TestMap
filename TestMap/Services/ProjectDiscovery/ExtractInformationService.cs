@@ -13,6 +13,7 @@ using Microsoft.CodeAnalysis.MSBuild;
 using TestMap.App;
 using TestMap.Models;
 using TestMap.Models.Code;
+using TestMap.Rules;
 using TestMap.Services.StaticAnalysis;
 
 namespace TestMap.Services.ProjectDiscovery;
@@ -43,12 +44,40 @@ public class ExtractInformationService(
                 pin.RequestedSdk,
                 pin.UsedSdk);
 
-        if (_loadFailures.Count == 0) return;
+        if (_loadFailures.Count == 0)
+        {
+            ChooseFrameworks();
+            return;
+        }
 
         var message = "The repository is stopped, because its projects can't all be loaded. " +
                       string.Join(" ", _loadFailures);
         context.Project.Logger?.Error("{LoadFailures}", message);
         throw new InvalidOperationException(message);
+    }
+
+    /// <summary>
+    ///     Reads the code of every project for the target framework that the tests run as. That needs all projects,
+    ///     and has to come before the first of them is analyzed.
+    /// </summary>
+    private void ChooseFrameworks()
+    {
+        if (context.Project.Projects.Count == 0) return;
+
+        var input = EnvironmentInputs.Create(context.Project, context.Project.Solutions.Select(x => x.FilePath).ToList());
+        var ofTests = EnvironmentRules.TargetFramework(input, CiRules.Job(input)).Value;
+        foreach (var project in context.Project.Projects)
+        {
+            var framework = EnvironmentRules.ProjectFramework(project, ofTests);
+            project.DefaultBuildTarget = project.BuildMetadata.DefaultBuildTarget = framework;
+            if (project.BuildTargets.Count > 1)
+                context.Project.Logger?.Information(
+                    "The code of {ProjectFilePath} is read for {TargetFramework}, of {TargetFrameworks}.",
+                    project.FilePath, framework, string.Join(", ", project.BuildTargets));
+        }
+
+        staticAnalysisWorkspace.ReadFor(
+            context.Project.Projects.ToDictionary(x => x.FilePath, x => x.DefaultBuildTarget));
     }
 
     /// <summary>
@@ -86,7 +115,8 @@ public class ExtractInformationService(
             context.Project.Logger?.Information($"Loading solution {solutionPath}");
 
             var solution = await staticAnalysisWorkspace.OpenSolutionAsync(solutionPath);
-            var projects = solution.Projects.ToList();
+            // Each project file once, though a solution has a project for each of its target frameworks.
+            var projects = ProjectFrameworks.Newest(solution).ToList();
             List<string> solutionProjects = new();
             List<string> allProjects = new();
 

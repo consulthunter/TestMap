@@ -9,7 +9,9 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
     private MSBuildWorkspace _workspace;
     private readonly Dictionary<string, Task<Solution>> _solutionsByPath = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Task<Project>> _projectsByPath = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<Solution, Solution> _chosen = new();
     private readonly List<string> _workspaceFailures = new();
+    private IReadOnlyDictionary<string, string> _frameworks = new Dictionary<string, string>();
 
     // What restore was run for, and what it left on disk. That survives ResetWorkspace, so restore runs again
     // only when the files are gone or another build replaced them.
@@ -34,7 +36,14 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
         _workspaceFailures.Clear();
     }
 
-    public Task<Solution> OpenSolutionAsync(string solutionPath, CancellationToken cancellationToken = default)
+    public void ReadFor(IReadOnlyDictionary<string, string> frameworks)
+    {
+        _frameworks = frameworks.ToDictionary(
+            x => NormalizePath(x.Key), x => x.Value, StringComparer.OrdinalIgnoreCase);
+        _chosen.Clear();
+    }
+
+    public async Task<Solution> OpenSolutionAsync(string solutionPath, CancellationToken cancellationToken = default)
     {
         var normalizedPath = NormalizePath(solutionPath);
         if (!_solutionsByPath.TryGetValue(normalizedPath, out var solutionTask))
@@ -43,7 +52,7 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
             _solutionsByPath[normalizedPath] = solutionTask;
         }
 
-        return solutionTask;
+        return Choose(await solutionTask);
     }
 
     public async Task<Project> OpenProjectAsync(
@@ -54,20 +63,16 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
 
         foreach (var solutionTask in _solutionsByPath.Values)
         {
-            var cachedSolution = await solutionTask;
-            var cachedProject = cachedSolution.Projects.FirstOrDefault(project =>
-                string.Equals(project.FilePath, normalizedProjectPath, StringComparison.OrdinalIgnoreCase));
-            if (cachedProject != null) return cachedProject;
+            if (Find(Choose(await solutionTask), normalizedProjectPath) is { } cachedProject) return cachedProject;
         }
 
         // Opening a project also loads the projects it references, and MSBuildWorkspace refuses
         // to load any of them a second time. Serve one that is already loaded from the workspace.
         if (!_projectsByPath.ContainsKey(normalizedProjectPath))
         {
-            var loadedProject = _workspace.CurrentSolution.Projects.FirstOrDefault(project =>
-                string.Equals(project.FilePath, normalizedProjectPath, StringComparison.OrdinalIgnoreCase));
-            if (loadedProject != null)
-                return RemoveAnalyzerReferences(loadedProject.Solution).GetProject(loadedProject.Id) ?? loadedProject;
+            var loaded = _workspace.CurrentSolution;
+            if (Find(loaded, normalizedProjectPath) != null)
+                return Find(Choose(RemoveAnalyzerReferences(loaded)), normalizedProjectPath)!;
         }
 
         if (!_projectsByPath.TryGetValue(normalizedProjectPath, out var projectTask))
@@ -76,7 +81,7 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
             _projectsByPath[normalizedProjectPath] = projectTask;
         }
 
-        return await projectTask;
+        return Choose(await projectTask);
     }
 
     public async Task<Project> RefreshProjectAsync(
@@ -87,7 +92,7 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
         var normalizedProjectPath = NormalizePath(projectPath);
         var projectTask = OpenSanitizedProjectAsync(normalizedProjectPath, cancellationToken);
         _projectsByPath[normalizedProjectPath] = projectTask;
-        return await projectTask;
+        return Choose(await projectTask);
     }
 
     public void Dispose()
@@ -116,7 +121,27 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
         _workspace = CreateWorkspace();
         _solutionsByPath.Clear();
         _projectsByPath.Clear();
+        _chosen.Clear();
         _workspaceFailures.Clear();
+    }
+
+    private Project Choose(Project project)
+    {
+        return Find(Choose(project.Solution), project.FilePath) ?? project;
+    }
+
+    /// <summary>The same solution each time, because every other one would be compiled again.</summary>
+    private Solution Choose(Solution solution)
+    {
+        if (!_chosen.TryGetValue(solution, out var chosen))
+            _chosen[solution] = chosen = ProjectFrameworks.Choose(solution, _frameworks);
+        return chosen;
+    }
+
+    private static Project? Find(Solution solution, string? projectPath)
+    {
+        return solution.Projects.FirstOrDefault(project =>
+            string.Equals(project.FilePath, projectPath, StringComparison.OrdinalIgnoreCase));
     }
 
     private static string NormalizePath(string path)

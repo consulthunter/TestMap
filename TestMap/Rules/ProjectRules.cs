@@ -23,7 +23,7 @@ internal static partial class ProjectRules
         Notes =
         [
             "MSBuild's answers are those of the finished project, after `Directory.Build.props` and all other imported files. " +
-            "For several target frameworks, it is asked about the first. When MSBuild can't read a project, only the project " +
+            "For several target frameworks, it is asked about the newest. When MSBuild can't read a project, only the project " +
             "file counts, and `ProjectSourceReason` says so.",
             "MSBuild alone isn't enough: the package `xunit.core` calls every library that uses it a test project.",
             "No method of a project that uses a test framework is chosen for an experiment, whether it is a test project or not."

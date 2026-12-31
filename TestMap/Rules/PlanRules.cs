@@ -205,7 +205,9 @@ public static class PlanRules
         [
             "Stryker runs all tests that reach a mutant, also after one has failed (`--disable-bail`), so not only the first test " +
             "that kills it is known. That holds for baselines and attempts.",
-            "Stryker builds the projects itself, as Debug, whatever the CI tests.",
+            "Stryker builds the projects itself, as Debug, whatever the CI tests. It gets the framework that the tests run as " +
+            "([target-framework](#target-framework)). Without one it picks a framework by itself, and so it does for a project " +
+            "that doesn't list this one.",
             "**The score of the repository** counts the mutants of all runs together: detected ones by all that count. It isn't " +
             "the average of the runs, since a project with three mutants would then weigh as much as one with three hundred.",
             "Each run of Stryker leaves a report of its own in `mutation_testing_reports`."
@@ -241,7 +243,7 @@ public static class PlanRules
                 "mutated by itself."));
     }
 
-    [Rule(RuleGroup.Environment, 14, MutationSourceId, "What is mutated for one method?",
+    [Rule(RuleGroup.Environment, 15, MutationSourceId, "What is mutated for one method?",
         Steps =
         [
             "The project that holds the method, with the one test project that the generated test is in.",
@@ -264,7 +266,7 @@ public static class PlanRules
         return new MutationTarget(null, sourceProject, [testProject]);
     }
 
-    [Rule(RuleGroup.Environment, 15, TimeLimitId, "When is a command in a container ended?",
+    [Rule(RuleGroup.Environment, 16, TimeLimitId, "When is a command in a container ended?",
         Steps =
         [
             "A build, or merging the coverage: after `BuildMinutes`, 60 by default.",

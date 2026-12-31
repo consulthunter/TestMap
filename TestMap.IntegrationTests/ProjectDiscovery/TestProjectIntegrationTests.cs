@@ -86,6 +86,41 @@ public sealed class TestProjectIntegrationTests : IDisposable
         Assert.Equal("It uses xUnit, but holds no test that can run.", ofHelper.TestProjectReason);
     }
 
+    /// <summary>
+    /// The frameworks are those of the finished project on Linux, whatever this machine is (#127). A project that has none
+    /// there gets the ones for Windows.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Integration")]
+    [InlineData(
+        """<TargetFrameworks>net10.0</TargetFrameworks><TargetFrameworks Condition=" '$(OS)' == 'Windows_NT' ">$(TargetFrameworks);net462;net472</TargetFrameworks>""",
+        "net10.0", WindowsRequirementType.NotRequired)]
+    [InlineData("<TargetFrameworks>$(Shared);net9.0</TargetFrameworks>", "net10.0;net9.0", WindowsRequirementType.NotRequired)]
+    [InlineData("", "net8.0", WindowsRequirementType.NotRequired)]
+    [InlineData(
+        """<TargetFramework></TargetFramework><TargetFrameworks Condition=" '$(OS)' == 'Windows_NT' ">net48;net472</TargetFrameworks>""",
+        "net48;net472", WindowsRequirementType.Required)]
+    public async Task AnalyzeAsync_Frameworks_AreThoseOfTheFinishedProjectOnLinux(
+        string properties, string expected, WindowsRequirementType windows)
+    {
+        Write("Directory.Build.props", """
+            <Project><PropertyGroup><Shared>net10.0</Shared><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>
+            """);
+        var project = Write("Lib/Lib.csproj", $"""
+            <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
+            {(properties.Length > 0 && !properties.Contains("<TargetFramework>") ? "<TargetFramework></TargetFramework>" : "")}
+            {properties}
+            </PropertyGroup></Project>
+            """);
+        Write("Lib/Lib.cs", "public class Lib { }");
+
+        var metadata = await AnalyzeAsync(project);
+
+        Assert.Equal(("msbuild", ""), (metadata.ProjectSource, metadata.ProjectSourceReason));
+        Assert.Equal(expected.Split(';'), metadata.BuildTargets);
+        Assert.Equal(windows, metadata.WindowsRequirement);
+    }
+
     public void Dispose()
     {
         Directory.Delete(_root, true);

@@ -48,7 +48,7 @@ public sealed class PlanWriterTests
 
         Assert.Equal("All.sln", Assert.Single(prepared.Tests).Path);
         var stryker = Words(prepared, PlanSteps.Mutation);
-        Assert.StartsWith("dotnet stryker --solution /app/project/All.sln --disable-bail -r html", stryker);
+        Assert.StartsWith("dotnet stryker --solution /app/project/All.sln --target-framework net8.0 --disable-bail -r html", stryker);
         // Without a setting, Stryker decides itself.
         Assert.DoesNotContain("--concurrency", stryker);
     }

@@ -18,7 +18,6 @@ public sealed class TestProjectBootstrapService : ITestProjectBootstrapService
         var testProjectDirectory = Path.Combine(parentDirectory, testProjectName);
         var testProjectPath = Path.Combine(testProjectDirectory, $"{testProjectName}.csproj");
         var packageReferences = BuildPackageReferences(request.Framework, request.AddCoverletCollector);
-        var targetFramework = ResolveTargetFramework(request.SourceProjectPath);
         var plannedOperations = new List<string>
         {
             $"Create test project directory '{testProjectDirectory}'",
@@ -39,7 +38,7 @@ public sealed class TestProjectBootstrapService : ITestProjectBootstrapService
                     testProjectPath,
                     request.SourceProjectPath,
                     request.Framework,
-                    targetFramework,
+                    request.TargetFramework,
                     packageReferences);
                 await File.WriteAllTextAsync(testProjectPath, projectDocument.ToString(), cancellationToken);
             }
@@ -109,30 +108,6 @@ public sealed class TestProjectBootstrapService : ITestProjectBootstrapService
             "MSTest" => new XElement("PropertyGroup", new XElement("RootNamespace", "Tests")),
             _ => null
         };
-    }
-
-    private static string ResolveTargetFramework(string sourceProjectPath)
-    {
-        try
-        {
-            var document = XDocument.Load(sourceProjectPath);
-            var targetFramework = document.Descendants()
-                .FirstOrDefault(x => x.Name.LocalName == "TargetFramework")?.Value;
-            if (!string.IsNullOrWhiteSpace(targetFramework)) return targetFramework.Trim();
-
-            var targetFrameworks = document.Descendants()
-                .FirstOrDefault(x => x.Name.LocalName == "TargetFrameworks")?.Value;
-            if (!string.IsNullOrWhiteSpace(targetFrameworks))
-                return targetFrameworks
-                    .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .FirstOrDefault() ?? "net10.0";
-        }
-        catch
-        {
-            // Fall through to default below.
-        }
-
-        return "net10.0";
     }
 
     private static IReadOnlyList<string> BuildPackageReferences(string framework, bool addCoverletCollector)

@@ -15,7 +15,7 @@ public sealed record PlannedMutation(string Name, string Report, MutationTarget 
 
 /// <summary>A plan, and what its commands stand for.</summary>
 /// <param name="RunId">In the names of the files that TestMap reads afterwards.</param>
-/// <param name="Framework">The one that every test run gets, or null.</param>
+/// <param name="Framework">The one that every test run and every run of Stryker gets, or null.</param>
 public sealed record PreparedPlan(
     string RunId,
     string? Framework,
@@ -47,7 +47,7 @@ public static class PlanWriter
             .Select((x, i) => Planned(i + 1, x.Path, x.Tool))
             .ToList();
         return Write(
-            runId, root, environment.TargetFramework, testOptions, builds, tests, environment.Choices.Mutations, null, limits,
+            runId, root, environment.TargetFramework, testOptions, builds, tests, environment.Choices.Mutations, limits,
             strykerConcurrency);
     }
 
@@ -58,8 +58,8 @@ public static class PlanWriter
         MutationTarget? mutation, StepLimitConfig limits, int strykerConcurrency)
     {
         return Write(
-            runId, root, framework, [], [], [Planned(1, testProject, tool)], mutation == null ? [] : [mutation], framework,
-            limits, strykerConcurrency);
+            runId, root, framework, [], [], [Planned(1, testProject, tool)], mutation == null ? [] : [mutation], limits,
+            strykerConcurrency);
     }
 
     /// <summary>Only a build of one project, to see whether a generated test compiles.</summary>
@@ -81,7 +81,6 @@ public static class PlanWriter
         IReadOnlyList<PlanCommand> builds,
         IReadOnlyList<PlannedTest> tests,
         IReadOnlyList<MutationTarget> mutationTargets,
-        string? mutationFramework,
         StepLimitConfig limits,
         int strykerConcurrency)
     {
@@ -105,7 +104,7 @@ public static class PlanWriter
         steps[PlanSteps.Merge] = Merge(runId, root, limits);
         if (mutations.Count > 0)
             steps[PlanSteps.Mutation] =
-                mutations.Select(x => Mutate(x, root, mutationFramework, limits, strykerConcurrency)).ToList();
+                mutations.Select(x => Mutate(x, root, framework, limits, strykerConcurrency)).ToList();
         return new PreparedPlan(runId, framework, new RunPlan(root, steps), tests, mutations);
     }
 

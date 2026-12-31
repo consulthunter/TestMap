@@ -29,9 +29,10 @@ public partial class ProjectBuildAnalysisService : IProjectBuildAnalysisService
         var projectFile = ProjectFileAnalysis.Read(project.FilePath);
         var nearestGlobalJson = FindNearestGlobalJson(project.FilePath);
         var sdkVersion = GlobalJsonSdk.Read(nearestGlobalJson).Version;
-        var (buildTargets, buildTargetsLine) = ReadBuildTargets(projectFile);
         var targetPlatformIdentifier = projectFile.GetProperty("TargetPlatformIdentifier");
         var finished = _finishedProjects.Read(project.FilePath);
+        var buildTargets = finished.Frameworks.ToList();
+        var buildTargetsLine = FindBuildTargetsLine(projectFile);
         var testFrameworks = FindTestFrameworks(project, finished);
         // A project without a framework can't hold a test, and compiling every project here would take long.
         var exampleTest = testFrameworks.Count == 0
@@ -46,7 +47,7 @@ public partial class ProjectBuildAnalysisService : IProjectBuildAnalysisService
         {
             BuildTargets = buildTargets,
             BuildTargetsLine = buildTargetsLine,
-            DefaultBuildTarget = buildTargets.FirstOrDefault() ?? string.Empty,
+            DefaultBuildTarget = TargetFrameworks.Newest(buildTargets) ?? string.Empty,
             GlobalJsonPath = nearestGlobalJson ?? string.Empty,
             SdkVersion = sdkVersion,
             RuntimeIdentifier = projectFile.GetProperty("RuntimeIdentifier"),
@@ -98,29 +99,12 @@ public partial class ProjectBuildAnalysisService : IProjectBuildAnalysisService
         return named.Order(StringComparer.Ordinal).ToList();
     }
 
-    private static (List<string> Targets, int? Line) ReadBuildTargets(ProjectFileAnalysis projectFile)
+    /// <summary>The line of the project file that sets the frameworks. Null when an imported file does.</summary>
+    private static int? FindBuildTargetsLine(ProjectFileAnalysis projectFile)
     {
-        foreach (var name in new[] { "TargetFramework", "TargetFrameworks" })
-        {
-            var targets = ProjectRules.SplitList(projectFile.GetProperty(name));
-            if (targets.Count > 0) return (targets, projectFile.GetPropertyLine(name));
-        }
-
-        var version = NormalizeTargetFrameworkVersion(projectFile.GetProperty("TargetFrameworkVersion"));
-        return version.Length > 0
-            ? ([version], projectFile.GetPropertyLine("TargetFrameworkVersion"))
-            : ([], null);
-    }
-
-    /// <summary>Turns the <c>v4.7.2</c> of an older project file into <c>net472</c>.</summary>
-    private static string NormalizeTargetFrameworkVersion(string value)
-    {
-        var match = Regex.Match(value.Trim(), @"^v?(?<major>\d+)(?:\.(?<minor>\d+))?(?:\.(?<patch>\d+))?$",
-            RegexOptions.IgnoreCase);
-        if (!match.Success) return string.Empty;
-
-        var minor = match.Groups["minor"].Success ? match.Groups["minor"].Value : "0";
-        return $"net{match.Groups["major"].Value}{minor}{match.Groups["patch"].Value}";
+        return new[] { "TargetFramework", "TargetFrameworks", "TargetFrameworkVersion" }
+            .Select(projectFile.GetPropertyLine)
+            .FirstOrDefault(line => line != null);
     }
 
     private static ExecutionSupportType ResolveExecutionSupport(

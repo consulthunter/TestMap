@@ -8,6 +8,7 @@ using TestMap.Models.Results;
 using TestMap.Persistence.Ef.Repositories;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Rules;
+using TestMap.Services.ProjectDiscovery;
 using TestMap.Services.ProjectDiscovery.Ci;
 using TestMap.Services.TestExecution.Collection;
 using TestMap.Services.TestExecution.Images;
@@ -811,19 +812,7 @@ public class BuildTestService : IBuildTestService
 
     private EnvironmentInput CreateEnvironmentInput(IReadOnlyList<string> solutions, bool useRepositoryImage)
     {
-        return new EnvironmentInput
-        {
-            RepositoryDirectory = _context.Project.DirectoryPath!,
-            Solutions = solutions.Select(InRepository).ToList(),
-            ProjectsIn = SelectSolutions(solutions)
-                .DistinctBy(x => InRepository(x.FilePath))
-                .ToDictionary(
-                    x => InRepository(x.FilePath),
-                    x => (IReadOnlyList<string>)x.AllProjects.Select(InRepository).ToList()),
-            Projects = GetProjectsForSolutions(solutions).ToList(),
-            Ci = CiWorkflowReader.Read(_context.Project.DirectoryPath!),
-            RepositoryImage = useRepositoryImage ? CreateRepositoryImageName : null
-        };
+        return EnvironmentInputs.Create(_context.Project, solutions, useRepositoryImage ? CreateRepositoryImageName : null);
     }
 
     /// <summary>
@@ -842,7 +831,7 @@ public class BuildTestService : IBuildTestService
                 answer.Reason);
         if (environment.Warning is { } warning) _context.Project.Logger?.Warning("{Warning}", warning);
 
-        var projects = GetProjectsForSolutions(solutions).ToList();
+        var projects = EnvironmentInputs.ProjectsIn(_context.Project, solutions);
         if (projects.Any(project => project.BuildMetadata.IsTestProject)) return;
         var close = projects
             .Where(project => project.BuildMetadata.IsTestCode)
@@ -850,23 +839,6 @@ public class BuildTestService : IBuildTestService
         throw new InvalidOperationException(
             $"No test projects were found for baseline solution(s): {string.Join(", ", solutions.Select(InRepository))}." +
             string.Concat(close));
-    }
-
-    private IEnumerable<CSharpSolutionModel> SelectSolutions(IReadOnlyList<string> solutions)
-    {
-        // By the whole path, because two folders can hold a solution with the same name.
-        var paths = solutions.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return _context.Project.Solutions.Where(x => paths.Contains(Path.GetFullPath(x.FilePath)));
-    }
-
-    private IEnumerable<CSharpProjectModel> GetProjectsForSolutions(IReadOnlyList<string> solutions)
-    {
-        var projectPaths = SelectSolutions(solutions)
-            .SelectMany(solution => solution.AllProjects)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        return _context.Project.Projects
-            .Where(project => projectPaths.Contains(project.FilePath));
     }
 
     /// <param name="Image">Null until the image is there, and when there is none.</param>

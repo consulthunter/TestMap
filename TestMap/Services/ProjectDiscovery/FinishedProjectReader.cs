@@ -1,7 +1,9 @@
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Microsoft.Build.Definition;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Execution;
+using TestMap.Rules;
 
 namespace TestMap.Services.ProjectDiscovery;
 
@@ -9,9 +11,13 @@ namespace TestMap.Services.ProjectDiscovery;
 /// Asks MSBuild for a project as it is after all its imported files. Nothing is built: MSBuild only reads the files and
 /// works out the properties and items. The packages have to be restored first, since some of them set properties too.
 /// </summary>
-internal sealed class FinishedProjectReader
+internal sealed partial class FinishedProjectReader
 {
     private static readonly string[] Names = ["IsTestProject", "IsTestingPlatformApplication"];
+
+    /// <summary>What MSBuild calls the two systems in <c>$(OS)</c>.</summary>
+    private const string Linux = "Unix";
+    private const string Windows = "Windows_NT";
 
     private readonly Dictionary<string, FinishedProject> _read = new(StringComparer.OrdinalIgnoreCase);
 
@@ -41,15 +47,16 @@ internal sealed class FinishedProjectReader
     {
         using var projects = new ProjectCollection();
         var project = Load(path, null, projects);
+        var frameworks = FrameworksOn(Linux, path, project, projects);
+        if (frameworks.Count == 0) frameworks = FrameworksOn(Windows, path, project, projects);
 
         // A project for several target frameworks has its packages only once one of them is chosen.
-        if (project.GetPropertyValue("TargetFramework").Length == 0 &&
-            project.GetPropertyValue("TargetFrameworks").Split(
-                ';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is [var first, ..])
-            project = Load(path, first, projects);
+        if (project.GetPropertyValue("TargetFramework").Length == 0 && TargetFrameworks.Newest(frameworks) is { } newest)
+            project = Load(path, newest, projects);
 
         return new FinishedProject(
             Names.ToDictionary(x => x, x => project.GetPropertyValue(x).Trim(), StringComparer.OrdinalIgnoreCase),
+            frameworks,
             ItemsOf("PackageReference"),
             ItemsOf("Reference").Select(SimpleName).ToList(),
             project.GetItems("ProjectReference").Select(x => x.GetMetadataValue("FullPath")).ToList());
@@ -63,9 +70,50 @@ internal sealed class FinishedProjectReader
         }
     }
 
-    private static ProjectInstance Load(string path, string? targetFramework, ProjectCollection projects)
+    /// <summary>
+    /// The tests run in a container, whose system can be another one than this machine's. A project can list more frameworks
+    /// on Windows, so MSBuild is told the system. It can't be told for <c>IsOSPlatform</c>, which always asks this machine.
+    /// </summary>
+    /// <param name="project">The project as this machine has it.</param>
+    private static List<string> FrameworksOn(
+        string system, string path, ProjectInstance project, ProjectCollection projects)
+    {
+        if (system != (OperatingSystem.IsWindows() ? Windows : Linux)) project = Load(path, null, projects, system);
+        // An SDK project always has a TargetFrameworkVersion, also when it names no framework.
+        var isSdkProject = project.GetPropertyValue("UsingMicrosoftNETSdk") == "true";
+        return ReadFrameworks(name =>
+            isSdkProject && name == "TargetFrameworkVersion" ? string.Empty : project.GetPropertyValue(name));
+    }
+
+    /// <summary>One framework, or the list of several, or the version that an older project file has.</summary>
+    private static List<string> ReadFrameworks(Func<string, string> valueOf)
+    {
+        foreach (var name in new[] { "TargetFramework", "TargetFrameworks" })
+        {
+            // Without MSBuild, a list can still have a name in it that only MSBuild can fill in.
+            var frameworks = ProjectRules.SplitList(valueOf(name)).Where(x => !x.Contains('$')).ToList();
+            if (frameworks.Count > 0) return frameworks;
+        }
+
+        var version = NormalizeTargetFrameworkVersion(valueOf("TargetFrameworkVersion"));
+        return version.Length > 0 ? [version] : [];
+    }
+
+    /// <summary>Turns the <c>v4.7.2</c> of an older project file into <c>net472</c>.</summary>
+    private static string NormalizeTargetFrameworkVersion(string value)
+    {
+        var match = OldVersion().Match(value.Trim());
+        if (!match.Success) return string.Empty;
+
+        var minor = match.Groups["minor"].Success ? match.Groups["minor"].Value : "0";
+        return $"net{match.Groups["major"].Value}{minor}{match.Groups["patch"].Value}";
+    }
+
+    private static ProjectInstance Load(
+        string path, string? targetFramework, ProjectCollection projects, string? system = null)
     {
         var properties = new Dictionary<string, string>();
+        if (system != null) properties["OS"] = system;
         if (!OperatingSystem.IsWindows()) properties["EnableWindowsTargeting"] = "true";
         if (targetFramework != null) properties["TargetFramework"] = targetFramework;
         return ProjectInstance.FromFile(path, new ProjectOptions
@@ -82,6 +130,7 @@ internal sealed class FinishedProjectReader
         var file = ProjectFileAnalysis.Read(path);
         return new FinishedProject(
             Names.ToDictionary(x => x, file.GetProperty, StringComparer.OrdinalIgnoreCase),
+            ReadFrameworks(file.GetProperty),
             file.PackageReferences.Select(x => x.Value).ToList(),
             [],
             [],
@@ -98,4 +147,7 @@ internal sealed class FinishedProjectReader
     {
         return $"MSBuild couldn't read it: {exception.Message.Split('\n')[0].Trim()}";
     }
+
+    [GeneratedRegex(@"^v?(?<major>\d+)(?:\.(?<minor>\d+))?(?:\.(?<patch>\d+))?$", RegexOptions.IgnoreCase)]
+    private static partial Regex OldVersion();
 }

@@ -49,7 +49,7 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
 
         // Assert
         Assert.Equal(["net8.0", "net10.0"], metadata.BuildTargets);
-        Assert.Equal("net8.0", metadata.DefaultBuildTarget);
+        Assert.Equal("net10.0", metadata.DefaultBuildTarget);
         Assert.Equal(Path.Combine(rootPath, "global.json"), metadata.GlobalJsonPath);
         Assert.Equal("10.0.100", metadata.SdkVersion);
         Assert.Equal(["xUnit"], metadata.TestFrameworks);
@@ -65,6 +65,34 @@ public sealed class ProjectBuildAnalysisServiceTests : IDisposable
         Assert.Contains("coverage: Coverlet", metadata.Notes);
         Assert.Contains("windows: NotRequired", metadata.Notes);
         Assert.Contains("support: Supported", metadata.Notes);
+    }
+
+    /// <summary>
+    /// MSBuild isn't there in these tests, so the project file alone has to do: the list that holds everywhere counts, and
+    /// not the one for Windows with a name in it that only MSBuild can fill in (#127).
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task AnalyzeAsync_WithASecondListForWindows_TakesTheFirst()
+    {
+        var projectPath = await WriteProjectFileAsync(
+            CreateTemporaryDirectory(),
+            "Dom.Tests",
+            """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFrameworks>net10.0</TargetFrameworks>
+                <TargetFrameworks Condition=" '$(OS)' == 'Windows_NT' ">$(TargetFrameworks);net462;net472</TargetFrameworks>
+              </PropertyGroup>
+            </Project>
+            """);
+
+        var metadata = await CreateService().AnalyzeAsync(CreateProject("Dom.Tests", projectPath));
+
+        Assert.Equal(FinishedProject.FromProjectFile, metadata.ProjectSource);
+        Assert.Equal(["net10.0"], metadata.BuildTargets);
+        Assert.Equal(3, metadata.BuildTargetsLine);
+        Assert.Equal(WindowsRequirementType.NotRequired, metadata.WindowsRequirement);
     }
 
     /// <summary>

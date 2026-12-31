@@ -39,6 +39,10 @@ each answer with its source and reason. It asks the project's GitHub Actions wor
 files. The workflows are only read, never run. [The rules](reference/rules.md) are on one page, together with those that
 choose methods and name results.
 
+A project can have several target frameworks, with code that is only there for some of them. The repository's tests run
+as one framework, and TestMap [reads the code](reference/rules.md#project-framework), mutates it and measures every
+attempt for the same one.
+
 If a solution can't be loaded, the repository stops with a message that names it. A file that isn't a
 valid solution, such as test data, is skipped with a warning, unless the repository has no valid one.
 

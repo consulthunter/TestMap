@@ -67,7 +67,8 @@ public class TestSmellService : ITestSmellService
 
         var result = Path.GetExtension(solutionOrProjectPath) switch
         {
-            var extension when extension.Equals(".sln", StringComparison.OrdinalIgnoreCase)
+            var extension when extension.Equals(".sln", StringComparison.OrdinalIgnoreCase) ||
+                               extension.Equals(".slnx", StringComparison.OrdinalIgnoreCase)
                 => await AnalyzeCachedSolutionAsync(solutionOrProjectPath, cancellationToken),
             var extension when extension.Equals(".csproj", StringComparison.OrdinalIgnoreCase)
                 => await AnalyzeCachedProjectAsync(solutionOrProjectPath, cancellationToken),
