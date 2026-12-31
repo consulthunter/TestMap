@@ -7,7 +7,13 @@ public sealed class CollectionRulesTests
     private static readonly EnvironmentAnswer[] Answers =
         [new("sdk", "8.0.428", "", "", null, ""), new("test-filter", "none", "", "", null, "")];
 
-    private static readonly string Key = CollectionRules.Key("sha256:a", "stryker 1", 4, "build");
+    private static readonly CollectionInputs Inputs = new()
+    {
+        Image = "sha256:a", Tools = "stryker 1, merge 1", StrykerConcurrency = 4, Commit = "c1", Plan = "p1",
+        Assertions = "none", CallDepth = 3, Layout = "1_Layout", Libraries = "Roslyn 5, Metrics 1"
+    };
+
+    private static readonly string Key = CollectionRules.Key(Inputs);
 
     [Fact]
     [Trait("Category", "Unit")]
@@ -19,24 +25,59 @@ public sealed class CollectionRulesTests
         Assert.Contains("baseline_1", reason);
     }
 
+    public static TheoryData<string, string> Changes => new()
+    {
+        { "image", "the image (sha256:a then, x now)" },
+        { "tools", "Stryker or a coverage tool (stryker 1 then, stryker 2 now)" },
+        { "concurrency", "the setting StrykerConcurrency (4 then, 5 now)" },
+        { "commit", "the commit (c1 then, x now)" },
+        { "plan", "the steps that run (p1 then, x now)" },
+        { "assertions", "the setting ProjectAssertions (none then, x now)" },
+        { "call depth", "the setting MaxTestCodeDepth (3 then, 4 now)" },
+        { "layout", "the layout of the database (1_Layout then, x now)" },
+        { "libraries", "the packages that read the code (Roslyn 5 then, Roslyn 6 now)" }
+    };
+
     [Theory]
     [Trait("Category", "Unit")]
-    [InlineData("sha256:b", "stryker 1", 4, "build")]
-    [InlineData("sha256:a", "stryker 2", 4, "build")]
-    [InlineData("sha256:a", "stryker 1", 5, "build")]
-    [InlineData("sha256:a", "stryker 1", 4, "other")]
-    public void Reuse_WithAnotherImageToolSettingOrBuild_IsNo(string image, string tools, int concurrency, string build)
+    [MemberData(nameof(Changes))]
+    public void Reuse_WhenOneThingIsAnotherOne_IsNoAndSaysWhich(string change, string expected)
     {
-        Assert.False(
-            CollectionRules.Reuse(Earlier(Key), Answers, CollectionRules.Key(image, tools, concurrency, build)).CanReuse);
+        var now = CollectionRules.Key(change switch
+        {
+            "image" => Inputs with { Image = "x" },
+            "tools" => Inputs with { Tools = "stryker 2, merge 1" },
+            "concurrency" => Inputs with { StrykerConcurrency = 5 },
+            "commit" => Inputs with { Commit = "x" },
+            "plan" => Inputs with { Plan = "x" },
+            "assertions" => Inputs with { Assertions = "x" },
+            "call depth" => Inputs with { CallDepth = 4 },
+            "layout" => Inputs with { Layout = "x" },
+            _ => Inputs with { Libraries = "Roslyn 6, Metrics 1" }
+        });
+
+        var (canReuse, reason) = CollectionRules.Reuse(Earlier(Key), Answers, now);
+
+        Assert.False(canReuse);
+        Assert.Equal($"Not the same as when it was collected: {expected}.", reason);
+        // Only an experiment that is on its way can live with other packages.
+        Assert.Equal(change == "libraries", CollectionRules.Reuse(Earlier(Key), Answers, now, true).CanReuse);
     }
 
-    [Fact]
+    [Theory]
     [Trait("Category", "Unit")]
-    public void Reuse_WithOtherRules_IsNo()
+    [InlineData(RuleVersions.Tests)]
+    [InlineData(RuleVersions.Environment)]
+    [InlineData(RuleVersions.Analysis)]
+    public void Reuse_WithOtherRules_IsNo(string version)
     {
         Assert.Contains(RuleVersions.All, Key);
-        Assert.False(CollectionRules.Reuse(Earlier(Key.Replace(RuleVersions.All, "environment-1")), Answers, Key).CanReuse);
+
+        var (canReuse, reason) = CollectionRules.Reuse(Earlier(Key.Replace(version, "x-0")), Answers, Key);
+
+        Assert.False(canReuse);
+        Assert.Contains($"the rules (x-0 then, {version} now)", reason);
+        Assert.True(CollectionRules.IsFromAnotherBuild(Key.Replace(version, "x-0"), Inputs.Layout, Inputs.Libraries));
     }
 
     [Theory]
@@ -52,7 +93,8 @@ public sealed class CollectionRulesTests
         var (canReuse, reason) = CollectionRules.Reuse(Earlier(Key), answers, Key);
 
         Assert.False(canReuse);
-        Assert.Contains(question, reason);
+        Assert.Contains($"the answer about {question} (", reason);
+        Assert.Contains($"{value} now", reason);
     }
 
     [Fact]
@@ -63,12 +105,30 @@ public sealed class CollectionRulesTests
         Assert.Equal((false, "It failed."), CollectionRules.Reuse(Earlier(Key) with { Problem = "It failed." }, Answers, Key));
     }
 
-    /// <summary>An update of TestMap that changes no rule doesn't end an experiment.</summary>
+    /// <summary>Docker can give the same image another id on another machine.</summary>
     [Fact]
     [Trait("Category", "Unit")]
-    public void MeasuredWith_IsTheKeyWithoutTheBuild()
+    public void WithImage_ChangesOnlyTheImage()
     {
-        Assert.Equal(CollectionRules.MeasuredWith("sha256:a", "stryker 1", 4) + "; testmap=build", Key);
+        Assert.Equal(CollectionRules.Key(Inputs with { Image = "sha256:b" }), CollectionRules.WithImage(Key, "sha256:b"));
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void IsFromAnotherBuild_AsksOnlyWhatNoConfigCanChange()
+    {
+        Assert.False(CollectionRules.IsFromAnotherBuild(
+            CollectionRules.Key(Inputs with { StrykerConcurrency = 9, Assertions = "x" }), Inputs.Layout, Inputs.Libraries));
+        Assert.True(CollectionRules.IsFromAnotherBuild(Key, "2_Layout", Inputs.Libraries));
+        Assert.True(CollectionRules.IsFromAnotherBuild(Key, Inputs.Layout, "Roslyn 6"));
+    }
+
+    /// <summary>What the attempts of an experiment have to share is a part of it.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void MeasuredWith_IsTheStartOfTheKey()
+    {
+        Assert.StartsWith(CollectionRules.MeasuredWith("sha256:a", "stryker 1, merge 1", 4) + "; ", Key);
     }
 
     private static CollectedResults Earlier(string key)

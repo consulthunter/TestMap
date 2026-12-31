@@ -2,3 +2,6 @@
 *.sh text eol=lf
 *.yaml text eol=lf
 Dockerfile text eol=lf
+# The code analysis stores positions and checksums of these files, and a test compares them.
+TestMap.EndToEndTests/Fixtures/AnalyzedRepository/** text eol=lf
+TestMap.EndToEndTests/Fixtures/CodeAnalysis/** text eol=lf

@@ -55,6 +55,27 @@ public sealed class ProjectRepositoryTests
         Assert.Equal(1, await db.Projects.CountAsync());
     }
 
+    /// <summary>A database can be a copy that another study made in another folder.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task InsertOrUpdateAsync_InAnotherFolder_UpdatesTheFolders()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var repo = new ProjectRepository(db);
+        var first = new ProjectModel("https://github.com/a/b", "a", "b", directoryPath: "/one/b", databasePath: "/one/a.db");
+        var second = new ProjectModel("https://github.com/a/b", "a", "b", directoryPath: "/two/b", databasePath: "/two/a.db")
+        {
+            ContentHash = first.ContentHash
+        };
+
+        Assert.Equal(await repo.InsertOrUpdateAsync(first), await repo.InsertOrUpdateAsync(second));
+
+        var stored = await db.Projects.AsNoTracking().SingleAsync();
+        Assert.Equal((second.DirectoryPath, second.DatabasePath), (stored.DirectoryPath, stored.DatabasePath));
+    }
+
     /// <summary>
     /// When a project with a matching ContentHash already exists but a tracked field
     /// has changed, InsertOrUpdateAsync updates the row and returns the same ID.

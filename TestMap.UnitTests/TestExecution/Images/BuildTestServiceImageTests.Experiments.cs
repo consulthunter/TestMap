@@ -5,6 +5,7 @@ using TestMap.Models.Testing;
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Rules;
 using TestMap.Services.TestExecution;
+using TestMap.Services.TestExecution.Collection;
 using TestMap.Services.TestExecution.Images;
 
 namespace TestMap.UnitTests.TestExecution.Images;
@@ -14,117 +15,11 @@ public sealed partial class BuildTestServiceImageTests
 {
     private static readonly string[] Reading = ["image", "ps"];
 
-    /// <summary>The point of it all: a second start builds nothing and runs nothing.</summary>
-    [Theory]
-    [Trait("Category", "Unit")]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ExperimentStartedAgain_RunsNothing(bool collectedByCollectTests)
-    {
-        await SeedWidgetAsync();
-        var first = collectedByCollectTests ? await BuildAsync() : await StartExperimentAsync();
-        var measuredWith = collectedByCollectTests ? null : await Service.DescribeMeasurementAsync();
-        var records = await RecordsAsync();
-        await RestartAsync();
+    /// <summary>How often the code was analyzed.</summary>
+    private int _analyzed;
 
-        var second = await StartExperimentAsync();
-
-        Assert.Equal(first.RunId, second.RunId);
-        Assert.All(_docker.Calls, x => Assert.Contains(x[2], Reading));
-        Assert.Single(await _db.TestRuns.AsNoTracking().ToListAsync());
-        Assert.Equal(records, await RecordsAsync());
-        Assert.True(Service.LatestRestoreSucceeded && Service.LatestBuildSucceeded && Service.LatestTestsExecuted);
-        Assert.Equal((first.Success, first.Coverage, first.MutationScore),
-            (Service.LatestSuccess, Service.LatestCoverage, Service.LatestMutationScore));
-        if (measuredWith != null) Assert.Equal(measuredWith, await Service.DescribeMeasurementAsync());
-
-        // The attempts run in the image that the results come from.
-        await RunMethodAsync();
-        Assert.Contains(_docker.Commands, x => x.StartsWith("create ", StringComparison.Ordinal) && x.Contains(" sha256:id1 "));
-    }
-
-    /// <summary>Whatever isn't the same is measured again, and nothing builds an image for it.</summary>
-    [Theory]
-    [Trait("Category", "Unit")]
-    [InlineData("concurrency")]
-    [InlineData("tools")]
-    [InlineData("answer")]
-    [InlineData("image")]
-    [InlineData("list")]
-    [InlineData("later baseline")]
-    [InlineData("interrupted baseline")]
-    [InlineData("test results")]
-    [InlineData("coverage")]
-    [InlineData("mutation")]
-    [InlineData("build")]
-    public async Task ExperimentStartedAgain_AfterAChange_MeasuresAgain(string change)
-    {
-        await SeedWidgetAsync();
-        var first = await StartExperimentAsync();
-        Assert.Contains((await RecordsAsync()).Keys, x => x == CollectionRules.KeyId);
-        switch (change)
-        {
-            case "concurrency":
-                _config.RuntimeConfig.Docker.StrykerConcurrency = 7;
-                break;
-            case "tools":
-                _docker.Tools = FakeDocker.ToolsWith(2, 1);
-                break;
-            case "answer":
-                await ChangeRecordAsync(EnvironmentRules.TestCommandId, x => x + "x");
-                break;
-            case "image":
-                _docker.Images[Assert.Single(RepositoryImages()).Key] = "sha256:other";
-                break;
-            case "list":
-                File.Delete(SavedImageList.For(_config.RuntimeConfig.FilePaths).Path);
-                break;
-            case "later baseline":
-                _docker.HasMutationReport = false;
-                await BuildAsync();
-                _docker.HasMutationReport = true;
-                break;
-            case "interrupted baseline":
-                await _db.EnvironmentRecords.Where(x => x.Question == CollectionRules.KeyId).ExecuteDeleteAsync();
-                break;
-            case "test results":
-                await _db.TestResults.ExecuteDeleteAsync();
-                break;
-            case "coverage":
-                await _db.CoverageReports.ExecuteUpdateAsync(x => x.SetProperty(y => y.HasUsableCoverage, false));
-                break;
-            case "mutation":
-                await _db.MutationTestingReports.ExecuteDeleteAsync();
-                break;
-            case "build":
-                await ChangeRecordAsync(CollectionRules.KeyId, x => x.Replace("; testmap=", "; testmap=0"));
-                break;
-        }
-
-        await RestartAsync();
-        var second = await StartExperimentAsync();
-
-        Assert.Null(second.FailureAnalysis);
-        Assert.NotEqual(first.RunId, second.RunId);
-        Assert.Equal("mutation", Steps()[^1]);
-        Assert.Empty(_docker.Stages);
-        Assert.Equal(change switch { "tools" => 1, "image" => 2, _ => 0 }, _docker.Layers.Count);
-
-        // And from then on, that one is used.
-        await RestartAsync();
-        Assert.Equal(second.RunId, (await StartExperimentAsync()).RunId);
-    }
-
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task CollectTests_NeverUsesEarlierResults()
-    {
-        await SeedWidgetAsync();
-        var first = await BuildAsync();
-        await RestartAsync();
-
-        Assert.NotEqual(first.RunId, (await BuildAsync()).RunId);
-    }
+    /// <summary>What the code analysis would say that it left out.</summary>
+    private string? _problem;
 
     [Theory]
     [Trait("Category", "Unit")]
@@ -132,12 +27,12 @@ public sealed partial class BuildTestServiceImageTests
     [InlineData(true, false)]
     public async Task Baseline_WithoutEveryResult_IsNotUsedAgain(bool hasCoverage, bool hasMutationReport)
     {
-        await SeedWidgetAsync();
         (_docker.HasCoverage, _docker.HasMutationReport) = (hasCoverage, hasMutationReport);
 
         await StartExperimentAsync();
 
         Assert.DoesNotContain(CollectionRules.CollectionId, (await RecordsAsync()).Keys);
+        Assert.Empty(await SavedDatabasesAsync());
     }
 
     /// <summary>
@@ -148,7 +43,6 @@ public sealed partial class BuildTestServiceImageTests
     [Trait("Category", "Unit")]
     public async Task ExperimentStartedAgain_WithABrokenListOfImages_StoresNoFailure()
     {
-        await SeedWidgetAsync();
         await StartExperimentAsync();
         var list = SavedImageList.For(_config.RuntimeConfig.FilePaths).Path;
         var content = await File.ReadAllTextAsync(list);
@@ -326,10 +220,35 @@ public sealed partial class BuildTestServiceImageTests
 
     private BuildTestService Service => _provider.GetRequiredService<BuildTestService>();
 
+    private CollectedDatabaseService Collected => _provider.GetRequiredService<CollectedDatabaseService>();
+
+    /// <summary>The steps of <c>experiment</c> before its first attempt, with a stand-in for the code analysis.</summary>
     private Task<TestRunModel> StartExperimentAsync()
     {
-        return Service.BuildTestAsync(BuildTestRunRequest.CreateBaseline(
-            _project.Solutions.Select(x => x.FilePath), useRepositoryImage: true, isForExperiment: true));
+        return RunStepsAsync(Collected.FindOrStartNewAsync, true);
+    }
+
+    /// <summary>The steps of <c>collect-tests</c>.</summary>
+    private Task<TestRunModel> CollectTestsAsync()
+    {
+        return RunStepsAsync(Collected.StartNewAsync, false);
+    }
+
+    private async Task<TestRunModel> RunStepsAsync(Func<Task> prepare, bool isForExperiment)
+    {
+        await prepare();
+        await SaveProjectAsync();
+        if (!_context.IsAnalyzed)
+        {
+            _analyzed++;
+            await SeedWidgetAsync();
+        }
+
+        var run = await Service.BuildTestAsync(BuildTestRunRequest.CreateBaseline(
+            _project.Solutions.Select(x => x.FilePath), useRepositoryImage: true, isForExperiment: isForExperiment));
+        if (_problem != null) _context.AnalysisProblems.Add(_problem);
+        await Collected.KeepAsync();
+        return run;
     }
 
     private Task<TestRunModel> RunMethodAsync(bool mutation = false)
@@ -338,14 +257,23 @@ public sealed partial class BuildTestServiceImageTests
             TestProject, "net8.0", null, mutationSourceProjectPath: mutation ? SourceProject : null));
     }
 
-    /// <summary>The next start of the program, with the same database and the same Docker.</summary>
-    private async Task RestartAsync()
+    /// <summary>The next start of the program, with the same Docker.</summary>
+    /// <param name="study">Another one has an output folder of its own.</param>
+    private async Task RestartAsync(int study = 1)
     {
+        ReleaseDatabase();
         await _provider.DisposeAsync();
         _docker.Calls.Clear();
         _docker.Stages.Clear();
         _docker.Layers.Clear();
-        CreateServices();
+        _project.DatabasePath = Path.Combine(_root, $"study-{study}", "analysis.db");
+        await CreateServicesAsync();
+    }
+
+    private string Log()
+    {
+        using var stream = new FileStream(_project.LogsFilePath!, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        return new StreamReader(stream).ReadToEnd();
     }
 
     private async Task<Dictionary<string, string>> RecordsAsync()
@@ -360,10 +288,10 @@ public sealed partial class BuildTestServiceImageTests
         await _db.SaveChangesAsync();
     }
 
-    /// <summary>The code that the coverage of the stand-in is about.</summary>
+    /// <summary>What the code analysis would find: the code that the coverage of the stand-in is about.</summary>
     private async Task SeedWidgetAsync()
     {
-        _docker.HasCoverage = true;
+        if (await _db.Objects.AnyAsync()) return;
         var solution = new CSharpSolutionEntity { FilePath = "A.sln" };
         _db.CSharpSolutions.Add(solution);
         await _db.SaveChangesAsync();

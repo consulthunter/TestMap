@@ -17,7 +17,7 @@ public sealed class SavedImageList(string path)
     public const string FileName = "images.yaml";
 
     private const int SchemaVersion = 1;
-    private const string Header = "# The saved images of this machine. TestMap writes it: see \"An image for each repository\" in Docs/SETUP.md.\n";
+    private const string Header = "# The saved images of this machine, and what was collected in them. TestMap writes it: see \"Saved images\" in Docs/SETUP.md.\n";
 
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
 
@@ -60,10 +60,40 @@ public sealed class SavedImageList(string path)
         return Read(yaml);
     }
 
-    /// <summary>Adds the image, in place of an older entry with the same name.</summary>
+    /// <summary>
+    /// Adds the image, in place of an older entry with the same name. The databases of that one stay in the list, so that they
+    /// can be found and removed.
+    /// </summary>
     public Task AddAsync(SavedImage image)
     {
-        return ChangeAsync(images => images.Where(x => x.Image != image.Image).Append(image));
+        return ChangeAsync(images =>
+        {
+            var earlier = images.Where(x => x.Image == image.Image).SelectMany(x => x.Databases);
+            return images.Where(x => x.Image != image.Image).Append(image with
+            {
+                Databases = earlier.Concat(image.Databases).DistinctBy(x => x.Folder).ToList()
+            });
+        });
+    }
+
+    /// <summary>Adds a database to the image that it was collected in.</summary>
+    /// <returns>False when the list doesn't have that image any more.</returns>
+    public async Task<bool> AddDatabaseAsync(string image, SavedDatabase database)
+    {
+        var isAdded = false;
+        await ChangeAsync(images => images.Select(x =>
+        {
+            if (x.Image != image || x.ImageId != database.ImageId) return x;
+            isAdded = true;
+            return x with { Databases = [.. x.Databases, database] };
+        }));
+        return isAdded;
+    }
+
+    public Task RemoveDatabasesAsync(IReadOnlyCollection<string> folders)
+    {
+        return ChangeAsync(images => images.Select(
+            x => x with { Databases = x.Databases.Where(y => !folders.Contains(y.Folder)).ToList() }));
     }
 
     public Task RemoveAsync(IReadOnlyCollection<string> names)
@@ -121,14 +151,25 @@ public sealed class SavedImageList(string path)
             throw new InvalidDataException(
                 $"The list of saved images can't be used: entry {index + 1} is without {missing}. Take it out, and the " +
                 "next run checks that image again.");
-        return image! with
+        if (image!.Databases?.Any(x => x is not { HasSafeFolder: true }) == true)
+            throw new InvalidDataException(
+                $"The list of saved images can't be used: a database of entry {index + 1} has no folder, or one that " +
+                "TestMap didn't make. Take it out.");
+        return image with
         {
             Sdks = image.Sdks ?? [],
             RuntimesOf = image.RuntimesOf ?? [],
             SavedAtUtc = image.SavedAtUtc ?? string.Empty,
             TestMethodsSha256 = image.TestMethodsSha256 ?? string.Empty,
             Flaky = (image.Flaky ?? []).OfType<string>().ToList(),
-            Rules = image.Rules ?? string.Empty
+            Rules = image.Rules ?? string.Empty,
+            Databases = (image.Databases ?? []).Select(x => x with
+            {
+                ImageId = x.ImageId ?? string.Empty,
+                Sha256 = x.Sha256 ?? string.Empty,
+                SavedAtUtc = x.SavedAtUtc ?? string.Empty,
+                CollectedWith = x.CollectedWith ?? string.Empty
+            }).ToList()
         };
     }
 

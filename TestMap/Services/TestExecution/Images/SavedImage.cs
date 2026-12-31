@@ -37,4 +37,13 @@ public sealed record SavedImage
 
     /// <summary>The versions of the rules that chose what is in it, and kept it.</summary>
     public string Rules { get; init; } = string.Empty;
+
+    /// <summary>What was collected in it. A new one is added at the end.</summary>
+    public List<SavedDatabase> Databases { get; init; } = [];
+
+    public IEnumerable<SavedDatabase> NewestDatabaseFirst()
+    {
+        // Of two from the same second, the one that was added later.
+        return Databases.AsEnumerable().Reverse().OrderByDescending(x => x.SavedAtUtc, StringComparer.Ordinal);
+    }
 }

@@ -35,8 +35,9 @@ public sealed class BuildTestRunRequest
     public bool UseRepositoryImage { get; init; }
 
     /// <summary>
-    /// Only for the baseline of an experiment in the repository's own image: use the saved results when they still stand,
-    /// and keep the image for the attempts until <see cref="BuildTestService.ReleaseImageAsync"/>.
+    /// Only for the baseline of an experiment in the repository's own image: give back the one that
+    /// <see cref="BuildTestService.UseCollectedAsync"/> chose, if any, and keep the image for the attempts until
+    /// <see cref="BuildTestService.ReleaseImageAsync"/>.
     /// </summary>
     public bool IsForExperiment { get; init; }
 

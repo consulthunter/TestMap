@@ -23,7 +23,10 @@ Important fields:
 - `FilePaths.LogsDirPath`: root for local logs. All project runs use the fixed UTC relative layout
   described below.
 - `FilePaths.TempDirPath`: cloned repositories and temporary work.
-- `FilePaths.OutputDirPath`: databases, experiment CSVs, and run artifacts.
+- `FilePaths.OutputDirPath`: databases, experiment CSVs, and run artifacts. Give each study its own: it starts from what
+  is already collected ([saved databases](SETUP.md#saved-databases)).
+- `FilePaths.DatabasesDirPath`: where the saved databases of this machine go. Empty means the folder `databases` beside
+  `images.yaml`, which is beside the target file.
 - `Project.KeepProjectFiles`: when `false`, `collect-tests` removes each successfully prepared
   cloned workspace from `TempDirPath` after processing; when `true`, the workspace remains available
   for reuse and inspection. Pre-materialization failures are not allowed to delete an unverified or

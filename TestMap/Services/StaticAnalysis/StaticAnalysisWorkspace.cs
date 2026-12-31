@@ -17,6 +17,9 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
     // only when the files are gone or another build replaced them.
     private readonly RestoredPackages _restored = new();
 
+    // Also survives ResetWorkspace. A later restore of the same path that works takes it out.
+    private readonly HashSet<string> _unreachable = new(StringComparer.OrdinalIgnoreCase);
+
     private readonly GlobalJsonSdkPins _sdkPins = new();
     private readonly SemaphoreSlim _pinGate = new(1);
 
@@ -30,6 +33,8 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
     public IReadOnlyList<string> WorkspaceFailures => _workspaceFailures;
 
     public IReadOnlyList<IgnoredSdkPin> IgnoredSdkPins => _sdkPins.Ignored;
+
+    public IReadOnlyCollection<string> UnreachablePackages => _unreachable;
 
     public void ClearWorkspaceFailures()
     {
@@ -222,6 +227,7 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
 
     private async Task RestoreAsync(string path, bool ignoreSdkPin, CancellationToken cancellationToken)
     {
+        _unreachable.Remove(path);
         try
         {
             var startInfo = new ProcessStartInfo
@@ -264,6 +270,7 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 TryKill(process);
+                _unreachable.Add(path);
                 _workspaceFailures.Add(
                     $"Restore timed out after {RestoreTimeout.TotalMinutes:0} minutes for '{path}'.");
                 return;
@@ -273,6 +280,7 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
             {
                 var detail = (await stderr).Trim();
                 if (detail.Length == 0) detail = (await stdout).Trim();
+                if (IsUnreachable(detail)) _unreachable.Add(path);
                 _workspaceFailures.Add(
                     $"Restore failed for '{path}' (exit {process.ExitCode}): {Truncate(detail)}");
             }
@@ -299,6 +307,13 @@ public sealed class StaticAnalysisWorkspace : IStaticAnalysisWorkspace, IDisposa
         {
             // The process already exited or cannot be killed; nothing further to do.
         }
+    }
+
+    /// <summary>NuGet's errors for a feed that doesn't answer. A package that doesn't exist has another one.</summary>
+    internal static bool IsUnreachable(string output)
+    {
+        return output.Contains("NU1301", StringComparison.Ordinal) ||
+               output.Contains("Unable to load the service index", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string Truncate(string value)

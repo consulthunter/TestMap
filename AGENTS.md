@@ -58,6 +58,10 @@ terminal, not from an IDE.
 - **A decision that can change a result is a rule:** one function with a `[Rule]` attribute that describes it.
   `Docs/reference/rules.md` is written from these. After changing one, run the unit tests with `TESTMAP_UPDATE_DOCS=1`, and
   raise its group's number in `RuleVersions` when it decides differently.
+- **A saved database is never written to,** and is used again as long as its key is the same
+  ([Docs/SETUP.md](Docs/SETUP.md#saved-databases)). Whatever else can change what is collected has to be a part of
+  `CollectionInputs`. When the code analysis finds something else, raise `RuleVersions.Analysis`: the end-to-end test
+  `CodeAnalysis_FindsWhatItsVersionStandsFor` fails when it was forgotten.
 - **Missing is empty and has a reason, never zero.** Zero means that TestMap looked and found nothing.
 - **Every number says what it is about:** attempt, test, method, source project or repository. A project's
   mutation score stays the project's, also for a mutant inside the target method.

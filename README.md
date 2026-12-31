@@ -18,7 +18,8 @@ ran, and how coverage and mutation scores changed.
 - Clones or reuses C# repositories listed in a target file.
 - Discovers solutions, projects, source files, test files, and test frameworks.
 - Uses Roslyn and repository analysis to persist code entities and source/test relationships.
-- Runs build, test, coverage, mutation, code-metric, and test-smell collection workflows.
+- Runs build, test, coverage, mutation, code-metric, and test-smell collection workflows, once for each commit:
+  every study starts from a copy of what was collected.
 - Selects candidate methods for test generation from existing tests, coverage gaps, mutation data, or
   metric-driven improvement signals.
 - Runs the built-in LLM generation lane and optional Docker-based agent tool lanes.

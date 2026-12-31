@@ -1,4 +1,6 @@
+using System.Reflection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
 using TestMap.Models.Testing;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Repositories.Testing;
@@ -6,11 +8,12 @@ using TestMap.Rules;
 
 namespace TestMap.Services.TestExecution.Collection;
 
-/// <summary>Remembers what the last baseline of a repository was measured with, and finds it again.</summary>
+/// <summary>Remembers in the database what the last baseline of a repository was collected with, and finds it again.</summary>
 public sealed class CollectedResultsStore(TestMapDbContext database, EnvironmentRecordRepository records)
 {
-    /// <summary>This build of the program. Every change of the code gives another one.</summary>
-    public static string Build { get; } = typeof(CollectedResultsStore).Module.ModuleVersionId.ToString("N");
+    /// <summary>The layout of the databases that this build makes: the id of its last migration.</summary>
+    public static string Layout { get; } = typeof(TestMapDbContext).Assembly.GetTypes()
+        .Select(x => x.GetCustomAttribute<MigrationAttribute>()?.Id).OfType<string>().Max(StringComparer.Ordinal)!;
 
     /// <summary>
     /// Written last, when every result of the run is in the database. The next baseline takes it away before it starts,
@@ -20,12 +23,21 @@ public sealed class CollectedResultsStore(TestMapDbContext database, Environment
     {
         return records.AddAsync(
             [
-                new EnvironmentAnswer(
-                    CollectionRules.CollectionId, runId, EnvironmentSources.Default, string.Empty, null,
-                    "The run that the baseline results come from. All of them are saved."),
-                new EnvironmentAnswer(
-                    CollectionRules.KeyId, key, EnvironmentSources.Default, string.Empty, null,
-                    "What that run was measured with, besides the answers in the other rows.")
+                Answer(CollectionRules.CollectionId, runId, "The run that the baseline results come from. All of them are saved."),
+                Answer(CollectionRules.KeyId, key, "What it was collected with, besides the answers in the other rows.")
+            ],
+            cancellationToken);
+    }
+
+    /// <summary>Says that the code was analyzed completely, or what is missing.</summary>
+    public Task SaveAnalysisAsync(IReadOnlyCollection<string> problems, CancellationToken cancellationToken = default)
+    {
+        return records.AddAsync(
+            [
+                Answer(
+                    CollectionRules.AnalysisId,
+                    problems.Count == 0 ? CollectionRules.Complete : string.Join(" ", problems),
+                    "Whether all code of the repository was analyzed.")
             ],
             cancellationToken);
     }
@@ -37,11 +49,19 @@ public sealed class CollectedResultsStore(TestMapDbContext database, Environment
         if (!stored.TryGetValue(CollectionRules.CollectionId, out var run) ||
             !stored.TryGetValue(CollectionRules.KeyId, out var key)) return null;
 
+        // Without the row, the run ended before the analysis was looked at.
+        var analysis = stored.GetValueOrDefault(CollectionRules.AnalysisId)?.Value ?? "It isn't known whether all code was analyzed.";
         return new CollectedResults(
             run.Value,
             key.Value,
             stored.ToDictionary(x => x.Key, x => x.Value.Value),
-            await FindProblemAsync(run.Value, cancellationToken));
+            await FindProblemAsync(run.Value, cancellationToken),
+            analysis == CollectionRules.Complete ? string.Empty : analysis);
+    }
+
+    private static EnvironmentAnswer Answer(string question, string value, string reason)
+    {
+        return new EnvironmentAnswer(question, value, EnvironmentSources.Default, string.Empty, null, reason);
     }
 
     /// <summary>Looks at the results themselves, because rows can be deleted by hand or by another program.</summary>

@@ -35,6 +35,7 @@ VARIES_IN_TEXT = [(re.compile(pattern), instead) for pattern, instead in [
     (UUID, "<uuid>"),
     (r"(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])", "<sha256>"),
     (r"\btestmap=[^;\s\"]+", "testmap=<build>"),
+    (r"\blayout=\d{14}_\w+", "layout=<layout>"),
     (r"\bTime Elapsed [\d:.]+", "Time Elapsed <time>"),
     # A time limit is a setting, and stays.
     (r"(?<!timed out )\bafter \d+(?:\.\d+)? (seconds?|ms|milliseconds?|minutes?)\b", r"after <time> \1"),

@@ -10,12 +10,21 @@ namespace TestMap.Rules;
 public static class RuleVersions
 {
     public const string Tests = "tests-4";
-    public const string Environment = "environment-9";
+    public const string Environment = "environment-10";
     public const string Selection = "selection-6";
     public const string Outcome = "outcome-3";
 
+    /// <summary>
+    /// The code analysis, and how the reports of a run are read and linked to the code. Raise it when either finds something
+    /// else in the same repository: a saved database is used again only while it is the same. The rules above and the
+    /// assertions have versions of their own. The end-to-end test <c>CodeAnalysis_FindsWhatItsVersionStandsFor</c>
+    /// fails when it was forgotten.
+    /// </summary>
+    public const string Analysis = "analysis-1";
+
     /// <summary>Every version in one text, as it is saved with a run.</summary>
-    public const string All = $"{Tests} {Environment} {Selection} {Outcome} {AssertionCounts.RulesVersion}";
+    public const string All =
+        $"{Tests} {Environment} {Selection} {Outcome} {AssertionCounts.RulesVersion} {Analysis}";
 
     /// <summary>
     /// The versions that an experiment about a task is saved with. A task isn't in <see cref="All"/>, because it changes

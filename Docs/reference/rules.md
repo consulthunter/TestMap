@@ -341,22 +341,25 @@ Saved in: `steps/<run>/` in the output folder: the time and the exit code of eve
 
 ### collection
 
-**Are the results of an earlier collection used again?**
+**Is what was collected from a repository used again?**
 
-1. **`collect-tests`:** never. It always runs the tests and mutation testing.
+1. **`collect-tests`:** never. It always collects again, into a new database.
 2. **`experiment`, no:** when the repository has no saved image, or runs in the shared one.
-3. **`experiment`, no:** when anything differs from the last baseline in the database: the image by its id, which stands for the commit, the packages and .NET; the versions of Stryker and the coverage tools; an answer about the environment, such as the framework, what is tested or what is mutated; the setting `StrykerConcurrency`; the versions of the rules; or the build of TestMap.
-4. **`experiment`, no:** when that baseline failed, or lacks test results, usable coverage or one of the reports that mutation testing should leave.
-5. **Yes** otherwise. No test runs again, and no mutant.
-6. **An experiment that goes on** skips the attempts that are done. It stops with an error when they were measured with another image, other tools, another `StrykerConcurrency` or other rules, because one experiment can't mix the two. Start it under another `ExperimentSeriesId` or `ResumeRunId` then.
+3. **`experiment`, no:** when something is another one now: the commit; the image by its id, which stands for the packages and .NET; the versions of Stryker and the coverage tools; an answer about the environment, such as the framework, what is tested or what is mutated; the steps that run; the settings `StrykerConcurrency`, `ProjectAssertions` for this repository, or `MaxTestCodeDepth`; the versions of the rules or of the code analysis; the packages that read the code; or the layout of the database.
+4. **`experiment`, no:** when the baseline failed, or lacks test results, usable coverage or one of the reports that mutation testing should leave.
+5. **Yes** otherwise. No code is analyzed again, no test runs and no mutant.
+6. **In an output folder that holds an experiment,** its own database is used, and the run stops when something of the above is another one now. A new version of the packages that read the code is only a warning there.
 
-- The baseline can come from `collect-tests` or from an earlier start of the experiment.
+- The log says what is different or missing.
+- It can come from `collect-tests` or from any experiment on the same commit, also one with another output folder: [saved databases](../SETUP.md#saved-databases).
 - Some tests may fail in it. That is a result, not a reason to run them again.
-- The setting for concurrency counts because more sessions at once can make a mutant time out.
-- After an update of TestMap, the first start of an experiment collects once more. One that is resumed keeps showing the models the baseline that its group started from.
+- The setting for concurrency counts because more sessions at once can make a mutant time out. The time limits don't count: a limit takes a result away, and what lacks a result isn't kept.
+- An update of TestMap that changes none of this collects nothing again.
 - When Stryker gives no report for a repository, every start tries again.
+- When a project couldn't be analyzed, or its packages couldn't be downloaded for the analysis, the next start analyzes the code again. Until that works, the database isn't kept for other experiments.
+- An experiment that goes on skips the attempts that are done. It stops when they were measured with another image, other tools, another `StrykerConcurrency` or other rules, because one experiment can't mix the two.
 
-Saved in: `environment_records`: the run that the results come from, and in `collection-key` what it was measured with. `candidate_baselines.stable_key`: the same for an experiment. Decided by: `CollectionRules.Reuse`.
+Saved in: `environment_records`: the run that the results come from, in `collection-key` what it was collected with, and in `collection-analysis` whether all code was analyzed. `candidate_baselines.stable_key`: what an experiment was measured with. Decided by: `CollectionRules.Reuse`.
 
 ## Choosing methods
 
@@ -605,8 +608,9 @@ Each group has a version, which goes up when one of its rules decides differentl
 | Rules | Version |
 |---|---|
 | Finding tests | `tests-4` |
-| Environment | `environment-9` |
+| Environment | `environment-10` |
 | Choosing methods | `selection-6` |
 | Results | `outcome-3` |
+| The code analysis | `analysis-1` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |
 | The task [add-tests](#add-tests) | `add-tests-2` |

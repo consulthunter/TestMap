@@ -38,7 +38,8 @@ dotnet run --project .\TestMap\TestMap.csproj -- collect-tests --config .\TestMa
 > tests are absent. See [Setup — Secrets](SETUP.md#secrets) for token scope details.
 
 `collect-tests` builds [an image for each repository](SETUP.md#an-image-for-each-repository) once, and uses it again
-when you run it on the same commit.
+when you run it on the same commit. What it collects is saved too: every `experiment` on that commit starts from
+[a copy](SETUP.md#saved-databases), whatever its output folder is.
 
 `collect-tests` is the important step before experiments because candidate selection and validation
 need stored source, test, coverage, and mutation evidence.
