@@ -11,7 +11,7 @@ public sealed class SharedImageStepsTests
     public void CreateArguments_OnLinux_MountsTheCheckoutAndThePlan()
     {
         Assert.Equal(
-            "run -d --pull never --name sample-testing --label testmap.version=4 -v /repo:/app/project -v /steps:/app/testmap " +
+            "run -d --pull never --cpus 4 --name sample-testing --label testmap.version=4 -v /repo:/app/project -v /steps:/app/testmap " +
             "image python3 /app/testmap/run.py tests-other tests-other-2",
             Create(DockerRuntimePathMapper.LinuxContextName, "/repo", "/steps", "host", "tests-other", "tests-other-2"));
     }
@@ -24,13 +24,13 @@ public sealed class SharedImageStepsTests
     public void CreateArguments_OnWindows_UsesItsPathsAndItsNetwork(string network, string expected)
     {
         Assert.Equal(
-            @"run -d --pull never --name sample-testing --label testmap.version=4 " + expected +
+            @"run -d --pull never --cpus 4 --name sample-testing --label testmap.version=4 " + expected +
             @"-v D:\repo:C:\app\project -v D:\steps:C:\app\testmap image C:\Python312\python.exe C:\app\testmap\run.py build",
             Create(DockerRuntimePathMapper.WindowsContextName, @"D:\repo", @"D:\steps", network, "build"));
     }
 
     private static string Create(string context, string checkout, string steps, string network, string step, params string[] only)
     {
-        return string.Join(' ', SharedImageSteps.CreateArguments(context, Container, checkout, steps, "image", network, step, only));
+        return string.Join(' ', SharedImageSteps.CreateArguments(context, Container, checkout, steps, "image", network, ["--cpus", "4"], step, only));
     }
 }

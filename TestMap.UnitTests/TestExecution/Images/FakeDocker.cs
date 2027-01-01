@@ -58,6 +58,9 @@ internal sealed partial class FakeDocker : IDockerCli
     /// <summary>What Docker says when it won't remove an image.</summary>
     public string? Refuses { get; set; }
 
+    /// <summary>Its processors and its memory in bytes.</summary>
+    public string Machine { get; set; } = "12 32500000000\n";
+
     public string Leftovers { get; set; } = string.Empty;
 
     /// <summary>
@@ -109,6 +112,8 @@ internal sealed partial class FakeDocker : IDockerCli
         {
             case "ps":
                 return Result(0, Leftovers);
+            case "info":
+                return Result(0, Machine);
             case "build":
                 return Build(arguments);
             case "image" when arguments[3] == "inspect" && arguments[^1] == SharedImage:

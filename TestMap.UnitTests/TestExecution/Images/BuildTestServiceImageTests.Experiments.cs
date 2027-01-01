@@ -13,7 +13,7 @@ namespace TestMap.UnitTests.TestExecution.Images;
 /// <summary>What <c>experiment</c> does with the image, and when it uses the results that are there.</summary>
 public sealed partial class BuildTestServiceImageTests
 {
-    private static readonly string[] Reading = ["image", "ps"];
+    private static readonly string[] Reading = ["image", "ps", "info"];
 
     /// <summary>How often the code was analyzed.</summary>
     private int _analyzed;
@@ -75,7 +75,7 @@ public sealed partial class BuildTestServiceImageTests
         var commands = _docker.Commands.Where(x => x.Contains("-tests", StringComparison.Ordinal)).ToList();
         Assert.Collection(
             commands,
-            x => Assert.Matches(@"\Acreate --pull never --init --name \S+-tests (?:--label \S+ )+--network none sha256:id1 sleep infinity\z", x),
+            x => Assert.Matches(@"\Acreate --pull never --init --name \S+-tests --cpuset-cpus 2-8 --cpus 4 --memory 19600m (?:--label \S+ )+--network none sha256:id1 sleep infinity\z", x),
             x => Assert.Matches(@"\Acp - \S+-tests:/app\z", x),
             x => Assert.StartsWith("inspect --format {{.Created}} ", x),
             x => Assert.Matches(@"\Acp - \S+-tests:/app/project\z", x),
