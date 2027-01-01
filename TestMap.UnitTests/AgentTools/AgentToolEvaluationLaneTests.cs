@@ -351,8 +351,9 @@ public sealed class AgentToolEvaluationLaneTests
             Assert.Contains("Source project: /workspace/src/App.csproj", prompt);
             Assert.Contains("Test project: /workspace/tests/App.Tests.csproj", prompt);
             // Without a test of the method, the file can be a new one.
-            Assert.Contains(
-                $"Test file: /workspace/tests/ProgramTests.cs{(forATest ? "" : " (it doesn't exist yet)")}{Environment.NewLine}", prompt);
+            Assert.Contains($"Test file: /workspace/tests/ProgramTests.cs{Environment.NewLine}", prompt);
+            Assert.Equal(!forATest, prompt.Contains(
+                $"ProgramTests.cs{Environment.NewLine}The test file doesn't exist yet. Create it.{Environment.NewLine}"));
             Assert.Contains("Constructors:" + Environment.NewLine + "Program (class):", prompt);
             Assert.DoesNotContain(workspace.FullName, prompt);
         }

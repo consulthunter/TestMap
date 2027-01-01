@@ -1376,9 +1376,10 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         builder.AppendLine($"Source file: {ToContainerWorkspacePath(context.SourceFilePath, workspacePath)}");
         builder.AppendLine($"Source project: {ToContainerWorkspacePath(context.SourceProjectPath, workspacePath)}");
         builder.AppendLine($"Test project: {ToContainerWorkspacePath(context.TestProjectPath, workspacePath)}");
-        builder.AppendLine(
-            $"Test file: {ToContainerWorkspacePath(context.TestFilePath, workspacePath)}" +
-            (context.TestLocation == null && !File.Exists(context.TestFilePath) ? " (it doesn't exist yet)" : string.Empty));
+        // The script for aider reads these two lines.
+        builder.AppendLine($"Test file: {ToContainerWorkspacePath(context.TestFilePath, workspacePath)}");
+        if (context.TestLocation == null && !File.Exists(context.TestFilePath))
+            builder.AppendLine("The test file doesn't exist yet. Create it.");
         builder.AppendLine($"Test framework: {(context.TestFramework.Length > 0 ? context.TestFramework : "unknown, see the existing tests")}");
         builder.AppendLine();
         builder.AppendLine("Constructors:");
