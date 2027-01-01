@@ -540,7 +540,9 @@ patch. Each task has its own rule for success, because a number that goes up fit
 | show a known bug | an issue and the code before its fix | a test fails before the fix and passes with it | [#147](https://github.com/consulthunter/testmap/issues/147) |
 
 - **Methods without tests** start with those that have a test project. Gains from nothing are easier, so they are never mixed
-  with the others in a result.
+  with the others in a result. Built: [which ones count](../reference/rules.md#untested-method) and
+  [where the first test goes](../reference/rules.md#first-test). A method that tests run without a known link to one of them
+  isn't one of these, and is counted by itself. A repository without a test project comes later.
 - **Redundant tests** are first found without a model ([#144](https://github.com/consulthunter/testmap/issues/144)), from the tests that
   reached and killed each mutant. Coverage alone isn't enough: in [a study of 18 Java
   projects](https://mir.cs.illinois.edu/gyori/pubs/fse14reduction.pdf), making suites smaller by statement coverage lost up to

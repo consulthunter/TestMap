@@ -150,7 +150,8 @@ public sealed class FirstTestPlaces
         Notes =
         [
             "Models and agents get the same place. An agent can choose another one, and its tests count all the same.",
-            "A new file starts with the `using` lines of the example's file and an empty class. It is gone after the attempt.",
+            "For a model, a new file starts with the `using` lines of the example's file and an empty class. An agent makes it " +
+            "itself. Either way it is gone after the attempt.",
             "`generate-tests` uses this rule too, for every method without an [example](#example-test)."
         ],
         Recorded = "`candidate_inventory.ineligibility_reason`, when there is no place")]
