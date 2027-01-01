@@ -1,6 +1,6 @@
 # Plan: TestMap 4
 
-Status: live plan · last checked 2027-01-01 at 6087a9a · left: in step 4 the rest of the images, and steps 5 to 8
+Status: live plan · last checked 2027-01-01 at 23653b6 · left: in step 4 the rest of the images, the first two parts of step 5, and steps 6 to 8
 
 Approved on December 27, 2026. The steps are the sub-issues of
 [#35](https://github.com/consulthunter/testmap/issues/35), which says how far each one is. This page has the
