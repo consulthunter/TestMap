@@ -6,8 +6,9 @@ namespace TestMap.Services.RepoOperations;
 
 /// <summary>
 /// Marks a workspace as in use by a run that changes it for its attempts, <c>experiment</c> or
-/// <c>generate-tests</c>, through a file beside it that the run keeps open. The operating system closes the file when the process ends for any reason, so the
-/// file tells three cases apart at the next start:
+/// <c>generate-tests</c>, through a file beside it that the run keeps open. The operating system
+/// closes the file when the process ends for any reason, so the file tells three cases apart at
+/// the next start:
 /// <list type="bullet">
 /// <item>no file: any uncommitted change is a researcher's and must not be discarded;</item>
 /// <item>a file another process holds: a run is going on there;</item>
