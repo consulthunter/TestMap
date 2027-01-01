@@ -946,7 +946,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             _context,
             _config,
             _taskCardWriter,
-            _activeTask);
+            _activeTask,
+            _buildTestService.ImageForAgents);
 
         foreach (var skipped in availabilityPlan.SkippedTools)
         {
@@ -2863,7 +2864,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             CompletedAt = DateTime.UtcNow,
             ErrorMessage = errorMessage,
             UsageStatus = TokenUsageVocabulary.Missing,
-            UsagePolicyVersion = TokenUsageVocabulary.PolicyV1,
+            UsagePolicyVersion = TokenUsageVocabulary.Policy,
             TestExecution = CreateFailedExecution(TestFailureKind.Generation, errorMessage)
         };
     }

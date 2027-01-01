@@ -11,6 +11,7 @@ using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.AgentTools;
 using TestMap.Services.AgentTools;
+using TestMap.Services.ModelCalls;
 using TestMap.Services.Configuration;
 using TestMap.Services.Experiment.Evaluation;
 using TestMap.Services.Experiment.Evaluation.AgentTools;
@@ -347,11 +348,11 @@ public sealed class AgentToolEvaluationLaneTests
                 ConfigJsonSerializer.CreateOptions())!;
             Assert.Equal(task.Name, card.Task);
             Assert.Equal(task.MayChange.Constraints, card.Constraints);
-            Assert.Contains("Source file: /workspace/src/Program.cs", prompt);
-            Assert.Contains("Source project: /workspace/src/App.csproj", prompt);
-            Assert.Contains("Test project: /workspace/tests/App.Tests.csproj", prompt);
+            Assert.Contains("Source file: /repository/src/Program.cs", prompt);
+            Assert.Contains("Source project: /repository/src/App.csproj", prompt);
+            Assert.Contains("Test project: /repository/tests/App.Tests.csproj", prompt);
             // Without a test of the method, the file can be a new one.
-            Assert.Contains($"Test file: /workspace/tests/ProgramTests.cs{Environment.NewLine}", prompt);
+            Assert.Contains($"Test file: /repository/tests/ProgramTests.cs{Environment.NewLine}", prompt);
             Assert.Equal(!forATest, prompt.Contains(
                 $"ProgramTests.cs{Environment.NewLine}The test file doesn't exist yet. Create it.{Environment.NewLine}"));
             Assert.Contains("Constructors:" + Environment.NewLine + "Program (class):", prompt);
@@ -1020,7 +1021,7 @@ public sealed class AgentToolEvaluationLaneTests
         db.ChangeTracker.Clear();
         var attempt = await db.Attempts.SingleAsync();
         Assert.Equal(TokenUsageVocabulary.CompleteReported, attempt.UsageStatus);
-        Assert.Equal(TokenUsageVocabulary.PolicyV1, attempt.UsagePolicyVersion);
+        Assert.Equal(TokenUsageVocabulary.Policy, attempt.UsagePolicyVersion);
         Assert.Equal("codex.events.jsonl:turn.completed", attempt.UsageSource);
         Assert.Equal(100, attempt.InputTokens);
         Assert.Equal(25, attempt.OutputTokens);
@@ -1031,6 +1032,39 @@ public sealed class AgentToolEvaluationLaneTests
         Assert.StartsWith("You are running inside a TestMap agentic", steps[0].Prompt);
         Assert.Equal("Done.", steps[1].Response);
         Assert.All(steps, x => Assert.Null(x.StartedAt));
+    }
+
+    /// <summary>What the agent says about itself doesn't matter when its calls were counted, also when that gave no sum.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(true, TokenUsageVocabulary.CompleteReported)]
+    [InlineData(false, TokenUsageVocabulary.Missing)]
+    public async Task ExecuteAsync_CountedCalls_ComeBeforeTheAgentsOwnNumbers(bool everyAnswerSaidIt, string status)
+    {
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
+        await connection.OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        var (runId, workItemId, candidateId) = await SeedGraphAsync(db);
+        var runner = new TestAgentToolRunner
+        {
+            ChangedFiles = ["SomeTests.cs"],
+            JsonlFileName = "codex.events.jsonl",
+            JsonlContent = "{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":100,\"output_tokens\":25}}",
+            ModelAnswers = 3,
+            Usage = everyAnswerSaidIt ? new ModelUsage(900, 70) : null
+        };
+        var lane = new AgentToolEvaluationLane(
+            runner, new AgentToolEnvironmentResolver(), new ToolAttemptRepository(db), [MakeToolConfig()]);
+
+        await lane.ExecuteAsync(MakeContext(runId, workItemId, candidateId), default);
+
+        db.ChangeTracker.Clear();
+        var attempt = await db.Attempts.SingleAsync();
+        Assert.Equal(
+            (status, everyAnswerSaidIt ? 900 : null, everyAnswerSaidIt ? 70 : null,
+                everyAnswerSaidIt ? TokenUsageVocabulary.ModelAnswers : null),
+            (attempt.UsageStatus, attempt.InputTokens, attempt.OutputTokens,
+                string.IsNullOrEmpty(attempt.UsageSource) ? null : attempt.UsageSource));
     }
 
     [Fact]
@@ -1108,6 +1142,10 @@ public sealed class AgentToolEvaluationLaneTests
         public string PatchDiff { get; init; } = string.Empty;
         public string JsonlFileName { get; init; } = string.Empty;
         public string JsonlContent { get; init; } = string.Empty;
+        public int? ModelAnswers { get; init; }
+        public ModelUsage? Usage { get; init; }
+
+        public Task<string> FindWorkspaceFolderAsync(ExperimentToolConfig tool, CancellationToken ct) => Task.FromResult("/repository");
 
         public Task<ToolAvailabilityResult> CheckAvailabilityAsync(
             ExperimentToolConfig tool, CancellationToken ct) =>
@@ -1132,7 +1170,9 @@ public sealed class AgentToolEvaluationLaneTests
                 ExitCode = TimedOut ? 124 : ExitCode,
                 Elapsed = TimeSpan.FromSeconds(5),
                 TimedOut = TimedOut,
-                ToolVersion = "test-runner"
+                ToolVersion = "test-runner",
+                ModelAnswers = ModelAnswers,
+                Usage = Usage
             };
         }
 
@@ -1151,6 +1191,8 @@ public sealed class AgentToolEvaluationLaneTests
     {
         private readonly string _message;
         public ThrowingTestRunner(string message) => _message = message;
+
+        public Task<string> FindWorkspaceFolderAsync(ExperimentToolConfig tool, CancellationToken ct) => Task.FromResult("/repository");
 
         public Task<ToolAvailabilityResult> CheckAvailabilityAsync(
             ExperimentToolConfig tool, CancellationToken ct) =>

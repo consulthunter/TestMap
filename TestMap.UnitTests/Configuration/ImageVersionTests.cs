@@ -20,7 +20,8 @@ public sealed class ImageVersionTests
         {
             var images = Regex.Matches(text, @"^\s*(?:FROM\s+|COPY\s+--from=)(?<image>\S+)", RegexOptions.Multiline)
                 .Select(match => match.Groups["image"].Value)
-                .Where(image => !image.Contains("dotnet-agent-base", StringComparison.Ordinal))
+                // TestMap's own base image, nothing at all, and an earlier part of the same file.
+                .Where(image => !image.Contains("dotnet-agent-base", StringComparison.Ordinal) && image is not ("scratch" or "build"))
                 .ToList();
 
             Assert.All(images, image =>
@@ -97,7 +98,7 @@ public sealed class ImageVersionTests
     {
         var root = FindDockerRoot();
         var paths = Directory.GetFiles(root, "Dockerfile", SearchOption.AllDirectories);
-        Assert.True(paths.Length >= 10);
+        Assert.True(paths.Length >= 8);
         return paths.Select(path => (Path.GetRelativePath(root, path), File.ReadAllText(path)));
     }
 

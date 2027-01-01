@@ -17,7 +17,7 @@
       "Images": {
         "ValidationSdkAll": "testmap4/validation-sdk-all:latest",
         "AgentTools": {
-          "mini-swe-agent": "testmap4/agent-mini-swe-agent:latest"
+          "mini-swe-agent": "testmap4/agents:latest"
         }
       }
     },

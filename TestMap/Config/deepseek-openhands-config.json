@@ -18,11 +18,11 @@
       "Images": {
         "ValidationSdkAll": "testmap4/validation-sdk-all:latest",
         "AgentTools": {
-          "codex": "testmap4/agent-codex:latest",
-          "claude": "testmap4/agent-claude:latest",
+          "codex": "testmap4/agents:latest",
+          "claude": "testmap4/agents:latest",
           "copilot": "testmap4/agent-copilot:latest",
           "openhands": "testmap4/agent-openhands:latest",
-          "mini-swe-agent": "testmap4/agent-mini-swe-agent:latest",
+          "mini-swe-agent": "testmap4/agents:latest",
           "aider": "testmap4/agent-aider:latest",
           "gemini": "testmap4/agent-gemini:latest"
         }

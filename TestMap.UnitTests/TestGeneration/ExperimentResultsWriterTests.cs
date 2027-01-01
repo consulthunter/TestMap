@@ -94,7 +94,7 @@ public sealed class ExperimentResultsWriterTests
                         UsageAvailable = true,
                         UsageStatus = TokenUsageVocabulary.CompleteEstimated,
                         UsageSource = TokenUsageVocabulary.Cl100kLocalEstimate,
-                        UsagePolicyVersion = TokenUsageVocabulary.PolicyV1,
+                        UsagePolicyVersion = TokenUsageVocabulary.Policy,
                         InputTokens = 100,
                         OutputTokens = 25,
                         TotalTokens = 125,
@@ -128,7 +128,7 @@ public sealed class ExperimentResultsWriterTests
                 "usage_available,usage_status,usage_source,usage_policy_version,input_tokens,output_tokens,estimated_prompt_tokens,total_tokens,cumulative_input_tokens,cumulative_output_tokens,cumulative_tokens",
                 text);
             Assert.Contains(
-                "True,complete-estimated,cl100k-local-estimate,token-accounting-v1,100,25,,125,100,25,125",
+                "True,complete-estimated,cl100k-local-estimate,token-accounting-v2,100,25,,125,100,25,125",
                 text);
             Assert.Contains("testmap", text);
             Assert.DoesNotContain(",classification,", text);

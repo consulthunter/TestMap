@@ -32,10 +32,10 @@ public sealed class DockerToolRunnerImageResolutionTests
                 }
             }
         };
-        var resolver = new AgentToolEnvironmentResolver();
         var docker = new FakeDocker();
-        return new DockerToolRunner(
-            runtime, resolver, new MachineService(new ProjectContext(new ProjectModel()), docker, new MachineGate()));
+        var context = new ProjectContext(new ProjectModel());
+        var machine = new MachineService(context, docker, new MachineGate());
+        return new DockerToolRunner(runtime, machine, new RepositoryAgentRunner(context, docker, machine));
     }
 
     /// <summary>

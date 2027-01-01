@@ -107,18 +107,18 @@ The default config expects local Docker images such as:
 
 ```text
 testmap4/validation-sdk-all:latest
+testmap4/agents:latest
 testmap4/dotnet-agent-base:0.1
 testmap4/agent-openhands:latest
-testmap4/agent-mini-swe-agent:latest
 testmap4/agent-aider:latest
 testmap4/agent-copilot:latest
 ```
 
 The exact images needed depend on the commands and tool lanes you run. Validation uses the validation
-image. Agent-tool experiments use the corresponding tool images listed under
-`RuntimeConfig.Docker.Images.AgentTools`; their Dockerfiles live under
-`TestMap/Docker/agentic-tools/`, and the tool images build on `testmap4/dotnet-agent-base`. Codex,
-Claude, and Gemini images are also defined there but are not part of the current evaluation.
+image. Agent-tool experiments use the images listed under `RuntimeConfig.Docker.Images.AgentTools`; their Dockerfiles
+live under `TestMap/Docker/agentic-tools/`. `testmap4/agents` has Claude Code, Codex and mini-swe-agent, for
+[a container of the repository's own image](#agents). Each of the others has an image of its own, on top of
+`testmap4/dotnet-agent-base`.
 
 Before a long run, check `docker images` sizes. A broken build can leave an image tagged to an
 empty `FROM scratch` image of a few hundred bytes, which fails only when an attempt starts.
@@ -292,6 +292,34 @@ On Linux, `experiment` uses the repository's own image too, and builds it when t
   experiment is measured again from the baseline at every start, and can only go on when the new image has the same id. Make
   room or raise the limit before a long one.
 - **A repository without an image has no experiment.** `project-validation.csv` has the reason.
+
+### Agents
+
+Claude Code, Codex and mini-swe-agent run in a container of the repository's own image, so they build and test in what their
+tests are judged in. `setup` builds one image with all three, `testmap4/agents:latest`, and Docker lends it to the
+container, read-only. No image is built for a repository and an agent together.
+
+- **No folder of this machine** is in the container. The agent works on the copy in the image, and the files that it changed
+  go into the checkout afterwards, where they are measured like the patch of a model. A new test in a folder that
+  `.gitignore` covers counts too.
+- **No way out except the model.** The calls go through a small second container to TestMap, which passes them on to the one
+  server of the config. No website can be reached. Searching the web is switched off in Claude Code and Codex too, because the
+  model's server would do it for them. The packages are in the image already, and a new one is restored later, when
+  the attempt is measured.
+- **No key.** TestMap adds it on the way, so the agent can't read it. TestMap counts the
+  [tokens](components/measurements.md#tokens) there too.
+- **No later commits.** The history in the container ends at the pinned commit, with the tags up to there.
+- **Providers:** OpenAI, Anthropic, Ollama, and every server that copies OpenAI's interface. Google and Amazon aren't passed on.
+- **When the attempt says that the container can't reach TestMap,** a firewall on this machine blocks Docker's own network. On
+  Linux, allow connections from `docker0`.
+
+Docker needs its containerd image store to lend one image to another container. TestMap was tried with Docker 29, where new
+installations and Docker Desktop have it. After an upgrade from an older one, turn it on in Docker Desktop under General, or with
+`"features": {"containerd-snapshotter": true}` in Docker's `daemon.json`. That hides the images that were built before, so do it
+before a study. Without it, these agents count as unavailable, and the log says why.
+
+Aider, Copilot CLI, Gemini CLI and OpenHands still run in an image of their own with its own .NET, in the checkout on this
+machine, with a network and with their key. So don't compare the two kinds in one study.
 
 ### Side by side
 

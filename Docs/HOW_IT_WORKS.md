@@ -139,20 +139,21 @@ contents, modified file hash, validation result, timing, token estimate, and res
 
 ## 7. Agent Tool Lane
 
-The agent tool lane writes a task card, prompt, and evidence summary, then runs a Docker image for a
-tool such as Codex, Claude, Gemini, Aider, OpenHands, mini-swe-agent, or Copilot.
+The agent tool lane writes a task card, prompt, and evidence summary, then runs an agent. Claude Code, Codex and
+mini-swe-agent run [in a container of the repository's own image](SETUP.md#agents), without a folder of this machine, a key or
+a network. Gemini, Aider, OpenHands and Copilot still have an image each, and change the checkout directly.
 
 The prompt gives an agent the same constructor signatures as a model gets. They are facts from the compiler: for each
 type of the repository that the method or its class takes, what can be called and with which parameters. Neither gets
 advice on what to test or how to build an input.
 
-The tool modifies the workspace directly. TestMap collects:
+TestMap collects, and puts the changed files into the checkout when the agent worked on a copy:
 
 - `patch.diff`
 - changed files
 - git status before and after
 - the logs, and [what the agent did](reference/database.md#attempts) where its log says it
-- token usage when the tool exposes it
+- the [tokens](components/measurements.md#tokens)
 
 Agent metadata paths such as `.testmap`, `.codex`, `.claude`, `.aider`, and `.gemini` are excluded
 from changed-file counts.

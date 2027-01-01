@@ -17,7 +17,7 @@
       "Images": {
         "ValidationSdkAll": "testmap4/validation-sdk-all:latest",
         "AgentTools": {
-          "claude": "testmap4/agent-claude:latest"
+          "claude": "testmap4/agents:latest"
         }
       }
     },

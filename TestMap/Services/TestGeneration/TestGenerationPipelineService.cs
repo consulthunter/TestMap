@@ -11,6 +11,7 @@ using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Models.Generation;
 using TestMap.Services.Configuration;
+using TestMap.Services.ModelCalls;
 using TestMap.Services.TestGeneration.Providers.Abstractions;
 
 namespace TestMap.Services.TestGeneration;
@@ -444,6 +445,7 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
         var outputTokens = 0;
         var outputComplete = true;
         var hasObservedOutput = false;
+        var counter = new ModelUsageCounter();
 
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
@@ -463,10 +465,12 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
                         attempt,
                         maxAttempts);
 
-                var response = await provider.GenerateAsync(prompt, temperature, cancellationToken);
+                var response = await UsageHandler.CountAsync(
+                    counter, () => provider.GenerateAsync(prompt, temperature, cancellationToken));
                 outputTokens = checked(outputTokens + _encoding.Encode(response).Count);
                 hasObservedOutput = true;
                 stopwatch.Stop();
+                var tokens = StepTokens.From(counter, inputTokens, outputTokens, outputComplete);
 
                 if (string.IsNullOrWhiteSpace(response))
                 {
@@ -492,14 +496,12 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
                         ResponseFormat = GetResponseFormat(stepType),
                         PromptVersion = PromptVersion,
                         ValidationStatus = "empty",
-                        InputTokens = inputTokens,
-                        OutputTokens = outputTokens,
-                        TokenCount = outputComplete ? checked(inputTokens + outputTokens) : null,
-                        UsageStatus = outputComplete
-                            ? TokenUsageVocabulary.CompleteEstimated
-                            : TokenUsageVocabulary.Partial,
-                        UsageSource = TokenUsageVocabulary.Cl100kLocalEstimate,
-                        UsagePolicyVersion = TokenUsageVocabulary.PolicyV1,
+                        InputTokens = tokens.Input,
+                        OutputTokens = tokens.Output,
+                        TokenCount = tokens.Total,
+                        UsageStatus = tokens.Status,
+                        UsageSource = tokens.Source,
+                        UsagePolicyVersion = TokenUsageVocabulary.Policy,
                         DurationSeconds = stopwatch.Elapsed.TotalSeconds,
                         StartedAt = startedAt,
                         CompletedAt = DateTime.UtcNow,
@@ -510,7 +512,7 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
 
                 _context.Project.Logger?.Information(
                     $"Step {stepType} completed in {stopwatch.Elapsed.TotalSeconds:F2}s, " +
-                    $"{(outputComplete ? inputTokens + outputTokens : null)} tokens");
+                    $"{tokens.Total} tokens");
 
                 return new GenerationStepMetadata
                 {
@@ -520,14 +522,12 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
                     ResponseFormat = GetResponseFormat(stepType),
                     PromptVersion = PromptVersion,
                     ValidationStatus = GetValidationStatus(stepType, true),
-                    InputTokens = inputTokens,
-                    OutputTokens = outputTokens,
-                    TokenCount = outputComplete ? checked(inputTokens + outputTokens) : null,
-                    UsageStatus = outputComplete
-                        ? TokenUsageVocabulary.CompleteEstimated
-                        : TokenUsageVocabulary.Partial,
-                    UsageSource = TokenUsageVocabulary.Cl100kLocalEstimate,
-                    UsagePolicyVersion = TokenUsageVocabulary.PolicyV1,
+                    InputTokens = tokens.Input,
+                    OutputTokens = tokens.Output,
+                    TokenCount = tokens.Total,
+                    UsageStatus = tokens.Status,
+                    UsageSource = tokens.Source,
+                    UsagePolicyVersion = TokenUsageVocabulary.Policy,
                     DurationSeconds = stopwatch.Elapsed.TotalSeconds,
                     StartedAt = startedAt,
                     CompletedAt = DateTime.UtcNow,
@@ -554,6 +554,7 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
                 }
 
                 _context.Project.Logger?.Error($"Step {stepType} failed: {ex.Message}");
+                var tokens = StepTokens.From(counter, inputTokens, hasObservedOutput ? outputTokens : null, false);
 
                 return new GenerationStepMetadata
                 {
@@ -563,12 +564,12 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
                     ResponseFormat = GetResponseFormat(stepType),
                     PromptVersion = PromptVersion,
                     ValidationStatus = "failed",
-                    InputTokens = inputTokens,
-                    OutputTokens = hasObservedOutput ? outputTokens : null,
-                    TokenCount = null,
-                    UsageStatus = TokenUsageVocabulary.Partial,
-                    UsageSource = TokenUsageVocabulary.Cl100kLocalEstimate,
-                    UsagePolicyVersion = TokenUsageVocabulary.PolicyV1,
+                    InputTokens = tokens.Input,
+                    OutputTokens = tokens.Output,
+                    TokenCount = tokens.Total,
+                    UsageStatus = tokens.Status,
+                    UsageSource = tokens.Source,
+                    UsagePolicyVersion = TokenUsageVocabulary.Policy,
                     DurationSeconds = stopwatch.Elapsed.TotalSeconds,
                     StartedAt = startedAt,
                     CompletedAt = DateTime.UtcNow,
@@ -593,7 +594,7 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
                 ? TokenUsageVocabulary.Partial
                 : TokenUsageVocabulary.Missing,
             UsageSource = TokenUsageVocabulary.Cl100kLocalEstimate,
-            UsagePolicyVersion = TokenUsageVocabulary.PolicyV1,
+            UsagePolicyVersion = TokenUsageVocabulary.Policy,
             DurationSeconds = 0,
             StartedAt = DateTime.UtcNow,
             CompletedAt = DateTime.UtcNow,

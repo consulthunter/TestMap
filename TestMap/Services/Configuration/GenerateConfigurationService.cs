@@ -41,11 +41,11 @@ public class GenerateConfigurationService(string configurationFilePath, string b
         config.RuntimeConfig.Docker.Images.ValidationSdkAll = SetupService.ValidationImageName;
         config.RuntimeConfig.Docker.Images.AgentTools = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            ["codex"] = $"{SetupService.AgentToolImagePrefix}codex:latest",
-            ["claude"] = $"{SetupService.AgentToolImagePrefix}claude:latest",
+            ["codex"] = SetupService.AgentsImageName,
+            ["claude"] = SetupService.AgentsImageName,
             ["copilot"] = $"{SetupService.AgentToolImagePrefix}copilot:latest",
             ["openhands"] = $"{SetupService.AgentToolImagePrefix}openhands:latest",
-            ["mini-swe-agent"] = $"{SetupService.AgentToolImagePrefix}mini-swe-agent:latest",
+            ["mini-swe-agent"] = SetupService.AgentsImageName,
             ["aider"] = $"{SetupService.AgentToolImagePrefix}aider:latest",
             ["gemini"] = $"{SetupService.AgentToolImagePrefix}gemini:latest"
         };

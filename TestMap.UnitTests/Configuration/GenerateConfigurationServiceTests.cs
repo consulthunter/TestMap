@@ -45,11 +45,11 @@ public sealed class GenerateConfigurationServiceTests : IDisposable
         Assert.Equal("desktop-linux", config.RuntimeConfig.Docker.DefaultContext);
         Assert.Equal("desktop-windows", config.RuntimeConfig.Docker.WindowsContext);
         Assert.Equal(SetupService.ValidationImageName, config.RuntimeConfig.Docker.Images.ValidationSdkAll);
-        Assert.Equal("testmap4/agent-codex:latest", config.RuntimeConfig.Docker.Images.AgentTools["codex"]);
-        Assert.Equal("testmap4/agent-claude:latest", config.RuntimeConfig.Docker.Images.AgentTools["claude"]);
+        Assert.Equal("testmap4/agents:latest", config.RuntimeConfig.Docker.Images.AgentTools["codex"]);
+        Assert.Equal("testmap4/agents:latest", config.RuntimeConfig.Docker.Images.AgentTools["claude"]);
         Assert.Equal("testmap4/agent-copilot:latest", config.RuntimeConfig.Docker.Images.AgentTools["copilot"]);
         Assert.Equal("testmap4/agent-openhands:latest", config.RuntimeConfig.Docker.Images.AgentTools["openhands"]);
-        Assert.Equal("testmap4/agent-mini-swe-agent:latest", config.RuntimeConfig.Docker.Images.AgentTools["mini-swe-agent"]);
+        Assert.Equal("testmap4/agents:latest", config.RuntimeConfig.Docker.Images.AgentTools["mini-swe-agent"]);
         Assert.Equal("testmap4/agent-aider:latest", config.RuntimeConfig.Docker.Images.AgentTools["aider"]);
         Assert.Equal("testmap4/agent-gemini:latest", config.RuntimeConfig.Docker.Images.AgentTools["gemini"]);
         Assert.False(config.RuntimeConfig.Docker.Images.AgentTools.ContainsKey("antigravity"));

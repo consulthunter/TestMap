@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-source /runner/common/agent-runner-lib.sh
+source /opt/testmap-agents/run/agent-runner-lib.sh
 
 require_file /attempt/prompt.md
 
@@ -11,13 +11,17 @@ write_metadata_start
 capture_git_before
 record_version "claude" "claude --version"
 
+# Nothing but the model can be reached from here. And the container is thrown away afterwards, which is why Claude Code
+# may run without asking as root, as the tests do.
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 DISABLE_AUTOUPDATER=1 IS_SANDBOX=1
+
 CLAUDE_ARGS=()
 if [ -n "${CLAUDE_MODEL:-}" ]; then
   CLAUDE_ARGS+=(--model "${CLAUDE_MODEL}")
 fi
 
 {
-  echo "claude -p <prompt.md> ${CLAUDE_ARGS[*]} --permission-mode ${CLAUDE_PERMISSION_MODE:-dontAsk} --output-format stream-json --max-turns ${CLAUDE_MAX_TURNS:-40} --verbose"
+  echo "claude -p <prompt.md> ${CLAUDE_ARGS[*]} --permission-mode ${CLAUDE_PERMISSION_MODE:-dontAsk} --output-format stream-json --max-turns ${CLAUDE_MAX_TURNS:-40} --disallowed-tools WebSearch,WebFetch --verbose"
 } > /attempt/command.txt
 
 cat > /attempt/runner-env.txt <<EOF
@@ -25,16 +29,18 @@ TOOL_ID=claude
 CLAUDE_MODEL=${CLAUDE_MODEL:-}
 CLAUDE_PERMISSION_MODE=${CLAUDE_PERMISSION_MODE:-dontAsk}
 CLAUDE_MAX_TURNS=${CLAUDE_MAX_TURNS:-40}
-ANTHROPIC_API_KEY_SET=$([ -n "${ANTHROPIC_API_KEY:-}" ] && echo yes || echo no)
-WORKSPACE=/workspace
+ANTHROPIC_BASE_URL=${ANTHROPIC_BASE_URL:-}
+WORKSPACE=${WORKSPACE}
 ATTEMPT=/attempt
 EOF
 
 set +e
-cd /workspace
+cd "$WORKSPACE"
 
+# The model's own server would search the web for it, and could find the project's later commits.
 CLAUDE_RUN_ARGS=(
   "${CLAUDE_ARGS[@]}"
+  --disallowed-tools "WebSearch,WebFetch"
   --permission-mode "${CLAUDE_PERMISSION_MODE:-dontAsk}"
   --output-format stream-json
   --max-turns "${CLAUDE_MAX_TURNS:-40}"

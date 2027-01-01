@@ -10,6 +10,7 @@ using TestMap.Models.Results;
 using TestMap.Persistence.Ef.Repositories;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Rules;
+using TestMap.Services.AgentTools;
 using TestMap.Services.ProjectDiscovery;
 using TestMap.Services.ProjectDiscovery.Ci;
 using TestMap.Services.StaticAnalysis;
@@ -533,6 +534,10 @@ public class BuildTestService : IBuildTestService
         LatestMutationScore = run.MutationScore;
         LatestLogPath = run.LogPath;
     }
+
+    /// <summary>What attempts run in, for an agent. Null when the repository uses the shared image.</summary>
+    public AgentImage? ImageForAgents =>
+        _ownImage is { Image: { } image } own ? new AgentImage(own.DockerContext, image.Id) : null;
 
     /// <summary>
     /// Stops before the first attempt on a repository that should have an image and has none. Its attempts would otherwise run in
