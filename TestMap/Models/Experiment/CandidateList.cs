@@ -31,6 +31,9 @@ public sealed class CandidateListSelection
     public int? CoverageMethods { get; set; }
     public int? MutationMethods { get; set; }
 
+    /// <summary>How many methods to take that no test reaches. Empty when they weren't asked for.</summary>
+    public int? UntestedMethods { get; set; }
+
     /// <summary>The seed of the random order. Empty when the order wasn't random.</summary>
     public int? RandomSeed { get; set; }
 

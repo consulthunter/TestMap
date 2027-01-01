@@ -295,6 +295,37 @@ public sealed class RoslynGeneratedTestValidationServiceTests
         }
     }
 
+    /// <summary>A new test file isn't in the project before the attempt, and is checked against the empty one it starts as.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("MissingType value = null;", false)]
+    [InlineData("int value = 1;", true)]
+    public async Task ValidateAfterApplicationAsync_NewTestFile_IsCheckedToo(string code, bool succeeds)
+    {
+        var folder = Directory.CreateTempSubdirectory("testmap-").FullName;
+        try
+        {
+            var project = Path.Combine(folder, "Demo.Tests.csproj");
+            var path = Path.Combine(folder, "New", "FirstTests.cs");
+            await File.WriteAllTextAsync(project, string.Empty);
+            var service = new RoslynGeneratedTestValidationService(
+                new InMemoryStaticAnalysisWorkspace(Path.Combine(folder, "Other.cs"), project, "class Other { }"));
+            var context = CreateCandidateContext(path, project);
+
+            var before = await service.CaptureBeforeAsync(context);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, $"public class FirstTests {{ public void Works() {{ {code} }} }}");
+            var result = await service.ValidateAfterApplicationAsync(context, before);
+
+            Assert.True(before.Captured);
+            Assert.Equal((succeeds, false), (result.Succeeded, result.Skipped));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
     private static CandidateMethodContext CreateCandidateContext(string testFilePath, string testProjectPath)
     {
         return new CandidateMethodContext

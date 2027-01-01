@@ -40,7 +40,10 @@ public sealed class CandidateMethodSelector
 
         var targetSelection = ResolveTargetSelectionConfig(config);
         var measured = await LoadMeasuredMethodsAsync(config, cancellationToken);
-        var candidateRows = measured.Where(x => x.GapGroup != null).ToList();
+        // Whether a test is linked to a method that none reaches is known only later.
+        bool IsCandidate(CandidateSelectionRow row) =>
+            row.GapGroup != null || (config.CandidateGaps.UntestedMethods != null && row.Gaps!.Reached == false);
+        var candidateRows = measured.Where(IsCandidate).ToList();
 
         if (!_strategies.TryGetValue(targetSelection.Strategy, out var strategy))
             throw new InvalidOperationException(
@@ -66,7 +69,7 @@ public sealed class CandidateMethodSelector
         [
             .. candidateMethods,
             .. measured
-                .Where(x => x.GapGroup == null)
+                .Where(x => !IsCandidate(x))
                 .Select(row =>
                 {
                     var method = CandidateMethodFactory.Create(row, DateTime.UtcNow);
@@ -84,6 +87,18 @@ public sealed class CandidateMethodSelector
         ExperimentConfig config, CancellationToken cancellationToken)
     {
         var mutants = await BaselineMutant.LoadByMethodAsync(_dbContext, cancellationToken);
+        var highestCoverage = await (
+                from coverage in _dbContext.MemberCoverages.AsNoTracking()
+                join report in _dbContext.CoverageReports.AsNoTracking() on coverage.CoverageReportId equals report.Id
+                where coverage.MemberId != null
+                      && coverage.AttributionStatus == "Mapped"
+                      && report.MeasurementPolicyVersion == "coverage-integrity-v1"
+                      && report.ReportRole == TestMap.Models.Testing.TestReportRole.RepositoryBaseline
+                      && report.HasUsableCoverage
+                group coverage.LineRate by coverage.MemberId!.Value
+                into rates
+                select new { MemberId = rates.Key, LineRate = rates.Max() })
+            .ToDictionaryAsync(x => x.MemberId, x => x.LineRate, cancellationToken);
         var inRange = await LoadProductionMethodsAsync(
             config.MinCoverageThreshold, config.MaxCoverageThreshold, cancellationToken);
         var known = inRange.Select(x => x.Id).ToHashSet();
@@ -98,8 +113,12 @@ public sealed class CandidateMethodSelector
 
         CandidateSelectionRow WithGaps(CandidateSelectionRow row, bool? coverageGap)
         {
-            var gaps = SelectionRules.Gaps(
-                coverageGap, row.LineRate, mutants.GetValueOrDefault(row.Id) ?? []);
+            var ofMethod = mutants.GetValueOrDefault(row.Id) ?? [];
+            var gaps = SelectionRules.Gaps(coverageGap, row.LineRate, ofMethod) with
+            {
+                Reached = SelectionRules.IsReached(
+                    highestCoverage.TryGetValue(row.Id, out var highest) ? highest : null, ofMethod)
+            };
             return row with { Gaps = gaps, GapGroup = SelectionRules.GroupOf(gaps, config.CandidateGaps.Kinds) };
         }
     }

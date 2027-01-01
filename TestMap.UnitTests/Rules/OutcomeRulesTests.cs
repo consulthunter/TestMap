@@ -125,7 +125,7 @@ public sealed class OutcomeRulesTests
 
     [Theory]
     [Trait("Category", "Unit")]
-    [InlineData(false, "", "", "No paired existing test was identified.")]
+    [InlineData(false, "", "", "No paired existing test was identified, although a test runs it.")]
     [InlineData(true, "", "", "No baseline test run was found.")]
     [InlineData(true, "run", "", "The paired test was not found in baseline results.")]
     [InlineData(true, "run", "Failed", "The paired test outcome was 'Failed', not 'Passed'.")]

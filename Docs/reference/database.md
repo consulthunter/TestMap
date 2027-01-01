@@ -158,7 +158,7 @@ experiment, of `collect-tests` or `generate-tests`, and the next one replaces on
 - **`Bug`:** `subject_name`, and `source_member_id` when the method is known.
 
 For a task that looks for [gaps](rules.md#gap), `has_coverage_gap` and `has_mutation_gap` say what the tests of the method
-leave open, and are empty when it wasn't measured. `gap_group` is the group that it counts in, `Coverage` or `Mutation`, and
+leave open, and are empty when it wasn't measured. `gap_group` is the group that it counts in, `Coverage`, `Mutation` or `Untested`, and
 empty when it has no gap that was asked for. Such a method has its row too, with the reason. `gap_reason` has both gaps in
 words.
 
