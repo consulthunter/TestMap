@@ -29,11 +29,13 @@ ran, and how coverage and mutation scores changed.
 ## Directory Layout
 
 ```text
-TestMap/                      .NET application, config, Docker images, migrations, outputs
+TestMap/                      .NET application: the commands, config, Docker images, outputs
 TestMap/Config/               example and experiment configuration JSON files
 TestMap/Docker/               validation and agent-tool images, and the script that runs a plan
-TestMap/Migrations/           EF Core migrations for project/output databases
 TestMap/Data/                 pinned YAML target manifests
+TestMap.Core/                 code analysis, test runs, images and the database, with its migrations
+TestMap.Generation/           the generator: models and agents that get a task and give back a patch
+TestMap.Experiments/          the harness: chooses the methods, measures the patches, sorts and saves the results
 TestMap.UnitTests/            unit test project
 TestMap.IntegrationTests/     integration tests (database layout, real MSBuild workspace, git)
 TestMap.EndToEndTests/        end-to-end command tests

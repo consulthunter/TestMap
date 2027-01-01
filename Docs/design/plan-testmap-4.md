@@ -430,7 +430,7 @@ machine.
 
 ## Step 6: Use
 
-### One way to measure a patch, and then two projects ([#27](https://github.com/consulthunter/testmap/issues/27))
+### One way to measure a patch, and two projects ([#27](https://github.com/consulthunter/testmap/issues/27))
 
 A model's attempt and an agent's attempt were run, saved and written to the results by separate code. That is how
 they came to differ in what counts as passed ([#86](https://github.com/consulthunter/testmap/issues/86)), which is
@@ -440,9 +440,12 @@ they came to differ in what counts as passed ([#86](https://github.com/consulthu
    runs its tests with coverage and mutation testing, and compares them with the run before. `generate-tests` uses it too.
    An agent's attempt now says [what kind of failure](../reference/rules.md#failure-kind) it ended in, as a model's does.
    Only the rows of the result files are still put together in two places, because an agent can add several tests.
-2. **Then the generator and the experiments become projects of their own,** in this repository, because they change
-   together. The generator gets a task and gives back a patch, what it used, and a log. The harness chooses, measures,
-   sorts and saves.
+2. **The generator and the experiments are projects of their own. Built.** They stay in this repository, because they change
+   together. The generator (`TestMap.Generation`) gets a task and gives back a patch, what it used, and a log. The harness
+   (`TestMap.Experiments`) chooses, measures, sorts and saves. Both stand on `TestMap.Core`, which has the code analysis, the
+   test runs and the database, and `TestMap` keeps the commands. The generator works without a database and without the
+   harness, and a test checks that. Another test hands one patch in as a model's and as an agent's, with the same result.
+   Models and agents are still saved and written to the result files by separate code, for the reason above.
 
 **Repairs see only what the build and the tests say,** as an agent does, and the chain ends with the first attempt that passes.
 Built: [the rule](../reference/rules.md#repair). Showing them coverage and the mutation score is a setting, for generating tests

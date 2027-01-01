@@ -29,7 +29,7 @@ configure_git_workspace() {
 # themselves. None of it is an edit to the project under test, so it must not reach
 # patch.diff or changed-files.txt: without this an attempt that did no work still reports a
 # multi-kilobyte patch. Kept in sync with ExcludedRootDirectories and ExcludedRootPrefixes in
-# TestMap/Services/AgentTools/AgentToolChangedPathFilter.cs. A plain (non-glob) pathspec `*`
+# TestMap.Generation/Agents/AgentToolChangedPathFilter.cs. A plain (non-glob) pathspec `*`
 # also matches `/`, so '.aider.*' covers aider's root-level .aider.chat.history.md,
 # .aider.input.history and .aider.tags.cache.v4/ files.
 SCAFFOLDING_PATHSPECS=(

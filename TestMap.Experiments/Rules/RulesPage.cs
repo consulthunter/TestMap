@@ -52,8 +52,8 @@ public static class RulesPage
 
     private const string Tasks = """
                                  A task is what models and agents are asked to do. It says what it works on, what makes one of those eligible,
-                                 what an attempt may change, and when it succeeded. Each is defined once, in `Services/Tasks`, and a config only
-                                 [picks it by its name](../CONFIG.md#tasks). So success means the same in every study, and for models and agents.
+                                 what an attempt may change, and when it succeeded. Each is defined once, in `TestMap.Experiments/Tasks`,
+                                 and a config only [picks it by its name](../CONFIG.md#tasks). So success means the same in every study, and for models and agents.
 
                                  The name is saved with each experiment, each item of it, each thing that was looked at, each saved list and each
                                  row of the results, always as `task`.

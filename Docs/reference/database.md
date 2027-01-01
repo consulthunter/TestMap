@@ -21,8 +21,8 @@ first study on, a change is a migration after it, and TestMap applies those by i
 is a copy of it, or the one that it was copied from ([saved databases](../SETUP.md#saved-databases)). A new layout can't use
 it, so the repository is collected again.
 
-To make it anew, remove the files in `TestMap/Migrations` and run `dotnet ef migrations add Version4Layout --project
-TestMap`.
+To make it anew, remove the files in `TestMap.Core/Migrations` and run `dotnet ef migrations add Version4Layout --project
+TestMap.Core --startup-project TestMap`.
 
 A database holds one repository at one commit. What names it is in `projects`, once. The other tables don't repeat it, and
 every row in them belongs to that project.

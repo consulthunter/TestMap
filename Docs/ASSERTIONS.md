@@ -2,7 +2,7 @@
 
 Which calls in a test TestMap counts as assertions, what kind of check each is, and how strong a test's checks
 are together. The rules are in
-`TestMap/Services/StaticAnalysis/Assertions/`: `AssertionPatternCatalog` recognizes a call, and
+`TestMap.Core/Services/StaticAnalysis/Assertions/`: `AssertionPatternCatalog` recognizes a call, and
 `AssertionKindRules` has the kind of every method, `AssertionInspector` looks at what an assertion is given, and
 `AssertionStrengthAnalyzer` counts for a whole test. A method that is in no list is `unknown`, never a guess.
 

@@ -169,7 +169,12 @@ One function measures what either lane put into the workspace, and doesn't know 
 re-analyzes every project in dependency order, finds the tests that are new, builds the test project,
 runs its tests with coverage and mutation testing, and compares them with the shared baseline. The
 workspace is then rolled back to the pinned commit. `generate-tests` is measured the same way, against a
-run of its own before each attempt.
+run of the method's own tests before its first attempt. When those can't be measured, it writes no test for the method.
+
+The two sides are projects of their own. `TestMap.Generation` gets a task and gives back a patch, what it used and its log,
+and knows neither the experiments nor the database. `TestMap.Experiments` chooses the methods, has the patches written,
+and measures, sorts and saves them. Between attempts it tells the generator only what the rule
+[repair](reference/rules.md#repair) lets it see.
 
 The key distinction:
 
