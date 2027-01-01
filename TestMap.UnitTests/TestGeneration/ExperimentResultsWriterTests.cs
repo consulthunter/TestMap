@@ -94,7 +94,7 @@ public sealed class ExperimentResultsWriterTests
                         UsageAvailable = true,
                         UsageStatus = TokenUsageVocabulary.CompleteEstimated,
                         UsageSource = TokenUsageVocabulary.Cl100kLocalEstimate,
-                        UsagePolicyVersion = TokenUsageVocabulary.PolicyV1,
+                        UsagePolicyVersion = TokenUsageVocabulary.Policy,
                         InputTokens = 100,
                         OutputTokens = 25,
                         TotalTokens = 125,

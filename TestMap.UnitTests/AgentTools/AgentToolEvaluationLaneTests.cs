@@ -1017,7 +1017,7 @@ public sealed class AgentToolEvaluationLaneTests
         db.ChangeTracker.Clear();
         var attempt = await db.Attempts.SingleAsync();
         Assert.Equal(TokenUsageVocabulary.CompleteReported, attempt.UsageStatus);
-        Assert.Equal(TokenUsageVocabulary.PolicyV1, attempt.UsagePolicyVersion);
+        Assert.Equal(TokenUsageVocabulary.Policy, attempt.UsagePolicyVersion);
         Assert.Equal("codex.events.jsonl:turn.completed", attempt.UsageSource);
         Assert.Equal(100, attempt.InputTokens);
         Assert.Equal(25, attempt.OutputTokens);

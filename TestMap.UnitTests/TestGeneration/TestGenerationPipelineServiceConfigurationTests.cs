@@ -49,7 +49,7 @@ public sealed class TestGenerationPipelineServiceConfigurationTests
         Assert.Equal(expectedInput + expectedOutput, step.TokenCount);
         Assert.Equal(TokenUsageVocabulary.CompleteEstimated, step.UsageStatus);
         Assert.Equal(TokenUsageVocabulary.Cl100kLocalEstimate, step.UsageSource);
-        Assert.Equal(TokenUsageVocabulary.PolicyV1, step.UsagePolicyVersion);
+        Assert.Equal(TokenUsageVocabulary.Policy, step.UsagePolicyVersion);
         Assert.Equal(step.InputTokens, result.InputTokens);
         Assert.Equal(step.OutputTokens, result.OutputTokens);
         Assert.Equal(step.TokenCount, result.TotalTokens);

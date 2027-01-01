@@ -2864,7 +2864,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             CompletedAt = DateTime.UtcNow,
             ErrorMessage = errorMessage,
             UsageStatus = TokenUsageVocabulary.Missing,
-            UsagePolicyVersion = TokenUsageVocabulary.PolicyV1,
+            UsagePolicyVersion = TokenUsageVocabulary.Policy,
             TestExecution = CreateFailedExecution(TestFailureKind.Generation, errorMessage)
         };
     }

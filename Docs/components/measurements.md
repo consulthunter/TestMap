@@ -156,14 +156,21 @@ It is in `images.yaml` and `image-check.json`, not in the database.
 
 ## Tokens
 
-Version name: `token-accounting-v1`. The words are in `TokenUsageVocabulary`.
+Version name: `token-accounting-v2`. The words are in `TokenUsageVocabulary`.
 
-**The two lanes count differently, and no rule makes them the same.** TestMap estimates the tokens of its own LLM
-attempts from the text. For an agent it takes what the tool reports. Say so wherever you compare the two.
+**What the model server says counts, for models and agents alike.** TestMap adds up the tokens that each answer names: of its
+own calls as they come back, and of an agent's in the [proxy](../SETUP.md#agents) that passes them on. Input is all that went
+in, what the server had cached included. Output is all that came out, what was thought and not shown included.
+
+Two cases are still counted in another way, and `usage_source` names it. Say so wherever you compare them.
+
+- **A model whose server doesn't say,** and the providers Ollama, Google and Amazon for TestMap's own calls: an
+  [estimate](#estimates) from the text.
+- **An agent that still has an image of its own:** what [the tool reports](#agents-with-an-image-of-their-own).
 
 | Status | Meaning |
 |---|---|
-| `complete-reported` | the tool reported input and output |
+| `complete-reported` | the server or the tool reported input and output |
 | `complete-estimated` | TestMap counted the text of every call |
 | `partial` | only a part is known |
 | `missing` | nothing is known |
@@ -171,7 +178,20 @@ attempts from the text. For an agent it takes what the tool reports. Say so wher
 
 A total is there only when input and output are both known.
 
-### LLM attempts
+- **A repeated call counts again.**
+- **A call that fails** has no known output. The step of a model is then `partial` and has no total. For an agent a failed
+  call counts as none, since it tries again by itself.
+- **When one answer of an agent doesn't say what it took,** the attempt is `missing`, because a sum would be too low.
+- **`model-calls.jsonl`** in an agent's folder has one line for each call, with its time, status and tokens, and not what was
+  said.
+
+An attempt of a model adds up its steps. A part that one step lacks is empty for the attempt.
+
+**Repairs add up.** `cumulative_tokens` is what a method has cost since its first answer, this repair included. It
+starts again with each new first answer. Once a step in the chain has no count, the sum is empty from there on.
+Never add up the cumulative values of a chain: the last one is the cost of all of it.
+
+### Estimates
 
 Counted with the `cl100k_base` tokenizer, whichever model answers, so the numbers compare lengths of text and not
 bills. In `TestGenerationPipelineService`:
@@ -179,26 +199,15 @@ bills. In `TestGenerationPipelineService`:
 - **Input** is the system prompt and the prompt, or the prompt alone in a mode that sends no system prompt. What
   the provider adds around it isn't counted.
 - **Output** is the text that came back, also when it was empty or no use.
-- **A repeated call counts again**, with its input each time.
-- **A call that fails** has input and no known output. The step is `partial` and has no total.
 
-An attempt adds up its steps. A part that one step lacks is empty for the attempt.
-
-**Repairs add up.** `cumulative_tokens` is what a method has cost since its first answer, this repair included. It
-starts again with each new first answer. Once a step in the chain has no count, the sum is empty from there on.
-Never add up the cumulative values of a chain: the last one is the cost of all of it.
-
-### Agent attempts
+### Agents with an image of their own
 
 Read from what the tool leaves behind, in `AgentToolEvaluationLane`:
 
 | Tool | From | Input | Output |
 |---|---|---|---|
-| Codex | the last `turn.completed` | as given, cached input included | as given, reasoning included |
-| Claude Code | the last `result` | input, plus written and read cache | as given |
 | Gemini CLI | the last result, by model where it says | prompt | total minus prompt, or answer, thoughts and tools |
 | OpenHands | the state it saves, summed over its models. A state with only zeros isn't used | prompt, cache included | completion, reasoning included |
-| mini-swe-agent | every message | summed | summed |
 | Aider | every "Tokens:" line, summed | as printed, so rounded, such as 12k | the same |
 | Copilot CLI | its usage metric, else its calls summed, else the last line it prints | with cache | with reasoning |
 
@@ -314,6 +323,7 @@ Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and 
 | one `prompt_version` | another | no, for what models or agents did with the prompt. In `generation-pipeline-v6`, the prompt of a repair says what the attempt before it ended in. Before, it asked for a fix of compile errors whenever the test was in the file, also when that test had been built, or had passed without a gain. `generation-pipeline-v5` and later versions follow `EnableSpeculativePlanning: false` in an experiment and ask for the test in one step. The versions before ran as if it were `true`, whatever the config says. Agents never use this setting. `generation-pipeline-v4` and `agent-tool-task-card-v3` name the tests that ran a mutant, where the versions before had ids that Stryker made up. From `generation-pipeline-v3` and `agent-tool-task-card-v2` on, prompts give the constructors of the types involved, and no labels or hints |
 | before `coverage-integrity-v1` | later coverage | no. Collect again. Old rows aren't filled in, since the files they came from can't show what went wrong |
 | before `token-accounting-v1` | later token counts | no. The counts covered other parts |
+| `token-accounting-v1` | `token-accounting-v2` | no, for a model. It was estimated then, and is what the server says now |
 | one `strength-` version | another | no |
 | one version of a group in `rules_version` | another | no, for what that group decides |
 | `tests-4` | `tests-3` | yes, unless a project with several target frameworks has tests only in some of them. MSBuild and the compiler are now asked about the newest one, and before about the first |

@@ -145,6 +145,20 @@ public sealed class RepositoryAgentRunnerTests : IDisposable
         Assert.DoesNotContain(_docker.Commands, x => x.StartsWith("create "));
     }
 
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("claude", true, true)]
+    [InlineData("claude", false, false)]
+    [InlineData("aider", false, true)]
+    public async Task Agent_IsAvailable_WhenDockerCanLendItsImage(string tool, bool hasContainerdStore, bool expected)
+    {
+        _docker.HasContainerdStore = hasContainerdStore;
+
+        var available = await _runner.CheckAvailabilityAsync(Request(tool).ToolConfig, CancellationToken.None);
+
+        Assert.Equal((expected, expected), (available.IsAvailable, available.UnavailableReason == null));
+    }
+
     /// <summary>It isn't in the image with the agents, so it runs as before: in its own image, in the checkout.</summary>
     [Fact]
     [Trait("Category", "Unit")]
@@ -184,6 +198,7 @@ public sealed class RepositoryAgentRunnerTests : IDisposable
 
         public bool NeverEnds { get; set; }
         public bool ReachesModel { get; set; } = true;
+        public bool HasContainerdStore { get; set; } = true;
         public List<string> Commands { get; } = [];
         public List<string> CopiedIn { get; } = [];
 
@@ -200,6 +215,8 @@ public sealed class RepositoryAgentRunnerTests : IDisposable
             Commands.Add(command);
             switch (arguments[2])
             {
+                case "info" when command.Contains("DriverStatus"):
+                    return Result(HasContainerdStore ? """[["driver-type","io.containerd.snapshotter.v1"]]""" : """[["Backing Filesystem","extfs"]]""");
                 case "info":
                     return Result("4 16000000000");
                 case "image":

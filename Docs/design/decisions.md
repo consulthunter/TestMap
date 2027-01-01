@@ -168,12 +168,30 @@ be read, so zero lines covered and no answer stay apart.
 **Old rows weren't filled in.** What was dropped is gone, so the repositories have to be collected again. A new
 label on old rows would only hide that.
 
+## Agents
+
+How it works: [agents](../SETUP.md#agents).
+
+**An agent runs in the repository's own image, as root, like the tests.** In another environment or as another user it could
+fail or pass for reasons that its tests don't have.
+
+**The agents are in one image that is lent to the container.** One image for each pair of agent and repository would be many, and
+each repository's would be new after every new version of an agent.
+
+**The container reaches the model through a second container.** On a network without a way out, Linux can still reach the host and
+Docker Desktop can't. A container on two networks works on both.
+
+**An agent doesn't get what came after the commit,** because the change that it is asked for can be in there. It gets what came
+before, as a developer would.
+
 ## Tokens
 
 What the rules are: [measurements](../components/measurements.md#tokens).
 
-**LLM attempts are always estimated, also where the provider reports usage.** Providers report it in different ways
-or not at all. One method for all of them can be compared, and a mix can't.
+**What the server reports counts, for models and agents alike.** Until `token-accounting-v2` the attempts of a model were always
+estimated, because providers report usage in different ways or not at all. But an agent's calls can't be estimated, so the two
+were never comparable. Now one reader takes the numbers from the answers of both. An estimate is only left where the
+server says nothing, and is marked.
 
 **What the provider adds isn't guessed.** It differs by model and isn't visible.
 

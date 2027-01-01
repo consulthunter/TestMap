@@ -194,15 +194,27 @@ public sealed class DockerToolRunner : IAgentToolRunner
             TimeSpan.FromSeconds(30),
             cancellationToken);
 
+        var problem = result.ExitCode != 0
+            ? $"Docker image inspect failed for '{imageName}': {TrimForMessage(result.StdErr, result.StdOut)}"
+            : await FindProblemOfDockerAsync(tool, cancellationToken);
         return new ToolAvailabilityResult
         {
             ToolId = tool.Id,
-            IsAvailable = result.ExitCode == 0,
+            IsAvailable = problem == null,
             ImageName = imageName,
-            UnavailableReason = result.ExitCode == 0
-                ? null
-                : $"Docker image inspect failed for '{imageName}': {TrimForMessage(result.StdErr, result.StdOut)}"
+            UnavailableReason = problem
         };
+    }
+
+    /// <returns>Why this Docker can't lend the agents to another image, or null when it can or doesn't have to.</returns>
+    private async Task<string?> FindProblemOfDockerAsync(ExperimentToolConfig tool, CancellationToken cancellationToken)
+    {
+        if (!await RunsInRepositoryImageAsync(tool, cancellationToken)) return null;
+        var storage = await _runProcess(
+            "docker", BuildDockerPrefix(["info", "--format", "{{json .DriverStatus}}"]), null, ContainerCommandTimeout, cancellationToken);
+        return storage.StdOut.Contains("io.containerd.snapshotter", StringComparison.Ordinal)
+            ? null
+            : "Docker can't connect an image to a container without its containerd image store. Docs/SETUP.md says how to turn it on.";
     }
 
     private async Task<ToolRunResult> RunCoreAsync(

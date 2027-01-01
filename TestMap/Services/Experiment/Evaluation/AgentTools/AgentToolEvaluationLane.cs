@@ -107,7 +107,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
             StartedAt = DateTime.UtcNow,
             TimeoutSeconds = tool.TimeoutMinutes * 60,
             UsageStatus = TokenUsageVocabulary.Missing,
-            UsagePolicyVersion = TokenUsageVocabulary.PolicyV1
+            UsagePolicyVersion = TokenUsageVocabulary.Policy
         };
         attempt.WorkspaceIntegrityStatus = "VerifiedClean";
 
@@ -169,7 +169,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
                 applicable: true,
                 estimated: false);
             attempt.UsageAvailable = attempt.UsageStatus == TokenUsageVocabulary.CompleteReported;
-            attempt.UsagePolicyVersion = TokenUsageVocabulary.PolicyV1;
+            attempt.UsagePolicyVersion = TokenUsageVocabulary.Policy;
 
             IReadOnlyList<string> collectedChangedFiles = [];
             if (result.TimedOut)

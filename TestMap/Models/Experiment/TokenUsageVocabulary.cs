@@ -11,7 +11,7 @@ public static class TokenUsageVocabulary
     public const string Missing = "missing";
     public const string NotApplicable = "not-applicable";
 
-    public const string PolicyV1 = "token-accounting-v1";
+    public const string Policy = "token-accounting-v2";
     public const string Cl100kLocalEstimate = "cl100k-local-estimate";
 
     /// <summary>The model server said it in its answers, and TestMap added it up.</summary>

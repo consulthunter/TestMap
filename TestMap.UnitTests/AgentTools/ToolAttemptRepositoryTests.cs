@@ -51,7 +51,7 @@ public sealed class ToolAttemptRepositoryTests
         attempt.OutputTokens = 100;
         attempt.UsageStatus = TokenUsageVocabulary.CompleteReported;
         attempt.UsageSource = "codex.events.jsonl";
-        attempt.UsagePolicyVersion = TokenUsageVocabulary.PolicyV1;
+        attempt.UsagePolicyVersion = TokenUsageVocabulary.Policy;
 
         var id = await repo.InsertAsync(attempt);
 
@@ -61,7 +61,7 @@ public sealed class ToolAttemptRepositoryTests
         Assert.Equal(3, saved.ExperimentMatrixWorkItemId);
         Assert.Equal("Planned", saved.Status);
         Assert.Equal(TokenUsageVocabulary.CompleteReported, saved.UsageStatus);
-        Assert.Equal(TokenUsageVocabulary.PolicyV1, saved.UsagePolicyVersion);
+        Assert.Equal(TokenUsageVocabulary.Policy, saved.UsagePolicyVersion);
         Assert.Equal(400, saved.InputTokens);
         Assert.Equal(100, saved.OutputTokens);
     }

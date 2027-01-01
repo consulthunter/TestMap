@@ -34,7 +34,8 @@ Important fields:
 - `Docker.DefaultContext`: Docker context used for Linux containers.
 - `Docker.Images.ValidationSdkAll`: image used for build/test/coverage validation. Version 4's images
   are named `testmap4/...`; a config from version 3 names other images and has to be changed.
-- `Docker.Images.AgentTools`: image map for agent tool lanes.
+- `Docker.Images.AgentTools`: the image of each agent. `testmap4/agents:latest` has Claude Code, Codex and mini-swe-agent,
+  which [run in the repository's own image](SETUP.md#agents). The others have an image each.
 - `Docker.StrykerConcurrency`: parallel Stryker test sessions (default `3`). Only one repository runs Stryker at a time,
   so it no longer multiplies with `MaxConcurrency`. `0` passes no flag, so Stryker uses its own default of half the CPUs
   the container sees.
@@ -452,7 +453,8 @@ Notes:
 - BYOK models must support tool calling and streaming; Copilot errors out otherwise.
 - `GITHUB_COPILOT_TOKEN` is still required: it authenticates the CLI itself, not the model calls.
 - Endpoints are resolved inside the container, so a host-local server needs
-  `http://host.docker.internal:<port>` rather than `localhost`.
+  `http://host.docker.internal:<port>` rather than `localhost`. That holds for the agents with an image of their own. For
+  the ones in the repository's image TestMap makes the calls itself, and takes both names for this machine.
 
 Native environment overrides win:
 
