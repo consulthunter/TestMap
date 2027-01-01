@@ -35,9 +35,18 @@ Important fields:
 - `Docker.Images.ValidationSdkAll`: image used for build/test/coverage validation. Version 4's images
   are named `testmap4/...`; a config from version 3 names other images and has to be changed.
 - `Docker.Images.AgentTools`: image map for agent tool lanes.
-- `Docker.StrykerConcurrency`: parallel Stryker test sessions per validation container (default
-  `3`). It multiplies with `MaxConcurrency`, since each project runs its own container. `0` passes
-  no flag, so Stryker uses its own default of half the CPUs the container sees.
+- `Docker.StrykerConcurrency`: parallel Stryker test sessions (default `3`). Only one repository runs Stryker at a time,
+  so it no longer multiplies with `MaxConcurrency`. `0` passes no flag, so Stryker uses its own default of half the CPUs
+  the container sees.
+- `Docker.Machine`: how the processors and the memory of Docker are divided. Leave it out, and TestMap works it out from
+  what Docker has. The rule is [machine](reference/rules.md#machine), and [Side by side](SETUP.md#side-by-side) has examples.
+  - `KeepProcessors` and `KeepMemoryGb`: for TestMap and Docker themselves. Left out: one processor of up to four,
+    otherwise two, and an eighth of the memory.
+  - `AgentProcessors`: for all agents together. Left out: a third of the rest. `0` makes an agent count as a build, so that
+    mutation testing waits for it.
+  - `ProcessorsPerAgent` (default `2`) and `ProcessorsPerBuild` (default `4`): for each one. They decide how many run at once.
+
+  Repositories are collected again after a change that gives mutation testing or a build other limits.
 - `Docker.Limits`: after how many minutes a command in a validation container is ended, together with everything it
   started. `BuildMinutes` (default `60`) is for a build and for merging coverage, `TestMinutes` (default `60`) for one
   `dotnet test`, and `MutationMinutes` (default `720`) for one run of Stryker, which writes its report last and so has no
@@ -49,7 +58,8 @@ Important fields:
   them.
 - `Docker.RepositoryImages.RebuildChanged`: whether a new image may be built when one of the same commit was saved with
   another recipe (default `false`). A new Stryker or coverage tool needs no new image.
-- `MaxConcurrency`: project-level concurrency.
+- `MaxConcurrency`: how many repositories go on at once. Their builds, agents and mutation testing
+  [take turns](SETUP.md#side-by-side), so a high number costs memory of TestMap and no accuracy.
 
 Measured runs should set `FilePaths.TargetFilePath` to a pinned YAML target manifest. A schema-3
 manifest created with `targets create --url` contains one repository and links a content-addressed
@@ -211,7 +221,7 @@ Core fields:
   numbers, the limit, the seed, the coverage thresholds or the strategy. It also stops when the file is gone or changed.
   Prompts are rebuilt from
   the repository baseline the first run started from, never from evidence recorded by attempts.
-  A run whose image, tools, `StrykerConcurrency` or rules differ from the ones its group was measured
+  A run whose image, tools, `StrykerConcurrency`, share of the machine or rules differ from the ones its group was measured
   with [stops before its first attempt](SETUP.md#experiments-from-a-saved-image). So does one with another `Task`, or
   with a TestMap in which that task has changed.
 - `CandidateCohort`: saves the chosen methods as a list in a file, or uses such a list.

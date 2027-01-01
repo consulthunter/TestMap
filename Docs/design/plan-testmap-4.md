@@ -413,8 +413,8 @@ Pausing gets cheap only with step 4, since a restart repeats the collection unti
 
 ### Repositories side by side, mutation testing alone ([#101](https://github.com/consulthunter/testmap/issues/101))
 
-After #100 and #109. **Today** the number of repositories at once times the number of Stryker sessions can be 20 or 30, and nothing
-checks the machine.
+**Built.** The number of repositories at once times the number of Stryker sessions could be 20 or 30, and nothing checked the
+machine.
 
 - Stryker works out each mutant's time limit from an unchanged run of the tests. When the machine gets busier after
   that, a mutant that would have survived can run out of time. A timeout counts as detected, so **a busy machine can
@@ -422,10 +422,11 @@ checks the machine.
 - So mutation testing runs alone, with the same sessions and limits for the baseline and every attempt. Model calls,
   clones and analysis go on meanwhile. Builds and tests wait.
 - Everything else runs side by side, within one budget of processors and memory for all containers.
+- **Agents have processors of their own,** which mutation testing never uses. They build and run tests in their own containers,
+  and couldn't wait without losing time of their attempt.
 - **It costs time:** an experiment mutates after most attempts, and the other repositories wait for that.
-
-**Still open:** agents build and run tests in their own containers, and can't wait without losing time of their attempt. The
-suggestion is to give them processors of their own that mutation testing never uses.
+- What a container may use is part of what an experiment was measured with. The rule is [machine](../reference/rules.md#machine),
+  and `container-runs.csv` shows what ran beside what.
 
 ## Step 6: Use
 

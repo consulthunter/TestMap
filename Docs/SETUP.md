@@ -285,13 +285,36 @@ On Linux, `experiment` uses the repository's own image too, and builds it when t
 - **What is already collected is used again,** so an experiment, also a restarted one, builds nothing and repeats no
   mutation testing ([saved databases](#saved-databases)).
 - **An experiment that goes on needs the image that it started with.** With another image, other tools, another
-  `StrykerConcurrency` or other rules it stops before the first attempt and names the difference, because the attempts that
+  `StrykerConcurrency`, another share of the machine or other rules it stops before the first attempt and names the difference, because the attempts that
   are done don't compare with the rest. So don't remove an image while an experiment on it is unfinished: one that is built
   again usually has another id. To start from the beginning, choose another `OutputDirPath`.
 - **When the size limit is reached,** the image lasts for one start of the experiment and is then removed. Such an
   experiment is measured again from the baseline at every start, and can only go on when the new image has the same id. Make
   room or raise the limit before a long one.
 - **A repository without an image has no experiment.** `project-validation.csv` has the reason.
+
+### Side by side
+
+`MaxConcurrency` repositories go on at once, and share the machine by one [rule](reference/rules.md#machine): **mutation testing
+runs alone,** because a busier machine makes more mutants time out, and a timeout counts as detected. Agents have processors of
+their own, so neither waits for the other. With 12 processors and 32 GB for Docker, that is without any setting:
+
+| For | Processors | At once |
+|---|---|---|
+| TestMap and Docker | 2 | |
+| agents | 3, two for each | 1 |
+| mutation testing | the other 7 | 1, and no build or test beside it |
+| builds and tests | the same 7, four for each | 1 |
+
+- **For more agents at once,** raise `AgentProcessors` or lower `ProcessorsPerAgent`. Mutation testing gets what is left.
+- **Without agents,** set `AgentProcessors` to `0`. Mutation testing and builds then have their processors too.
+- **Change it before a study, not in one.** The limits belong to what an experiment was measured with. On another machine, or
+  after Docker Desktop got more memory, an experiment that is under way stops and says so.
+- **`container-runs.csv` in the output folder** has every container: when it started and ended, its limits, how long it waited,
+  and what ran beside it.
+- **Two runs of TestMap at once** don't know of each other, and neither does anything else on the machine. Measure with one.
+- **A Windows container** gets a number of processors but can't be kept to certain ones, so there an agent and mutation testing
+  share them.
 
 ### Fixed versions
 
