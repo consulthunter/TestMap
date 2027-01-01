@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from analysis import tables
 from analysis.db import (
     chosen_methods, connect, _has_table, _has_column, _optional_table, get_coverage_gaps, link_columns, metric_entity,
     mutant_rows, newest_selection, project_join, task_column, usable_member_line_coverage,
@@ -226,7 +227,7 @@ def build_mapping_rows(conn) -> pd.DataFrame:
         LEFT JOIN code_metrics cm2 ON {metric_id} = m_src.id AND {metric_kind} = 'member'
         LEFT JOIN smell_summary ts ON ts.member_id = m_tst.id
     """
-    rows = pd.read_sql_query(sql + _baseline_test_filter(conn), conn)
+    rows = pd.read_sql_query(sql + _baseline_test_filter(conn) + "        ORDER BY stm.id", conn)
     if rows["mapping_id"].duplicated().any():
         raise ValueError("Static mapping joins are not unique by mapping_id.")
     return _attach_initial_measurements(conn, rows)
@@ -277,25 +278,29 @@ def build_pair_rows(conn) -> pd.DataFrame:
         JOIN members m_tst ON m_tst.id = stm.test_member_id
         LEFT JOIN projects p ON {project_join(conn, "source_test_mappings", "stm")}
     """
-    return pd.read_sql_query(sql + _baseline_test_filter(conn), conn)
+    return pd.read_sql_query(sql + _baseline_test_filter(conn) + "        ORDER BY stm.id", conn)
 
 
 def run(db_path: str, output_dir: str, grain: str = "mapping") -> None:
     """Entry point for the ``export-training`` CLI command."""
     out = ensure_output_dir(output_dir)
 
-    with connect(db_path) as conn:
-        if grain == "mapping":
-            df = build_mapping_rows(conn)
-            out_file = out / "training_mappings.csv"
-        elif grain == "candidate":
-            df = build_candidate_rows(conn)
-            out_file = out / "training_candidates.csv"
-        elif grain == "pair":
-            df = build_pair_rows(conn)
-            out_file = out / "training_pairs.csv"
-        else:
-            raise ValueError(f"Unknown grain: {grain!r}")
+    builders = {
+        "mapping": (build_mapping_rows, "training_mappings.csv"),
+        "candidate": (build_candidate_rows, "training_candidates.csv"),
+        "pair": (build_pair_rows, "training_pairs.csv"),
+    }
+    if grain not in builders:
+        raise ValueError(f"Unknown grain: {grain!r}")
+    build, file_name = builders[grain]
+    out_file = out / file_name
+
+    frames = []
+    # A database, or the ones of an exported folder.
+    for path in tables.databases(db_path) if tables.is_export(db_path) else [db_path]:
+        with connect(path) as conn:
+            frames.append(build(conn))
+    df = pd.concat(frames, ignore_index=True)
 
     df.to_csv(out_file, index=False)
     print(f"Training export written to {out_file} ({len(df):,} rows, grain={grain})")

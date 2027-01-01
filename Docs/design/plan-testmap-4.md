@@ -1,6 +1,6 @@
 # Plan: TestMap 4
 
-Status: live plan · last checked 2027-01-01 at 6aaf450 · left: in step 4 the rest of the images, most of step 5, the rest of step 6, and steps 7 and 8
+Status: live plan · last checked 2027-01-01 at 71cc304 · left: in step 4 the rest of the images, most of step 5, the rest of step 6, and steps 7 and 8
 
 Approved on December 27, 2026. The steps are the sub-issues of
 [#35](https://github.com/consulthunter/testmap/issues/35), which says how far each one is. This page has the
@@ -519,10 +519,11 @@ check what a paper says. `images export` writes one image, and the rest of a stu
 `Analysis/` reads TestMap's databases directly, so each change of a table can break it, and it holds the analysis of one
 study. TestMap gets a command that writes plain tables with a version, and the analysis reads only those.
 
+- **The export is built:** `testmap export tables` ([what it writes](../reference/tables.md)). `Analysis/` reads such a folder
+  wherever it reads databases, and gives the same numbers. Its list of allowed columns can serve the public export of #104 too.
 - The new repository is private for now. It doesn't exist yet, and nothing has moved.
 - **First to move:** the validation of what is mined, and the power analysis. They need nothing from version 4.
-- **The rest** follows when the export has what it reads. It shares its parts with #104: that one is for checking a study, and
-  this one for calculating with it.
+- **The rest** can follow, since the export has what it reads. #104 is for checking a study, and this one for calculating with it.
 - The page about the result columns stays here, with a small command that sums up a run.
 - The files stay in this repository's public history.
 

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from analysis import tables
 from analysis.schema import RESULTS_SCHEMA_VERSION
 
 
@@ -57,8 +58,18 @@ def read_result_grains(
 
     Only the current results schema is read. A file of TestMap version 3 (schema 3.0 or
     4.0) is refused, because it lacks the count and strength of assertions.
+
+    A folder that ``testmap export tables`` wrote stands for the result files in it.
     """
-    paths = glob_paths(patterns)
+    paths: list[Path] = []
+    exported: dict[Path, Path] = {}
+    for path in glob_paths(patterns):
+        if not tables.is_export(path):
+            paths.append(path)
+            continue
+        for file in tables.result_files(path):
+            paths.append(file)
+            exported[file] = path
     if not paths:
         return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
 
@@ -89,6 +100,9 @@ def read_result_grains(
         if df["attempt_id"].isna().any() or df["attempt_id"].astype(str).str.strip().eq("").any():
             raise ValueError(f"{path} contains rows without canonical attempt_id values.")
         df["_source_file"] = str(path)
+        if path in exported and "tool_artifact_path" in df.columns:
+            df["tool_artifact_path"] = df["tool_artifact_path"].map(
+                lambda x: str(exported[path] / x), na_action="ignore")
         frames.append(df)
 
     combined = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(
@@ -118,8 +132,14 @@ def _wrong_schema_message(path: Path, versions: set[str]) -> str:
 
 
 def find_databases(patterns: list[str] | tuple[str, ...]) -> list[Path]:
-    """Return all SQLite database paths matching *patterns*."""
-    return glob_paths(patterns)
+    """Return all SQLite database paths matching *patterns*.
+
+    A folder that ``testmap export tables`` wrote stands for a database of each repository in it.
+    """
+    paths: list[Path] = []
+    for path in glob_paths(patterns):
+        paths.extend(tables.databases(path) if tables.is_export(path) else [path])
+    return paths
 
 
 def find_artifact_dir(

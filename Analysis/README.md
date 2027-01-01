@@ -14,6 +14,17 @@ lane**.
 The `--db` files are optional but required for assertion counts, before/after diffs, and
 mutation-operator survival (see [docs/data_reference.md](docs/data_reference.md)).
 
+**A folder that `testmap export tables` wrote can stand for both,** and is the better source for a study of version 4. It has
+everything in one place, and its tables stay the same when a database changes
+([what is in it](../Docs/reference/tables.md)):
+
+```powershell
+uv run python -m analysis build-datasets --results <folder> --db <folder> --out data
+```
+
+Every command that takes `--results` or `--db` takes such a folder. One with a version that this analysis doesn't know is
+refused.
+
 ## Quickstart
 
 ```powershell
@@ -142,10 +153,7 @@ the repair step. Outcomes: `success` = any validated success in the chain; `vep`
 - Run the audit before you publish results about assertions. It reports counts without a label, labels made with
   other rules, and attempts whose count isn't the sum of their tests.
 
-Design rationale and methodology: [analysis_plan.md](analysis_plan.md).
 Column dictionary and lane-specific details: [docs/data_reference.md](docs/data_reference.md).
 
-The SQLite pipeline fixes and verification results are recorded in
-[docs/sqlite_pipeline_review.md](docs/sqlite_pipeline_review.md). Training mapping exports now
-preserve mapping grain and use explicitly identified initial measurement reports. Rebuild
+Training mapping exports preserve mapping grain and use explicitly identified initial measurement reports. Rebuild
 exports to obtain the new provenance columns and missingness behavior.
