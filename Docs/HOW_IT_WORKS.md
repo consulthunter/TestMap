@@ -164,10 +164,11 @@ compare against that same baseline, it is stored in `candidate_baselines`, and a
 it rather than measuring again. It stops when that baseline comes from
 [another image, tool or setting](reference/rules.md#collection).
 
-After an LLM or tool attempt, TestMap re-analyzes every project in dependency order under the
-attempt's origin, traces mappings for the new or changed tests, links generated test members, runs
-build/test validation, and measures the effect on coverage and mutation against the shared baseline.
-The workspace is then rolled back to the pinned commit.
+One function measures what either lane put into the workspace, and doesn't know which one it was: it
+re-analyzes every project in dependency order, finds the tests that are new, builds the test project,
+runs its tests with coverage and mutation testing, and compares them with the shared baseline. The
+workspace is then rolled back to the pinned commit. `generate-tests` is measured the same way, against a
+run of its own before each attempt.
 
 The key distinction:
 

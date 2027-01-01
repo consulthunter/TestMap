@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using TestMap.Services.Measurement;
 using TestMap.Models.AgentTools;
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.AiProviders;

@@ -26,7 +26,7 @@ public static class ToolAttemptMeasurement
         attempt.MutationScoreDelta = measured.Metrics.MutationScoreDelta;
         attempt.MutationMeasurementStatus = measured.Metrics.MutationStatus;
         attempt.ImpactMeasurementStatus = measured.Metrics.ImpactStatus;
-        attempt.MeasurementPolicyVersion = EvaluationImpactPolicy.Version;
+        attempt.MeasurementPolicyVersion = measured.TestRunId == null ? string.Empty : EvaluationImpactPolicy.Version;
         attempt.ValidationOutcome = measured switch
         {
             { Passed: true } => ToolValidationOutcome.Passed,

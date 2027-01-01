@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using TestMap.Services.Measurement;
 using TestMap.App;
 using TestMap.Models;
 using TestMap.Models.Code;
@@ -18,6 +19,7 @@ using TestMap.Services.StaticAnalysis.Enrichment;
 using TestMap.Services.TestExecution.Collection;
 using TestMap.UnitTests.Experiment.Execution;
 using CSharpSolutionModel = TestMap.Models.Code.CSharpSolutionModel;
+using TestMap.UnitTests.TestExecution.Images;
 
 namespace TestMap.UnitTests.StaticAnalysis;
 
@@ -86,7 +88,7 @@ public sealed class AttemptRowsTests : IAsyncLifetime
         .Select(x => (MetadataReference)MetadataReference.CreateFromFile(x))
         .ToList();
 
-    private readonly string _folder = Directory.CreateTempSubdirectory("testmap-attempt-").FullName;
+    private readonly TemporaryGitRepository _repository = new();
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
     private readonly ChangingWorkspace _workspace = new();
     private TestMapDbContext _db = null!;
@@ -100,7 +102,7 @@ public sealed class AttemptRowsTests : IAsyncLifetime
         await TestDatabase.AddAttemptsAsync(_db);
         _db.Projects.Add(new ProjectEntity
         {
-            Id = 1, Owner = "owner", RepoName = "repo", DirectoryPath = _folder, ContentHash = "project"
+            Id = 1, Owner = "owner", RepoName = "repo", DirectoryPath = Folder, ContentHash = "project"
         });
         await _db.SaveChangesAsync();
 
@@ -113,11 +115,12 @@ public sealed class AttemptRowsTests : IAsyncLifetime
         _context = new ProjectContext(new ProjectModel(config: new TestMapConfig())
         {
             DbId = 1,
-            DirectoryPath = _folder,
+            DirectoryPath = Folder,
             Solutions = [new CSharpSolutionModel(projects: [SourceProject, TestProject], filePath: SolutionPath)],
             Projects = [Project(SourceProject, []), Project(TestProject, [SourceProject])]
         });
         SetFiles(Tests);
+        _repository.Commit("src/Price.cs", "tests/PriceTests.cs");
         await CollectAsync();
     }
 
@@ -125,13 +128,14 @@ public sealed class AttemptRowsTests : IAsyncLifetime
     {
         await _db.DisposeAsync();
         await _connection.DisposeAsync();
-        Directory.Delete(_folder, true);
+        _repository.Dispose();
     }
 
-    private string SolutionPath => Path.Combine(_folder, "Shop.sln");
-    private string SourceProject => Path.Combine(_folder, "src", "Shop.csproj");
-    private string TestProject => Path.Combine(_folder, "tests", "Shop.Tests.csproj");
-    private string TestFile => Path.Combine(_folder, "tests", "PriceTests.cs");
+    private string Folder => _repository.Directory;
+    private string SolutionPath => Path.Combine(Folder, "Shop.sln");
+    private string SourceProject => Path.Combine(Folder, "src", "Shop.csproj");
+    private string TestProject => Path.Combine(Folder, "tests", "Shop.Tests.csproj");
+    private string TestFile => Path.Combine(Folder, "tests", "PriceTests.cs");
 
     [Fact]
     public async Task TheCollection_FillsEveryTable()
@@ -279,25 +283,22 @@ public sealed class AttemptRowsTests : IAsyncLifetime
             ofRepository.Contains);
     }
 
+    /// <summary>A test that only changed isn't a new one, and two attempts never share a test.</summary>
     [Fact]
-    public async Task Mark_TakesTheTestOfTheAttempt_AndNeverMarksOneOfTheRepository()
+    public async Task Analyze_FindsTheTestThatTheAttemptAdded_AndMarksOnlyThat()
     {
-        SetFiles(WithNewTest());
-        await AnalyzeAttemptAsync(1);
-        await AnalyzeAttemptAsync(2);
-        var members = new MemberRepository(_db);
+        SetFiles(WithNewTest().Replace("Assert.Equal(2, price.Of(_count));", "Assert.NotNull(price);"));
 
-        var ofFirst = await members.ResolveAndMarkGeneratedTestMemberAsync(
-            "Of_Three", TestFile, MemberAnalysisOrigin.ToolAttempt(1));
-        var ofRepository = await members.ResolveAndMarkGeneratedTestMemberAsync(
-            "Of_One", TestFile, MemberAnalysisOrigin.ToolAttempt(1));
-        var ofAnother = await members.ResolveAndMarkGeneratedTestMemberAsync(
-            "Of_Three", TestFile, MemberAnalysisOrigin.ToolAttempt(3));
+        var ofFirst = Assert.Single(await AnalyzeAttemptAsync(1));
+        var ofSecond = Assert.Single(await AnalyzeAttemptAsync(2));
 
-        Assert.Equal(await TestOf(1), ofFirst);
-        Assert.Null(ofAnother);
-        Assert.Equal([ofFirst!.Value], await _db.Members.Where(x => x.IsGenerated).Select(x => x.Id).ToListAsync());
-        Assert.Equal(MemberOrigin.Baseline, (await _db.Members.SingleAsync(x => x.Id == ofRepository)).OriginKind);
+        Assert.Equal(("Of_Three", "Of_Three"), (ofFirst.Name, ofSecond.Name));
+        Assert.Equal(1, (await _db.Members.SingleAsync(x => x.Id == ofFirst.MemberId)).OriginAttemptId);
+        Assert.Equal(2, (await _db.Members.SingleAsync(x => x.Id == ofSecond.MemberId)).OriginAttemptId);
+        Assert.NotNull(ofFirst.Assertions);
+        Assert.Equal(
+            [ofFirst.MemberId, ofSecond.MemberId],
+            await _db.Members.Where(x => x.IsGenerated).Select(x => x.Id).Order().ToListAsync());
     }
 
     /// <summary>The attempts changed one test and added another, each in the same way.</summary>
@@ -307,7 +308,7 @@ public sealed class AttemptRowsTests : IAsyncLifetime
         SetFiles(WithNewTest().Replace("IPrice price = new Price();", "Price price = new Price();"));
         await AnalyzeAttemptAsync(1);
         await AnalyzeAttemptAsync(2);
-        var coverage = Directory.CreateDirectory(Path.Combine(_folder, "coverage")).FullName;
+        var coverage = Directory.CreateDirectory(Path.Combine(Folder, "coverage")).FullName;
         await File.WriteAllTextAsync(Path.Combine(coverage, "a.trx"), $"""
             <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><Results>
             {string.Concat(new[] { "Of_One", "Of_Nothing", "Of_Three" }.Select(x =>
@@ -381,9 +382,9 @@ public sealed class AttemptRowsTests : IAsyncLifetime
         await Smells().CollectAsync(SolutionPath);
     }
 
-    private async Task AnalyzeAttemptAsync(int attempt)
+    private async Task<IReadOnlyList<PatchTest>> AnalyzeAttemptAsync(int attempt)
     {
-        await new PatchAnalysis(_context, _db, Analysis(), Metrics(), Smells(), new TestAssertionStrengthRepository(_db))
+        return await new PatchAnalysis(_context, _db, Analysis(), Metrics(), Smells(), new TestAssertionStrengthRepository(_db))
             .AnalyzeAsync(TestProject, MemberAnalysisOrigin.ToolAttempt(attempt));
     }
 
@@ -408,18 +409,23 @@ public sealed class AttemptRowsTests : IAsyncLifetime
 
     private void SetFiles(string tests, string production = Production, (string Name, string Code)? more = null)
     {
+        // The analysis reads the code from the workspace, and git reads which lines are new.
+        _repository.Write("src/Price.cs", production);
+        _repository.Write("tests/PriceTests.cs", tests);
+        if (more != null) _repository.Write($"tests/{more.Value.Name}", more.Value.Code);
+
         var source = ProjectId.CreateNewId();
         var test = ProjectId.CreateNewId();
         _workspace.Solution = new AdhocWorkspace().CurrentSolution
             .AddProject(Info(source, "Shop", SourceProject, []))
             .AddProject(Info(test, "Shop.Tests", TestProject, [new ProjectReference(source)]))
             .AddDocument(DocumentId.CreateNewId(source), "Price.cs", SourceText.From(production),
-                filePath: Path.Combine(_folder, "src", "Price.cs"))
+                filePath: Path.Combine(Folder, "src", "Price.cs"))
             .AddDocument(DocumentId.CreateNewId(test), "PriceTests.cs", SourceText.From(tests), filePath: TestFile);
         if (more is var (name, code))
             _workspace.Solution = _workspace.Solution.AddDocument(
                 DocumentId.CreateNewId(test), name, SourceText.From(code),
-                filePath: Path.Combine(_folder, "tests", name));
+                filePath: Path.Combine(Folder, "tests", name));
 
         ProjectInfo Info(ProjectId id, string name, string path, IEnumerable<ProjectReference> projects)
         {

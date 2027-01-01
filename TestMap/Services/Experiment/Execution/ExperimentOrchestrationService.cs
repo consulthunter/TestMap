@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using TestMap.App;
 using TestMap.Models.AgentTools;
+using TestMap.Models.Code;
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.AiProviders;
@@ -2877,8 +2878,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             TestPassed = false,
             FailureKind = failureKind,
             ErrorLogs = errorMessage,
-            RuntimeErrors = failureKind == TestFailureKind.Generation ? errorMessage : null,
-            CompilationErrors = failureKind == TestFailureKind.Compilation ? errorMessage : null,
             FailureStage = failureKind == TestFailureKind.Generation ? "generation" : "execution",
             FailureCategory = failureKind.ToString(),
             FailureSummary = errorMessage

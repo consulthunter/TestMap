@@ -9,11 +9,11 @@ using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Rules;
 using TestMap.Runs;
-using TestMap.Services.Experiment.Execution;
+using TestMap.Models.Code;
+using TestMap.Services.Measurement;
 using TestMap.Services.TestExecution;
 using TestMap.Services.TestExecution.Collection;
 using TestMap.Services.TestExecution.Images;
-using TestMap.Services.TestGeneration.TargetSelection;
 using TestMap.UnitTests.TestExecution.Images;
 
 namespace TestMap.EndToEndTests;

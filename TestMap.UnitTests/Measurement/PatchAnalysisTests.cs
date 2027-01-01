@@ -127,7 +127,7 @@ public sealed class PatchAnalysisTests : IAsyncLifetime
         {
             return new MemberEntity
             {
-                ObjectEntityId = type.Id, Name = name, Kind = "method", IsTestMember = true,
+                ObjectEntityId = type.Id, Name = name, Signature = $"{name}()", Kind = "method", IsTestMember = true,
                 Location = new Location(line, 4, line, 20), OriginKind = kind, OriginAttemptId = attempt
             };
         }

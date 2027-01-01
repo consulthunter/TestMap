@@ -90,7 +90,7 @@ public sealed class GeneratedTestExecutionService(
                     experimentRunId,
                     isMutationBaseline: true));
             result = result with { BaselineTestRunId = run.DbId > 0 ? run.DbId : null };
-            if (run.Results.Count == 0 || run.FailureAnalysis != null)
+            if (!PatchMeasurementService.IsUsableBaseline(run))
                 return result with
                 {
                     Measurement = Failed(

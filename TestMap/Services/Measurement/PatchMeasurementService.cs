@@ -5,6 +5,7 @@ using TestMap.Models.Testing;
 using TestMap.Rules;
 using TestMap.Services.Experiment.Execution;
 using TestMap.Services.TestExecution;
+using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.Services.Measurement;
 
@@ -79,6 +80,12 @@ public sealed class PatchMeasurementService(
                 Errors = problem.ToString()
             };
         }
+    }
+
+    /// <summary>Whether a patch can be compared with this run.</summary>
+    internal static bool IsUsableBaseline(TestRunModel run)
+    {
+        return run.Results.Count > 0 && run.FailureAnalysis == null;
     }
 
     /// <summary>What a run with the patch says. The project was built before it.</summary>

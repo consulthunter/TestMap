@@ -193,8 +193,8 @@ attempt starts, because what the attempt adds to the code is saved under its id.
   `mutation_measurement_status` is `Paired`. With `ScopeMismatch` the two runs measured different code.
 - **`status`** says how the attempt ended, with its own words for each kind: `CompilationFailed` for a model,
   `ToolCrashed` or `TimedOut` for an agent. **`compiled`** and **`passed`** mean the same for both, and are empty when it
-  never came that far. **`outcome`** is the [rule's result](rules.md#outcome). `failure_kind`, `failure_stage` and
-  `failure_category` are only for models, because TestMap builds their tests itself.
+  never came that far. **`outcome`** is the [rule's result](rules.md#outcome). [`failure_kind`](rules.md#failure-kind),
+  `failure_stage` and `failure_category` mean the same for both too. They are empty for an agent that wasn't measured.
 - **`parent_attempt_id`** is the attempt that a repair tries to repair.
 - **An agent's files** are in the folder `artifact_path`: its logs, the diff and the prompt.
 

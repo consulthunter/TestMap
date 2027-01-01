@@ -419,7 +419,6 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
         var (experimentRunId, candidateId) = await SeedExperimentGraphAsync(db);
         var toolAttemptId = await SeedToolAttemptAsync(db, candidateId);
 
-        // Seed two test members via the same code-graph pattern as ToolAttemptGeneratedTestServiceTests.
         var csproj = new CSharpProjectEntity { FilePath = "/tests/T.csproj", SolutionId = 0 };
         db.CSharpProjects.Add(csproj);
         await db.SaveChangesAsync();
@@ -529,7 +528,6 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
             candidateLists: null!,
             attemptRepo: null!,
             generatedTestExecutionService: null!,
-            generationValidationService: null!,
             matrixGenerator: null!,
             budgetExecutor: null!,
             buildTestService: null!,
@@ -542,9 +540,7 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
             toolAttemptRepo: null!,
             taskCardWriter: null!,
             targetedBaselineService: null!,
-            toolPostAttemptAnalysisService: null!,
-            toolAttemptGeneratedTestService: null!,
-            toolPostAttemptMeasurementService: null!,
+            patchMeasurement: null!,
             generationApproaches: [],
             workspace: null!,
             workspaceIntegrity: null!,

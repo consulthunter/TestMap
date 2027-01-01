@@ -12,7 +12,7 @@ which writes it again.
 - **Finding tests:** [test](#test), [test-projects](#test-projects), [found-tests](#found-tests), [result-method](#result-method)
 - **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [what-to-test](#what-to-test), [coverage-tool](#coverage-tool), [what-to-mutate](#what-to-mutate), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [project-framework](#project-framework), [what-to-mutate-for-a-method](#what-to-mutate-for-a-method), [time-limit](#time-limit), [collection](#collection), [machine](#machine)
 - **Choosing methods:** [candidate-method](#candidate-method), [gap](#gap), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test)
-- **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [passed](#passed), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test)
+- **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [passed](#passed), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test), [repair](#repair)
 - **[Tasks](#tasks):** [add-tests](#add-tests)
 - [Known failure messages](#known-failure-messages)
 - [Versions](#versions)
@@ -474,18 +474,19 @@ Saved in: `test_runs.failure_analysis`, with the line that matched. Decided by: 
 
 ### failure-kind
 
-**What kind of failure did a model's attempt end in?**
+**What kind of failure did an attempt end in?**
 
-1. `Generation`: the reply held no test, or the test couldn't be put into the test file.
+1. `Generation`: the reply of a model held no test, or the test couldn't be put into the test file.
 2. `Compilation`: the [check before the build](#build-check) or the build itself found errors, or the stage of the [failed run](#failed-run) is `restore` or `build`.
-3. `Runtime`: a test didn't pass, or the stage is `test` or `coverage`.
+3. `Runtime`: a test didn't pass, no test ran, or the stage is `test` or `coverage`.
 4. `Infrastructure`: the stage is `infrastructure`, the baseline run before the attempt failed, or TestMap itself had an error.
 5. `Unknown`: the stage is `unknown`.
 
+- One function measures the patch of a model and of an agent, so both get the same kinds.
 - A failed assertion is `Runtime` too. TestMap doesn't tell the two apart.
-- An agent's attempt has no failure kind: `status`, `compiled` and `passed` say how it ended.
+- An agent that ran out of time, broke or changed nothing isn't measured. It has no failure kind in `attempts`, and `status` says how it ended.
 
-Saved in: `attempts`: `failure_kind`, `failure_stage` and `failure_category`. Decided by: `GeneratedTestExecutionService.MapFailureKind`.
+Saved in: `attempts`: `failure_kind`, `failure_stage` and `failure_category`. Decided by: `PatchMeasurementService.FailureKindOf`.
 
 ### build-check
 
@@ -596,6 +597,21 @@ Saved in: `image/<run>/image-check.json` in the output folder; `images.yaml` bes
 
 Saved in: `flakyTests` in `image/<run>/image-check.json`; `flaky` in `images.yaml` beside the targets. Decided by: `ImageRules.Flaky`.
 
+### repair
+
+**What does a repair see, and when is nothing left to repair?**
+
+1. **A repair sees** its last test, and what the build and the tests said about it. An agent sees the same when it runs them.
+2. **The chain ends** with the first attempt whose tests all [pass](#passed), also without a gain. Otherwise it ends after the fifth attempt.
+3. **With `ShowScoresInRepairs` true,** the chain goes on after a pass without a [gain](#impact). The next prompt says so, and has coverage and the mutation score before and after.
+
+- Left out, the setting is false for `experiment`. Coverage and the mutation score are what a study compares, and an agent isn't shown them either.
+- Left out, it is true for `generate-tests`, which compares nothing and keeps only what made something better.
+- The gaps that were found before the first attempt are in every prompt, whatever the setting says.
+- Every attempt is measured in full either way.
+
+Saved in: `showScoresInRepairs` in `experiment_matrix_work_items.effective_profile_json`. Decided by: `RepairRules.IsFinished`.
+
 ## Tasks
 
 A task is what models and agents are asked to do. It says what it works on, what makes one of those eligible,
@@ -644,7 +660,7 @@ Each group has a version, which goes up when one of its rules decides differentl
 | Finding tests | `tests-4` |
 | Environment | `environment-10` |
 | Choosing methods | `selection-6` |
-| Results | `outcome-4` |
+| Results | `outcome-5` |
 | The code analysis | `analysis-1` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |
 | The task [add-tests](#add-tests) | `add-tests-2` |

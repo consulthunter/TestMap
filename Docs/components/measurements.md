@@ -96,7 +96,7 @@ A before and after pair must also have the same scope, source project, test proj
 | | |
 |---|---|
 | `Paired` | both sides are there and fit |
-| `MissingBaseline`, `MissingPost`, `MissingBoth` | one side or both weren't measured. An LLM attempt says only `Missing` |
+| `MissingBaseline`, `MissingPost`, `MissingBoth` | one side or both weren't measured. |
 | `ScopeMismatch` | both were measured, but not the same thing |
 
 An attempt's `impact_measurement_status` is `Complete` when coverage and mutation both have a pair, `Partial` when
