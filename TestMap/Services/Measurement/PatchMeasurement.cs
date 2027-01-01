@@ -11,7 +11,6 @@ namespace TestMap.Services.Measurement;
 /// <summary>Code that is in the checkout now, and what it is compared with. Who wrote it makes no difference.</summary>
 public sealed record PatchToMeasure
 {
-    public required ITaskDefinition Task { get; init; }
     public required CandidateMethodContext Candidate { get; init; }
 
     /// <summary>What the patch adds to the code graph is saved under this. It changes nothing about the measurement.</summary>

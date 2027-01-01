@@ -1048,7 +1048,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                                 var measured = await _patchMeasurement.MeasureAsync(
                                     new PatchToMeasure
                                     {
-                                        Task = _activeTask,
                                         Candidate = methodContext,
                                         Origin = MemberAnalysisOrigin.ToolAttempt(result.ToolAttempt.Id),
                                         BaselineTestRunId = result.ToolAttempt.TargetedBaselineId,

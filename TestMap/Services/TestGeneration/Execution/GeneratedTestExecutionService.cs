@@ -173,7 +173,6 @@ public sealed class GeneratedTestExecutionService(
         var measured = await measurement.MeasureAsync(
             new PatchToMeasure
             {
-                Task = task,
                 Candidate = candidate,
                 Origin = origin,
                 BaselineTestRunId = result.BaselineTestRunId,

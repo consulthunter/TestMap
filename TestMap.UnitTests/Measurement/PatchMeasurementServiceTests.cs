@@ -182,7 +182,7 @@ public sealed class PatchMeasurementServiceTests
     {
         return new PatchToMeasure
         {
-            Task = AddTests, Candidate = PatchAnalysisTests.MakeContext("/repo/Tests/T.csproj"), Origin = origin,
+            Candidate = PatchAnalysisTests.MakeContext("/repo/Tests/T.csproj"), Origin = origin,
             BaselineTestRunId = 3, ExperimentRunId = 4
         };
     }
