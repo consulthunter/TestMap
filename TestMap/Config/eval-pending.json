@@ -124,7 +124,6 @@
       "Enabled": true,
       "ResumeRunId": "1",
       "RetryFailed": false,
-      "RunningAttemptTimeoutMinutes": 60,
       "RewriteResultsFileOnResume": false
     },
     "StepAblation": {

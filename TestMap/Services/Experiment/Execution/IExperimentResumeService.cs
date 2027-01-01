@@ -24,6 +24,5 @@ public interface IExperimentResumeService
 
     ExperimentResumeDecision Evaluate(
         ExperimentMatrixWorkItem workItem,
-        ExperimentResumeConfig config,
-        DateTime utcNow);
+        ExperimentResumeConfig config);
 }

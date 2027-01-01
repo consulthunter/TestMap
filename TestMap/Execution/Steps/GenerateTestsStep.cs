@@ -1,19 +1,28 @@
 using TestMap.App;
+using TestMap.Services.TestExecution;
 using TestMap.Services.TestGeneration;
 
 namespace TestMap.Execution.Steps;
 
-public class GenerateTestsStep : IPipelineStep
+public class GenerateTestsStep(IGenerateTestService generateTestService, BuildTestService buildTestService, ProjectContext project)
+    : IPipelineStep
 {
-    private readonly IGenerateTestService _generateTestService;
-
-    public GenerateTestsStep(IGenerateTestService generateTestService)
-    {
-        _generateTestService = generateTestService;
-    }
-
     public async Task ExecuteAsync(ProjectContext? context = null)
     {
-        await _generateTestService.GenerateTestAsync();
+        try
+        {
+            buildTestService.RequireImage();
+            await generateTestService.GenerateTestAsync();
+        }
+        catch (InvalidOperationException problem)
+        {
+            // The pipeline only names the kind of an error, and this one says what to do.
+            project.Logger.Error("{Problem}", problem.Message);
+            throw;
+        }
+        finally
+        {
+            await buildTestService.ReleaseImageAsync();
+        }
     }
 }

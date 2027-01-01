@@ -92,7 +92,6 @@
     "StepRetryDelayMs": 1000,
     "Resume": {
       "Enabled": true,
-      "RunningAttemptTimeoutMinutes": 1,
       "RewriteResultsFileOnResume": false
     },
     "OutputPath": "D:\\Projects\\TestMap\\TestMap\\Output\\candidate-cohort-mini-swe-custom-model-results.csv",

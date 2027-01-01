@@ -81,15 +81,14 @@ public sealed class ExperimentResumeServiceTests
                 Status = ExperimentMatrixWorkItemStatus.Completed,
                 CreatedAt = DateTime.UtcNow
             },
-            new ExperimentResumeConfig { Enabled = true },
-            DateTime.UtcNow);
+            new ExperimentResumeConfig { Enabled = true });
 
         Assert.False(decision.ShouldExecute);
     }
 
     [Fact]
     [Trait("Category", "Unit")]
-    public void Evaluate_ResetsStaleRunningWorkItem()
+    public void Evaluate_StartsAnInterruptedWorkItemAgainAtOnce()
     {
         var service = new ExperimentResumeService();
 
@@ -98,16 +97,11 @@ public sealed class ExperimentResumeServiceTests
             {
                 StableKey = "key",
                 Status = ExperimentMatrixWorkItemStatus.Running,
-                StartedAt = DateTime.UtcNow.AddHours(-2),
-                LastHeartbeatAt = DateTime.UtcNow.AddHours(-2),
-                CreatedAt = DateTime.UtcNow.AddHours(-2)
+                StartedAt = DateTime.UtcNow,
+                LastHeartbeatAt = DateTime.UtcNow,
+                CreatedAt = DateTime.UtcNow
             },
-            new ExperimentResumeConfig
-            {
-                Enabled = true,
-                RunningAttemptTimeoutMinutes = 30
-            },
-            DateTime.UtcNow);
+            new ExperimentResumeConfig { Enabled = true });
 
         Assert.True(decision.ShouldExecute);
         Assert.Equal(ExperimentMatrixWorkItemStatus.Pending, decision.WorkItem.Status);
@@ -126,8 +120,7 @@ public sealed class ExperimentResumeServiceTests
                 Status = ExperimentMatrixWorkItemStatus.Failed,
                 CreatedAt = DateTime.UtcNow
             },
-            new ExperimentResumeConfig { Enabled = true, RetryFailed = false },
-            DateTime.UtcNow);
+            new ExperimentResumeConfig { Enabled = true, RetryFailed = false });
 
         Assert.False(decision.ShouldExecute);
         Assert.Equal(ExperimentMatrixWorkItemStatus.Failed, decision.WorkItem.Status);
@@ -146,8 +139,7 @@ public sealed class ExperimentResumeServiceTests
                 Status = ExperimentMatrixWorkItemStatus.Failed,
                 CreatedAt = DateTime.UtcNow
             },
-            new ExperimentResumeConfig { Enabled = true },
-            DateTime.UtcNow);
+            new ExperimentResumeConfig { Enabled = true });
 
         Assert.True(decision.ShouldExecute);
     }

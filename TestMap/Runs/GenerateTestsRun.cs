@@ -12,7 +12,7 @@ public class GenerateTestsRun : IPipelineRun
     private readonly AnalyzeProjectStep _analyzeProjectStep;
     private readonly CollectCodeMetricsStep _collectCodeMetricsStep;
     private readonly CollectTestSmellsStep _collectTestSmellsStep;
-    private readonly BuildTestStep _buildTestStep;
+    private readonly BuildTestForGenerationStep _buildTestStep;
     private readonly GenerateTestsStep _generateTestsStep;
 
     public GenerateTestsRun(
@@ -23,7 +23,7 @@ public class GenerateTestsRun : IPipelineRun
         AnalyzeProjectStep analyzeProjectStep,
         CollectCodeMetricsStep collectCodeMetricsStep,
         CollectTestSmellsStep collectTestSmellsStep,
-        BuildTestStep buildTestStep,
+        BuildTestForGenerationStep buildTestStep,
         GenerateTestsStep generateTestsStep)
     {
         _cloneRepoStep = cloneRepoStep;

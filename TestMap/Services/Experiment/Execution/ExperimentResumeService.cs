@@ -72,8 +72,7 @@ public sealed class ExperimentResumeService : IExperimentResumeService
 
     public ExperimentResumeDecision Evaluate(
         ExperimentMatrixWorkItem workItem,
-        ExperimentResumeConfig config,
-        DateTime utcNow)
+        ExperimentResumeConfig config)
     {
         if (!config.Enabled)
         {
@@ -106,25 +105,13 @@ public sealed class ExperimentResumeService : IExperimentResumeService
 
         if (workItem.Status == ExperimentMatrixWorkItemStatus.Running)
         {
-            var lastActive = workItem.LastHeartbeatAt ?? workItem.StartedAt ?? workItem.CreatedAt;
-            var timeout = TimeSpan.FromMinutes(Math.Max(1, config.RunningAttemptTimeoutMinutes));
-
-            if (utcNow - lastActive > timeout)
-            {
-                workItem.Status = ExperimentMatrixWorkItemStatus.Pending;
-                return new ExperimentResumeDecision
-                {
-                    WorkItem = workItem,
-                    ShouldExecute = true,
-                    Reason = "Stale running matrix item was reset for retry."
-                };
-            }
-
+            // Only one run at a time has the database, so whoever started this is gone.
+            workItem.Status = ExperimentMatrixWorkItemStatus.Pending;
             return new ExperimentResumeDecision
             {
                 WorkItem = workItem,
-                ShouldExecute = false,
-                Reason = "Running matrix item was preserved because it has not exceeded the timeout."
+                ShouldExecute = true,
+                Reason = "Matrix item starts again because the run that had started it was interrupted."
             };
         }
 

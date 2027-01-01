@@ -527,15 +527,15 @@ public class BuildTestService : IBuildTestService
     }
 
     /// <summary>
-    /// Stops an experiment on a repository that should have an image and has none. Its attempts would otherwise run in
+    /// Stops before the first attempt on a repository that should have an image and has none. Its attempts would otherwise run in
     /// another environment than its baseline, or fail one by one for a reason that isn't theirs.
     /// </summary>
     public void RequireImage()
     {
         if (_ownImage is { Image: null })
             throw new InvalidOperationException(
-                "The experiment can't run, because the repository got no image of its own. project-validation.csv has the " +
-                "reason.");
+                "No attempt can run, because the repository got no image of its own. The log has the reason, and for an " +
+                "experiment also project-validation.csv.");
     }
 
     /// <summary>

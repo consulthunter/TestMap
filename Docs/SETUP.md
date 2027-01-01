@@ -360,10 +360,13 @@ Look under `RuntimeConfig.FilePaths.OutputDirPath` for:
 
 An existing workspace is reused only when it is a valid repository with the expected origin, no
 uncommitted changes, and the requested commit available. TestMap does not discard researcher changes
-during initial materialization. Concurrent use of the same revision is blocked by an exclusive
-workspace lock.
+during initial materialization.
 
-The one exception is an interrupted experiment. While an experiment runs it holds a
+A run has its workspace and the folder of its database for itself until it ends, whichever command it is. A second one on the same
+revision stops with `WorkspaceBusy` and names the first: its command, process, machine and start. Wait for it, or give the second
+run another `TempDirPath` and another `OutputDirPath`. A run that crashed stops nobody.
+
+TestMap discards changes only after an interrupted run. While `experiment` or `generate-tests` runs, it holds a
 `<commit>.experiment` file beside the workspace. If the process dies mid-attempt that file stays
 behind, and the next start discards the attempt's leftovers, logs what it discarded, and repeats the
 attempt. If another process still holds the file, the target is reported as `WorkspaceBusy`.

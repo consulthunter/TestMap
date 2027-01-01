@@ -190,7 +190,7 @@ public static class OutcomeRules
             "Each step can be switched off in the config, under `GenerationConfig.Acceptance`. All are on by default.",
             "An experiment keeps no test. There the [outcome](#outcome) counts."
         ],
-        Recorded = "the log. A test that is kept is committed in the working copy")]
+        Recorded = "the log. A test that is kept is committed to a branch of its own in the working copy")]
     public static string? RejectionReason(AttemptEvidence attempt, TestAcceptanceConfig config)
     {
         if (config.RequireCompilationSuccess && !attempt.Compiled)

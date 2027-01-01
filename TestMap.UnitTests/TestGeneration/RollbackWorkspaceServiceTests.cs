@@ -154,7 +154,7 @@ public sealed class RollbackWorkspaceServiceTests : IDisposable
         Assert.Equal("a\r\nb\r\n", await File.ReadAllTextAsync(lfFile));
 
         var service = new RollbackWorkspaceService(
-            new ProjectContext(new ProjectModel(directoryPath: repoPath)));
+            PinnedContext(repoPath));
 
         await service.RollbackChangesAsync();
 
@@ -183,7 +183,7 @@ public sealed class RollbackWorkspaceServiceTests : IDisposable
             Assert.True(repo.RetrieveStatus().IsDirty);
 
         var service = new RollbackWorkspaceService(
-            new ProjectContext(new ProjectModel(directoryPath: repoPath)));
+            PinnedContext(repoPath));
         await service.RollbackChangesAsync();
 
         using (var restored = new Repository(repoPath))
@@ -260,6 +260,14 @@ public sealed class RollbackWorkspaceServiceTests : IDisposable
 
     /// <summary>Saves the file's text unchanged with the given line ending and a later mtime,
     /// as an agent's whole-file edit or mutate-and-restore script does.</summary>
+    private static ProjectContext PinnedContext(string repoPath)
+    {
+        return new ProjectContext(new ProjectModel(directoryPath: repoPath)
+        {
+            RepositoryTarget = new RepositoryTarget("target", "owner/repo", "https://github.com/owner/repo", new string('a', 40), [1])
+        });
+    }
+
     private static void RewriteAsContainerDoes(string path, string newline)
     {
         var lines = File.ReadAllText(path).Replace("\r\n", "\n").Split('\n');

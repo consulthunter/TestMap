@@ -420,6 +420,27 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             await _experimentRunRepo.UpdateAsync(experimentRun, cancellationToken);
             throw;
         }
+        finally
+        {
+            await JoinResultsAsync(experimentRun);
+        }
+    }
+
+    /// <summary>The attempts are done and saved, so a results file that can't be written now is no reason to fail.</summary>
+    private async Task JoinResultsAsync(ExperimentRun experimentRun)
+    {
+        try
+        {
+            await _resultsWriter.JoinAsync(experimentRun);
+        }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            var path = ExperimentResultsWriter.ResolvePath(experimentRun);
+            _context.Project.Logger?.Error(
+                "The results of this repository could not be added to {Path}: {Problem} They are in {Folder}, and the next " +
+                "experiment with this results file adds them.",
+                path, problem.Message, ExperimentResultsWriter.ResolvePartsFolder(path));
+        }
     }
 
     /// <summary>
@@ -733,7 +754,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             candidateMethod,
             matrixItem,
             cancellationToken);
-        var resumeDecision = _resumeService.Evaluate(workItem, _activeExperimentConfig!.Resume, DateTime.UtcNow);
+        var resumeDecision = _resumeService.Evaluate(workItem, _activeExperimentConfig!.Resume);
         workItem = resumeDecision.WorkItem;
         if (resumeDecision.Reason.Length > 0)
             _context.Project.Logger?.Information("  {VariantId}: {Reason}", matrixItem.VariantId, resumeDecision.Reason);
@@ -949,7 +970,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                     budgetMode,
                     cancellationToken);
 
-                var resumeDecision = _resumeService.Evaluate(workItem, _activeExperimentConfig!.Resume, DateTime.UtcNow);
+                var resumeDecision = _resumeService.Evaluate(workItem, _activeExperimentConfig!.Resume);
                 workItem = resumeDecision.WorkItem;
 
                 if (!resumeDecision.ShouldExecute)

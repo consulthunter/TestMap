@@ -89,8 +89,8 @@ Depending on the command and project support, TestMap collects:
 - test smells
 - source/test mappings
 
-`collect-tests` and `experiment` run the tests in [an image of the repository's own](SETUP.md#an-image-for-each-repository).
-`generate-tests` and everything on Windows use the shared validation image.
+The tests run in [an image of the repository's own](SETUP.md#an-image-for-each-repository). Everything on Windows uses the
+shared validation image, and so does `generate-tests` for a repository without a test project.
 
 What is collected is saved once it is complete, and nothing writes to it any more. Every experiment on the same commit works
 on a copy, so it repeats none of this, and its attempts can't change what the next one starts from

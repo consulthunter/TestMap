@@ -1,21 +1,26 @@
-using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using TestMap.Models.Configuration;
 using TestMap.Models.Experiment;
 using TestMap.Models.Targets;
 using TestMap.Models.Testing;
+using TestMap.Services.Targets;
 
 namespace TestMap.Services.Experiment.Reporting;
 
-public sealed class ExperimentResultsWriter : IExperimentResultsWriter
+/// <summary>
+/// Writes the results of an experiment. While a repository runs, its rows go to files of its own. They are joined with the rows
+/// of the others when it has ended, so that repositories and runs that share a results file never write to it together.
+/// </summary>
+public sealed class ExperimentResultsWriter : IExperimentResultsWriter, IDisposable
 {
     public const string DefaultResultsDirectory = "Output";
     public const string DefaultResultsFileName = "experiment-results.csv";
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> AppendLocks =
-        new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<string, HashSet<string>> ExistingRowKeys =
-        new(StringComparer.OrdinalIgnoreCase);
+    private static readonly string[] RowKinds = ["attempt", "generated_test", "test_result"];
+
+    private readonly HashSet<string> _writtenKeys = new(StringComparer.Ordinal);
+    private Part? _part;
 
     private static readonly string[] Headers =
     [
@@ -193,7 +198,7 @@ public sealed class ExperimentResultsWriter : IExperimentResultsWriter
         await WriteRowsAsync(ResolvePath(experimentRun), attemptRows, "attempt", cancellationToken);
         await WriteRowsAsync(ResolveGeneratedTestsPath(experimentRun), generatedRows, "generated_test", cancellationToken);
         await WriteRowsAsync(ResolveTestResultsPath(experimentRun), testResultRows, "test_result", cancellationToken);
-        await WriteManifestAsync(experimentRun, rows, cancellationToken);
+        await WriteManifestAsync(experimentRun, cancellationToken);
     }
 
     public async Task AppendAsync(
@@ -202,22 +207,43 @@ public sealed class ExperimentResultsWriter : IExperimentResultsWriter
         CancellationToken cancellationToken = default)
     {
         ValidateRows([row]);
-        if (row.RowKind == "attempt")
+        await AppendRowAsync(experimentRun, row, row.RowKind, cancellationToken);
+        if (row.RowKind == "attempt" &&
+            (row.GeneratedTestMemberId.HasValue || !string.IsNullOrWhiteSpace(row.GeneratedTestMethodName)))
+            await AppendRowAsync(experimentRun, row, "generated_test", cancellationToken);
+    }
+
+    public async Task JoinAsync(ExperimentRun experimentRun, CancellationToken cancellationToken = default)
+    {
+        var resultsPath = ResolvePath(experimentRun);
+        await using var held = await SharedFile.LockAsync(Path.GetFullPath(resultsPath), cancellationToken);
+        var hasRows = _part != null;
+        var parts = TakeParts(resultsPath);
+        try
         {
-            await AppendRowAsync(ResolvePath(experimentRun), row, "attempt", cancellationToken);
-            if (row.GeneratedTestMemberId.HasValue || !string.IsNullOrWhiteSpace(row.GeneratedTestMethodName))
-                await AppendRowAsync(ResolveGeneratedTestsPath(experimentRun), row, "generated_test", cancellationToken);
+            foreach (var rowKind in RowKinds)
+                await JoinAsync(PathOf(resultsPath, rowKind), rowKind, parts, cancellationToken);
+            if (hasRows || parts.Count > 0 && !File.Exists(ResolveManifestPath(experimentRun)))
+                await WriteManifestAsync(experimentRun, cancellationToken);
+
+            foreach (var part in parts) Directory.Delete(part.Folder, true);
+            _writtenKeys.Clear();
         }
-        else if (row.RowKind == "generated_test")
+        finally
         {
-            await AppendRowAsync(ResolveGeneratedTestsPath(experimentRun), row, "generated_test", cancellationToken);
-        }
-        else if (row.RowKind == "test_result")
-        {
-            await AppendRowAsync(ResolveTestResultsPath(experimentRun), row, "test_result", cancellationToken);
+            foreach (var part in parts) part.Dispose();
+            _part = null;
         }
 
-        await WriteManifestAsync(experimentRun, [row], cancellationToken);
+        var folder = ResolvePartsFolder(resultsPath);
+        if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+    }
+
+    /// <summary>Lets go of rows that weren't joined, so that the next run can join them.</summary>
+    public void Dispose()
+    {
+        _part?.Dispose();
+        _part = null;
     }
 
     public static string ResolvePath(ExperimentRun experimentRun)
@@ -236,10 +262,8 @@ public sealed class ExperimentResultsWriter : IExperimentResultsWriter
     public static string ResolveManifestPath(ExperimentRun experimentRun) =>
         Path.ChangeExtension(ResolvePath(experimentRun), ".manifest.json");
 
-    internal static void ResetAppendCache(string path)
-    {
-        ExistingRowKeys.TryRemove(Path.GetFullPath(path), out _);
-    }
+    /// <summary>Where the rows of a repository are until they are joined: a folder for each, beside the results file.</summary>
+    public static string ResolvePartsFolder(string resultsPath) => resultsPath + ".parts";
 
     public static string ResolveResultsFilePath(ExperimentConfig config)
     {
@@ -259,13 +283,19 @@ public sealed class ExperimentResultsWriter : IExperimentResultsWriter
     /// <exception cref="InvalidOperationException">The file has other columns.</exception>
     public static void RequireCurrentColumns(string path)
     {
-        if (!File.Exists(path)) return;
-        var header = File.ReadLines(path).FirstOrDefault();
-        if (string.IsNullOrEmpty(header) || header == string.Join(",", Headers)) return;
+        var partsFolder = ResolvePartsFolder(path);
+        var parts = Directory.Exists(partsFolder)
+            ? Directory.EnumerateFiles(partsFolder, "*.csv", SearchOption.AllDirectories)
+            : [];
+        foreach (var file in RowKinds.Select(x => PathOf(path, x)).Where(File.Exists).Concat(parts))
+        {
+            var header = File.ReadLines(file).FirstOrDefault();
+            if (string.IsNullOrEmpty(header) || header == string.Join(",", Headers)) continue;
 
-        throw new InvalidOperationException(
-            $"The results file '{path}' was written by another version of TestMap and has other columns. " +
-            "Move it away, or set another ExperimentConfig.OutputPath.");
+            throw new InvalidOperationException(
+                $"The results file '{file}' was written by another version of TestMap and has other columns. " +
+                "Move it away, or set another ExperimentConfig.OutputPath.");
+        }
     }
 
     private static string FormatRow(ExperimentResultFileRow row, string? rowKindOverride = null)
@@ -430,79 +460,101 @@ public sealed class ExperimentResultsWriter : IExperimentResultsWriter
         builder.AppendLine(string.Join(",", Headers));
         foreach (var row in rows) builder.AppendLine(FormatRow(row, rowKind));
         await File.WriteAllTextAsync(path, builder.ToString(), cancellationToken);
-        ExistingRowKeys.TryRemove(Path.GetFullPath(path), out _);
     }
 
-    private static async Task AppendRowAsync(
-        string path,
+    private async Task AppendRowAsync(
+        ExperimentRun experimentRun,
         ExperimentResultFileRow row,
         string rowKind,
         CancellationToken cancellationToken)
     {
-        var normalizedPath = Path.GetFullPath(path);
-        var appendLock = AppendLocks.GetOrAdd(normalizedPath, _ => new SemaphoreSlim(1, 1));
-        await appendLock.WaitAsync(cancellationToken);
+        var key = rowKind + "|" + BuildRowKey(
+            rowKind,
+            row.AttemptId,
+            row.GeneratedTestMemberId?.ToString() ?? string.Empty,
+            row.GeneratedTestMethodName,
+            row.TestResultId?.ToString() ?? string.Empty);
+        if (!_writtenKeys.Add(key)) return;
+
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(normalizedPath) ?? ".");
-            var rowKey = BuildRowKey(
-                rowKind,
-                row.AttemptId,
-                row.GeneratedTestMemberId?.ToString() ?? string.Empty,
-                row.GeneratedTestMethodName,
-                row.TestResultId?.ToString() ?? string.Empty);
-            var existingKeys = ExistingRowKeys.GetOrAdd(normalizedPath, LoadExistingRowKeys);
-            if (!existingKeys.Add(rowKey)) return;
-
-            try
-            {
-                var needsHeader = !File.Exists(normalizedPath) || new FileInfo(normalizedPath).Length == 0;
-                await using var stream = new FileStream(normalizedPath, FileMode.Append, FileAccess.Write, FileShare.Read);
-                await using var writer = new StreamWriter(stream, Encoding.UTF8);
-                if (needsHeader)
-                    await writer.WriteLineAsync(string.Join(",", Headers).AsMemory(), cancellationToken);
-                await writer.WriteLineAsync(FormatRow(row, rowKind).AsMemory(), cancellationToken);
-            }
-            catch
-            {
-                existingKeys.Remove(rowKey);
-                throw;
-            }
+            _part ??= await Part.StartAsync(ResolvePath(experimentRun), experimentRun, cancellationToken);
+            await using var stream = new FileStream(
+                PathOf(_part.ResultsPath, rowKind), FileMode.Append, FileAccess.Write, FileShare.Read);
+            var text = FormatRow(row, rowKind) + Environment.NewLine;
+            if (stream.Length == 0) text = HeaderLine + text;
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(text), cancellationToken);
         }
-        finally
+        catch
         {
-            appendLock.Release();
+            _writtenKeys.Remove(key);
+            throw;
         }
     }
 
-    private static HashSet<string> LoadExistingRowKeys(string path)
+    /// <summary>
+    /// The rows of this repository, and those that stopped runs left behind. A part that another run still writes to is that
+    /// run's to join.
+    /// </summary>
+    private List<Part> TakeParts(string resultsPath)
     {
-        var keys = new HashSet<string>(StringComparer.Ordinal);
-        if (!File.Exists(path) || new FileInfo(path).Length == 0) return keys;
+        var parts = new List<Part>();
+        var folder = ResolvePartsFolder(resultsPath);
+        if (!Directory.Exists(folder)) return parts;
 
-        var records = ParseCsvRecords(File.ReadAllText(path));
-        if (records.Count == 0) return keys;
-        var headers = records[0]
-            .Select((name, index) => (Name: name.TrimStart('\uFEFF'), Index: index))
-            .ToDictionary(x => x.Name, x => x.Index, StringComparer.OrdinalIgnoreCase);
-
-        foreach (var fields in records.Skip(1))
+        foreach (var partFolder in Directory.EnumerateDirectories(folder).Order(StringComparer.Ordinal))
         {
-            string Get(string name) => headers.TryGetValue(name, out var index) && index < fields.Count
-                ? fields[index]
-                : string.Empty;
-
-            var rowKind = Get("row_kind");
-            if (rowKind is not ("attempt" or "generated_test" or "test_result")) continue;
-            keys.Add(BuildRowKey(
-                rowKind,
-                Get("attempt_id"),
-                Get("generated_test_member_id"),
-                Get("generated_test_method_name"),
-                Get("test_result_id")));
+            var part = partFolder == _part?.Folder ? _part : Part.TryTake(partFolder, resultsPath);
+            if (part != null) parts.Add(part);
         }
 
-        return keys;
+        return parts;
+    }
+
+    private static async Task JoinAsync(
+        string path, string rowKind, IReadOnlyList<Part> parts, CancellationToken cancellationToken)
+    {
+        var added = new List<string>();
+        foreach (var part in parts)
+            added.AddRange((await ReadRecordsAsync(PathOf(part.ResultsPath, rowKind), cancellationToken)).Skip(1));
+        if (added.Count == 0) return;
+
+        var records = await ReadRecordsAsync(path, cancellationToken);
+        if (records.Count == 0) records.Add(HeaderLine);
+        var keys = records.Skip(1).Select(x => BuildRowKey(rowKind, x)).ToHashSet(StringComparer.Ordinal);
+        records.AddRange(added.Where(x => keys.Add(BuildRowKey(rowKind, x))));
+
+        await SharedFile.PublishAsync(
+            path, Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(string.Concat(records))).ToArray(), cancellationToken);
+    }
+
+    /// <exception cref="InvalidOperationException">The file has other columns.</exception>
+    private static async Task<List<string>> ReadRecordsAsync(string path, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(path)) return [];
+        var text = Encoding.UTF8.GetString(await SharedFile.ReadAsync(path, cancellationToken)).TrimStart('\uFEFF');
+        var records = CsvRecords.Split(text).ToList();
+        if (records.Count > 0 && records[0].TrimEnd('\r', '\n') != string.Join(",", Headers))
+            throw new InvalidOperationException($"The results file '{path}' has other columns than this version of TestMap writes.");
+        return records;
+    }
+
+    private static string BuildRowKey(string rowKind, string record)
+    {
+        var fields = CsvRecords.Fields(record);
+
+        string Get(string name)
+        {
+            var index = Array.IndexOf(Headers, name);
+            return index < fields.Count ? fields[index] : string.Empty;
+        }
+
+        return BuildRowKey(
+            rowKind,
+            Get("attempt_id"),
+            Get("generated_test_member_id"),
+            Get("generated_test_method_name"),
+            Get("test_result_id"));
     }
 
     private static string BuildRowKey(
@@ -521,59 +573,8 @@ public sealed class ExperimentResultsWriter : IExperimentResultsWriter
         };
     }
 
-    private static List<List<string>> ParseCsvRecords(string text)
-    {
-        var records = new List<List<string>>();
-        var fields = new List<string>();
-        var current = new StringBuilder();
-        var quoted = false;
-
-        for (var index = 0; index < text.Length; index++)
-        {
-            var character = text[index];
-            if (character == '"')
-            {
-                if (quoted && index + 1 < text.Length && text[index + 1] == '"')
-                {
-                    current.Append('"');
-                    index++;
-                }
-                else
-                {
-                    quoted = !quoted;
-                }
-            }
-            else if (character == ',' && !quoted)
-            {
-                fields.Add(current.ToString());
-                current.Clear();
-            }
-            else if ((character == '\r' || character == '\n') && !quoted)
-            {
-                fields.Add(current.ToString());
-                current.Clear();
-                if (fields.Any(x => x.Length > 0)) records.Add(fields);
-                fields = [];
-                if (character == '\r' && index + 1 < text.Length && text[index + 1] == '\n') index++;
-            }
-            else
-            {
-                current.Append(character);
-            }
-        }
-
-        if (current.Length > 0 || fields.Count > 0)
-        {
-            fields.Add(current.ToString());
-            records.Add(fields);
-        }
-
-        return records;
-    }
-
     private static async Task WriteManifestAsync(
         ExperimentRun experimentRun,
-        IReadOnlyCollection<ExperimentResultFileRow> rows,
         CancellationToken cancellationToken)
     {
         var manifest = new
@@ -600,24 +601,22 @@ public sealed class ExperimentResultsWriter : IExperimentResultsWriter
             ,provenance_policy_version = experimentRun.ProvenancePolicyVersion
             ,workspace_integrity_status = experimentRun.WorkspaceIntegrityStatus
         };
-        // Concurrent targets that share one results file rewrite the same manifest after every
-        // row. Unserialized, two writes collide on the open file and the IOException fails the
-        // whole target pipeline, so the manifest takes the same per-path lock as the row appends.
-        var path = Path.GetFullPath(ResolveManifestPath(experimentRun));
-        var manifestLock = AppendLocks.GetOrAdd(path, _ => new SemaphoreSlim(1, 1));
-        await manifestLock.WaitAsync(cancellationToken);
-        try
+        await SharedFile.PublishAsync(
+            Path.GetFullPath(ResolveManifestPath(experimentRun)),
+            JsonSerializer.SerializeToUtf8Bytes(manifest, new JsonSerializerOptions { WriteIndented = true }),
+            cancellationToken);
+    }
+
+    private static string HeaderLine => string.Join(",", Headers) + Environment.NewLine;
+
+    private static string PathOf(string resultsPath, string rowKind)
+    {
+        return rowKind switch
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path) ?? ".");
-            await File.WriteAllTextAsync(
-                path,
-                JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }),
-                cancellationToken);
-        }
-        finally
-        {
-            manifestLock.Release();
-        }
+            "generated_test" => AddSuffix(resultsPath, "generated-tests"),
+            "test_result" => AddSuffix(resultsPath, "test-results"),
+            _ => resultsPath
+        };
     }
 
     private static string AddSuffix(string path, string suffix)
@@ -675,5 +674,39 @@ public sealed class ExperimentResultsWriter : IExperimentResultsWriter
         return value.Contains(',') || value.Contains('"') || value.Contains('\n') || value.Contains('\r')
             ? $"\"{value.Replace("\"", "\"\"")}\""
             : value;
+    }
+
+    /// <summary>The files with the rows of one repository. Nobody else joins them while this run has them.</summary>
+    private sealed class Part(string folder, string resultsFileName, FileStream hold) : IDisposable
+    {
+        public string Folder { get; } = folder;
+        public string ResultsPath { get; } = Path.Combine(folder, resultsFileName);
+
+        public static async Task<Part> StartAsync(
+            string resultsPath, ExperimentRun run, CancellationToken cancellationToken)
+        {
+            // Another run that joins right now would take the new folder for one that was left behind.
+            await using var held = await SharedFile.LockAsync(Path.GetFullPath(resultsPath), cancellationToken);
+            var name = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{run.StartedAt:yyyyMMdd-HHmmss}-{run.RepositoryIdentity}-{run.RunUid[..Math.Min(8, run.RunUid.Length)]}");
+            var folder = Path.Combine(
+                ResolvePartsFolder(resultsPath),
+                string.Concat(name.Select(x => char.IsAsciiLetterOrDigit(x) || x is '-' or '.' ? x : '-')));
+            Directory.CreateDirectory(folder);
+            return TryTake(folder, resultsPath) ??
+                   throw new IOException($"The folder '{folder}' for the results of this run can't be used.");
+        }
+
+        public static Part? TryTake(string folder, string resultsPath)
+        {
+            var hold = SharedFile.TryHold(folder + ".lock");
+            return hold == null ? null : new Part(folder, Path.GetFileName(resultsPath), hold);
+        }
+
+        public void Dispose()
+        {
+            hold.Dispose();
+        }
     }
 }

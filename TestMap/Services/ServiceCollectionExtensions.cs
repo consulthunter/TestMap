@@ -94,7 +94,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IGeneratedTestApplicationService, GeneratedTestApplicationService>();
         services.AddScoped<RollbackWorkspaceService>();
         services.AddScoped<IWorkspaceIntegrityService, WorkspaceIntegrityService>();
-        services.AddScoped<IGenerationWorkspaceService, BranchWorkspaceService>();
+        services.AddScoped<IGenerationWorkspaceService, GenerationWorkspaceService>();
         services.AddScoped<CollectCoverageResultsService>();
         services.AddScoped<CollectMutationTestingResultsService>();
         services.AddScoped<CollectTestResultsService>();
@@ -172,7 +172,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<TargetPathResolver>();
         services.AddScoped<ITargetSourceReader, TargetSourceReader>();
         services.AddScoped<RepositoryUrlService>();
-        services.AddScoped<IRevisionWorkspaceLock, RevisionWorkspaceLock>();
+        services.AddScoped<IRevisionWorkspaceLock>(provider =>
+            new RevisionWorkspaceLock(CommandOf(provider.GetRequiredService<IConfigurationService>().RunMode)));
+        services.AddScoped<ICheckoutHold, CheckoutHold>();
         services.AddScoped<IRepositoryMaterializationService, RepositoryMaterializationService>();
         services.AddScoped<IRepoOperations, RepoOperations.RepoOperations>();
         services.AddScoped<IStaticAnalysisWorkspace, StaticAnalysisWorkspace>();
@@ -276,7 +278,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<AnalyzeProjectStep>();
         services.AddScoped<CollectCodeMetricsStep>();
         services.AddScoped<CollectTestSmellsStep>();
-        services.AddScoped<BuildTestStep>();
+        services.AddScoped<BuildTestForGenerationStep>();
         services.AddScoped<BuildTestInOwnImageStep>();
         services.AddScoped<BuildTestForExperimentStep>();
         services.AddScoped<WriteCollectTestsResultStep>();
@@ -324,6 +326,17 @@ public static class ServiceCollectionExtensions
         });
 
         return services;
+    }
+
+    private static string CommandOf(Models.Configuration.RunMode mode)
+    {
+        return mode switch
+        {
+            Models.Configuration.RunMode.CollectTests => "collect-tests",
+            Models.Configuration.RunMode.GenerateTests => "generate-tests",
+            Models.Configuration.RunMode.Experiment => "experiment",
+            _ => "TestMap"
+        };
     }
 
     /// <summary>

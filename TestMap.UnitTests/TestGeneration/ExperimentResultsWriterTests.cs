@@ -168,6 +168,7 @@ public sealed class ExperimentResultsWriterTests
 
             await writer.AppendAsync(run, row);
             await writer.AppendAsync(run, row);
+            await writer.JoinAsync(run);
 
             var lines = await File.ReadAllLinesAsync(path);
 
@@ -187,12 +188,12 @@ public sealed class ExperimentResultsWriterTests
         // Concurrent target pipelines share one results file and its manifest; the manifest
         // rewrite after every row once failed a target with an IOException.
         var path = Path.Combine(Path.GetTempPath(), $"testmap-results-{Guid.NewGuid():N}.csv");
-        var writer = new ExperimentResultsWriter();
 
         try
         {
-            var appends = Enumerable.Range(1, 64).Select(i => Task.Run(() =>
+            var appends = Enumerable.Range(1, 64).Select(i => Task.Run(async () =>
             {
+                using var writer = new ExperimentResultsWriter();
                 var run = new ExperimentRun { Id = i, RunUid = $"run-{i}", ResultsFilePath = path };
                 var row = new ExperimentResultFileRow
                 {
@@ -208,7 +209,8 @@ public sealed class ExperimentResultsWriterTests
                     BudgetMode = GenerationBudgetMode.PassAt1,
                     RunDate = DateTime.UtcNow
                 };
-                return writer.AppendAsync(run, row);
+                await writer.AppendAsync(run, row);
+                await writer.JoinAsync(run);
             }));
 
             await Task.WhenAll(appends);
@@ -253,6 +255,7 @@ public sealed class ExperimentResultsWriterTests
 
             await writer.AppendAsync(run, row);
             await writer.AppendAsync(run, row);
+            await writer.JoinAsync(run);
 
             var generatedLines = await File.ReadAllLinesAsync(
                 ExperimentResultsWriter.ResolveGeneratedTestsPath(run));
@@ -293,9 +296,10 @@ public sealed class ExperimentResultsWriterTests
         try
         {
             await writer.AppendAsync(run, row);
+            await writer.JoinAsync(run);
             var generatedPath = ExperimentResultsWriter.ResolveGeneratedTestsPath(run);
-            ExperimentResultsWriter.ResetAppendCache(generatedPath);
             await writer.AppendAsync(run, row);
+            await writer.JoinAsync(run);
 
             var text = await File.ReadAllTextAsync(generatedPath);
             Assert.Equal(1, text.Split(",generated_test,attempt-multiline,").Length - 1);
@@ -565,7 +569,8 @@ public sealed class ExperimentResultsWriterTests
                      path,
                      ExperimentResultsWriter.ResolveGeneratedTestsPath(run),
                      ExperimentResultsWriter.ResolveTestResultsPath(run),
-                     ExperimentResultsWriter.ResolveManifestPath(run)
+                     ExperimentResultsWriter.ResolveManifestPath(run),
+                     path + ".lock"
                  })
         {
             if (File.Exists(candidate)) File.Delete(candidate);

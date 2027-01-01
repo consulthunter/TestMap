@@ -89,9 +89,21 @@ public class GenerateTestService : IGenerateTestService
             temperature,
             stepErrorRetries,
             stepRetryDelayMs);
-        await EnsureBootstrapInfrastructureAsync();
         await _workspace.EnsureWorkspaceReadyAsync();
+        try
+        {
+            if (await EnsureBootstrapInfrastructureAsync()) await _workspace.KeepChangesAsync();
+            await GenerateTestsAsync(task, generationApproach);
+        }
+        finally
+        {
+            await _workspace.RestoreAsync();
+        }
+    }
 
+    private async Task GenerateTestsAsync(ITaskDefinition task, ITestGenerationApproach generationApproach)
+    {
+        var generationConfig = _config.TestingConfig.GenerationConfig;
         var selectionConfig = CreateSelectionConfiguration(task);
         var candidateMethods = await _methodSelectionService.SelectCandidateMethodsAsync(selectionConfig);
 
@@ -130,11 +142,11 @@ public class GenerateTestService : IGenerateTestService
                 task,
                 methodContext,
                 candidateInfo,
-                provider,
-                budgetMode,
-                temperature,
-                stepErrorRetries,
-                stepRetryDelayMs,
+                generationConfig.Provider,
+                generationConfig.BudgetMode,
+                generationConfig.Temperature,
+                generationConfig.StepErrorRetries,
+                generationConfig.StepRetryDelayMs,
                 generationApproach);
             if (succeeded) successCount++;
         }
@@ -173,8 +185,8 @@ public class GenerateTestService : IGenerateTestService
                 "[Attempt {Attempt}/{AttemptCount}] Generating test for {MethodName} using {BudgetMode}",
                 attempt.AttemptNumber,
                 attempts.Count,
-                budgetMode,
-                method.MethodName);
+                method.MethodName,
+                budgetMode);
 
             TestGenerationResult result;
 
@@ -382,15 +394,17 @@ public class GenerateTestService : IGenerateTestService
         if (!string.IsNullOrWhiteSpace(validationError)) throw new InvalidOperationException(validationError);
     }
 
-    private async Task EnsureBootstrapInfrastructureAsync()
+    /// <returns>Whether a test project was added.</returns>
+    private async Task<bool> EnsureBootstrapInfrastructureAsync()
     {
-        if (!_config.TestingConfig.GenerationConfig.Bootstrap.Enabled) return;
+        if (!_config.TestingConfig.GenerationConfig.Bootstrap.Enabled) return false;
 
         var plan = await _testBootstrapService.EnsureBootstrapAsync();
         if (plan.Detection.ShouldBootstrap)
             _context.Project.Logger?.Information(
                 "Bootstrapped test infrastructure for project with no existing tests: {TestProjectPath}",
                 plan.ProjectBootstrap?.TestProjectPath);
+        return plan.Detection.ShouldBootstrap;
     }
 
     /// <summary>

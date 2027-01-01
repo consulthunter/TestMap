@@ -157,7 +157,6 @@ public class GenerateConfigurationService(string configurationFilePath, string b
         config.ExperimentConfig.Resume = new ExperimentResumeConfig
         {
             Enabled = true,
-            RunningAttemptTimeoutMinutes = 60,
             RewriteResultsFileOnResume = false
         };
 

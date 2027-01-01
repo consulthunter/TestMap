@@ -42,7 +42,7 @@ public class DeleteProjectService(ProjectContext context) : IDeleteProjectServic
 
             // Recursively delete the directory
             Directory.Delete(workspacePath, true);
-            PruneEmptyParents(workspacePath);
+            EmptyParentFolders.Delete(workspacePath, context.Project.TempDirPath!);
 
             context.Project.Logger?.Information($"Successfully deleted repository: {context.Project.GitHubUrl}");
         }
@@ -79,25 +79,6 @@ public class DeleteProjectService(ProjectContext context) : IDeleteProjectServic
             throw new InvalidOperationException(
                 $"Refusing to delete repository workspace outside the configured temporary root: {workspacePath}");
         return workspacePath;
-    }
-
-    private void PruneEmptyParents(string deletedWorkspacePath)
-    {
-        var fullRoot = Path.GetFullPath(context.Project.TempDirPath!)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        var rootPrefix = fullRoot + Path.DirectorySeparatorChar;
-        var parent = Directory.GetParent(deletedWorkspacePath)?.FullName;
-        while (parent is not null &&
-               !string.Equals(parent, fullRoot, comparison) &&
-               parent.StartsWith(rootPrefix, comparison))
-        {
-            if (!Directory.Exists(parent) || Directory.EnumerateFileSystemEntries(parent).Any()) break;
-            Directory.Delete(parent);
-            parent = Directory.GetParent(parent)?.FullName;
-        }
     }
 
     /// <summary>

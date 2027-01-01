@@ -36,7 +36,7 @@ public sealed class CollectTestsResultWriterTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task InitializeReportAsync_ExistingAggregate_ReplacesRowsFromPriorTargetListRun()
+    public async Task InitializeReportAsync_ReplacesTheRowsOfEarlierRunsButNotOfOnesStillGoing()
     {
         var root = Path.Combine(Path.GetTempPath(), "TestMap.UnitTests", Guid.NewGuid().ToString("N"));
         try
@@ -53,13 +53,21 @@ public sealed class CollectTestsResultWriterTests
                 }
             };
 
-            await CollectTestsResultWriter.InitializeReportAsync(
-                config,
-                new ProjectContext(new ProjectModel(directoryPath: root)));
+            var context = new ProjectContext(new ProjectModel(directoryPath: root));
+            var header = CollectTestsResultWriter.CsvHeader + Environment.NewLine;
+            var first = await CollectTestsResultWriter.InitializeReportAsync(config, context);
+            Assert.Equal(header, await File.ReadAllTextAsync(csvPath));
 
-            Assert.Equal(
-                CollectTestsResultWriter.CsvHeader + Environment.NewLine,
-                await File.ReadAllTextAsync(csvPath));
+            await CollectTestsResultWriter.AppendLineAsync(csvPath, "first");
+            await using (await CollectTestsResultWriter.InitializeReportAsync(config, context))
+            {
+                await first.DisposeAsync();
+                await using var third = await CollectTestsResultWriter.InitializeReportAsync(config, context);
+                Assert.Equal($"{header}first{Environment.NewLine}", await File.ReadAllTextAsync(csvPath));
+            }
+
+            await using var last = await CollectTestsResultWriter.InitializeReportAsync(config, context);
+            Assert.Equal(header, await File.ReadAllTextAsync(csvPath));
         }
         finally
         {
