@@ -11,7 +11,6 @@ using TestMap.Services.Measurement;
 using TestMap.Services.StaticAnalysis;
 using TestMap.Services.StaticAnalysis.Enrichment;
 using TestMap.Services.TestGeneration.TargetSelection;
-using TestMap.UnitTests.TestExecution.Images;
 
 namespace TestMap.UnitTests.Measurement;
 
@@ -23,7 +22,6 @@ public sealed class PatchAnalysisTests : IAsyncLifetime
     private static readonly string TestProject = Path.GetFullPath("tests/Tests.csproj");
     private static readonly string Production = Path.GetFullPath("src/App.csproj");
 
-    private readonly TemporaryGitRepository _repository = new();
     private readonly SqliteConnection _connection = new(TestDatabase.WithoutParents);
     private readonly CapturingAnalyzeProjectService _analyze = new();
     private readonly CapturingCodeMetricsService _metrics = new();
@@ -32,8 +30,6 @@ public sealed class PatchAnalysisTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _repository.Write("Tests/FooTests.cs", "class FooTests\n{\n    void Old() { }\n}\n");
-        _repository.Commit("Tests/FooTests.cs");
         await _connection.OpenAsync();
         _database = new TestMapDbContext(new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite(_connection).Options);
         await _database.Database.EnsureCreatedAsync();
@@ -43,7 +39,6 @@ public sealed class PatchAnalysisTests : IAsyncLifetime
     {
         await _database.DisposeAsync();
         await _connection.DisposeAsync();
-        _repository.Dispose();
     }
 
     [Fact]
@@ -74,25 +69,9 @@ public sealed class PatchAnalysisTests : IAsyncLifetime
         Assert.Equal(smells, _smells.Calls.Count);
     }
 
-    /// <summary>A new file counts like a change to an old one, and folders with other names don't matter.</summary>
-    [Fact]
-    [Trait("Category", "Unit")]
-    public void AddedLines_AreThoseOfGit_AndStartAtOne()
-    {
-        _repository.Write("Tests/FooTests.cs", "class FooTests\n{\n    void New() { }\n    void Old() { }\n}\n");
-        _repository.Write("Tests/BarTests.cs", "class BarTests { }\n");
-        _repository.Write("notes.txt", "new\n");
-
-        var lines = PatchAnalysis.ReadAddedLines(_repository.Directory);
-
-        Assert.Equal(2, lines.Count);
-        Assert.Equal([3], lines[File("Tests/FooTests.cs")]);
-        Assert.Equal([1], lines[File("Tests/BarTests.cs")]);
-    }
-
     /// <summary>
-    /// Only the first is new. The others: a test that was there, one of this attempt on an old line, one that an earlier
-    /// attempt left in the database, and one that this analysis didn't see.
+    /// Only the first is new. The others: a test that was there, this attempt's version of it, one that an earlier attempt left
+    /// in the database, one that this analysis didn't see, and a method that isn't a test.
     /// </summary>
     [Theory]
     [Trait("Category", "Unit")]
@@ -100,18 +79,17 @@ public sealed class PatchAnalysisTests : IAsyncLifetime
     [InlineData(MemberOrigin.ToolAttempt)]
     public async Task NewTests_AreThoseThatTheAttemptAdded(string lane)
     {
-        _repository.Write("Tests/FooTests.cs", "class FooTests\n{\n    void New() { }\n    void Old() { }\n}\n");
-        var file = new FileEntity { CSharpProjectId = 1, FilePath = File("Tests/FooTests.cs") };
+        var file = new FileEntity { CSharpProjectId = 1, FilePath = "FooTests.cs" };
         _database.Files.Add(file);
         await _database.SaveChangesAsync();
         var type = new ObjectEntity { FileId = file.Id, Name = "FooTests", Kind = "class", IsTestObject = true };
         _database.Objects.Add(type);
         await _database.SaveChangesAsync();
-        var added = Test("New", 2, lane, 5);
+        var added = Test("New", lane, 5);
         MemberEntity[] others =
         [
-            Test("Shifted", 2, MemberOrigin.Baseline, null), Test("Old", 3, lane, 5), Test("New", 2, lane, 4),
-            Test("Gone", 2, lane, 5), Test("Helper", 2, lane, 5)
+            Test("Old", MemberOrigin.Baseline, null), Test("Old", lane, 5), Test("New", lane, 4), Test("Gone", lane, 5),
+            Test("Helper", lane, 5)
         ];
         others[^1].IsTestMember = false;
         _database.Members.AddRange([added, .. others]);
@@ -123,24 +101,19 @@ public sealed class PatchAnalysisTests : IAsyncLifetime
         Assert.Equal((added.Id, "New"), (Assert.Single(found).MemberId, found[0].Name));
         Assert.Equal([added.Id], await _database.Members.Where(x => x.IsGenerated).Select(x => x.Id).ToListAsync());
 
-        MemberEntity Test(string name, int line, string kind, int? attempt)
+        MemberEntity Test(string name, string kind, int? attempt)
         {
             return new MemberEntity
             {
                 ObjectEntityId = type.Id, Name = name, Signature = $"{name}()", Kind = "method", IsTestMember = true,
-                Location = new Location(line, 4, line, 20), OriginKind = kind, OriginAttemptId = attempt
+                Location = new Location(2, 4, 2, 20), OriginKind = kind, OriginAttemptId = attempt
             };
         }
     }
 
-    private string File(string path)
-    {
-        return Path.GetFullPath(Path.Combine(_repository.Directory, path));
-    }
-
     private PatchAnalysis Service(int projectId, params CSharpProjectModel[] projects)
     {
-        var project = new ProjectModel(directoryPath: _repository.Directory) { DbId = projectId };
+        var project = new ProjectModel() { DbId = projectId };
         foreach (var x in projects) project.Projects.Add(x);
         return new PatchAnalysis(
             new ProjectContext(project), _database, _analyze, _metrics, _smells, new TestAssertionStrengthRepository(_database));

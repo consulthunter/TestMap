@@ -19,7 +19,6 @@ using TestMap.Services.StaticAnalysis.Enrichment;
 using TestMap.Services.TestExecution.Collection;
 using TestMap.UnitTests.Experiment.Execution;
 using CSharpSolutionModel = TestMap.Models.Code.CSharpSolutionModel;
-using TestMap.UnitTests.TestExecution.Images;
 
 namespace TestMap.UnitTests.StaticAnalysis;
 
@@ -88,7 +87,7 @@ public sealed class AttemptRowsTests : IAsyncLifetime
         .Select(x => (MetadataReference)MetadataReference.CreateFromFile(x))
         .ToList();
 
-    private readonly TemporaryGitRepository _repository = new();
+    private readonly string _folder = Directory.CreateTempSubdirectory("testmap-attempt-").FullName;
     private readonly SqliteConnection _connection = new("Data Source=:memory:");
     private readonly ChangingWorkspace _workspace = new();
     private TestMapDbContext _db = null!;
@@ -102,7 +101,7 @@ public sealed class AttemptRowsTests : IAsyncLifetime
         await TestDatabase.AddAttemptsAsync(_db);
         _db.Projects.Add(new ProjectEntity
         {
-            Id = 1, Owner = "owner", RepoName = "repo", DirectoryPath = Folder, ContentHash = "project"
+            Id = 1, Owner = "owner", RepoName = "repo", DirectoryPath = _folder, ContentHash = "project"
         });
         await _db.SaveChangesAsync();
 
@@ -115,12 +114,11 @@ public sealed class AttemptRowsTests : IAsyncLifetime
         _context = new ProjectContext(new ProjectModel(config: new TestMapConfig())
         {
             DbId = 1,
-            DirectoryPath = Folder,
+            DirectoryPath = _folder,
             Solutions = [new CSharpSolutionModel(projects: [SourceProject, TestProject], filePath: SolutionPath)],
             Projects = [Project(SourceProject, []), Project(TestProject, [SourceProject])]
         });
         SetFiles(Tests);
-        _repository.Commit("src/Price.cs", "tests/PriceTests.cs");
         await CollectAsync();
     }
 
@@ -128,14 +126,13 @@ public sealed class AttemptRowsTests : IAsyncLifetime
     {
         await _db.DisposeAsync();
         await _connection.DisposeAsync();
-        _repository.Dispose();
+        Directory.Delete(_folder, true);
     }
 
-    private string Folder => _repository.Directory;
-    private string SolutionPath => Path.Combine(Folder, "Shop.sln");
-    private string SourceProject => Path.Combine(Folder, "src", "Shop.csproj");
-    private string TestProject => Path.Combine(Folder, "tests", "Shop.Tests.csproj");
-    private string TestFile => Path.Combine(Folder, "tests", "PriceTests.cs");
+    private string SolutionPath => Path.Combine(_folder, "Shop.sln");
+    private string SourceProject => Path.Combine(_folder, "src", "Shop.csproj");
+    private string TestProject => Path.Combine(_folder, "tests", "Shop.Tests.csproj");
+    private string TestFile => Path.Combine(_folder, "tests", "PriceTests.cs");
 
     [Fact]
     public async Task TheCollection_FillsEveryTable()
@@ -308,7 +305,7 @@ public sealed class AttemptRowsTests : IAsyncLifetime
         SetFiles(WithNewTest().Replace("IPrice price = new Price();", "Price price = new Price();"));
         await AnalyzeAttemptAsync(1);
         await AnalyzeAttemptAsync(2);
-        var coverage = Directory.CreateDirectory(Path.Combine(Folder, "coverage")).FullName;
+        var coverage = Directory.CreateDirectory(Path.Combine(_folder, "coverage")).FullName;
         await File.WriteAllTextAsync(Path.Combine(coverage, "a.trx"), $"""
             <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><Results>
             {string.Concat(new[] { "Of_One", "Of_Nothing", "Of_Three" }.Select(x =>
@@ -409,23 +406,18 @@ public sealed class AttemptRowsTests : IAsyncLifetime
 
     private void SetFiles(string tests, string production = Production, (string Name, string Code)? more = null)
     {
-        // The analysis reads the code from the workspace, and git reads which lines are new.
-        _repository.Write("src/Price.cs", production);
-        _repository.Write("tests/PriceTests.cs", tests);
-        if (more != null) _repository.Write($"tests/{more.Value.Name}", more.Value.Code);
-
         var source = ProjectId.CreateNewId();
         var test = ProjectId.CreateNewId();
         _workspace.Solution = new AdhocWorkspace().CurrentSolution
             .AddProject(Info(source, "Shop", SourceProject, []))
             .AddProject(Info(test, "Shop.Tests", TestProject, [new ProjectReference(source)]))
             .AddDocument(DocumentId.CreateNewId(source), "Price.cs", SourceText.From(production),
-                filePath: Path.Combine(Folder, "src", "Price.cs"))
+                filePath: Path.Combine(_folder, "src", "Price.cs"))
             .AddDocument(DocumentId.CreateNewId(test), "PriceTests.cs", SourceText.From(tests), filePath: TestFile);
         if (more is var (name, code))
             _workspace.Solution = _workspace.Solution.AddDocument(
                 DocumentId.CreateNewId(test), name, SourceText.From(code),
-                filePath: Path.Combine(Folder, "tests", name));
+                filePath: Path.Combine(_folder, "tests", name));
 
         ProjectInfo Info(ProjectId id, string name, string path, IEnumerable<ProjectReference> projects)
         {

@@ -1,4 +1,3 @@
-using LibGit2Sharp;
 using Microsoft.EntityFrameworkCore;
 using TestMap.App;
 using TestMap.Models.Code;
@@ -45,49 +44,28 @@ public sealed class PatchAnalysis(
     }
 
     /// <summary>
-    /// The tests whose declaration starts on a line that the patch added. Three things have to agree, because rows of earlier
-    /// attempts stay in the database: the row belongs to this attempt, this analysis saw it, and the line is new.
+    /// The tests of this attempt that the repository didn't have: no test of the same class has the same signature. A test
+    /// that the attempt only changed isn't new. Rows of earlier attempts stay in the database, so the row has to belong to
+    /// this attempt, and this analysis has to have seen it.
     /// </summary>
     internal async Task<IReadOnlyList<PatchTest>> FindNewTestsAsync(
         MemberAnalysisOrigin origin, IReadOnlySet<int> seen, CancellationToken cancellationToken)
     {
-        var added = ReadAddedLines(context.Project.DirectoryPath!);
-        if (added.Count == 0) return [];
-
-        var members = await (
-            from member in database.Members
-            join type in database.Objects on member.ObjectEntityId equals type.Id
-            join file in database.Files on type.FileId equals file.Id
-            where member.IsTestMember && member.Kind == "method" &&
-                  member.OriginKind == origin.Kind && member.OriginAttemptId == origin.AttemptId
-            orderby member.Name, member.Id
-            select new { Member = member, file.FilePath }).ToListAsync(cancellationToken);
-        var tests = members
-            .Where(x => seen.Contains(x.Member.Id) &&
-                        added.TryGetValue(Path.GetFullPath(x.FilePath), out var lines) &&
-                        // Lines of the analysis start at 0, and git's at 1.
-                        lines.Contains(x.Member.Location.StartLineNumber + 1))
-            .Select(x => x.Member)
-            .ToList();
+        // A class of the repository keeps its row in an attempt, so the two tests have the same class there.
+        var members = await database.Members
+            .Where(x => x.IsTestMember && x.Kind == "method" &&
+                        x.OriginKind == origin.Kind && x.OriginAttemptId == origin.AttemptId &&
+                        !database.Members.Any(old =>
+                            old.ObjectEntityId == x.ObjectEntityId && old.Signature == x.Signature &&
+                            old.OriginKind == MemberOrigin.Baseline))
+            .OrderBy(x => x.Name).ThenBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+        var tests = members.Where(x => seen.Contains(x.Id)).ToList();
         foreach (var test in tests) test.IsGenerated = true;
         await database.SaveChangesAsync(cancellationToken);
 
         var counted = await assertions.GetForMembersAsync(tests.Select(x => x.Id).ToList(), cancellationToken);
         return tests.Select(x => new PatchTest(x.Id, x.Name, counted.GetValueOrDefault(x.Id))).ToList();
-    }
-
-    /// <returns>For each changed file by its full path, the numbers of its new lines. They start at 1.</returns>
-    internal static IReadOnlyDictionary<string, IReadOnlySet<int>> ReadAddedLines(string directory)
-    {
-        using var repository = new Repository(directory);
-        var patch = repository.Diff.Compare<Patch>(
-            repository.Head.Tip.Tree, DiffTargets.WorkingDirectory, ["*.cs"], null, new CompareOptions { ContextLines = 0 });
-        return patch
-            .Where(x => x.Status != ChangeKind.Deleted && x.AddedLines.Count > 0)
-            .ToDictionary(
-                x => Path.GetFullPath(Path.Combine(directory, x.Path)),
-                IReadOnlySet<int> (x) => x.AddedLines.Select(line => line.LineNumber).ToHashSet(),
-                StringComparer.OrdinalIgnoreCase);
     }
 
     internal static IReadOnlyList<CSharpProjectModel> DependenciesFirst(IReadOnlyList<CSharpProjectModel> projects)
