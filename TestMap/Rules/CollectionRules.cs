@@ -24,6 +24,10 @@ public sealed record CollectionInputs
     public required string Tools { get; init; }
 
     public required int StrykerConcurrency { get; init; }
+
+    /// <summary>How much of the machine a container gets, from <see cref="MachineRules.Divide"/>.</summary>
+    public required string Machine { get; init; }
+
     public required string Commit { get; init; }
 
     /// <summary>A checksum of the commands that run in the containers, without their time limits.</summary>
@@ -65,6 +69,7 @@ public static class CollectionRules
         [Image] = "the image",
         ["tools"] = "Stryker or a coverage tool",
         ["stryker-concurrency"] = "the setting StrykerConcurrency",
+        ["machine"] = "how much of the machine a container gets",
         ["rules"] = "the rules",
         ["commit"] = "the commit",
         ["plan"] = "the steps that run",
@@ -80,7 +85,7 @@ public static class CollectionRules
     /// </summary>
     public static string Key(CollectionInputs inputs)
     {
-        return MeasuredWith(inputs.Image, inputs.Tools, inputs.StrykerConcurrency) + string.Create(
+        return MeasuredWith(inputs.Image, inputs.Tools, inputs.StrykerConcurrency, inputs.Machine) + string.Create(
             CultureInfo.InvariantCulture,
             $"; commit={inputs.Commit}; plan={inputs.Plan}; assertions={inputs.Assertions}; call-depth={inputs.CallDepth}; " +
             $"layout={inputs.Layout}; {Libraries}={inputs.Libraries}");
@@ -88,11 +93,11 @@ public static class CollectionRules
 
     /// <summary>What has to be the same for every attempt of an experiment.</summary>
     /// <param name="image">Docker's id, or <c>shared</c>.</param>
-    public static string MeasuredWith(string image, string tools, int strykerConcurrency)
+    public static string MeasuredWith(string image, string tools, int strykerConcurrency, string machine)
     {
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{Image}={image}; tools={tools}; stryker-concurrency={strykerConcurrency}; rules={RuleVersions.All}");
+            $"{Image}={image}; tools={tools}; stryker-concurrency={strykerConcurrency}; machine={machine}; rules={RuleVersions.All}");
     }
 
     /// <summary>
@@ -122,8 +127,8 @@ public static class CollectionRules
             "**`experiment`, no:** when the repository has no saved image, or runs in the shared one.",
             "**`experiment`, no:** when something is another one now: the commit; the image by its id, which stands for the " +
             "packages and .NET; the versions of Stryker and the coverage tools; an answer about the environment, such as the " +
-            "framework, what is tested or what is mutated; the steps that run; the settings `StrykerConcurrency`, " +
-            "`ProjectAssertions` for this repository, or `MaxTestCodeDepth`; the versions of the rules or of the code analysis; the packages that " +
+            "framework, what is tested or what is mutated; the steps that run; [how much of the machine](#machine) a " +
+            "container gets; the settings `StrykerConcurrency`, `ProjectAssertions` for this repository, or `MaxTestCodeDepth`; the versions of the rules or of the code analysis; the packages that " +
             "read the code; or the layout of the database.",
             "**`experiment`, no:** when the baseline failed, or lacks test results, usable coverage or one of the reports that " +
             "mutation testing should leave.",
@@ -137,14 +142,14 @@ public static class CollectionRules
             "It can come from `collect-tests` or from any experiment on the same commit, also one with another output folder: " +
             "[saved databases](../SETUP.md#saved-databases).",
             "Some tests may fail in it. That is a result, not a reason to run them again.",
-            "The setting for concurrency counts because more sessions at once can make a mutant time out. The time limits don't " +
+            "The sessions of Stryker and the processors count because a busier machine can make a mutant time out. The time limits don't " +
             "count: a limit takes a result away, and what lacks a result isn't kept.",
             "An update of TestMap that changes none of this collects nothing again.",
             "When Stryker gives no report for a repository, every start tries again.",
             "When a project couldn't be analyzed, or its packages couldn't be downloaded for the analysis, the next start analyzes " +
             "the code again. Until that works, the database isn't kept for other experiments.",
             "An experiment that goes on skips the attempts that are done. It stops when they were measured with another image, " +
-            "other tools, another `StrykerConcurrency` or other rules, because one experiment can't mix the two."
+            "other tools, another `StrykerConcurrency`, another share of the machine or other rules, because one experiment can't mix the two."
         ],
         Recorded = "`environment_records`: the run that the results come from, in `collection-key` what it was collected " +
                    "with, and in `collection-analysis` whether all code was analyzed. `candidate_baselines.stable_key`: what an " +

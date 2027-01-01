@@ -10,7 +10,7 @@ which writes it again.
 ## Contents
 
 - **Finding tests:** [test](#test), [test-projects](#test-projects), [found-tests](#found-tests), [result-method](#result-method)
-- **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [what-to-test](#what-to-test), [coverage-tool](#coverage-tool), [what-to-mutate](#what-to-mutate), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [project-framework](#project-framework), [what-to-mutate-for-a-method](#what-to-mutate-for-a-method), [time-limit](#time-limit), [collection](#collection)
+- **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [what-to-test](#what-to-test), [coverage-tool](#coverage-tool), [what-to-mutate](#what-to-mutate), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [project-framework](#project-framework), [what-to-mutate-for-a-method](#what-to-mutate-for-a-method), [time-limit](#time-limit), [collection](#collection), [machine](#machine)
 - **Choosing methods:** [candidate-method](#candidate-method), [gap](#gap), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test)
 - **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [passed](#passed), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test)
 - **[Tasks](#tasks):** [add-tests](#add-tests)
@@ -345,7 +345,7 @@ Saved in: `steps/<run>/` in the output folder: the time and the exit code of eve
 
 1. **`collect-tests`:** never. It always collects again, into a new database.
 2. **`experiment`, no:** when the repository has no saved image, or runs in the shared one.
-3. **`experiment`, no:** when something is another one now: the commit; the image by its id, which stands for the packages and .NET; the versions of Stryker and the coverage tools; an answer about the environment, such as the framework, what is tested or what is mutated; the steps that run; the settings `StrykerConcurrency`, `ProjectAssertions` for this repository, or `MaxTestCodeDepth`; the versions of the rules or of the code analysis; the packages that read the code; or the layout of the database.
+3. **`experiment`, no:** when something is another one now: the commit; the image by its id, which stands for the packages and .NET; the versions of Stryker and the coverage tools; an answer about the environment, such as the framework, what is tested or what is mutated; the steps that run; [how much of the machine](#machine) a container gets; the settings `StrykerConcurrency`, `ProjectAssertions` for this repository, or `MaxTestCodeDepth`; the versions of the rules or of the code analysis; the packages that read the code; or the layout of the database.
 4. **`experiment`, no:** when the baseline failed, or lacks test results, usable coverage or one of the reports that mutation testing should leave.
 5. **Yes** otherwise. No code is analyzed again, no test runs and no mutant.
 6. **In an output folder that holds an experiment,** its own database is used, and the run stops when something of the above is another one now. A new version of the packages that read the code is only a warning there.
@@ -353,13 +353,32 @@ Saved in: `steps/<run>/` in the output folder: the time and the exit code of eve
 - The log says what is different or missing.
 - It can come from `collect-tests` or from any experiment on the same commit, also one with another output folder: [saved databases](../SETUP.md#saved-databases).
 - Some tests may fail in it. That is a result, not a reason to run them again.
-- The setting for concurrency counts because more sessions at once can make a mutant time out. The time limits don't count: a limit takes a result away, and what lacks a result isn't kept.
+- The sessions of Stryker and the processors count because a busier machine can make a mutant time out. The time limits don't count: a limit takes a result away, and what lacks a result isn't kept.
 - An update of TestMap that changes none of this collects nothing again.
 - When Stryker gives no report for a repository, every start tries again.
 - When a project couldn't be analyzed, or its packages couldn't be downloaded for the analysis, the next start analyzes the code again. Until that works, the database isn't kept for other experiments.
-- An experiment that goes on skips the attempts that are done. It stops when they were measured with another image, other tools, another `StrykerConcurrency` or other rules, because one experiment can't mix the two.
+- An experiment that goes on skips the attempts that are done. It stops when they were measured with another image, other tools, another `StrykerConcurrency`, another share of the machine or other rules, because one experiment can't mix the two.
 
 Saved in: `environment_records`: the run that the results come from, in `collection-key` what it was collected with, and in `collection-analysis` whether all code was analyzed. `candidate_baselines.stable_key`: what an experiment was measured with. Decided by: `CollectionRules.Reuse`.
+
+### machine
+
+**What runs at the same time, and with how much of the machine?**
+
+1. **Kept back** for TestMap and Docker: one processor of up to four, otherwise two, and an eighth of the memory (`KeepProcessors`, `KeepMemoryGb`).
+2. **Agents** get a third of the other processors for themselves, two for each agent (`AgentProcessors`, `ProcessorsPerAgent`). Further agents wait before their attempt starts.
+3. **Mutation testing** gets all the rest, and runs alone: one run at a time over all repositories, with no build and no test beside it. Its limits are the same for a baseline and every attempt, and also when no agent runs.
+4. **Builds, tests, coverage and the building of images** share that rest with each other, four processors for each (`ProcessorsPerBuild`). None starts while mutation testing runs or waits.
+5. **Everything else** goes on meanwhile: clones, model calls, and reading the code.
+
+- Stryker works out how long a mutant may take from a run of the unchanged tests. On a machine that gets busier after that, a mutant that would have survived runs out of time, and that counts as detected.
+- The memory is divided like the processors. Docker can't limit the building of an image, so that only takes its place.
+- Time spent waiting counts for no time limit, and for no duration in the results.
+- With `AgentProcessors` 0, an agent counts as a build. Mutation testing then waits for the longest attempt.
+- Docker's whole size is counted in full gigabytes, so that a small difference after a restart changes nothing.
+- Two runs of TestMap on one machine don't know of each other. Don't measure with two at once.
+
+Saved in: `container-runs.csv` in the output folder: for each container its limits, how long it waited, and what ran beside it. The limits are part of what a study is [measured with](#collection). Decided by: `MachineRules.Divide`.
 
 ## Choosing methods
 

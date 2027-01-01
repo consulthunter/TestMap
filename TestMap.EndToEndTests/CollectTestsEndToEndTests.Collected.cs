@@ -88,7 +88,7 @@ public sealed partial class CollectTestsEndToEndTests
         await new ProjectPipelineExecutor(second.Context, new RunPipeline(StepsBeforeAnExperiment(second.Provider))).RunAsync();
 
         Assert.True(second.Context.IsAnalyzed);
-        Assert.All(docker.Calls, x => Assert.Contains(x[2], new[] { "image", "ps" }));
+        Assert.All(docker.Calls, x => Assert.Contains(x[2], new[] { "image", "ps", "info" }));
         Assert.StartsWith(Path.Combine(root, "Study-2"), second.Project.DatabasePath);
         Assert.Equal(collected, Describe(second.Project.DatabasePath!, true));
         await AnalyzeAttemptAsync(second.Provider, second.Project);

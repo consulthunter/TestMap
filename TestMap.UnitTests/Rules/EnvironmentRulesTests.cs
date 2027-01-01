@@ -57,7 +57,7 @@ public sealed class EnvironmentRulesTests : IDisposable
         var environment = EnvironmentRules.Decide(Input());
 
         Assert.Equal(
-            RuleCatalog.All.Where(x => x.Rule.Group == RuleGroup.Environment).SkipLast(5).Select(x => x.Rule.Id),
+            RuleCatalog.All.Where(x => x.Rule.Group == RuleGroup.Environment).SkipLast(6).Select(x => x.Rule.Id),
             environment.Answers.Select(x => x.Question));
     }
 

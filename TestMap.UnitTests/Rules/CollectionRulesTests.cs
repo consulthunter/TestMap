@@ -9,7 +9,7 @@ public sealed class CollectionRulesTests
 
     private static readonly CollectionInputs Inputs = new()
     {
-        Image = "sha256:a", Tools = "stryker 1, merge 1", StrykerConcurrency = 4, Commit = "c1", Plan = "p1",
+        Image = "sha256:a", Tools = "stryker 1, merge 1", StrykerConcurrency = 4, Machine = "4 processors", Commit = "c1", Plan = "p1",
         Assertions = "none", CallDepth = 3, Layout = "1_Layout", Libraries = "Roslyn 5, Metrics 1"
     };
 
@@ -30,6 +30,7 @@ public sealed class CollectionRulesTests
         { "image", "the image (sha256:a then, x now)" },
         { "tools", "Stryker or a coverage tool (stryker 1 then, stryker 2 now)" },
         { "concurrency", "the setting StrykerConcurrency (4 then, 5 now)" },
+        { "machine", "how much of the machine a container gets (4 then, 6 now)" },
         { "commit", "the commit (c1 then, x now)" },
         { "plan", "the steps that run (p1 then, x now)" },
         { "assertions", "the setting ProjectAssertions (none then, x now)" },
@@ -48,6 +49,7 @@ public sealed class CollectionRulesTests
             "image" => Inputs with { Image = "x" },
             "tools" => Inputs with { Tools = "stryker 2, merge 1" },
             "concurrency" => Inputs with { StrykerConcurrency = 5 },
+            "machine" => Inputs with { Machine = "6 processors" },
             "commit" => Inputs with { Commit = "x" },
             "plan" => Inputs with { Plan = "x" },
             "assertions" => Inputs with { Assertions = "x" },
@@ -128,7 +130,7 @@ public sealed class CollectionRulesTests
     [Trait("Category", "Unit")]
     public void MeasuredWith_IsTheStartOfTheKey()
     {
-        Assert.StartsWith(CollectionRules.MeasuredWith("sha256:a", "stryker 1, merge 1", 4) + "; ", Key);
+        Assert.StartsWith(CollectionRules.MeasuredWith("sha256:a", "stryker 1, merge 1", 4, "4 processors") + "; ", Key);
     }
 
     private static CollectedResults Earlier(string key)

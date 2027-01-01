@@ -1,6 +1,10 @@
+using TestMap.App;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Runtime;
+using TestMap.Models;
 using TestMap.Services.AgentTools;
+using TestMap.Services.TestExecution.Machine;
+using TestMap.UnitTests.TestExecution.Images;
 
 namespace TestMap.UnitTests.AgentTools;
 
@@ -29,7 +33,9 @@ public sealed class DockerToolRunnerImageResolutionTests
             }
         };
         var resolver = new AgentToolEnvironmentResolver();
-        return new DockerToolRunner(runtime, resolver);
+        var docker = new FakeDocker();
+        return new DockerToolRunner(
+            runtime, resolver, new MachineService(new ProjectContext(new ProjectModel()), docker, new MachineGate()));
     }
 
     /// <summary>

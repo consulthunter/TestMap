@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using TestMap.App;
 using TestMap.Rules;
+using TestMap.Services.TestExecution.Machine;
 using TestMap.Services.TestExecution.Plan;
 
 namespace TestMap.Services.TestExecution.Images;
@@ -20,10 +21,13 @@ internal sealed class ImageContainer : IAsyncDisposable
     private readonly IDockerCli _docker;
     private readonly RepositoryImageRequest _request;
     private readonly RepositoryImagesInDocker _images;
+    private readonly MachineLease _lease;
     private readonly string _name;
 
-    private ImageContainer(ProjectContext context, IDockerCli docker, RepositoryImageRequest request, string part)
+    private ImageContainer(
+        ProjectContext context, IDockerCli docker, RepositoryImageRequest request, string part, MachineLease lease)
     {
+        _lease = lease;
         _context = context;
         _docker = docker;
         _request = request;
@@ -32,6 +36,7 @@ internal sealed class ImageContainer : IAsyncDisposable
     }
 
     /// <param name="part">The end of its name.</param>
+    /// <param name="lease">Its turn on the machine, which ends when the container is gone.</param>
     /// <param name="changes">The files that an attempt changed. They go in before anything runs.</param>
     /// <param name="restore">
     /// The project whose packages are restored when a project file changed, as it is called in the container. A new
@@ -39,9 +44,9 @@ internal sealed class ImageContainer : IAsyncDisposable
     /// </param>
     public static async Task<ImageContainer> StartAsync(
         ProjectContext context, IDockerCli docker, RepositoryImageRequest request, string image, string part,
-        WorkspaceChanges? changes = null, string? restore = null)
+        MachineLease lease, WorkspaceChanges? changes = null, string? restore = null)
     {
-        var container = new ImageContainer(context, docker, request, part);
+        var container = new ImageContainer(context, docker, request, part, lease);
         try
         {
             await container.StartAsync(image, changes, restore);
@@ -108,7 +113,14 @@ internal sealed class ImageContainer : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await _docker.RunDockerAsync(["--context", _request.DockerContext, "rm", "-f", _name]);
+        try
+        {
+            await _docker.RunDockerAsync(["--context", _request.DockerContext, "rm", "-f", _name]);
+        }
+        finally
+        {
+            await _lease.DisposeAsync();
+        }
     }
 
     private async Task StartAsync(string image, WorkspaceChanges? changes, string? restore)
@@ -118,7 +130,7 @@ internal sealed class ImageContainer : IAsyncDisposable
         [
             // Without "never", Docker would look for a missing image on Docker Hub, where anyone can use the name.
             // The first process of a container has to clear up after others, which "sleep" doesn't and "--init" does.
-            "create", "--pull", "never", "--init", "--name", _name,
+            "create", "--pull", "never", "--init", "--name", _name, .. _lease.Arguments,
             .. _request.Container.Labels.SelectMany(label => new[] { "--label", label }),
             "--network", needsPackages ? Bridge : "none", image, "sleep", "infinity"
         ]);

@@ -23,6 +23,7 @@ using TestMap.Services.Configuration;
 using TestMap.Services.RepoOperations;
 using TestMap.Services.Experiment.Reporting;
 using TestMap.Services.Experiment.TaskCards;
+using TestMap.Services.TestExecution.Machine;
 using TestMap.Services.TestExecution;
 using TestMap.Services.Tasks;
 using TestMap.Services.TestGeneration;
@@ -424,6 +425,11 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         {
             await JoinResultsAsync(experimentRun);
         }
+    }
+
+    private WorkStopwatch StartWorkStopwatch()
+    {
+        return new WorkStopwatch(() => _buildTestService.Waited);
     }
 
     /// <summary>The attempts are done and saved, so a results file that can't be written now is no reason to fail.</summary>
@@ -993,7 +999,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                         // Execute and refresh inside try/finally so the workspace is always reset to HEAD
                         // before the next tool attempt runs, even on crash or timeout.
                         ExperimentEvaluationAttemptResult? result = null;
-                        Stopwatch? validationStopwatch = null;
+                        WorkStopwatch? validationStopwatch = null;
                         try
                         {
                             await RequireVerifiedIntegrityAsync(
@@ -1040,7 +1046,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                             if (postAttemptIntegrity?.Status.IsVerified() != false &&
                                 result.ToolAttempt is { RunStatus: ToolRunStatus.Completed, ChangedFilesCount: > 0 })
                             {
-                                validationStopwatch = Stopwatch.StartNew();
+                                validationStopwatch = StartWorkStopwatch();
 
                                 // Re-analyze the workspace: update the code graph, collect code metrics,
                                 // and collect test smells for the test project. This must run before
@@ -2199,7 +2205,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             matrixItem);
         attempt.ExperimentMatrixWorkItemId = workItemId;
         await ReserveAttemptAsync(attempt, cancellationToken);
-        var stopwatch = Stopwatch.StartNew();
+        var stopwatch = StartWorkStopwatch();
 
         try
         {
@@ -2233,7 +2239,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 return attempt;
             }
 
-            var validationStopwatch = Stopwatch.StartNew();
+            var validationStopwatch = StartWorkStopwatch();
             try
             {
                 attempt.TestExecution = await ExecuteAndTestAsync(
@@ -2286,7 +2292,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         attempt.ParentAttemptId = previousAttempt.Id > 0 ? previousAttempt.Id : null;
         attempt.ParentAttemptNumber = previousAttempt.AttemptNumber;
         await ReserveAttemptAsync(attempt, cancellationToken);
-        var stopwatch = Stopwatch.StartNew();
+        var stopwatch = StartWorkStopwatch();
 
         try
         {
@@ -2340,7 +2346,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 return attempt;
             }
 
-            var validationStopwatch = Stopwatch.StartNew();
+            var validationStopwatch = StartWorkStopwatch();
             try
             {
                 attempt.TestExecution = await ExecuteAndTestAsync(

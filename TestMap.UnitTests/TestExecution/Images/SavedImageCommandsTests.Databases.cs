@@ -262,7 +262,7 @@ public sealed partial class SavedImageCommandsTests
         var id = _docker.Images[image];
         var key = CollectionRules.Key(new CollectionInputs
         {
-            Image = id, Tools = "stryker 1", StrykerConcurrency = concurrency, Commit = CommitA, Plan = "p", Assertions = "none",
+            Image = id, Tools = "stryker 1", StrykerConcurrency = concurrency, Machine = "4 processors", Commit = CommitA, Plan = "p", Assertions = "none",
             CallDepth = 1, Layout = CollectedResultsStore.Layout, Libraries = AnalysisLibraries.Versions
         });
         if (rules != null) key = key.Replace(RuleVersions.Tests, rules);

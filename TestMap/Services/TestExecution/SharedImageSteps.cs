@@ -1,12 +1,13 @@
 using TestMap.App;
 using TestMap.Services.TestExecution.Images;
+using TestMap.Services.TestExecution.Machine;
 using TestMap.Services.TestExecution.Plan;
 
 namespace TestMap.Services.TestExecution;
 
 /// <summary>
 /// Runs the steps of a plan in the shared image, each in a new container that has the checkout and the folder with the plan
-/// mounted. This is how everything runs on Windows, and every run of <c>generate-tests</c>.
+/// mounted. This is how everything runs on Windows, and <c>generate-tests</c> for a repository without a test project.
 /// </summary>
 /// <param name="stepsDirectory">Has the plan and the script, and gets the records.</param>
 internal sealed class SharedImageSteps(
@@ -17,7 +18,9 @@ internal sealed class SharedImageSteps(
     DockerContainerIdentity container,
     string windowsNetwork,
     string stepsDirectory,
-    string logPath)
+    string logPath,
+    MachineService machine,
+    string runId)
 {
     public async Task<StepRecord> RunAsync(string step, IReadOnlyList<string> only)
     {
@@ -26,9 +29,12 @@ internal sealed class SharedImageSteps(
         var record = Path.Combine(stepsDirectory, StepRecord.FileName(step));
         File.Delete(record);
 
+        await using var lease = await machine.EnterAsync(
+            dockerContext, step == PlanSteps.Mutation ? MachineWork.Mutation : MachineWork.Build, runId, step);
         List<string> started =
             ["--context", dockerContext, .. CreateArguments(
-                dockerContext, container, context.Project.DirectoryPath, stepsDirectory, image, windowsNetwork, step, only)];
+                dockerContext, container, context.Project.DirectoryPath, stepsDirectory, image, windowsNetwork, lease.Arguments,
+                step, only)];
         try
         {
             await RequireAsync(started);
@@ -54,7 +60,7 @@ internal sealed class SharedImageSteps(
 
     internal static IReadOnlyList<string> CreateArguments(
         string dockerContext, DockerContainerIdentity container, string checkout, string stepsDirectory, string image,
-        string windowsNetwork, string step, IReadOnlyList<string> only)
+        string windowsNetwork, IReadOnlyList<string> limits, string step, IReadOnlyList<string> only)
     {
         var isWindows = new DockerRuntimePathMapper().IsWindowsContext(dockerContext);
         var root = isWindows ? DockerRuntimePathMapper.WindowsProjectRoot : DockerRuntimePathMapper.LinuxProjectRoot;
@@ -62,7 +68,7 @@ internal sealed class SharedImageSteps(
         return
         [
             // Without "never", Docker would look for a missing image on Docker Hub, where anyone can use the name.
-            "run", "-d", "--pull", "never", .. container.RunArguments,
+            "run", "-d", "--pull", "never", .. limits, .. container.RunArguments,
             .. isWindows && !string.IsNullOrWhiteSpace(windowsNetwork) ? ["--network", windowsNetwork.Trim()] : Array.Empty<string>(),
             "-v", $"{checkout}:{root}", "-v", $"{stepsDirectory}:{folder}", image,
             isWindows ? DockerRuntimePathMapper.WindowsPythonCommand : "python3",

@@ -16,6 +16,7 @@ using TestMap.Services.StaticAnalysis;
 using TestMap.Services.StaticAnalysis.Assertions;
 using TestMap.Services.TestExecution.Collection;
 using TestMap.Services.TestExecution.Images;
+using TestMap.Services.TestExecution.Machine;
 using TestMap.Services.TestExecution.Plan;
 
 namespace TestMap.Services.TestExecution;
@@ -33,6 +34,7 @@ public class BuildTestService : IBuildTestService
     private readonly DockerRuntimePathMapper _pathMapper;
     private readonly IDockerCli _docker;
     private readonly RepositoryImageService _repositoryImages;
+    private readonly MachineService _machine;
     private readonly CollectedResultsStore _collectedResults;
     private DockerContainerIdentity _container = null!;
     private string _runId = string.Empty;
@@ -69,6 +71,9 @@ public class BuildTestService : IBuildTestService
     public string LatestDockerOs { get; private set; } = string.Empty;
     public int LatestCoverage { get; private set; }
 
+    /// <summary>How long this repository has waited for its turns on the machine so far.</summary>
+    public TimeSpan Waited => _machine.Waited;
+
     public BuildTestService(
         ProjectContext context,
         BuildTestResultCollector resultCollector,
@@ -81,8 +86,10 @@ public class BuildTestService : IBuildTestService
         DockerRuntimePathMapper pathMapper,
         IDockerCli docker,
         RepositoryImageService repositoryImages,
-        CollectedResultsStore collectedResults)
+        CollectedResultsStore collectedResults,
+        MachineService machine)
     {
+        _machine = machine;
         _context = context;
         _resultCollector = resultCollector;
         _projectRepository = projectRepository;
@@ -236,7 +243,7 @@ public class BuildTestService : IBuildTestService
         }
 
         if (request.IsBaseline && _ownImage is { Image: { IsSaved: true } image } own && HasEveryResult())
-            await _collectedResults.SaveAsync(_runId, CollectionKey(image, own.Environment));
+            await _collectedResults.SaveAsync(_runId, await CollectionKeyAsync(image, own));
 
         _artifactCleanupService.CleanupProjectDirectory(ShouldPreserveArtifactsAfterRun());
     }
@@ -250,15 +257,16 @@ public class BuildTestService : IBuildTestService
                _latestMutationReports.Count > 0 && _latestMutationReports.Count == _plannedMutations.Count;
     }
 
-    private string CollectionKey(PreparedImage image, RepositoryEnvironment environment)
+    private async Task<string> CollectionKeyAsync(PreparedImage image, OwnImage own)
     {
         return CollectionRules.Key(new CollectionInputs
         {
             Image = image.Id,
             Tools = image.Tools,
             StrykerConcurrency = StrykerConcurrency,
+            Machine = await _machine.DescribeAsync(own.DockerContext),
             Commit = ImageCommit,
-            Plan = PlanChecksum(environment),
+            Plan = PlanChecksum(own.Environment),
             Assertions = ProjectAssertionList.ForRepository(
                 _context.Project.Config.TestingConfig, _context.Project.Owner, _context.Project.RepoName).Checksum,
             CallDepth = _context.Project.Config.TestingConfig.GenerationConfig.TargetSelection.MaxTestCodeDepth,
@@ -438,7 +446,7 @@ public class BuildTestService : IBuildTestService
         await RunnerFiles.WriteAsync(StepsDirectory, prepared.Plan);
         return new SharedImageSteps(
             _context, _docker, CurrentDockerContext, ValidationDockerImage, _container, WindowsNetwork, StepsDirectory,
-            ContainerLogPath);
+            ContainerLogPath, _machine, _runId);
     }
 
     private async Task<RepositoryImageRequest> CreateImageRequestAsync(
@@ -500,7 +508,7 @@ public class BuildTestService : IBuildTestService
 
         if (image == null) return new CollectionNow(environment.Image, null, null, environment.Answers);
         _found = new OwnImage(dockerContext, environment, image);
-        return new CollectionNow(environment.Image, image.Id, CollectionKey(image, environment), environment.Answers);
+        return new CollectionNow(environment.Image, image.Id, await CollectionKeyAsync(image, _found), environment.Answers);
     }
 
     /// <summary>
@@ -544,12 +552,13 @@ public class BuildTestService : IBuildTestService
     public async Task<string> DescribeMeasurementAsync()
     {
         RequireImage();
+        var machine = await _machine.DescribeAsync(_ownImage?.DockerContext ?? LatestDockerContext);
         return _ownImage?.Image is { } image
-            ? CollectionRules.MeasuredWith(image.Id, image.Tools, StrykerConcurrency)
+            ? CollectionRules.MeasuredWith(image.Id, image.Tools, StrykerConcurrency, machine)
             : CollectionRules.MeasuredWith(
                 ImageRules.SharedImage,
                 await _repositoryImages.ReadSharedToolsAsync(LatestDockerContext, ValidationDockerImage),
-                StrykerConcurrency);
+                StrykerConcurrency, machine);
     }
 
     /// <summary>Lets go of the repository's image. One that isn't saved, because the limit is reached, is removed.</summary>

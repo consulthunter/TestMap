@@ -13,6 +13,7 @@ using TestMap.Rules;
 using TestMap.Runs;
 using TestMap.Services.TestExecution;
 using TestMap.Services.TestExecution.Images;
+using TestMap.Services.TestExecution.Machine;
 using TestMap.Services.TestExecution.Plan;
 
 namespace TestMap.UnitTests.TestExecution.Images;
@@ -40,7 +41,8 @@ public sealed class RepositoryImageServiceTests : IDisposable
         {
             OutputPath = _output
         };
-        _service = new RepositoryImageService(new ProjectContext(_project), _docker);
+        var context = new ProjectContext(_project);
+        _service = new RepositoryImageService(context, _docker, new MachineService(context, _docker, new MachineGate()));
         var environment = new RepositoryEnvironment
         {
             Answers = [new EnvironmentAnswer(EnvironmentRules.TargetFrameworkId, "net8.0", "", "", null, "")],
@@ -130,7 +132,7 @@ public sealed class RepositoryImageServiceTests : IDisposable
         // An image that is gone must not be looked for on Docker Hub. And by the id: the name can go to another image
         // while this runs.
         Assert.All(made, x => Assert.Matches(
-            @"\Acreate --pull never --init --name testmap4-name-baseline_1-\S+ --label testmap\.version=4 --network none " +
+            @"\Acreate --pull never --init --name testmap4-name-baseline_1-\S+ --cpuset-cpus 2-8 --cpus \d --memory 19600m --label testmap\.version=4 --network none " +
             @"sha256:\S+ sleep infinity\z", x));
         Assert.Equal(
             ["sha256:id1", "sha256:id1", "sha256:id1", "sha256:layer1", "sha256:layer2"], made.Select(x => x.Split(' ')[^3]));
