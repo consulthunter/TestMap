@@ -450,17 +450,19 @@ outside a comparison, and `generate-tests` has it on by itself.
 
 ### Agents in the repository's own image ([#59](https://github.com/consulthunter/testmap/issues/59))
 
-**Today** each agent has an image with its own .NET, and works in the checkout on the host. So it can test in another
-environment than the one it is judged in.
+**Written for Claude Code, Codex and mini-swe-agent, and tried with stand-ins for them.** The image with the real ones hasn't been
+built yet, and no model was asked. Docker Desktop on Windows wasn't tried either. Aider, Copilot, Gemini and OpenHands still have
+images with their own .NET and work in the checkout on the host, so they can test in another environment than the one they are
+judged in.
 
 - **One image holds the tools with fixed versions,** and Docker connects it read-only to a container of the repository's
-  image. No agent needs an image for each repository. Tried on Linux with Node and the images of .NET 8 and 10, without a
-  network. Python tools, a real agent and Windows weren't tried.
-- **Only a patch comes out,** and it is measured like any other.
+  image. No agent needs an image for each repository.
+- **Only a patch comes out,** and it is measured like any other. New source files in a folder that git ignores are part of it
+  ([#65](https://github.com/consulthunter/testmap/issues/65)).
 - **No network except the model,** through a proxy on the host. It holds the keys and counts the tokens of models and
   agents in the same way.
-- **No commits after the pinned one.** Today the checkout has the whole history.
-- Claude Code, Codex and mini-swe-agent come first, and the others one at a time.
+- **No commits after the pinned one.** The checkout has the whole history, and the container gets a copy that ends there.
+- The other agents follow one at a time, when a study needs them.
 
 The Agent Client Protocol isn't the base: not every tool has it, and counting tokens is still a draft in it.
 
