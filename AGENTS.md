@@ -54,6 +54,9 @@ terminal, not from an IDE.
 - **A schema change makes the migration `Version4Layout` anew** until a study uses version 4, and adds one after it from
   then on (`Docs/reference/database.md`). Ask before changing the layout; prefer a change that fits the existing one.
   A table needs something that writes it and something that reads it: add both to `Docs/reference/database.md`.
+- **The exported tables stay the same when the layout changes.** A new table or column goes into `ExportedTables`, or into its
+  list of what is left out. One that changes is made up for there, or `ExportedTables.Version` goes up and
+  `Analysis/src/analysis/tables.py` learns the new version.
 - **Version 4 refuses a database that version 3 or an earlier layout made**, and never changes it.
 - **A decision that can change a result is a rule:** one function with a `[Rule]` attribute that describes it.
   `Docs/reference/rules.md` is written from these. After changing one, run the unit tests with `TESTMAP_UPDATE_DOCS=1`, and

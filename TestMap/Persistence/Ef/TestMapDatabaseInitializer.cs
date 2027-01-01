@@ -23,27 +23,42 @@ public sealed class TestMapDatabaseInitializer
     public async Task InitializeAsync(TestMapDbContext db, CancellationToken cancellationToken = default)
     {
         var path = db.Database.GetDbConnection().DataSource;
-        var refusal = File.Exists(path)
-            ? await FindRefusalAsync(path, db.Database.GetMigrations().First(), cancellationToken)
-            : null;
-        if (refusal != null)
+        if (File.Exists(path)) await RequireLayoutAsync(path, db, cancellationToken);
+
+        await db.Database.MigrateAsync(cancellationToken);
+    }
+
+    /// <summary>Checks that a database has the layout of this build. It is only read.</summary>
+    /// <exception cref="InvalidOperationException">Another version made it.</exception>
+    public static async Task RequireLayoutAsync(string path, CancellationToken cancellationToken = default)
+    {
+        await using var db = new TestMapDbContext(
+            new DbContextOptionsBuilder<TestMapDbContext>().UseSqlite("Data Source=:memory:").Options);
+        await RequireLayoutAsync(path, db, cancellationToken);
+    }
+
+    /// <summary>A connection that only reads, and leaves no files beside the database.</summary>
+    public static SqliteConnection ReadOnlyConnection(string path) =>
+        new(new SqliteConnectionStringBuilder
+        {
+            DataSource = ReadOnlySource(path),
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false
+        }.ConnectionString);
+
+    private static async Task RequireLayoutAsync(string path, TestMapDbContext db, CancellationToken cancellationToken)
+    {
+        if (await FindRefusalAsync(path, db.Database.GetMigrations().First(), cancellationToken) is { } refusal)
             throw new InvalidOperationException(
                 $"{refusal} Nothing in it was changed. Choose another output folder (OutputDirPath) and collect the " +
                 $"repository again. The database is '{path}'.");
-
-        await db.Database.MigrateAsync(cancellationToken);
     }
 
     /// <returns>Why the database can't be used, or null when it is new or was made with <paramref name="layout"/>.</returns>
     private static async Task<string?> FindRefusalAsync(
         string path, string layout, CancellationToken cancellationToken)
     {
-        await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = ReadOnlySource(path),
-            Mode = SqliteOpenMode.ReadOnly,
-            Pooling = false
-        }.ConnectionString);
+        await using var connection = ReadOnlyConnection(path);
         await connection.OpenAsync(cancellationToken);
 
         var tables = await ReadAsync(

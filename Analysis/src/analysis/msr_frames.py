@@ -28,6 +28,7 @@ from typing import Iterator, Optional
 import pandas as pd
 
 from analysis.db import _has_column, link_columns, metric_entity, mutant_rows
+from analysis import tables
 from analysis.files import glob_paths
 
 
@@ -44,12 +45,15 @@ def find_databases(patterns: list[str] | tuple[str, ...]) -> list[Path]:
     """Resolve ``analysis.db`` paths from directories, globs, or explicit files.
 
     A directory is searched recursively, which avoids relying on the caller's
-    shell to leave a glob pattern unexpanded.
+    shell to leave a glob pattern unexpanded. A folder that ``testmap export tables``
+    wrote stands for a database of each repository in it.
     """
     found: list[Path] = []
     for pattern in patterns:
         candidate = Path(pattern)
-        if candidate.is_dir():
+        if tables.is_export(candidate):
+            found.extend(tables.databases(candidate))
+        elif candidate.is_dir():
             found.extend(sorted(candidate.rglob("analysis.db")))
         elif candidate.is_file():
             found.append(candidate)

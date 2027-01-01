@@ -13,7 +13,6 @@ context-evidence priority, then strategy rank (inventory insertion order), top N
 
 from __future__ import annotations
 
-import glob
 import json
 import sqlite3
 from pathlib import Path
@@ -22,6 +21,7 @@ import click
 import pandas as pd
 
 from analysis.db import _has_column, metric_entity, newest_selection
+from analysis.files import find_databases
 
 # Mirrors MethodSelectionService.GetContextSelectionPriority. The order of version 3 is another one, so the two
 # versions don't mix in one export.
@@ -111,7 +111,7 @@ def _load_member_metrics(conn: sqlite3.Connection) -> pd.DataFrame:
 
 
 def export(db_globs: tuple[str, ...], out: str, per_repo: int) -> pd.DataFrame:
-    paths = sorted({p for pattern in db_globs for p in glob.glob(pattern, recursive=True)})
+    paths = find_databases(db_globs)
     frames = [f for f in (load_candidate_paths(p) for p in paths) if not f.empty]
     if not frames:
         raise click.ClickException(f"No eligible candidate_inventory rows in {len(paths)} database(s).")

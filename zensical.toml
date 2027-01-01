@@ -46,6 +46,7 @@ nav = [
     { "Assertions" = "ASSERTIONS.md" },
     { "Rules" = "reference/rules.md" },
     { "Database" = "reference/database.md" },
+    { "Exported tables" = "reference/tables.md" },
     { "Target files" = "reference/target-files.md" },
   ] },
   { "Contributing" = "contributing.md" },

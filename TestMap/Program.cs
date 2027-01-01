@@ -60,6 +60,7 @@ public class Program
         rootCommand.Subcommands.Add(CreateExperimentCommand());
         rootCommand.Subcommands.Add(CreateTargetsCommand());
         rootCommand.Subcommands.Add(ImagesCommand.Create(LoadMainConfiguration));
+        rootCommand.Subcommands.Add(ExportCommand.Create(LoadMainConfiguration));
 
         return rootCommand;
     }

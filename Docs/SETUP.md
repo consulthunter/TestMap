@@ -400,6 +400,12 @@ Look under `RuntimeConfig.FilePaths.OutputDirPath` for:
 - tool-attempt artifacts
 - prompt, task-card, stdout, stderr, and JSONL logs for tool runs
 
+To calculate with a finished study, write it as [plain tables](reference/tables.md):
+
+```powershell
+dotnet run --project .\TestMap\TestMap.csproj -- export tables --config <config> --output <a new folder>
+```
+
 ## Pinned Target Setup
 
 1. Create a manifest from a fixed source file or one GitHub repository URL.

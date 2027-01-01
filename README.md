@@ -68,6 +68,7 @@ auditable bundle was published but the screening set is incomplete.
 - [How It Works](Docs/HOW_IT_WORKS.md): high-level architecture and execution flow.
 - [Rules](Docs/reference/rules.md): how TestMap picks the environment, chooses methods and names results. Written from the code.
 - [Database](Docs/reference/database.md): every table, what it holds and who reads it.
+- [Exported tables](Docs/reference/tables.md): a study as plain files, to calculate with it. Written from the code.
 - [How To Use](Docs/HOW_TO_USE.md): regular generation, experiments, tool evaluation, outputs, and practical workflows.
 - [Targets](Docs/components/targets.md): making and checking the list of repositories a study runs on.
 - [Measurements](Docs/components/measurements.md): what each number means, when it counts, and what an empty cell says.

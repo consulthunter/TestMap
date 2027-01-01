@@ -68,6 +68,7 @@ that costs nothing, and compare the results: `scripts/compare_layouts.py` says h
 |---|---|
 | How to use TestMap | `README.md` and `Docs/`, by hand |
 | The rules | [`Docs/reference/rules.md`](Docs/reference/rules.md), written from the code. A unit test fails when it is out of date, and `TESTMAP_UPDATE_DOCS=1` writes it again |
+| The exported tables | [`Docs/reference/tables.md`](Docs/reference/tables.md), written from the code in the same way |
 | Plans and decisions | [`Docs/design/`](Docs/design/README.md), each page with a status line |
 | Columns of the datasets | [`Analysis/docs/data_reference.md`](Analysis/docs/data_reference.md) |
 

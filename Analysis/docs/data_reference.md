@@ -1,7 +1,8 @@
 # Data Reference
 
 Column and semantics reference for the datasets in `data/`. For the operational quickstart see
-[../README.md](../README.md); for design rationale see [../analysis_plan.md](../analysis_plan.md).
+[../README.md](../README.md). The tables that the datasets can be built from are on
+[a page of their own](../../Docs/reference/tables.md).
 
 ## Lanes and grain
 

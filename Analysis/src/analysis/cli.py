@@ -19,9 +19,9 @@ def main() -> None:
 
 @main.command("build-datasets")
 @click.option("--results", multiple=True, required=True,
-              help="Glob patterns for experiment result CSV files.")
+              help="Glob patterns for experiment result CSV files, or a folder of `testmap export tables`.")
 @click.option("--db", multiple=True,
-              help="Glob patterns for SQLite database paths.")
+              help="Glob patterns for SQLite database paths, or a folder of `testmap export tables`.")
 @click.option("--artifacts", default=None,
               help="Root directory of artifact output folders.")
 @click.option("--out", required=True,
@@ -39,7 +39,7 @@ def build_datasets(results, db, artifacts, out) -> None:
 
 @main.command("candidate-paths")
 @click.option("--db", multiple=True, required=True,
-              help="Glob patterns for per-repo analysis.db files.")
+              help="Glob patterns for per-repo analysis.db files, or a folder of `testmap export tables`.")
 @click.option("--out", required=True, help="Output CSV path.")
 @click.option("--per-repo", default=12, show_default=True,
               help="Candidates per repo for the default-selection replay (selected_default).")
@@ -133,7 +133,7 @@ def msr_coverage_audit(population_csv, data_dir, logs_root, out) -> None:
 
 @main.command("build-msr-datasets")
 @click.option("--db", "db_paths", multiple=True, required=True,
-              help="Glob patterns for per-repository analysis.db paths.")
+              help="Glob patterns for per-repository analysis.db paths, or a folder of `testmap export tables`.")
 @click.option("--out", required=True,
               help="Output directory for MSR validation datasets.")
 @click.option("--limit", type=int, default=None,
@@ -167,9 +167,9 @@ def overview(input_path, out) -> None:
 
 @main.command("audit")
 @click.option("--results", multiple=True, required=True,
-              help="Glob patterns for experiment result CSV files.")
+              help="Glob patterns for experiment result CSV files, or a folder of `testmap export tables`.")
 @click.option("--db", multiple=True,
-              help="Glob patterns for SQLite database paths.")
+              help="Glob patterns for SQLite database paths, or a folder of `testmap export tables`.")
 @click.option("--artifacts", default=None,
               help="Root directory of artifact output folders.")
 @click.option("--out", required=True,
@@ -187,7 +187,7 @@ def audit(results, db, artifacts, out) -> None:
 
 @main.command("export-training")
 @click.option("--db", required=True,
-              help="Path to the TestMap SQLite database.")
+              help="Path to the TestMap SQLite database, or a folder of `testmap export tables`.")
 @click.option("--out", required=True,
               help="Output directory for training datasets.")
 @click.option(
@@ -237,9 +237,9 @@ def repo_report(input_path, repo_name, out, notebook, keep_notebook) -> None:
 
 @main.command("export-failures")
 @click.option("--results", multiple=True, required=True,
-              help="Glob patterns for experiment result CSV files.")
+              help="Glob patterns for experiment result CSV files, or a folder of `testmap export tables`.")
 @click.option("--db", multiple=True,
-              help="Glob patterns for SQLite database paths.")
+              help="Glob patterns for SQLite database paths, or a folder of `testmap export tables`.")
 @click.option("--artifacts", default=None,
               help="Root directory of artifact output folders.")
 @click.option("--out", required=True,
