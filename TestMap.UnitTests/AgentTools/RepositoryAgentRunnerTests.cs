@@ -178,7 +178,8 @@ public sealed class RepositoryAgentRunnerTests : IDisposable
     {
         return new ToolRunRequest
         {
-            Attempt = new ToolAttempt { Id = 7, TimeoutSeconds = seconds },
+            AttemptId = "7",
+            TimeoutSeconds = seconds,
             ToolConfig = new ExperimentToolConfig { Id = $"{tool}-small", ImageKey = tool },
             WorkspacePath = _repository.Directory,
             ArtifactPath = _attempt,

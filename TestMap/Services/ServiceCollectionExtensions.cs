@@ -38,13 +38,12 @@ using TestMap.Services.TestGeneration.Providers.Ollama;
 using TestMap.Services.TestGeneration.Providers.OpenAI;
 using TestMap.Services.TestGeneration.Editing;
 using TestMap.Services.TestGeneration.Execution;
+using TestMap.Services.TestGeneration.Patches;
 using TestMap.Services.TestGeneration.Strategies;
 using TestMap.Services.TestGeneration.Workspace;
 using TestMap.Services.AgentTools;
-using TestMap.Services.Experiment.Evaluation;
 using TestMap.Services.Experiment.Execution;
 using TestMap.Services.Experiment.Reporting;
-using TestMap.Services.Experiment.TaskCards;
 using TestMap.Services.TestGeneration.TargetSelection;
 using TestMap.Services.TestGeneration.TargetSelection.Strategies;
 using TestMap.Services.TestGeneration.Validation;
@@ -81,7 +80,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITestProjectScaffoldingService, TestProjectScaffoldingService>();
         services.AddScoped<ITestTypeClassificationService, TestTypeClassificationService>();
         services.AddScoped<ITestBootstrapService, TestBootstrapService>();
-        services.AddScoped<IGeneratedTestExecutionService, GeneratedTestExecutionService>();
+        services.AddScoped<ModelPatchWriterFactory>();
         services.AddScoped<IRoslynGeneratedTestValidationService, RoslynGeneratedTestValidationService>();
         services.AddSingleton(TaskCatalog.BuiltIn);
         services.AddSingleton(MachineGate.Shared);
@@ -122,7 +121,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<RepositoryAgentRunner>();
         services.AddScoped<DockerToolRunner>();
         services.AddScoped<ToolAttemptRepository>();
-        services.AddScoped<TaskCardWriter>();
 
         return services;
     }
@@ -256,7 +254,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IExperimentResultsWriter, ExperimentResultsWriter>();
         services.AddScoped<IStepAblationVariantGenerator, StepAblationVariantGenerator>();
         services.AddScoped<IGenerationExperimentMatrixGenerator, GenerationExperimentMatrixGenerator>();
-        services.AddScoped<IGenerationBudgetExecutor, GenerationBudgetExecutor>();
         services.AddScoped<IExperimentResumeService, ExperimentResumeService>();
         services.AddScoped<ITargetedBaselineService, TargetedBaselineService>();
         services.AddScoped<IAttemptMetricComparisonService, AttemptMetricComparisonService>();

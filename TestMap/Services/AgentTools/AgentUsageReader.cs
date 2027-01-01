@@ -1,393 +1,17 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using TestMap.App;
-using TestMap.Models.AgentTools;
-using TestMap.Models.Configuration;
-using TestMap.Models.Configuration.Experiment;
-using TestMap.Models.Experiment;
-using TestMap.Persistence.Ef.Repositories.AgentTools;
-using TestMap.Services.AgentTools;
-using TestMap.Services.Configuration;
-using TestMap.Services.Experiment.TaskCards;
-using TestMap.Services.Tasks;
 
-namespace TestMap.Services.Experiment.Evaluation.AgentTools;
+namespace TestMap.Services.AgentTools;
 
-/// <summary>
-/// Phase 1 stub for the agent tool evaluation lane. Creates work items (empty for now) and
-/// orchestrates the prepare→run→collect lifecycle against an <see cref="IAgentToolRunner"/>.
-/// Post-attempt measurement is deferred to Phase 2.
-/// </summary>
-public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
+/// <summary>The tokens that an agent's own log names.</summary>
+/// <param name="Source">Where in the log.</param>
+internal sealed record AgentUsage(int? InputTokens, int? OutputTokens, string Source);
+
+/// <summary>Reads what an agent says about itself in the files it left: its tokens, and the model that answered.</summary>
+internal static class AgentUsageReader
 {
-    private readonly IAgentToolRunner _runner;
-    private readonly IAgentToolEnvironmentResolver _envResolver;
-    private readonly ToolAttemptRepository _attemptRepo;
-    private readonly IReadOnlyList<ExperimentToolConfig> _tools;
-    private readonly ProjectContext? _projectContext;
-    private readonly TestMapConfig? _config;
-    private readonly TaskCardWriter? _taskCardWriter;
-    private readonly ITaskDefinition _task = TaskCatalog.BuiltIn.Get(TaskNames.AddTests);
-    private readonly AgentImage? _repositoryImage;
-
-    public AgentToolEvaluationLane(
-        IAgentToolRunner runner,
-        IAgentToolEnvironmentResolver envResolver,
-        ToolAttemptRepository attemptRepo,
-        IReadOnlyList<ExperimentToolConfig> tools)
-    {
-        _runner = runner;
-        _envResolver = envResolver;
-        _attemptRepo = attemptRepo;
-        _tools = tools;
-    }
-
-    public AgentToolEvaluationLane(
-        IAgentToolRunner runner,
-        IAgentToolEnvironmentResolver envResolver,
-        ToolAttemptRepository attemptRepo,
-        IReadOnlyList<ExperimentToolConfig> tools,
-        ProjectContext projectContext,
-        TestMapConfig config,
-        TaskCardWriter taskCardWriter,
-        ITaskDefinition task,
-        AgentImage? repositoryImage = null)
-        : this(
-            runner,
-            envResolver,
-            attemptRepo,
-            tools)
-    {
-        if (projectContext.VerifiedBaseCommit == null)
-            throw new InvalidOperationException("Agent tool lanes require a verified pinned base commit.");
-        _projectContext = projectContext;
-        _config = config;
-        _taskCardWriter = taskCardWriter;
-        _task = task;
-        _repositoryImage = repositoryImage;
-    }
-
-    public string LaneId => "agent-tools";
-
-    public Task<IReadOnlyList<ExperimentMatrixWorkItem>> CreateWorkItemsAsync(
-        ExperimentEvaluationPlanningContext context,
-        CancellationToken cancellationToken)
-    {
-        // One work item per candidate × tool pair.
-        // Stubbed: returns empty list until orchestration is wired up in Phase 2.
-        IReadOnlyList<ExperimentMatrixWorkItem> items = [];
-        return Task.FromResult(items);
-    }
-
-    public async Task<ExperimentEvaluationAttemptResult> ExecuteAsync(
-        ExperimentEvaluationWorkItemContext context,
-        CancellationToken cancellationToken)
-    {
-        var tool = ResolveTool(context.WorkItem)
-                   ?? throw new InvalidOperationException("No tools configured for AgentToolEvaluationLane.");
-        var environment = _config == null
-            ? new ToolEnvironmentResolution()
-            : _envResolver.Resolve(tool, _config.AiProviderConfig, _config.TestingConfig.GenerationConfig);
-
-        if (!environment.IsValid)
-            throw new InvalidOperationException(
-                $"Tool '{tool.Id}' is missing required secret(s): {string.Join(", ", environment.MissingRequiredSecrets)}");
-
-        var attempt = new ToolAttempt
-        {
-            ExperimentRunId = context.WorkItem.ExperimentRunId,
-            MatrixWorkItemId = context.WorkItem.Id,
-            CandidateMethodId = context.Candidate.Id,
-            AttemptNumber = context.AttemptNumber,
-            TargetedBaselineId = context.TargetedBaselineId,
-            ToolId = tool.Id,
-            RunStatus = ToolRunStatus.Planned,
-            StartedAt = DateTime.UtcNow,
-            TimeoutSeconds = tool.TimeoutMinutes * 60,
-            UsageStatus = TokenUsageVocabulary.Missing,
-            UsagePolicyVersion = TokenUsageVocabulary.Policy
-        };
-        attempt.WorkspaceIntegrityStatus = "VerifiedClean";
-
-        attempt.Id = await _attemptRepo.InsertAsync(attempt, cancellationToken);
-        attempt.WorkspacePath = ResolveWorkspacePath();
-        attempt.ArtifactPath = ResolveArtifactPath(attempt);
-        var taskCardContent = CreateTaskCardContent(
-            context, _task, attempt.WorkspacePath, await _runner.FindWorkspaceFolderAsync(tool, cancellationToken));
-
-        if (_taskCardWriter != null && !string.IsNullOrWhiteSpace(attempt.WorkspacePath))
-            await _taskCardWriter.WriteAsync(
-                attempt.WorkspacePath,
-                taskCardContent,
-                cancellationToken);
-        await WriteAttemptArtifactsAsync(attempt.ArtifactPath, taskCardContent, cancellationToken);
-
-        var request = new ToolRunRequest
-        {
-            Attempt = attempt,
-            ToolConfig = tool,
-            WorkspacePath = attempt.WorkspacePath,
-            ArtifactPath = attempt.ArtifactPath,
-            ResolvedEnvironment = environment.NormalizedVars,
-            RepositoryImage = _repositoryImage
-        };
-
-        try
-        {
-            await _attemptRepo.UpdateStatusAsync(attempt.Id, ToolRunStatus.Running, cancellationToken);
-            var preparation = await _runner.PrepareAsync(request, cancellationToken);
-            if (!preparation.Success)
-                throw new InvalidOperationException(preparation.ErrorMessage);
-            attempt.ImageName = preparation.ImageName ?? string.Empty;
-
-            var result = await _runner.RunAsync(request, cancellationToken);
-
-            attempt.ExitCode = result.ExitCode;
-            attempt.ElapsedSeconds = result.Elapsed.TotalSeconds;
-            attempt.ToolVersion = result.ToolVersion ?? string.Empty;
-            attempt.CompletedAt = DateTime.UtcNow;
-            attempt.EstimatedPromptTokens = EstimatePromptTokens(taskCardContent.Prompt);
-            attempt.ReportedModel = ExtractObservedModel(attempt.ArtifactPath, tool.Family) ?? string.Empty;
-            // What the agent itself reports is only used for an agent whose calls nobody counted.
-            var usage = result.ModelAnswers == null
-                ? ExtractUsage(attempt.ArtifactPath, tool.Family)
-                : result.Usage is { } counted
-                    ? new ToolUsageSummary(
-                        ClampToInt(counted.Input), ClampToInt(counted.Output), TokenUsageVocabulary.ModelAnswers)
-                    : null;
-            if (usage != null)
-            {
-                attempt.UsageSource = usage.Source;
-                attempt.InputTokens = usage.InputTokens;
-                attempt.OutputTokens = usage.OutputTokens;
-            }
-            attempt.UsageStatus = TokenUsageVocabulary.Classify(
-                attempt.InputTokens,
-                attempt.OutputTokens,
-                applicable: true,
-                estimated: false);
-            attempt.UsageAvailable = attempt.UsageStatus == TokenUsageVocabulary.CompleteReported;
-            attempt.UsagePolicyVersion = TokenUsageVocabulary.Policy;
-
-            IReadOnlyList<string> collectedChangedFiles = [];
-            if (result.TimedOut)
-            {
-                attempt.RunStatus = ToolRunStatus.TimedOut;
-            }
-            else
-            {
-                var collected = await _runner.CollectAsync(request, cancellationToken);
-                var collection = new ToolRunCollectionResult
-                {
-                    PatchDiff = collected.PatchDiff,
-                    ChangedFiles = AgentToolChangedPathFilter.Filter(collected.ChangedFiles),
-                    GitStatusBefore = collected.GitStatusBefore,
-                    GitStatusAfter = collected.GitStatusAfter
-                };
-                ApplyCollection(attempt, collection);
-                if (collected.LeftOut.Count > 0)
-                    _projectContext?.Project.Logger?.Warning(
-                        "Changes of the agent {ToolId} were left out, because they can't go into the checkout: {Paths}",
-                        tool.Id, string.Join(", ", collected.LeftOut));
-                attempt.RunStatus = result.ExitCode == 0
-                    ? collection.ChangedFiles.Count == 0
-                        ? ToolRunStatus.CompletedNoChange
-                        : ToolRunStatus.Completed
-                    : ToolRunStatus.ToolCrashed;
-                collectedChangedFiles = collection.ChangedFiles;
-            }
-
-            ApplyOutcomeClassification(attempt);
-            if (attempt.RunStatus is ToolRunStatus.TimedOut or ToolRunStatus.ToolCrashed)
-                attempt.Notes = BuildToolFailureSummary(attempt, result);
-            await _attemptRepo.UpdateAsync(attempt, cancellationToken);
-
-            return new ExperimentEvaluationAttemptResult
-            {
-                Success = attempt.RunStatus is ToolRunStatus.Completed or ToolRunStatus.CompletedNoChange,
-                ToolAttempt = attempt,
-                ChangedFiles = collectedChangedFiles,
-                ErrorMessage = attempt.RunStatus is ToolRunStatus.Completed or ToolRunStatus.CompletedNoChange
-                    ? null
-                    : BuildToolFailureSummary(attempt, result)
-            };
-        }
-        catch (Exception ex)
-        {
-            attempt.RunStatus = ToolRunStatus.ToolCrashed;
-            attempt.ValidationOutcome = ToolValidationOutcome.ToolFailed;
-            attempt.ObservedOutcome = ToolObservedOutcome.ToolFailed;
-            attempt.Notes = ex.Message;
-            attempt.CompletedAt = DateTime.UtcNow;
-            await _attemptRepo.UpdateAsync(attempt, cancellationToken);
-            return new ExperimentEvaluationAttemptResult { Success = false, ErrorMessage = ex.Message, ToolAttempt = attempt };
-        }
-        finally
-        {
-            await _attemptRepo.AddStepsAsync(
-                attempt.Id, AgentLogSteps.Read(attempt.ArtifactPath, tool.Family), cancellationToken);
-        }
-    }
-
-    private ExperimentToolConfig? ResolveTool(ExperimentMatrixWorkItem workItem)
-    {
-        if (_tools.Count == 0) return null;
-
-        return _tools.FirstOrDefault(x =>
-                   string.Equals(x.Id, workItem.AblationVariantId, StringComparison.OrdinalIgnoreCase))
-               ?? _tools.First();
-    }
-
-    private string ResolveWorkspacePath()
-    {
-        return _projectContext?.Project.DirectoryPath ?? string.Empty;
-    }
-
-    private string ResolveArtifactPath(ToolAttempt attempt)
-    {
-        var outputRoot = _projectContext?.Project.OutputPath
-                         ?? _config?.RuntimeConfig.FilePaths.OutputDirPath
-                         ?? Path.Combine(Environment.CurrentDirectory, "Output");
-
-        return Path.Combine(
-            outputRoot,
-            "agent-tool-attempts",
-            attempt.ExperimentRunId.ToString(),
-            attempt.CandidateMethodId.ToString(),
-            attempt.ToolId,
-            attempt.Id.ToString());
-    }
-
-    private static TaskCardContent CreateTaskCardContent(
-        ExperimentEvaluationWorkItemContext context,
-        ITaskDefinition task,
-        string workspacePath,
-        string workspaceFolder)
-    {
-        var methodContext = context.MethodContext;
-        var method = context.Candidate;
-        var targetName = methodContext?.Method.MethodName ?? method.MethodName;
-        var signature = methodContext?.MethodSignature ?? method.Signature;
-        var mappedTests = new[]
-            {
-                methodContext?.Method.ExistingTestMethodName,
-                methodContext?.TestLocation?.TestFilePath
-            }
-            .Where(x => !string.IsNullOrWhiteSpace(x))
-            .Cast<string>()
-            .Distinct()
-            .ToList();
-
-        var card = new TaskCard
-        {
-            Task = task.Name,
-            TargetMemberName = targetName,
-            TargetMemberSignature = signature,
-            TargetMemberWeakness = methodContext?.CoverageGapSummary ?? string.Empty,
-            AccessStrategy = methodContext?.AccessPathSummary ?? string.Empty,
-            MappedTests = mappedTests,
-            Constraints = task.MayChange.Constraints
-        };
-
-        return new TaskCardContent
-        {
-            Card = card,
-            Prompt = BuildPrompt(task, methodContext, method, workspacePath, workspaceFolder),
-            EvidenceSummary = BuildEvidenceSummary(methodContext)
-        };
-    }
-
-    private static async Task WriteAttemptArtifactsAsync(
-        string artifactPath,
-        TaskCardContent content,
-        CancellationToken cancellationToken)
-    {
-        Directory.CreateDirectory(artifactPath);
-        var options = ConfigJsonSerializer.CreateOptions();
-        options.WriteIndented = true;
-
-        await File.WriteAllTextAsync(
-            Path.Combine(artifactPath, "task-card.json"),
-            JsonSerializer.Serialize(content.Card, options),
-            cancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(artifactPath, "prompt.md"), content.Prompt, cancellationToken);
-        await File.WriteAllTextAsync(
-            Path.Combine(artifactPath, "evidence-summary.md"),
-            content.EvidenceSummary,
-            cancellationToken);
-    }
-
-    private static void ApplyCollection(ToolAttempt attempt, ToolRunCollectionResult collection)
-    {
-        attempt.ChangedFilesCount = collection.ChangedFiles.Count;
-        attempt.ProductionFilesChanged = collection.ChangedFiles.Count(IsProductionFile);
-        attempt.TestFilesChanged = collection.ChangedFiles.Count(IsTestFile);
-        attempt.ProjectFilesChanged = collection.ChangedFiles.Count(IsProjectFile);
-        attempt.DeletedFilesCount =
-            AgentToolChangedPathFilter.CountIncludedDeletedFiles(collection.GitStatusAfter);
-    }
-
-    private static void ApplyOutcomeClassification(ToolAttempt attempt)
-    {
-        switch (attempt.RunStatus)
-        {
-            case ToolRunStatus.Completed:
-                attempt.ValidationOutcome = ToolValidationOutcome.NotEvaluated;
-                attempt.ObservedOutcome = ToolObservedOutcome.ChangedNotValidated;
-                break;
-            case ToolRunStatus.CompletedNoChange:
-                attempt.ValidationOutcome = ToolValidationOutcome.NotEvaluated;
-                attempt.ObservedOutcome = ToolObservedOutcome.NoChange;
-                break;
-            case ToolRunStatus.TimedOut:
-                attempt.ValidationOutcome = ToolValidationOutcome.TimedOut;
-                attempt.ObservedOutcome = ToolObservedOutcome.TimedOut;
-                break;
-            case ToolRunStatus.Skipped:
-                attempt.ValidationOutcome = ToolValidationOutcome.Skipped;
-                attempt.ObservedOutcome = ToolObservedOutcome.Skipped;
-                break;
-            case ToolRunStatus.ToolCrashed:
-                attempt.ValidationOutcome = ToolValidationOutcome.ToolFailed;
-                attempt.ObservedOutcome = ToolObservedOutcome.ToolFailed;
-                break;
-            default:
-                attempt.ValidationOutcome = ToolValidationOutcome.NotEvaluated;
-                attempt.ObservedOutcome = ToolObservedOutcome.NotEvaluated;
-                break;
-        }
-    }
-
-    private static bool IsTestFile(string path)
-    {
-        var normalized = path.Replace('\\', '/');
-        return normalized.Contains("test", StringComparison.OrdinalIgnoreCase) &&
-               normalized.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsProductionFile(string path)
-    {
-        return path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !IsTestFile(path);
-    }
-
-    private static bool IsProjectFile(string path)
-    {
-        return path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) ||
-               path.EndsWith(".sln", StringComparison.OrdinalIgnoreCase) ||
-               path.EndsWith(".props", StringComparison.OrdinalIgnoreCase) ||
-               path.EndsWith(".targets", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static int EstimatePromptTokens(string prompt)
-    {
-        return string.IsNullOrWhiteSpace(prompt)
-            ? 0
-            : Math.Max(1, (int)Math.Ceiling(prompt.Length / 4.0));
-    }
-
-    internal static ToolUsageSummary? ExtractUsage(string artifactPath, string toolFamily)
+    internal static AgentUsage? Read(string artifactPath, string toolFamily)
     {
         if (string.IsNullOrWhiteSpace(artifactPath) || !Directory.Exists(artifactPath))
             return null;
@@ -399,7 +23,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
                 .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
 
-        ToolUsageSummary? latest = null;
+        AgentUsage? latest = null;
         foreach (var file in files)
         foreach (var line in File.ReadLines(file))
         {
@@ -422,9 +46,9 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
                ?? ExtractAiderStdoutUsage(artifactPath, toolFamily);
     }
 
-    private static ToolUsageSummary? ExtractOpenHandsPersistedUsage(string artifactPath)
+    private static AgentUsage? ExtractOpenHandsPersistedUsage(string artifactPath)
     {
-        ToolUsageSummary? latest = null;
+        AgentUsage? latest = null;
         foreach (var file in Directory.EnumerateFiles(artifactPath, "base_state.json", SearchOption.AllDirectories)
                      .OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
         {
@@ -450,7 +74,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         return latest;
     }
 
-    internal static ToolUsageSummary? TryParseUsageLine(string line, string sourceFile)
+    internal static AgentUsage? TryParseUsageLine(string line, string sourceFile)
     {
         if (string.IsNullOrWhiteSpace(line)) return null;
 
@@ -480,20 +104,20 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         }
     }
 
-    private static ToolUsageSummary? TryParseCodexUsage(JsonElement usage, string sourceFile)
+    private static AgentUsage? TryParseCodexUsage(JsonElement usage, string sourceFile)
     {
         var inputTokens = ReadInt(usage, "input_tokens");
         var outputTokens = ReadInt(usage, "output_tokens");
         if (!inputTokens.HasValue && !outputTokens.HasValue)
             return null;
 
-        return new ToolUsageSummary(
+        return new AgentUsage(
             inputTokens,
             outputTokens,
             $"{sourceFile}:turn.completed");
     }
 
-    private static ToolUsageSummary? TryParseClaudeUsage(JsonElement usage, string sourceFile)
+    private static AgentUsage? TryParseClaudeUsage(JsonElement usage, string sourceFile)
     {
         var inputTokens = Sum(
             ReadInt(usage, "input_tokens"),
@@ -503,13 +127,13 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         if (!inputTokens.HasValue && !outputTokens.HasValue)
             return null;
 
-        return new ToolUsageSummary(
+        return new AgentUsage(
             inputTokens,
             outputTokens,
             $"{sourceFile}:result");
     }
 
-    private static ToolUsageSummary? TryParseGeminiUsage(JsonElement stats, string sourceFile)
+    private static AgentUsage? TryParseGeminiUsage(JsonElement stats, string sourceFile)
     {
         var directInput = ReadInt(stats, "input_tokens");
         var directTotal = ReadInt(stats, "total_tokens");
@@ -518,7 +142,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
             : ReadInt(stats, "output_tokens");
         if (directInput.HasValue || directOutput.HasValue)
         {
-            return new ToolUsageSummary(
+            return new AgentUsage(
                 directInput,
                 directOutput,
                 $"{sourceFile}:result.stats");
@@ -560,13 +184,13 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
 
         if (!any) return null;
 
-        return new ToolUsageSummary(
+        return new AgentUsage(
             ClampToInt(inputTokens),
             ClampToInt(outputTokens),
             $"{sourceFile}:result.stats.models");
     }
 
-    private static ToolUsageSummary? TryParseOpenHandsPersistedUsage(JsonElement root, string sourceFile)
+    private static AgentUsage? TryParseOpenHandsPersistedUsage(JsonElement root, string sourceFile)
     {
         if (TryFindObjectProperty(root, "usage_to_metrics", out var usageToMetrics))
             return TryParseOpenHandsUsageToMetrics(usageToMetrics, sourceFile);
@@ -577,7 +201,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         return null;
     }
 
-    private static ToolUsageSummary? TryParseOpenHandsUsageToMetrics(JsonElement usageToMetrics, string sourceFile)
+    private static AgentUsage? TryParseOpenHandsUsageToMetrics(JsonElement usageToMetrics, string sourceFile)
     {
         long inputTokens = 0;
         long outputTokens = 0;
@@ -607,13 +231,13 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
 
         if (!any) return null;
 
-        return new ToolUsageSummary(
+        return new AgentUsage(
             ClampToInt(inputTokens),
             ClampToInt(outputTokens),
             $"{sourceFile}:stats.usage_to_metrics");
     }
 
-    private static ToolUsageSummary? TryParseOpenHandsTokenUsage(JsonElement usage, string sourceFile)
+    private static AgentUsage? TryParseOpenHandsTokenUsage(JsonElement usage, string sourceFile)
     {
         // The SDK copies litellm's prompt/completion counts, which already include cache
         // reads/writes and reasoning. Those fields are breakdowns and must not be added on top.
@@ -622,13 +246,13 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         if (!inputTokens.HasValue && !outputTokens.HasValue)
             return null;
 
-        return new ToolUsageSummary(
+        return new AgentUsage(
             inputTokens,
             outputTokens,
             $"{sourceFile}:accumulated_token_usage");
     }
 
-    private static ToolUsageSummary? ExtractMiniSweTrajectoryUsage(string artifactPath, string toolFamily)
+    private static AgentUsage? ExtractMiniSweTrajectoryUsage(string artifactPath, string toolFamily)
     {
         if (!toolFamily.Equals("mini-swe-agent", StringComparison.OrdinalIgnoreCase))
             return null;
@@ -654,7 +278,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         }
     }
 
-    private static ToolUsageSummary? TryParseMiniSweTrajectoryUsage(JsonElement root, string sourceFile)
+    private static AgentUsage? TryParseMiniSweTrajectoryUsage(JsonElement root, string sourceFile)
     {
         long inputTokens = 0;
         long outputTokens = 0;
@@ -690,13 +314,13 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
 
         if (!any) return null;
 
-        return new ToolUsageSummary(
+        return new AgentUsage(
             ClampToInt(inputTokens),
             ClampToInt(outputTokens),
             $"{sourceFile}:usage");
     }
 
-    private static ToolUsageSummary? ExtractAiderStdoutUsage(string artifactPath, string toolFamily)
+    private static AgentUsage? ExtractAiderStdoutUsage(string artifactPath, string toolFamily)
     {
         if (!toolFamily.Equals("aider", StringComparison.OrdinalIgnoreCase))
             return null;
@@ -724,13 +348,13 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         if (!inputTokens.HasValue && !outputTokens.HasValue)
             return null;
 
-        return new ToolUsageSummary(
+        return new AgentUsage(
             inputTokens.HasValue ? ClampToInt(inputTokens.Value) : null,
             outputTokens.HasValue ? ClampToInt(outputTokens.Value) : null,
             $"{Path.GetFileName(stdoutPath)}:tokens-line");
     }
 
-    private static ToolUsageSummary? TryParseAiderTokenLine(string line, string sourceFile)
+    private static AgentUsage? TryParseAiderTokenLine(string line, string sourceFile)
     {
         var match = Regex.Match(
             line,
@@ -748,7 +372,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         if (!inputTokens.HasValue && !outputTokens.HasValue)
             return null;
 
-        return new ToolUsageSummary(
+        return new AgentUsage(
             inputTokens,
             outputTokens,
             $"{sourceFile}:tokens-line");
@@ -760,7 +384,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
     /// (quota fallback, retired id), and a configured value alone would misattribute those attempts.
     /// Returns null when the tool emits no model telemetry, and then only the configured model is known.
     /// </summary>
-    internal static string? ExtractObservedModel(string artifactPath, string toolFamily)
+    internal static string? ReadModel(string artifactPath, string toolFamily)
     {
         if (!toolFamily.Equals("copilot", StringComparison.OrdinalIgnoreCase))
             return null;
@@ -827,11 +451,11 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
 
     private static string Truncate(string value)
     {
-        // ToolAttempt.ReportedModel is a 200 character column.
+        // The database has 200 characters for it.
         return value.Length <= 200 ? value : value[..200];
     }
 
-    private static ToolUsageSummary? ExtractCopilotUsage(string artifactPath, string toolFamily)
+    private static AgentUsage? ExtractCopilotUsage(string artifactPath, string toolFamily)
     {
         if (!toolFamily.Equals("copilot", StringComparison.OrdinalIgnoreCase))
             return null;
@@ -840,13 +464,13 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
                ?? ExtractCopilotStderrUsage(artifactPath);
     }
 
-    private static ToolUsageSummary? ExtractCopilotOtelUsage(string artifactPath)
+    private static AgentUsage? ExtractCopilotOtelUsage(string artifactPath)
     {
         var otelPath = Path.Combine(artifactPath, "copilot-otel.jsonl");
         if (!File.Exists(otelPath))
             return null;
 
-        ToolUsageSummary? latestMetricUsage = null;
+        AgentUsage? latestMetricUsage = null;
         long spanInputTokens = 0;
         long spanOutputTokens = 0;
         var anySpanUsage = false;
@@ -893,16 +517,16 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
             return latestMetricUsage;
 
         return anySpanUsage
-            ? new ToolUsageSummary(
+            ? new AgentUsage(
                 ClampToInt(spanInputTokens),
                 ClampToInt(spanOutputTokens),
                 $"{Path.GetFileName(otelPath)}:spans")
             : null;
     }
 
-    private static ToolUsageSummary? TryParseCopilotOtelMetricUsage(JsonElement root, string sourceFile)
+    private static AgentUsage? TryParseCopilotOtelMetricUsage(JsonElement root, string sourceFile)
     {
-        ToolUsageSummary? latest = null;
+        AgentUsage? latest = null;
         foreach (var obj in EnumerateObjects(root))
         {
             if (!TryReadString(obj, "name", out var name) ||
@@ -917,7 +541,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         return latest;
     }
 
-    private static ToolUsageSummary? TryParseCopilotTokenUsageMetric(JsonElement metric, string sourceFile)
+    private static AgentUsage? TryParseCopilotTokenUsageMetric(JsonElement metric, string sourceFile)
     {
         long inputTokens = 0;
         long outputTokens = 0;
@@ -944,13 +568,13 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         if (!any)
             return null;
 
-        return new ToolUsageSummary(
+        return new AgentUsage(
             ClampToInt(inputTokens),
             ClampToInt(outputTokens),
             $"{sourceFile}:gen_ai.client.token.usage");
     }
 
-    private static ToolUsageSummary? TryParseCopilotOtelSpanUsage(JsonElement root, string sourceFile)
+    private static AgentUsage? TryParseCopilotOtelSpanUsage(JsonElement root, string sourceFile)
     {
         long inputTokens = 0;
         long outputTokens = 0;
@@ -993,19 +617,19 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         if (!any)
             return null;
 
-        return new ToolUsageSummary(
+        return new AgentUsage(
             ClampToInt(inputTokens),
             ClampToInt(outputTokens),
             $"{sourceFile}:span.usage");
     }
 
-    private static ToolUsageSummary? ExtractCopilotStderrUsage(string artifactPath)
+    private static AgentUsage? ExtractCopilotStderrUsage(string artifactPath)
     {
         var stderrPath = Path.Combine(artifactPath, "copilot.stderr.log");
         if (!File.Exists(stderrPath))
             return null;
 
-        ToolUsageSummary? latest = null;
+        AgentUsage? latest = null;
         foreach (var line in File.ReadLines(stderrPath))
         {
             var parsed = TryParseCopilotTokenLine(line, Path.GetFileName(stderrPath));
@@ -1016,7 +640,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         return latest;
     }
 
-    private static ToolUsageSummary? TryParseCopilotTokenLine(string line, string sourceFile)
+    private static AgentUsage? TryParseCopilotTokenLine(string line, string sourceFile)
     {
         var match = Regex.Match(
             line,
@@ -1034,7 +658,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         if (!inputTokens.HasValue && !outputTokens.HasValue)
             return null;
 
-        return new ToolUsageSummary(
+        return new AgentUsage(
             inputTokens,
             outputTokens,
             $"{sourceFile}:tokens-line");
@@ -1341,122 +965,10 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         return false;
     }
 
-    private static int ClampToInt(long value)
+    internal static int ClampToInt(long value)
     {
         if (value > int.MaxValue) return int.MaxValue;
         if (value < int.MinValue) return int.MinValue;
         return (int)value;
-    }
-
-    private static string BuildToolFailureSummary(ToolAttempt attempt, ToolRunResult result)
-    {
-        return attempt.RunStatus switch
-        {
-            ToolRunStatus.TimedOut => $"Tool '{attempt.ToolId}' timed out after {attempt.TimeoutSeconds} seconds.",
-            ToolRunStatus.ToolCrashed => $"Tool '{attempt.ToolId}' exited with code {result.ExitCode}.",
-            _ => string.Empty
-        };
-    }
-
-    internal sealed record ToolUsageSummary(
-        int? InputTokens,
-        int? OutputTokens,
-        string Source);
-
-    private static string BuildPrompt(
-        ITaskDefinition task,
-        TestMap.Services.TestGeneration.TargetSelection.CandidateMethodContext? context,
-        CandidateMethod method,
-        string workspacePath,
-        string workspaceFolder)
-    {
-        var targetName = context?.Method.MethodName ?? method.MethodName;
-        var signature = context?.MethodSignature ?? method.Signature;
-        var builder = new StringBuilder();
-        builder.AppendLine("You are running inside a TestMap agentic tool evaluation.");
-        builder.AppendLine();
-        builder.AppendLine($"Task: {task.MayChange.Instruction}");
-        builder.AppendLine(task.MayChange.Limits);
-        builder.AppendLine("Leave your changes uncommitted in the working tree; do not run git commit.");
-        builder.AppendLine();
-        if (method.SubjectKind == SubjectKind.Test)
-            builder.AppendLine($"Target test: {method.ExistingTestMethodName}");
-        else if (method.SubjectName != null)
-            builder.AppendLine($"Target: {method.SubjectName}");
-        builder.AppendLine($"Target method: {targetName}");
-        builder.AppendLine($"Signature: {signature}");
-
-        if (context == null)
-            return builder.ToString();
-
-        builder.AppendLine($"Containing class: {context.ContainingClass}");
-        builder.AppendLine($"Source file: {ToContainerPath(context.SourceFilePath, workspacePath, workspaceFolder)}");
-        builder.AppendLine($"Source project: {ToContainerPath(context.SourceProjectPath, workspacePath, workspaceFolder)}");
-        builder.AppendLine($"Test project: {ToContainerPath(context.TestProjectPath, workspacePath, workspaceFolder)}");
-        // The script for aider reads these two lines.
-        builder.AppendLine($"Test file: {ToContainerPath(context.TestFilePath, workspacePath, workspaceFolder)}");
-        if (context.TestLocation == null && !File.Exists(context.TestFilePath))
-            builder.AppendLine("The test file doesn't exist yet. Create it.");
-        builder.AppendLine($"Test framework: {(context.TestFramework.Length > 0 ? context.TestFramework : "unknown, see the existing tests")}");
-        builder.AppendLine();
-        builder.AppendLine("Constructors:");
-        builder.AppendLine(context.ConstructorSignatures);
-        builder.AppendLine();
-        builder.AppendLine("Coverage gap:");
-        builder.AppendLine(context.CoverageGapSummary);
-        builder.AppendLine();
-        builder.AppendLine("Mutation summary:");
-        builder.AppendLine(context.MutationSummary);
-        builder.AppendLine();
-        builder.AppendLine("Relevant test support context:");
-        builder.AppendLine(context.TestSupportContext);
-        builder.AppendLine();
-        builder.AppendLine("Example or mapped test:");
-        builder.AppendLine(context.ExampleTest);
-
-        return builder.ToString();
-    }
-
-    private static string ToContainerPath(string? path, string workspacePath, string workspaceFolder)
-    {
-        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(workspacePath))
-            return path ?? string.Empty;
-
-        var fullPath = Path.GetFullPath(path);
-        var fullWorkspace = Path.GetFullPath(workspacePath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-
-        if (string.Equals(fullPath, fullWorkspace, comparison))
-            return workspaceFolder;
-
-        var workspacePrefix = fullWorkspace + Path.DirectorySeparatorChar;
-        if (!fullPath.StartsWith(workspacePrefix, comparison))
-            return path;
-
-        var relative = Path.GetRelativePath(fullWorkspace, fullPath)
-            .Replace(Path.DirectorySeparatorChar, '/')
-            .Replace(Path.AltDirectorySeparatorChar, '/');
-
-        return $"{workspaceFolder}/{relative}";
-    }
-
-    private static string BuildEvidenceSummary(
-        TestMap.Services.TestGeneration.TargetSelection.CandidateMethodContext? context)
-    {
-        if (context == null)
-            return "No method context was available.";
-
-        return string.Join(
-            Environment.NewLine,
-            [
-                $"Context evidence: {context.ContextEvidenceKind}",
-                context.ContextEvidenceSummary,
-                $"Access path: {context.AccessPathSummary}",
-                $"Constructors:{Environment.NewLine}{context.ConstructorSignatures}",
-                $"Dependencies: {context.TestDependencies}"
-            ]);
     }
 }

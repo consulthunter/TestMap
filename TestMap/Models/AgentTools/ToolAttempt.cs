@@ -43,7 +43,6 @@ public sealed class ToolAttempt
     public string? Errors { get; set; }
     public string ImageName { get; set; } = string.Empty;
     public string WorkspaceIntegrityStatus { get; set; } = string.Empty;
-    public string WorkspacePath { get; set; } = string.Empty;
     public string ArtifactPath { get; set; } = string.Empty;
     public DateTime StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }

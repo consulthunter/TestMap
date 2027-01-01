@@ -18,21 +18,14 @@ using TestMap.Persistence.Ef.Repositories.AgentTools;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Rules;
 using TestMap.Services.AgentTools;
-using TestMap.Services.Experiment.Evaluation;
-using TestMap.Services.Experiment.Evaluation.AgentTools;
 using TestMap.Services.Configuration;
 using TestMap.Services.RepoOperations;
 using TestMap.Services.Experiment.Reporting;
-using TestMap.Services.Experiment.TaskCards;
-using TestMap.Services.TestExecution.Machine;
 using TestMap.Services.TestExecution;
 using TestMap.Services.Measurement;
 using TestMap.Services.Tasks;
-using TestMap.Services.TestGeneration;
-using TestMap.Services.TestGeneration.Execution;
-using TestMap.Services.TestGeneration.Strategies;
+using TestMap.Services.TestGeneration.Patches;
 using TestMap.Services.TestGeneration.TargetSelection;
-using TestMap.Services.TestGeneration.Validation;
 using TestMap.Services.StaticAnalysis.Assertions;
 using TestMap.Services.TestGeneration.Workspace;
 using TestMap.Models.Targets;
@@ -45,15 +38,12 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     private readonly ProjectContext _context;
     private readonly TestMap.Models.Configuration.TestMapConfig _config;
     private readonly IMethodSelectionService _methodSelection;
-    private readonly ITestGenerationPipelineService _pipeline;
     private readonly ExperimentRunRepository _experimentRunRepo;
     private readonly ExperimentMatrixWorkItemRepository _workItemRepo;
     private readonly CandidateMethodRepository _candidateMethodRepo;
     private readonly CandidateListService _candidateLists;
     private readonly GenerationAttemptRepository _attemptRepo;
-    private readonly IGeneratedTestExecutionService _generatedTestExecutionService;
     private readonly IGenerationExperimentMatrixGenerator _matrixGenerator;
-    private readonly IGenerationBudgetExecutor _budgetExecutor;
     private readonly BuildTestService _buildTestService;
     private readonly IExperimentResumeService _resumeService;
     private readonly IExperimentResultsWriter _resultsWriter;
@@ -62,13 +52,10 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     private readonly DockerToolRunner _dockerToolRunner;
     private readonly IAgentToolEnvironmentResolver _agentToolEnvironmentResolver;
     private readonly ToolAttemptRepository _toolAttemptRepo;
-    private readonly TaskCardWriter _taskCardWriter;
     private readonly ITargetedBaselineService _targetedBaselineService;
     private readonly IPatchMeasurementService _patchMeasurement;
-
-    private readonly
-        IReadOnlyDictionary<TestMap.Models.Configuration.Testing.Generation.TestGenerationApproach,
-            ITestGenerationApproach> _generationApproaches;
+    private readonly IAttemptMetricComparisonService _metricComparison;
+    private readonly ModelPatchWriterFactory _models;
 
     private readonly RollbackWorkspaceService _workspace;
     private readonly IWorkspaceIntegrityService _workspaceIntegrity;
@@ -80,9 +67,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     private ITaskDefinition _activeTask;
     private int? _activeExperimentRunId;
 
-    // The shared targeted baseline of the candidate the LLM lane is working on.
-    private int? _activeBaselineTestRunId;
-
     // Baseline test smells and metrics as they stood at the pinned commit, keyed by test member
     // id. Captured before any attempt runs; see CaptureBaselineSnapshotAsync.
     private readonly Dictionary<int, string> _baselineSmellSnapshot = new();
@@ -92,15 +76,12 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         ProjectContext context,
         TestMap.Models.Configuration.TestMapConfig config,
         IMethodSelectionService methodSelection,
-        ITestGenerationPipelineService pipeline,
         ExperimentRunRepository experimentRunRepo,
         ExperimentMatrixWorkItemRepository workItemRepo,
         CandidateMethodRepository candidateMethodRepo,
         CandidateListService candidateLists,
         GenerationAttemptRepository attemptRepo,
-        IGeneratedTestExecutionService generatedTestExecutionService,
         IGenerationExperimentMatrixGenerator matrixGenerator,
-        IGenerationBudgetExecutor budgetExecutor,
         BuildTestService buildTestService,
         IExperimentResumeService resumeService,
         IExperimentResultsWriter resultsWriter,
@@ -109,10 +90,10 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         DockerToolRunner dockerToolRunner,
         IAgentToolEnvironmentResolver agentToolEnvironmentResolver,
         ToolAttemptRepository toolAttemptRepo,
-        TaskCardWriter taskCardWriter,
         ITargetedBaselineService targetedBaselineService,
         IPatchMeasurementService patchMeasurement,
-        IEnumerable<ITestGenerationApproach> generationApproaches,
+        IAttemptMetricComparisonService metricComparison,
+        ModelPatchWriterFactory models,
         RollbackWorkspaceService workspace,
         IWorkspaceIntegrityService workspaceIntegrity,
         TestAssertionStrengthRepository assertionStrengthRepository,
@@ -125,15 +106,12 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         _candidateBaselineStore = candidateBaselineStore ?? new InMemoryCandidateBaselineStore();
         _config = config;
         _methodSelection = methodSelection;
-        _pipeline = pipeline;
         _experimentRunRepo = experimentRunRepo;
         _workItemRepo = workItemRepo;
         _candidateMethodRepo = candidateMethodRepo;
         _candidateLists = candidateLists;
         _attemptRepo = attemptRepo;
-        _generatedTestExecutionService = generatedTestExecutionService;
         _matrixGenerator = matrixGenerator;
-        _budgetExecutor = budgetExecutor;
         _buildTestService = buildTestService;
         _resumeService = resumeService;
         _resultsWriter = resultsWriter;
@@ -142,10 +120,10 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         _dockerToolRunner = dockerToolRunner;
         _agentToolEnvironmentResolver = agentToolEnvironmentResolver;
         _toolAttemptRepo = toolAttemptRepo;
-        _taskCardWriter = taskCardWriter;
         _targetedBaselineService = targetedBaselineService;
         _patchMeasurement = patchMeasurement;
-        _generationApproaches = generationApproaches.ToDictionary(x => x.Strategy);
+        _metricComparison = metricComparison;
+        _models = models;
         _workspace = workspace;
         _workspaceIntegrity = workspaceIntegrity;
         _assertionStrengthRepository = assertionStrengthRepository;
@@ -202,8 +180,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             : null;
         if (config.CandidateCohort.Mode == CandidateCohortMode.Create)
             _candidateLists.RequireNoList(config, GetRepositoryIdentity(), GetCommitHash());
-        var startIntegrity = await RequireVerifiedIntegrityAsync(
-            IntegrityCheckpoint.ExperimentStart, false, null, null, null, cancellationToken);
+        var startIntegrity = await WatchCheckout(_activeExperimentRunId).RequireAsync(
+                IntegrityCheckpoint.ExperimentStart, null, cancellationToken);
         // What a repair is told isn't measured, but attempts under two settings don't belong in one experiment either.
         var measuredWith = await _buildTestService.DescribeMeasurementAsync() +
                            $"; repairs-see-scores={(RepairsSeeScores ? "yes" : "no")}";
@@ -344,7 +322,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 var matrixApproaches = matrix.Items.Select(x => x.Approach).Distinct().ToList();
                 if (config.Evaluation.TestMap.Enabled &&
                     matrixApproaches.Count > 0 &&
-                    matrixApproaches.All(x => ResolveGenerationApproach(x).ShouldSkipGeneration(methodContext)))
+                    matrixApproaches.All(x => _models.GetApproach(x).ShouldSkipGeneration(methodContext)))
                 {
                     _context.Project.Logger?.Information(
                         "Skipping method {MethodName} because every matrix generation approach marked it as skip.",
@@ -366,23 +344,14 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 candidateMethod.ExistingTestMethodName = methodContext.Method.ExistingTestMethodName;
 
                 if (config.Evaluation.TestMap.Enabled)
-                {
-                    _activeBaselineTestRunId = targetedBaseline.TestRunId;
-                    try
-                    {
-                        foreach (var matrixItem in matrix.Items)
-                            await ExecuteTestMapMatrixItemAsync(
-                                experimentRun,
-                                candidateMethod,
-                                methodContext,
-                                matrixItem,
-                                cancellationToken);
-                    }
-                    finally
-                    {
-                        _activeBaselineTestRunId = null;
-                    }
-                }
+                    foreach (var matrixItem in matrix.Items)
+                        await ExecuteTestMapMatrixItemAsync(
+                            experimentRun,
+                            candidateMethod,
+                            methodContext,
+                            matrixItem,
+                            targetedBaseline.TestRunId,
+                            cancellationToken);
 
                 if (config.Evaluation.Tools.Enabled)
                     await ExecuteToolEvaluationAsync(
@@ -394,8 +363,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                         cancellationToken);
             }
 
-            var finalIntegrity = await RequireVerifiedIntegrityAsync(
-                IntegrityCheckpoint.PreResultsPublication, false, null, null, null, cancellationToken);
+            var finalIntegrity = await WatchCheckout(_activeExperimentRunId).RequireAsync(
+                IntegrityCheckpoint.PreResultsPublication, null, cancellationToken);
             experimentStopwatch.Stop();
             experimentRun.CompletedAt = DateTime.UtcNow;
             experimentRun.Status = "Completed";
@@ -423,11 +392,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     }
 
     private bool RepairsSeeScores => _config.TestingConfig.GenerationConfig.ShowScoresInRepairs ?? false;
-
-    private WorkStopwatch StartWorkStopwatch()
-    {
-        return new WorkStopwatch(() => _buildTestService.Waited);
-    }
 
     /// <summary>The attempts are done and saved, so a results file that can't be written now is no reason to fail.</summary>
     private async Task JoinResultsAsync(ExperimentRun experimentRun)
@@ -679,8 +643,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 continue;
             }
 
-            await RequireVerifiedIntegrityAsync(
-                IntegrityCheckpoint.PreBaseline, false, null, null, null, cancellationToken);
+            await WatchCheckout(_activeExperimentRunId).RequireAsync(
+                IntegrityCheckpoint.PreBaseline, null, cancellationToken);
 
             try
             {
@@ -713,8 +677,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 // Clear them before either evaluation lane starts so the first lane/tool
                 // sees the same clean workspace as later attempts.
                 await _workspace.RollbackChangesAsync(cancellationToken);
-                await RequireVerifiedIntegrityAsync(
-                    IntegrityCheckpoint.PostRollback, false, null, null, null, cancellationToken);
+                await WatchCheckout(_activeExperimentRunId).RequireAsync(
+                IntegrityCheckpoint.PostRollback, null, cancellationToken);
             }
         }
 
@@ -750,6 +714,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         CandidateMethod candidateMethod,
         CandidateMethodContext methodContext,
         GenerationExperimentMatrixItem matrixItem,
+        int? baselineTestRunId,
         CancellationToken cancellationToken)
     {
         var workItem = await EnsureWorkItemAsync(
@@ -777,12 +742,9 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 matrixItem.EffectiveProfile?.ToStableJson(),
                 cancellationToken);
 
-            var attempts = await ExecuteBudgetAsync(
-                candidateMethod.Id,
-                workItem.Id,
-                methodContext,
-                matrixItem,
-                cancellationToken);
+            var checkout = WatchCheckout(experimentRun.Id, "testmap");
+            var attempts = await WriteAndTryAsync(
+                experimentRun.Id, candidateMethod, methodContext, matrixItem, workItem, baselineTestRunId, checkout, cancellationToken);
 
             // Track running cumulative for repair chains.  Resets at each independent
             // generation attempt (PassAt5) so that PassAt1RepairAt5 accumulates across
@@ -798,13 +760,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                     ref chainCumulativeOutputTokens);
 
                 await SaveGenerationAttemptAsync(attempt, cancellationToken);
-                await RequireVerifiedIntegrityAsync(
-                    IntegrityCheckpoint.PreResultsPublication,
-                    false,
-                    "testmap",
-                    workItem.StableKey,
-                    attempt.AttemptNumber,
-                    cancellationToken);
+                await checkout.RequireAsync(
+                    IntegrityCheckpoint.PreResultsPublication, attempt.AttemptNumber, cancellationToken);
                 var resultRow = await CreateResultFileRowAsync(
                     experimentRun,
                     candidateMethod,
@@ -832,6 +789,66 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 matrixItem.VariantId,
                 candidateMethod.MethodName);
         }
+    }
+
+    /// <summary>Has the model write its attempts, and measures each of them.</summary>
+    private async Task<IReadOnlyList<GenerationAttempt>> WriteAndTryAsync(
+        int experimentRunId,
+        CandidateMethod candidateMethod,
+        CandidateMethodContext methodContext,
+        GenerationExperimentMatrixItem matrixItem,
+        ExperimentMatrixWorkItem workItem,
+        int? baselineTestRunId,
+        ICheckoutWatch checkout,
+        CancellationToken cancellationToken)
+    {
+        var trial = new ModelTrial(
+            _patchMeasurement,
+            _metricComparison,
+            _attemptRepo,
+            _assertionStrengthAnalyzer,
+            checkout,
+            _activeTask,
+            methodContext,
+            experimentRunId,
+            baselineTestRunId,
+            RepairsSeeScores,
+            attempt => CreateAttempt(candidateMethod, workItem, methodContext, matrixItem, attempt.Number));
+        var writer = _models.Create(new ModelPatchOptions
+        {
+            Provider = matrixItem.Provider,
+            ModelName = matrixItem.ModelName,
+            Endpoint = matrixItem.Endpoint,
+            Approach = matrixItem.Approach,
+            MetricsPath = matrixItem.MetricsPath,
+            ContextMode = matrixItem.ContextMode,
+            Budget = matrixItem.BudgetMode,
+            Steps = matrixItem.Steps,
+            Temperature = matrixItem.Temperature,
+            StepErrorRetries = Math.Max(0, _activeExperimentConfig?.StepErrorRetries ?? 0),
+            StepRetryDelayMs = Math.Max(0, _activeExperimentConfig?.StepRetryDelayMs ?? 1000),
+            ChecksBeforeBuild = _config.TestingConfig.GenerationConfig.Steps.EnableRoslynValidation
+        });
+        try
+        {
+            await writer.WriteAsync(TaskFor(candidateMethod, methodContext), trial, cancellationToken);
+        }
+        finally
+        {
+            await checkout.RestoreAsync(null, cancellationToken);
+        }
+
+        return trial.Attempts;
+    }
+
+    private PatchTask TaskFor(CandidateMethod candidateMethod, CandidateMethodContext methodContext)
+    {
+        return new PatchTask(_activeTask.Name, methodContext, candidateMethod, _activeTask.MayChange);
+    }
+
+    private ICheckoutWatch WatchCheckout(int? experimentRunId, string? lane = null)
+    {
+        return new CheckoutWatch(_workspace, _workspaceIntegrity, _buildTestService, experimentRunId, lane);
     }
 
     private IReadOnlyList<ExperimentToolConfig> ResolveConfiguredTools(ExperimentConfig config)
@@ -938,17 +955,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 candidateMethod.MethodName,
                 targetedBaseline.SkipReason);
 
-        var lane = new AgentToolEvaluationLane(
-            _dockerToolRunner,
-            _agentToolEnvironmentResolver,
-            _toolAttemptRepo,
-            tools,
-            _context,
-            _config,
-            _taskCardWriter,
-            _activeTask,
-            _buildTestService.ImageForAgents);
-
         foreach (var skipped in availabilityPlan.SkippedTools)
         {
             foreach (var budgetMode in budgetModes)
@@ -990,132 +996,59 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
 
                 try
                 {
-                    var anySucceeded = false;
-                    string? lastError = null;
-                    for (var attemptNumber = 1; attemptNumber <= GetAgentToolAttemptCount(budgetMode); attemptNumber++)
+                    var checkout = WatchCheckout(experimentRun.Id, "agent-tool");
+                    var trial = new AgentTrial(
+                        _patchMeasurement,
+                        _toolAttemptRepo,
+                        checkout,
+                        _activeTask,
+                        methodContext,
+                        attempt => CreateToolAttempt(
+                            experimentRun, workItem, candidateMethod, tool, targetedBaseline.TestRunId, attempt.Number),
+                        FindLogFolder,
+                        PublishAsync,
+                        _context.Project.Logger);
+                    var writer = new AgentPatchWriter(
+                        _dockerToolRunner,
+                        _agentToolEnvironmentResolver,
+                        new AgentPatchOptions
+                        {
+                            Tool = tool,
+                            Providers = _config.AiProviderConfig,
+                            Generation = _config.TestingConfig.GenerationConfig,
+                            WorkspacePath = _context.Project.DirectoryPath ?? string.Empty,
+                            RepositoryImage = _buildTestService.ImageForAgents,
+                            Attempts = GetAgentToolAttemptCount(budgetMode)
+                        });
+                    try
                     {
-                        // Execute and refresh inside try/finally so the workspace is always reset to HEAD
-                        // before the next tool attempt runs, even on crash or timeout.
-                        ExperimentEvaluationAttemptResult? result = null;
-                        WorkStopwatch? validationStopwatch = null;
-                        try
-                        {
-                            await RequireVerifiedIntegrityAsync(
-                                IntegrityCheckpoint.PreAttempt,
-                                false,
-                                "agent-tool",
-                                workItem.StableKey,
-                                attemptNumber,
-                                cancellationToken);
-                            result = await lane.ExecuteAsync(
-                                new ExperimentEvaluationWorkItemContext
-                                {
-                                    WorkItem = workItem,
-                                    Candidate = candidateMethod,
-                                    AttemptNumber = attemptNumber,
-                                    TargetedBaselineId = targetedBaseline.TestRunId,
-                                    MethodContext = methodContext
-                                },
-                                cancellationToken);
-
-                            lastError = result.ErrorMessage ?? lastError;
-
-                            WorkspaceIntegrityObservation? postAttemptIntegrity = null;
-                            if (result.ToolAttempt is not null)
-                            {
-                                postAttemptIntegrity = await _workspaceIntegrity.EvaluateAsync(
-                                    IntegrityCheckpoint.PostAttemptPreAnalysis,
-                                    true,
-                                    _activeExperimentRunId,
-                                    "agent-tool",
-                                    workItem.StableKey,
-                                    attemptNumber,
-                                    cancellationToken);
-                                result.ToolAttempt.WorkspaceIntegrityStatus = postAttemptIntegrity.Status.ToString();
-                                if (!postAttemptIntegrity.Status.IsVerified())
-                                {
-                                    result.ToolAttempt.ValidationOutcome = ToolValidationOutcome.ConstraintViolation;
-                                    result.ToolAttempt.ObservedOutcome = ToolObservedOutcome.ValidationFailed;
-                                    result.ToolAttempt.Notes = postAttemptIntegrity.Details;
-                                }
-                            }
-                            anySucceeded |= result.Success && postAttemptIntegrity?.Status.IsVerified() != false;
-
-                            if (postAttemptIntegrity?.Status.IsVerified() != false &&
-                                result.ToolAttempt is { RunStatus: ToolRunStatus.Completed, ChangedFilesCount: > 0 })
-                            {
-                                validationStopwatch = StartWorkStopwatch();
-
-                                var measured = await _patchMeasurement.MeasureAsync(
-                                    new PatchToMeasure
-                                    {
-                                        Candidate = methodContext,
-                                        Origin = MemberAnalysisOrigin.ToolAttempt(result.ToolAttempt.Id),
-                                        BaselineTestRunId = result.ToolAttempt.TargetedBaselineId,
-                                        ExperimentRunId = experimentRun.Id
-                                    },
-                                    cancellationToken);
-                                result.ToolAttempt.Take(measured, _activeTask.Judge(measured.Evidence).Outcome);
-                                await _toolAttemptRepo.AddTestsAsync(
-                                    result.ToolAttempt, measured.Tests.Select(x => x.MemberId).ToList(), cancellationToken);
-                            }
-                        }
-                        finally
-                        {
-                            if (result?.ToolAttempt != null)
-                            {
-                                result.ToolAttempt.AttemptNumber = attemptNumber;
-                                validationStopwatch?.Stop();
-                                result.ToolAttempt.GenerationDurationSeconds = result.ToolAttempt.ElapsedSeconds;
-                                result.ToolAttempt.ValidationDurationSeconds =
-                                    validationStopwatch?.Elapsed.TotalSeconds ?? 0;
-                                result.ToolAttempt.TotalAttemptDurationSeconds =
-                                    result.ToolAttempt.GenerationDurationSeconds
-                                    + result.ToolAttempt.ValidationDurationSeconds;
-                                result.ToolAttempt.CompletedAt = DateTime.UtcNow;
-                                await _toolAttemptRepo.UpdateAsync(result.ToolAttempt, cancellationToken);
-                            }
-
-                            // Always restore the workspace to the pinned base before the next attempt.
-                            await _workspace.RollbackChangesAsync(cancellationToken);
-                            await RequireVerifiedIntegrityAsync(
-                                IntegrityCheckpoint.PostRollback,
-                                false,
-                                "agent-tool",
-                                workItem.StableKey,
-                                attemptNumber,
-                                cancellationToken);
-                        }
-
-                        if (result?.ToolAttempt != null)
-                        {
-                            await RequireVerifiedIntegrityAsync(
-                                IntegrityCheckpoint.PreResultsPublication,
-                                false,
-                                "agent-tool",
-                                workItem.StableKey,
-                                attemptNumber,
-                                cancellationToken);
-                            var toolRows = await CreateToolResultFileRowsAsync(
-                                experimentRun,
-                                candidateMethod,
-                                methodContext,
-                                workItem,
-                                result.ToolAttempt,
-                                attemptNumber,
-                                cancellationToken);
-                            foreach (var toolRow in toolRows)
-                                await _resultsWriter.AppendAsync(experimentRun, toolRow, cancellationToken);
-                        }
+                        await writer.WriteAsync(TaskFor(candidateMethod, methodContext), trial, cancellationToken);
+                    }
+                    finally
+                    {
+                        await checkout.RestoreAsync(null, cancellationToken);
                     }
 
                     await _workItemRepo.UpdateStatusAsync(
                         workItem.Id,
-                        anySucceeded
+                        trial.AnySucceeded
                             ? ExperimentMatrixWorkItemStatus.Completed
                             : ExperimentMatrixWorkItemStatus.Failed,
-                        lastError,
+                        trial.LastError,
                         cancellationToken);
+
+                    async Task PublishAsync(ToolAttempt attempt, CancellationToken token)
+                    {
+                        var rows = await CreateToolResultFileRowsAsync(
+                            experimentRun,
+                            candidateMethod,
+                            methodContext,
+                            workItem,
+                            attempt,
+                            attempt.AttemptNumber,
+                            token);
+                        foreach (var row in rows) await _resultsWriter.AppendAsync(experimentRun, row, token);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -1128,6 +1061,43 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 }
             }
         }
+    }
+
+    private static ToolAttempt CreateToolAttempt(
+        ExperimentRun experimentRun,
+        ExperimentMatrixWorkItem workItem,
+        CandidateMethod candidateMethod,
+        ExperimentToolConfig tool,
+        int? baselineTestRunId,
+        int attemptNumber)
+    {
+        return new ToolAttempt
+        {
+            ExperimentRunId = experimentRun.Id,
+            MatrixWorkItemId = workItem.Id,
+            CandidateMethodId = candidateMethod.Id,
+            AttemptNumber = attemptNumber,
+            TargetedBaselineId = baselineTestRunId,
+            ToolId = tool.Id,
+            RunStatus = ToolRunStatus.Running,
+            StartedAt = DateTime.UtcNow,
+            TimeoutSeconds = tool.TimeoutMinutes * 60,
+            UsageStatus = TokenUsageVocabulary.Missing,
+            UsagePolicyVersion = TokenUsageVocabulary.Policy,
+            WorkspaceIntegrityStatus = WorkspaceIntegrityStatus.VerifiedClean.ToString()
+        };
+    }
+
+    private string FindLogFolder(ToolAttempt attempt)
+    {
+        return Path.Combine(
+            _context.Project.OutputPath ?? _config.RuntimeConfig.FilePaths.OutputDirPath ??
+            Path.Combine(Environment.CurrentDirectory, "Output"),
+            "agent-tool-attempts",
+            attempt.ExperimentRunId.ToString(),
+            attempt.CandidateMethodId.ToString(),
+            attempt.ToolId,
+            attempt.Id.ToString());
     }
 
     private async Task RecordSkippedToolAttemptAsync(
@@ -1648,7 +1618,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 ValidationDurationSeconds = attempt.ValidationDurationSeconds,
                 TotalAttemptDurationSeconds = attempt.TotalAttemptDurationSeconds,
                 GeneratedTestExecutionTimeMs = executionTimeMs,
-                PromptVersion = "agent-tool-task-card-v3",
+                PromptVersion = AgentTaskCard.Version,
                 GenerationAttemptId = 0,
                 TestExecutionId = null,
                 GeneratedTestMemberId = memberId,
@@ -2034,648 +2004,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         return ExperimentResultsWriter.ResolveResultsFilePath(config);
     }
 
-    public async Task<IReadOnlyList<GenerationAttempt>> ExecuteGenerationAttemptAsync(
-        CandidateMethod candidateMethod,
-        CandidateMethodContext context,
-        AiProvider provider,
-        TestMap.Models.Configuration.Testing.Generation.GenerationBudgetMode budgetMode,
-        CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var activeApproach = _activeExperimentConfig?.Approaches is { Count: > 0 } a
-                ? a[0]
-                : TestMap.Models.Configuration.Testing.Generation.TestGenerationApproach.MetricsDriven;
-            var item = new GenerationExperimentMatrixItem
-            {
-                VariantId = $"{provider}__{activeApproach}__{budgetMode}__baseline",
-                ArmId = provider.ToString(),
-                Provider = provider,
-                ModelName = ResolveModelName(provider),
-                Approach = activeApproach,
-                MetricsPath = _activeExperimentConfig?.MetricsPaths.FirstOrDefault(),
-                ContextMode = _config.TestingConfig.GenerationConfig.ContextMode,
-                BudgetMode = budgetMode,
-                Steps = _config.TestingConfig.GenerationConfig.Steps,
-                Temperature = _activeExperimentConfig?.Temperature ?? 0.0
-            };
-            item = new GenerationExperimentMatrixItem
-            {
-                VariantId = item.VariantId,
-                ArmId = item.ArmId,
-                Provider = item.Provider,
-                ModelName = item.ModelName,
-                Endpoint = item.Endpoint,
-                Approach = item.Approach,
-                MetricsPath = item.MetricsPath,
-                ContextMode = item.ContextMode,
-                BudgetMode = item.BudgetMode,
-                Steps = item.Steps,
-                Temperature = item.Temperature,
-                EffectiveProfile = GenerationProfileResolver.ResolveEffectiveProfile(
-                    _config.TestingConfig.GenerationConfig,
-                    _activeExperimentConfig ?? new ExperimentConfig(),
-                    item)
-            };
-
-            return await ExecuteBudgetAsync(candidateMethod.Id, null, context, item, cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            _context.Project.Logger?.Error(ex, "Generation attempt failed.");
-            return [CreateFailedAttempt(candidateMethod.Id, provider, budgetMode, 1, ex.Message)];
-        }
-    }
-
-    private async Task<IReadOnlyList<GenerationAttempt>> ExecuteBudgetAsync(
-        int candidateMethodId,
-        int? workItemId,
-        CandidateMethodContext context,
-        GenerationExperimentMatrixItem matrixItem,
-        CancellationToken cancellationToken)
-    {
-        // Accumulates every completed attempt in chain order so that each repair can
-        // receive a compact history of all prior failures (not just the previous one).
-        var repairHistory = new List<GenerationAttempt>();
-
-        var evaluations = await _budgetExecutor.ExecuteAsync(
-            new GenerationBudgetExecutionRequest
-            {
-                BudgetMode = matrixItem.BudgetMode,
-                GenerateAsync = async (attemptNumber, token) =>
-                {
-                    await RequireVerifiedIntegrityAsync(
-                        IntegrityCheckpoint.PreAttempt, false, "testmap", null, attemptNumber, token);
-                    var attempt = await ExecuteSingleGenerationAttemptAsync(candidateMethodId, workItemId, context, matrixItem, attemptNumber, token);
-                    var integrity = await _workspaceIntegrity.EvaluateAsync(
-                        IntegrityCheckpoint.PostAttemptPreAnalysis, true, _activeExperimentRunId,
-                        "testmap", null, attemptNumber, token);
-                    ApplyIntegrityOutcome(attempt, integrity);
-                    repairHistory.Add(attempt);
-                    return attempt;
-                },
-                RepairAsync = async (previousAttempt, attemptNumber, token) =>
-                {
-                    await RequireVerifiedIntegrityAsync(
-                        IntegrityCheckpoint.PreAttempt, false, "testmap", null, attemptNumber, token);
-                    var priorSnapshot = repairHistory.ToList();
-                    var attempt = await ExecuteSingleRepairAttemptAsync(candidateMethodId, workItemId, context, matrixItem, previousAttempt, priorSnapshot, attemptNumber, token);
-                    var integrity = await _workspaceIntegrity.EvaluateAsync(
-                        IntegrityCheckpoint.PostAttemptPreAnalysis, true, _activeExperimentRunId,
-                        "testmap", null, attemptNumber, token);
-                    ApplyIntegrityOutcome(attempt, integrity);
-                    repairHistory.Add(attempt);
-                    return attempt;
-                },
-                ShouldStopRepair = attempt =>
-                {
-                    return attempt.TestExecution is { } execution &&
-                           RepairRules.IsFinished(
-                               execution.TestPassed,
-                               EvaluationImpactPolicy.Evaluate(
-                                   execution.TestPassed,
-                                   execution.CoverageImprovement,
-                                   execution.MutationScoreImprovement).MetricImproved,
-                               RepairsSeeScores);
-                },
-                RollbackAsync = async token =>
-                {
-                    await _workspace.RollbackChangesAsync(token);
-                    await RequireVerifiedIntegrityAsync(
-                        IntegrityCheckpoint.PostRollback, false, "testmap", null, null, token);
-                }
-            },
-            cancellationToken);
-
-        return evaluations.Select(x =>
-        {
-            x.Attempt.IsRepairAttempt = x.IsRepairAttempt;
-            x.Attempt.ParentAttemptNumber = x.ParentAttemptNumber;
-            return x.Attempt;
-        }).ToList();
-    }
-
-    private async Task<GenerationAttempt> ExecuteSingleGenerationAttemptAsync(
-        int candidateMethodId,
-        int? workItemId,
-        CandidateMethodContext context,
-        GenerationExperimentMatrixItem matrixItem,
-        int attemptNumber,
-        CancellationToken cancellationToken)
-    {
-        var attempt = CreateAttempt(
-            candidateMethodId,
-            matrixItem.Provider,
-            matrixItem.BudgetMode,
-            attemptNumber,
-            context,
-            matrixItem);
-        attempt.ExperimentMatrixWorkItemId = workItemId;
-        await ReserveAttemptAsync(attempt, cancellationToken);
-        var stopwatch = StartWorkStopwatch();
-
-        try
-        {
-            TestGenerationResult result;
-            var generationStopwatch = Stopwatch.StartNew();
-            try
-            {
-                result = await _pipeline.GenerateTestAsync(
-                    CreateGenerationRequest(context, matrixItem),
-                    cancellationToken);
-            }
-            finally
-            {
-                generationStopwatch.Stop();
-                attempt.GenerationDurationSeconds = generationStopwatch.Elapsed.TotalSeconds;
-            }
-
-            attempt.GenerationSteps = MapSteps(result);
-            attempt.InputTokens = result.InputTokens;
-            attempt.OutputTokens = result.OutputTokens;
-            attempt.TotalTokensUsed = result.TotalTokens;
-            attempt.UsageStatus = result.UsageStatus;
-            attempt.UsageSource = result.UsageSource;
-            attempt.UsagePolicyVersion = result.UsagePolicyVersion;
-            attempt.ConversationTranscript = result.ConversationTranscript;
-
-            if (!result.Success || string.IsNullOrEmpty(result.GeneratedTest))
-            {
-                attempt.ErrorMessage = result.ErrorMessage ?? "Generation failed";
-                attempt.TestExecution = CreateFailedExecution(TestFailureKind.Generation, attempt.ErrorMessage);
-                return attempt;
-            }
-
-            var validationStopwatch = StartWorkStopwatch();
-            try
-            {
-                attempt.TestExecution = await ExecuteAndTestAsync(
-                    result.GeneratedTest!,
-                    result.TestMethodName!,
-                    context,
-                    matrixItem,
-                    attempt.Id > 0 ? attempt.Id : null,
-                    cancellationToken);
-            }
-            finally
-            {
-                validationStopwatch.Stop();
-                attempt.ValidationDurationSeconds = validationStopwatch.Elapsed.TotalSeconds;
-            }
-
-            attempt.PatchApplicationOutcome = attempt.TestExecution?.PatchApplicationOutcome;
-
-            await CaptureModifiedFileAsync(attempt, context.TestFilePath, cancellationToken);
-
-            return attempt;
-        }
-        finally
-        {
-            stopwatch.Stop();
-            attempt.CompletedAt = DateTime.UtcNow;
-            attempt.TotalDurationSeconds = stopwatch.Elapsed.TotalSeconds;
-        }
-    }
-
-    private async Task<GenerationAttempt> ExecuteSingleRepairAttemptAsync(
-        int candidateMethodId,
-        int? workItemId,
-        CandidateMethodContext context,
-        GenerationExperimentMatrixItem matrixItem,
-        GenerationAttempt previousAttempt,
-        IReadOnlyList<GenerationAttempt> allPriorAttempts,
-        int attemptNumber,
-        CancellationToken cancellationToken)
-    {
-        var attempt = CreateAttempt(
-            candidateMethodId,
-            matrixItem.Provider,
-            matrixItem.BudgetMode,
-            attemptNumber,
-            context,
-            matrixItem);
-        attempt.ExperimentMatrixWorkItemId = workItemId;
-        attempt.IsRepairAttempt = true;
-        attempt.ParentAttemptId = previousAttempt.Id > 0 ? previousAttempt.Id : null;
-        attempt.ParentAttemptNumber = previousAttempt.AttemptNumber;
-        await ReserveAttemptAsync(attempt, cancellationToken);
-        var stopwatch = StartWorkStopwatch();
-
-        try
-        {
-            if (previousAttempt.TestExecution?.GeneratedTestCode == null)
-            {
-                attempt.ErrorMessage = "No previous attempt available for repair.";
-                attempt.TestExecution = CreateFailedExecution(TestFailureKind.Generation, attempt.ErrorMessage);
-                return attempt;
-            }
-
-            // Build a compact history from all prior attempts so the model
-            // knows which approaches have already been tried and should not be repeated.
-            var priorAttemptsSummary = BuildPriorAttemptsSummary(allPriorAttempts);
-
-            var repairRequest = CreateRepairRequest(
-                context,
-                previousAttempt.TestExecution.GeneratedTestCode,
-                RepairReasonOf(previousAttempt.TestExecution),
-                DescribePrevious(previousAttempt.TestExecution, matrixItem.MetricsPath),
-                previousAttempt.TestExecution.StructuredErrors,
-                priorAttemptsSummary,
-                matrixItem,
-                attemptNumber,
-                modifiedTestFileContents: previousAttempt.ModifiedFileContents);
-
-            TestGenerationResult result;
-            var generationStopwatch = Stopwatch.StartNew();
-            try
-            {
-                result = await _pipeline.RepairTestAsync(repairRequest, cancellationToken);
-            }
-            finally
-            {
-                generationStopwatch.Stop();
-                attempt.GenerationDurationSeconds = generationStopwatch.Elapsed.TotalSeconds;
-            }
-
-            attempt.GenerationSteps = MapSteps(result);
-            attempt.InputTokens = result.InputTokens;
-            attempt.OutputTokens = result.OutputTokens;
-            attempt.TotalTokensUsed = result.TotalTokens;
-            attempt.UsageStatus = result.UsageStatus;
-            attempt.UsageSource = result.UsageSource;
-            attempt.UsagePolicyVersion = result.UsagePolicyVersion;
-            attempt.ConversationTranscript = result.ConversationTranscript;
-
-            if (!result.Success || string.IsNullOrEmpty(result.GeneratedTest))
-            {
-                attempt.ErrorMessage = result.ErrorMessage ?? $"Repair {attemptNumber} failed";
-                attempt.TestExecution = CreateFailedExecution(TestFailureKind.Generation, attempt.ErrorMessage);
-                return attempt;
-            }
-
-            var validationStopwatch = StartWorkStopwatch();
-            try
-            {
-                attempt.TestExecution = await ExecuteAndTestAsync(
-                    result.GeneratedTest!,
-                    result.TestMethodName ?? context.Method.MethodName,
-                    context,
-                    matrixItem,
-                    attempt.Id > 0 ? attempt.Id : null,
-                    cancellationToken);
-            }
-            finally
-            {
-                validationStopwatch.Stop();
-                attempt.ValidationDurationSeconds = validationStopwatch.Elapsed.TotalSeconds;
-            }
-
-            attempt.PatchApplicationOutcome = attempt.TestExecution?.PatchApplicationOutcome;
-
-            await CaptureModifiedFileAsync(attempt, context.TestFilePath, cancellationToken);
-
-            return attempt;
-        }
-        finally
-        {
-            stopwatch.Stop();
-            attempt.CompletedAt = DateTime.UtcNow;
-            attempt.TotalDurationSeconds = stopwatch.Elapsed.TotalSeconds;
-        }
-    }
-
-    private TestGenerationRequest CreateGenerationRequest(
-        CandidateMethodContext context,
-        GenerationExperimentMatrixItem matrixItem)
-    {
-        var experimentConfig = _activeExperimentConfig;
-
-        var request = ResolveGenerationApproach(matrixItem.Approach).CreateGenerationRequest(new TestGenerationApproachContext
-        {
-            MethodContext = context,
-            Provider = matrixItem.Provider,
-            Temperature = matrixItem.Temperature,
-            StepErrorRetries = Math.Max(0, experimentConfig?.StepErrorRetries ?? 0),
-            StepRetryDelayMs = Math.Max(0, experimentConfig?.StepRetryDelayMs ?? 1000)
-        });
-
-        return ApplyMatrixItem(request, matrixItem);
-    }
-
-    internal static async Task CaptureModifiedFileAsync(
-        GenerationAttempt attempt,
-        string? filePath,
-        CancellationToken cancellationToken = default)
-    {
-        if (attempt.TestExecution == null ||
-            !PatchWasApplied(attempt.TestExecution.PatchApplicationOutcome) ||
-            string.IsNullOrWhiteSpace(filePath) ||
-            !File.Exists(filePath))
-            return;
-
-        var contents = await File.ReadAllTextAsync(filePath, cancellationToken);
-        attempt.ModifiedFilePath = Path.GetFullPath(filePath);
-        attempt.ModifiedFileContents = contents;
-    }
-
-    private static bool PatchWasApplied(string? patchApplicationOutcome)
-    {
-        // Legacy method-only insertion does not report a patch outcome.
-        return string.IsNullOrWhiteSpace(patchApplicationOutcome) ||
-               patchApplicationOutcome.Equals("Success", StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>
-    /// Builds a concise one-line-per-attempt summary of the repair chain
-    /// <em>before</em> the immediately previous attempt (whose full context is
-    /// already in the repair prompt via <c>GeneratedTest</c> and <c>ErrorLogs</c>).
-    /// Returns an empty string when there is nothing genuinely new to show (i.e. the first
-    /// repair, where the only prior attempt is already fully covered by the prompt).
-    /// </summary>
-    internal static string BuildPriorAttemptsSummary(IReadOnlyList<GenerationAttempt> priorAttempts)
-    {
-        // Exclude the most recent attempt: its patch is already in GeneratedTest and its
-        // outcome is already in ErrorLogs / StructuredErrors / ModifiedTestFileContents.
-        // Only attempts before it are genuinely new context for the model.
-        var earlierAttempts = priorAttempts.Count > 1
-            ? priorAttempts.Take(priorAttempts.Count - 1).ToList()
-            : [];
-
-        if (earlierAttempts.Count == 0)
-            return string.Empty;
-
-        var sb = new StringBuilder("Earlier attempts, before the one above:");
-        foreach (var attempt in earlierAttempts)
-        {
-            var label = attempt.IsRepairAttempt
-                ? $"repair {attempt.AttemptNumber - 1}"
-                : "initial generation";
-
-            // Application failures surface via PatchApplicationOutcome (e.g. DuplicateTestMethod);
-            // build/runtime/assertion failures surface via FailureKind on the test execution.
-            var outcomeDetail = attempt.TestExecution is { TestPassed: true }
-                ? "passed, but tested nothing new"
-                : !string.IsNullOrWhiteSpace(attempt.PatchApplicationOutcome) &&
-                  !attempt.PatchApplicationOutcome.Equals("Success", StringComparison.OrdinalIgnoreCase)
-                ? $"application failure ({attempt.PatchApplicationOutcome})"
-                : attempt.TestExecution?.FailureKind switch
-                {
-                    TestFailureKind.Compilation => "build failure",
-                    TestFailureKind.Runtime     => "runtime failure",
-                    TestFailureKind.Assertion   => "assertion failure",
-                    TestFailureKind.Generation  => "generation failure",
-                    _                           => "failure"
-                };
-
-            var errorHint = FirstRepairErrorLine(attempt.TestExecution?.ErrorLogs);
-            var errorSuffix = string.IsNullOrWhiteSpace(errorHint) ? string.Empty : $" — {errorHint}";
-            sb.AppendLine();
-            sb.Append($"  Attempt {attempt.AttemptNumber} ({label}): {outcomeDetail}{errorSuffix}");
-        }
-
-        return sb.ToString();
-    }
-
-    internal static RepairReason RepairReasonOf(ExperimentTestExecution execution)
-    {
-        return RepairReasons.Of(
-            execution.TestPassed, execution.CompilationSuccess, execution.FailureKind, execution.FailureStage);
-    }
-
-    internal static string DescribePrevious(ExperimentTestExecution execution, MetricsDrivenPath? path)
-    {
-        if (RepairReasonOf(execution) == RepairReason.PassedWithoutGain)
-            return RepairInstructions.Unimproved(
-                path,
-                execution.CoverageBefore,
-                execution.CoverageAfter,
-                execution.BaselineMutationScore,
-                execution.MutationScoreAfter);
-
-        return new[] { execution.ErrorLogs, execution.FailureSummary }
-            .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? "No message was recorded.";
-    }
-
-    /// <summary>Returns the first non-blank error line truncated to 120 characters.</summary>
-    private static string FirstRepairErrorLine(string? errorLogs)
-    {
-        if (string.IsNullOrWhiteSpace(errorLogs)) return string.Empty;
-        var line = errorLogs.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                            .FirstOrDefault(l => !string.IsNullOrWhiteSpace(l))
-                   ?? string.Empty;
-        return line.Length > 120 ? line[..120] + "…" : line;
-    }
-
-    private TestRepairRequest CreateRepairRequest(
-        CandidateMethodContext context,
-        string generatedTest,
-        RepairReason reason,
-        string errorLogs,
-        string? structuredErrors,
-        string? priorAttemptsSummary,
-        GenerationExperimentMatrixItem matrixItem,
-        int attemptNumber,
-        double temperature = 0.0,
-        string? modifiedTestFileContents = null)
-    {
-        var experimentConfig = _activeExperimentConfig;
-
-        var request = ResolveGenerationApproach(matrixItem.Approach).CreateRepairRequest(new TestRepairApproachContext
-        {
-            MethodContext = context,
-            GeneratedTest = generatedTest,
-            Reason = reason,
-            ErrorLogs = errorLogs,
-            StructuredErrors = structuredErrors,
-            PriorConversationTranscript = null,
-            PriorAttemptsSummary = priorAttemptsSummary,
-            ModifiedTestFileContents = modifiedTestFileContents,
-            Provider = matrixItem.Provider,
-            Temperature = matrixItem.Temperature,
-            AttemptNumber = attemptNumber,
-            StepErrorRetries = Math.Max(0, experimentConfig?.StepErrorRetries ?? 0),
-            StepRetryDelayMs = Math.Max(0, experimentConfig?.StepRetryDelayMs ?? 1000)
-        });
-
-        return ApplyMatrixItem(request, matrixItem);
-    }
-
-    private async Task<ExperimentTestExecution> ExecuteAndTestAsync(
-        string generatedTest,
-        string testMethodName,
-        CandidateMethodContext context,
-        GenerationExperimentMatrixItem matrixItem,
-        int? attemptId,
-        CancellationToken cancellationToken)
-    {
-        var execution = await _generatedTestExecutionService.ExecuteAsync(
-            _activeTask,
-            context,
-            generatedTest,
-            testMethodName,
-            _activeExperimentRunId,
-            _activeBaselineTestRunId,
-            attemptId,
-            cancellationToken);
-        var measured = execution.Measurement;
-
-        var result = ToTestExecution(measured, _activeTask.Judge(measured.Evidence).Outcome);
-        result.GeneratedTestCode = generatedTest;
-        result.GeneratedTestMethodName = testMethodName;
-        result.RoslynValidationSucceeded = execution.Roslyn?.Succeeded ?? true;
-        result.RoslynValidationSkipped = execution.Roslyn?.Skipped ?? false;
-        result.RoslynDiagnosticsBeforeCount = execution.Roslyn?.Before.Diagnostics.Count ?? 0;
-        result.RoslynDiagnosticsAfterCount = execution.Roslyn?.After.Diagnostics.Count ?? 0;
-        result.NewRoslynDiagnosticsCount = execution.Roslyn?.NewDiagnostics.Count ?? 0;
-        result.NewRoslynDiagnostics = FormatRoslynDiagnostics(execution.Roslyn?.NewDiagnostics ?? []);
-        result.ExecutionTimeMs = execution.GeneratedTestExecutionTimeMs is { } time ? (long)Math.Round(time) : null;
-        result.BaselineTestRunId = execution.BaselineTestRunId;
-        result.MemberId = execution.Test?.MemberId;
-        result.Assertions = execution.Test?.Assertions ?? AnalyzeText(generatedTest, testMethodName);
-        // Transient: carry patch metadata back to the orchestrator for attempt-level persistence.
-        result.PatchApplicationOutcome = execution.PatchApplicationOutcome;
-        result.AppliedUsingCount = execution.AppliedUsingCount;
-        result.AppliedHelperCount = execution.AppliedHelperCount;
-        return result;
-    }
-
-    /// <summary>What was measured, as the attempt of a model keeps it.</summary>
-    internal static ExperimentTestExecution ToTestExecution(PatchMeasurement measured, GeneratedTestClassification outcome)
-    {
-        return new ExperimentTestExecution
-        {
-            CompilationSuccess = measured.Compiled == true,
-            TestsExecuted = measured.TestsRan,
-            TestPassed = measured.Passed,
-            CoverageBefore = measured.Metrics.CoverageBefore,
-            CoverageAfter = measured.Metrics.CoverageAfter,
-            CoverageImprovement = measured.Metrics.CoverageDelta,
-            CoverageMeasurementStatus = measured.Metrics.CoverageStatus,
-            BaselineMutationScore = measured.Metrics.MutationScoreBefore,
-            MutationScoreAfter = measured.Metrics.MutationScoreAfter,
-            MutationScoreImprovement = measured.Metrics.MutationScoreDelta,
-            MutationMeasurementStatus = measured.Metrics.MutationStatus,
-            ImpactMeasurementStatus = measured.Metrics.ImpactStatus,
-            Classification = MapClassification(outcome),
-            FailureKind = measured.FailureKind,
-            FailureStage = measured.FailureStage,
-            FailureCategory = measured.FailureCategory,
-            FailureSummary = measured.FailureSummary,
-            StructuredErrors = measured.StructuredErrors,
-            ErrorLogs = measured.Errors,
-            TestRunId = measured.TestRunId
-        };
-    }
-
-    private static TestClassification MapClassification(
-        GeneratedTestClassification classification)
-    {
-        return classification switch
-        {
-            GeneratedTestClassification.ValidatedEvidencePositive => TestClassification.ValidatedEvidencePositive,
-            GeneratedTestClassification.FailedEvidencePositive => TestClassification.FailedEvidencePositive,
-            GeneratedTestClassification.ValidatedLowImpact => TestClassification.ValidatedLowImpact,
-            GeneratedTestClassification.ValidatedImpactUnknown => TestClassification.ValidatedImpactUnknown,
-            _ => TestClassification.ValidationFailed
-        };
-    }
-
-    private static string FormatRoslynDiagnostics(IReadOnlyList<RoslynDiagnosticSnapshot> diagnostics)
-    {
-        if (diagnostics.Count == 0) return string.Empty;
-
-        return string.Join(
-            Environment.NewLine,
-            diagnostics.Select(x =>
-                $"{x.Id} {x.Severity} {x.FilePath ?? string.Empty}({x.StartLine + 1},{x.StartColumn + 1}): {x.Message}"));
-    }
-
-    private static TestGenerationRequest ApplyMatrixItem(
-        TestGenerationRequest request,
-        GenerationExperimentMatrixItem matrixItem)
-    {
-        return new TestGenerationRequest
-        {
-            Approach = matrixItem.Approach,
-            MetricsPath = matrixItem.MetricsPath,
-            ContextMode = matrixItem.ContextMode,
-            Steps = matrixItem.Steps,
-            ExperimentVariantId = matrixItem.VariantId,
-            MethodBody = request.MethodBody,
-            MethodName = request.MethodName,
-            MethodSignature = request.MethodSignature,
-            ContainingClass = request.ContainingClass,
-            SourceFilePath = request.SourceFilePath,
-            SourceProjectPath = request.SourceProjectPath,
-            SolutionFilePath = request.SolutionFilePath,
-            SourceStartLine = request.SourceStartLine,
-            SourceEndLine = request.SourceEndLine,
-            SourceStartPosition = request.SourceStartPosition,
-            SourceEndPosition = request.SourceEndPosition,
-            ExistingTestFilePath = request.ExistingTestFilePath,
-            ExistingTestStartLine = request.ExistingTestStartLine,
-            ExistingTestEndLine = request.ExistingTestEndLine,
-            ExampleTest = request.ExampleTest,
-            TestClass = request.TestClass,
-            TestFileContents = request.TestFileContents,
-            TestSupportContext = request.TestSupportContext,
-            TestFramework = request.TestFramework,
-            TestDependencies = request.TestDependencies,
-            CoverageGapSummary = request.CoverageGapSummary,
-            MutationSummary = request.MutationSummary,
-            ConstructorSignatures = request.ConstructorSignatures,
-            AccessPathSummary = request.AccessPathSummary,
-            UseStructuredPatchOutput = request.UseStructuredPatchOutput,
-            TestProjectPath = request.TestProjectPath,
-            Provider = request.Provider,
-            ModelName = matrixItem.ModelName,
-            Endpoint = matrixItem.Endpoint,
-            Temperature = request.Temperature,
-            StepErrorRetries = request.StepErrorRetries,
-            StepRetryDelayMs = request.StepRetryDelayMs
-        };
-    }
-
-    private static TestRepairRequest ApplyMatrixItem(
-        TestRepairRequest request,
-        GenerationExperimentMatrixItem matrixItem)
-    {
-        return new TestRepairRequest
-        {
-            Approach = matrixItem.Approach,
-            MetricsPath = matrixItem.MetricsPath,
-            ContextMode = matrixItem.ContextMode,
-            Steps = matrixItem.Steps,
-            ExperimentVariantId = matrixItem.VariantId,
-            MethodBody = request.MethodBody,
-            MethodName = request.MethodName,
-            GeneratedTest = request.GeneratedTest,
-            TestClass = request.TestClass,
-            TestFramework = request.TestFramework,
-            TestDependencies = request.TestDependencies,
-            TestFileContents = request.TestFileContents,
-            TestSupportContext = request.TestSupportContext,
-            CoverageGapSummary = request.CoverageGapSummary,
-            MutationSummary = request.MutationSummary,
-            ConstructorSignatures = request.ConstructorSignatures,
-            AccessPathSummary = request.AccessPathSummary,
-            UseStructuredPatchOutput = request.UseStructuredPatchOutput,
-            Reason = request.Reason,
-            ErrorLogs = request.ErrorLogs,
-            StructuredErrors = request.StructuredErrors,
-            PriorConversationTranscript = request.PriorConversationTranscript,
-            PriorAttemptsSummary = request.PriorAttemptsSummary,
-            ModifiedTestFileContents = request.ModifiedTestFileContents,
-            Provider = request.Provider,
-            ModelName = matrixItem.ModelName,
-            Endpoint = matrixItem.Endpoint,
-            Temperature = request.Temperature,
-            AttemptNumber = request.AttemptNumber,
-            StepErrorRetries = request.StepErrorRetries,
-            StepRetryDelayMs = request.StepRetryDelayMs
-        };
-    }
-
     /// <summary>
     /// Resolves the generation-lane arms for a run. An explicit ExperimentConfig.LlmArms list wins;
     /// otherwise one arm is produced per included provider using that provider's configured model,
@@ -2756,18 +2084,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         return _config.AiProviderConfig.GetProviderConfig(provider)?.Model ?? string.Empty;
     }
 
-    /// <summary>
-    /// Gives the attempt its id before its test is analyzed, because what the test adds is saved under that id. The
-    /// row has no end until the attempt is saved, and nothing counts it before that.
-    /// </summary>
-    private async Task ReserveAttemptAsync(GenerationAttempt attempt, CancellationToken cancellationToken)
-    {
-        // Without a saved candidate there is nothing the attempt can belong to.
-        if (attempt.CandidateMethodId <= 0) return;
-
-        attempt.Id = await _attemptRepo.StartAsync(attempt, cancellationToken);
-    }
-
     private async Task SaveGenerationAttemptAsync(GenerationAttempt attempt, CancellationToken cancellationToken)
     {
         try
@@ -2792,37 +2108,25 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         }
     }
 
-    /// <summary>The assertions of a test that couldn't be read as part of its project.</summary>
-    private TestAssertions? AnalyzeText(string generatedTest, string testMethodName)
-    {
-        return _assertionStrengthAnalyzer.AnalyzeText(generatedTest, testMethodName) is { } counts
-            ? new TestAssertions(counts, AssertionBasis.Text)
-            : null;
-    }
-
     private GenerationAttempt CreateAttempt(
-        int candidateMethodId,
-        AiProvider provider,
-        TestMap.Models.Configuration.Testing.Generation.GenerationBudgetMode budgetMode,
-        int attemptNumber,
-        CandidateMethodContext? context = null,
-        GenerationExperimentMatrixItem? matrixItem = null)
+        CandidateMethod candidate,
+        ExperimentMatrixWorkItem workItem,
+        CandidateMethodContext context,
+        GenerationExperimentMatrixItem matrixItem,
+        int attemptNumber)
     {
         return new GenerationAttempt
         {
-            CandidateMethodId = candidateMethodId,
-            Provider = provider,
-            ModelName = matrixItem?.ModelName ?? ResolveModelName(provider),
-            GenerationApproach = matrixItem?.Approach
-                                 ?? TestMap.Models.Configuration.Testing.Generation.TestGenerationApproach.MetricsDriven,
-            MetricsPath = matrixItem?.MetricsPath,
-            ContextMode = matrixItem?.ContextMode
-                          ?? _config.TestingConfig.GenerationConfig.ContextMode,
-            BudgetMode = matrixItem?.BudgetMode ?? budgetMode,
-            AblationVariantId = matrixItem?.Steps.VariantId ?? "baseline",
-            StepConfigJson = matrixItem?.Steps == null
-                ? string.Empty
-                : JsonSerializer.Serialize(matrixItem.Steps),
+            CandidateMethodId = candidate.Id,
+            ExperimentMatrixWorkItemId = workItem.Id,
+            Provider = matrixItem.Provider,
+            ModelName = matrixItem.ModelName,
+            GenerationApproach = matrixItem.Approach,
+            MetricsPath = matrixItem.MetricsPath,
+            ContextMode = matrixItem.ContextMode,
+            BudgetMode = matrixItem.BudgetMode,
+            AblationVariantId = matrixItem.Steps.VariantId,
+            StepConfigJson = JsonSerializer.Serialize(matrixItem.Steps),
             AttemptNumber = attemptNumber,
             AccessPathJson = DescribeAccessPath(context),
             WorkspaceIntegrityStatus = WorkspaceIntegrityStatus.VerifiedClean.ToString(),
@@ -2842,73 +2146,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             selected == null ? string.Empty : string.Join(">", selected.PathMemberIds),
             testability.TestMappings.Count,
             testability.SetupBindings.Count).ToJson();
-    }
-
-    private GenerationAttempt CreateFailedAttempt(
-        int candidateMethodId,
-        AiProvider provider,
-        TestMap.Models.Configuration.Testing.Generation.GenerationBudgetMode budgetMode,
-        int attemptNumber,
-        string errorMessage)
-    {
-        return new GenerationAttempt
-        {
-            CandidateMethodId = candidateMethodId,
-            Provider = provider,
-            GenerationApproach = TestMap.Models.Configuration.Testing.Generation.TestGenerationApproach.MetricsDriven,
-            BudgetMode = budgetMode,
-            AblationVariantId = "baseline",
-            AttemptNumber = attemptNumber,
-            WorkspaceIntegrityStatus = WorkspaceIntegrityStatus.VerifiedClean.ToString(),
-            StartedAt = DateTime.UtcNow,
-            CompletedAt = DateTime.UtcNow,
-            ErrorMessage = errorMessage,
-            UsageStatus = TokenUsageVocabulary.Missing,
-            UsagePolicyVersion = TokenUsageVocabulary.Policy,
-            TestExecution = CreateFailedExecution(TestFailureKind.Generation, errorMessage)
-        };
-    }
-
-    private static ExperimentTestExecution CreateFailedExecution(TestFailureKind failureKind, string? errorMessage)
-    {
-        return new ExperimentTestExecution
-        {
-            CompilationSuccess = false,
-            TestsExecuted = false,
-            TestPassed = false,
-            FailureKind = failureKind,
-            ErrorLogs = errorMessage,
-            FailureStage = failureKind == TestFailureKind.Generation ? "generation" : "execution",
-            FailureCategory = failureKind.ToString(),
-            FailureSummary = errorMessage
-        };
-    }
-
-    private static List<GenerationStep> MapSteps(TestGenerationResult result)
-    {
-        return result.Steps.Select(s => new GenerationStep
-        {
-            StepType = s.StepType,
-            Prompt = s.Prompt,
-            Response = s.Response,
-            ResponseFormat = s.ResponseFormat,
-            StructuredResponseJson = s.StructuredResponseJson,
-            PromptVersion = s.PromptVersion,
-            ValidationStatus = s.ValidationStatus,
-            TokenCount = s.TokenCount,
-            InputTokens = s.InputTokens,
-            OutputTokens = s.OutputTokens,
-            UsageStatus = s.UsageStatus,
-            UsageSource = s.UsageSource,
-            UsagePolicyVersion = s.UsagePolicyVersion,
-            DurationSeconds = s.DurationSeconds,
-            StartedAt = s.StartedAt,
-            CompletedAt = s.CompletedAt,
-            Success = s.Success,
-            ErrorMessage = s.ErrorMessage,
-            Status = s.Status,
-            SkipReason = s.SkipReason
-        }).ToList();
     }
 
     internal static void ApplyCumulativeTokenUsage(
@@ -2932,51 +2169,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         attempt.ChainCumulativeOutputTokens = cumulativeOutputTokens;
     }
 
-    private async Task<WorkspaceIntegrityObservation> RequireVerifiedIntegrityAsync(
-        IntegrityCheckpoint checkpoint,
-        bool allowExpectedChanges,
-        string? producerLane,
-        string? workItemStableKey,
-        int? attemptNumber,
-        CancellationToken cancellationToken)
-    {
-        var observation = await _workspaceIntegrity.EvaluateAsync(
-            checkpoint,
-            allowExpectedChanges,
-            _activeExperimentRunId,
-            producerLane,
-            workItemStableKey,
-            attemptNumber,
-            cancellationToken);
-        if (!observation.Status.IsVerified())
-            throw new InvalidOperationException(
-                $"Workspace integrity checkpoint '{checkpoint}' failed with status '{observation.Status}'. " +
-                observation.Details);
-        return observation;
-    }
-
-    private static void ApplyIntegrityOutcome(
-        GenerationAttempt attempt,
-        WorkspaceIntegrityObservation observation)
-    {
-        attempt.WorkspaceIntegrityStatus = observation.Status.ToString();
-        if (observation.Status.IsVerified()) return;
-
-        attempt.FailureKind = TestFailureKind.Infrastructure;
-        attempt.FailureStage = "workspace-integrity";
-        attempt.FailureCategory = observation.Status.ToString();
-        attempt.ErrorMessage = observation.Details;
-        if (attempt.TestExecution is not null)
-        {
-            attempt.TestExecution.TestPassed = false;
-            attempt.TestExecution.Classification = TestClassification.ValidationFailed;
-            attempt.TestExecution.FailureKind = TestFailureKind.Infrastructure;
-            attempt.TestExecution.FailureStage = "workspace-integrity";
-            attempt.TestExecution.FailureCategory = observation.Status.ToString();
-            attempt.TestExecution.FailureSummary = observation.Details;
-        }
-    }
-
     private static string BuildPersistenceErrorDetails(DbUpdateException exception)
     {
         var messages = new List<string>();
@@ -2990,14 +2182,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         }
 
         return string.Join(" | ", messages.Distinct());
-    }
-
-    private ITestGenerationApproach ResolveGenerationApproach(
-        TestMap.Models.Configuration.Testing.Generation.TestGenerationApproach strategy)
-    {
-        if (_generationApproaches.TryGetValue(strategy, out var approach)) return approach;
-
-        throw new InvalidOperationException($"No generation approach is registered for '{strategy}'.");
     }
 
     internal static TestAccessStrategy ResolveReportedAccessStrategy(SourceMemberTestability testability)

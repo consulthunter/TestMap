@@ -2,6 +2,7 @@ using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
+using TestMap.Services.TestGeneration.Patches;
 using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.Services.Tasks;
@@ -69,19 +70,6 @@ public interface ITaskDefinition
 /// <param name="Changes">What an attempt may change.</param>
 /// <param name="Success">When it succeeded.</param>
 public sealed record TaskDescription(string Summary, string Candidates, string Changes, string Success);
-
-/// <summary>What an attempt may change, in the form that each kind of attempt needs.</summary>
-/// <param name="Executor">How a model's answer gets into the code.</param>
-/// <param name="Approaches">How a model can be prompted for it.</param>
-/// <param name="Instruction">The sentence of an agent's prompt that says what to do.</param>
-/// <param name="Limits">The one that says what to leave alone.</param>
-/// <param name="Constraints">The same as a list, for the agent's task card.</param>
-public sealed record TaskChanges(
-    TestActionExecutorMode Executor,
-    IReadOnlySet<TestGenerationApproach> Approaches,
-    string Instruction,
-    string Limits,
-    IReadOnlyList<string> Constraints);
 
 /// <summary>What a task needs to look for candidates.</summary>
 /// <param name="Methods">Finds methods of production code by what their tests leave open.</param>

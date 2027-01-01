@@ -10,6 +10,15 @@ public sealed class RoslynGeneratedTestValidationResult
     public RoslynGeneratedTestDiagnosticSnapshot After { get; init; } = RoslynGeneratedTestDiagnosticSnapshot.Skipped;
     public IReadOnlyList<RoslynDiagnosticSnapshot> NewDiagnostics { get; init; } = [];
 
+    /// <returns>A line for each new error, or an empty text.</returns>
+    public string DescribeNewDiagnostics()
+    {
+        return string.Join(
+            Environment.NewLine,
+            NewDiagnostics.Select(x =>
+                $"{x.Id} {x.Severity} {x.FilePath ?? string.Empty}({x.StartLine + 1},{x.StartColumn + 1}): {x.Message}"));
+    }
+
     public static RoslynGeneratedTestValidationResult Skip(string reason)
     {
         return new RoslynGeneratedTestValidationResult

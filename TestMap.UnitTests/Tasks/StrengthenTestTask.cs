@@ -3,6 +3,7 @@ using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Services.Tasks;
+using TestMap.Services.TestGeneration.Patches;
 
 namespace TestMap.UnitTests.Tasks;
 

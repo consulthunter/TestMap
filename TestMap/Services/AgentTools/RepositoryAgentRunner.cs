@@ -48,7 +48,7 @@ public sealed class RepositoryAgentRunner(ProjectContext context, IDockerCli doc
                          "anthropic, ollama, and every server that copies OpenAI's interface.");
 
         await docker.EnsureDockerContextReadyAsync(image.DockerContext);
-        var names = DockerNames.ForAgentRun(request.ToolConfig.Id, $"{request.Attempt.Id}", request.WorkspacePath);
+        var names = DockerNames.ForAgentRun(request.ToolConfig.Id, request.AttemptId, request.WorkspacePath);
         await RemoveLeftoversAsync(image.DockerContext, names);
 
         // Its time limit starts when its turn does.
@@ -116,7 +116,7 @@ public sealed class RepositoryAgentRunner(ProjectContext context, IDockerCli doc
         };
         var environment = DockerToolRunner.BuildContainerEnvironment(new ToolRunRequest
         {
-            Attempt = request.Attempt, ToolConfig = request.ToolConfig, ResolvedEnvironment = resolved
+            AttemptId = request.AttemptId, ToolConfig = request.ToolConfig, ResolvedEnvironment = resolved
         });
         environment["TESTMAP_WORKSPACE"] = RepositoryImageRecipe.ProjectDirectory;
         environment.TryAdd("ANTHROPIC_BASE_URL", modelAddress);

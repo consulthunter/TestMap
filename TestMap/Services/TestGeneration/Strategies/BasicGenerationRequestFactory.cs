@@ -75,7 +75,6 @@ internal static class BasicGenerationRequestFactory
             Reason = context.Reason,
             ErrorLogs = context.ErrorLogs,
             StructuredErrors = context.StructuredErrors,
-            PriorConversationTranscript = context.PriorConversationTranscript,
             PriorAttemptsSummary = context.PriorAttemptsSummary,
             ModifiedTestFileContents = context.ModifiedTestFileContents,
             Provider = context.Provider,

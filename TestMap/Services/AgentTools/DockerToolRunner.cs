@@ -226,8 +226,8 @@ public sealed class DockerToolRunner : IAgentToolRunner
             throw new InvalidOperationException(preparation.ErrorMessage);
 
         var imageName = ResolveImageName(request.ToolConfig);
-        var timeout = request.Attempt.TimeoutSeconds > 0
-            ? TimeSpan.FromSeconds(request.Attempt.TimeoutSeconds)
+        var timeout = request.TimeoutSeconds > 0
+            ? TimeSpan.FromSeconds(request.TimeoutSeconds)
             : TimeSpan.FromMinutes(Math.Max(1, request.ToolConfig.TimeoutMinutes));
 
         var container = CreateContainerIdentity(request);
@@ -536,7 +536,7 @@ public sealed class DockerToolRunner : IAgentToolRunner
     /// </summary>
     internal static DockerContainerIdentity CreateContainerIdentity(ToolRunRequest request)
     {
-        var attemptId = request.Attempt.Id == 0 ? "attempt" : request.Attempt.Id.ToString();
+        var attemptId = request.AttemptId.Length == 0 ? "attempt" : request.AttemptId;
         return DockerNames.ForAgentRun(request.ToolConfig.Id, attemptId, request.WorkspacePath);
     }
 

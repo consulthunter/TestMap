@@ -353,9 +353,7 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
             request.Endpoint,
             cancellationToken);
         var steps = new List<GenerationStepMetadata>();
-        var conversation = GenerationConversationState.Create(
-            ShouldUseConversationHistory(request),
-            request.PriorConversationTranscript);
+        var conversation = GenerationConversationState.Create(ShouldUseConversationHistory(request));
         var overallStopwatch = Stopwatch.StartNew();
 
         try
@@ -1644,13 +1642,9 @@ Rules:
 
         public bool Enabled { get; }
 
-        public static GenerationConversationState Create(bool enabled, string? existingTranscript = null)
+        public static GenerationConversationState Create(bool enabled)
         {
-            var state = new GenerationConversationState(enabled);
-            if (enabled && !string.IsNullOrWhiteSpace(existingTranscript))
-                state._entries.Add(existingTranscript.Trim());
-
-            return state;
+            return new GenerationConversationState(enabled);
         }
 
         public void Append(GenerationStepType stepType, string prompt, string response)

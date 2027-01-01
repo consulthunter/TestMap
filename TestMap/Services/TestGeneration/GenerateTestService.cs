@@ -1,21 +1,18 @@
 using TestMap.App;
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Experiment;
-using TestMap.Models.Configuration.AiProviders.Google;
 using TestMap.Models.Configuration.AiProviders;
+using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
-using TestMap.Models.Results;
-using TestMap.Rules;
 using TestMap.Services.Configuration;
 using TestMap.Services.Experiment.Execution;
-using TestMap.Services.StaticAnalysis;
 using TestMap.Services.Tasks;
 using TestMap.Services.TestExecution;
 using TestMap.Services.TestGeneration.Bootstrap;
-using TestMap.Services.TestGeneration.Execution;
+using TestMap.Services.Measurement;
+using TestMap.Services.TestGeneration.Patches;
 using TestMap.Services.TestGeneration.Strategies;
 using TestMap.Services.TestGeneration.TargetSelection;
-using TestMap.Services.TestGeneration.Validation;
 using TestMap.Services.TestGeneration.Workspace;
 
 namespace TestMap.Services.TestGeneration;
@@ -28,39 +25,33 @@ public class GenerateTestService : IGenerateTestService
 {
     private readonly ProjectContext _context;
     private readonly TestMapConfig _config;
-    private readonly ITestGenerationPipelineService _pipelineService;
     private readonly ITestBootstrapService _testBootstrapService;
     private readonly IMethodSelectionService _methodSelectionService;
-    private readonly IAnalyzeProjectService _analyzeProjectService;
 
-    private readonly
-        IReadOnlyDictionary<Models.Configuration.Testing.Generation.TestGenerationApproach, ITestGenerationApproach>
-        _generationApproaches;
-
-    private readonly IGeneratedTestExecutionService _generatedTestExecutionService;
+    private readonly ModelPatchWriterFactory _models;
+    private readonly IBuildTestService _buildTest;
+    private readonly IPatchMeasurementService _measurement;
     private readonly TaskCatalog _tasks;
     private readonly IGenerationWorkspaceService _workspace;
 
     public GenerateTestService(
         ProjectContext context,
         TestMapConfig config,
-        ITestGenerationPipelineService pipelineService,
         ITestBootstrapService testBootstrapService,
         IMethodSelectionService methodSelectionService,
-        IAnalyzeProjectService analyzeProjectService,
-        IEnumerable<ITestGenerationApproach> generationApproaches,
-        IGeneratedTestExecutionService generatedTestExecutionService,
+        ModelPatchWriterFactory models,
+        IBuildTestService buildTest,
+        IPatchMeasurementService measurement,
         TaskCatalog tasks,
         IGenerationWorkspaceService workspace)
     {
         _context = context;
         _config = config;
-        _pipelineService = pipelineService;
         _testBootstrapService = testBootstrapService;
         _methodSelectionService = methodSelectionService;
-        _analyzeProjectService = analyzeProjectService;
-        _generationApproaches = generationApproaches.ToDictionary(x => x.Strategy);
-        _generatedTestExecutionService = generatedTestExecutionService;
+        _models = models;
+        _buildTest = buildTest;
+        _measurement = measurement;
         _tasks = tasks;
         _workspace = workspace;
     }
@@ -75,7 +66,7 @@ public class GenerateTestService : IGenerateTestService
         var temperature = generationConfig.Temperature;
         var stepErrorRetries = generationConfig.StepErrorRetries;
         var stepRetryDelayMs = generationConfig.StepRetryDelayMs;
-        var generationApproach = ResolveGenerationApproach(generationConfig.Strategy);
+        var generationApproach = _models.GetApproach(generationConfig.Strategy);
         var task = _tasks.ForGenerateTests(_config);
 
         ValidateGenerationConfiguration(
@@ -99,7 +90,7 @@ public class GenerateTestService : IGenerateTestService
         }
     }
 
-    private async Task GenerateTestsAsync(ITaskDefinition task, ITestGenerationApproach generationApproach)
+    private async Task GenerateTestsAsync(ITaskDefinition task, ITestGenerationApproach generationApproach, CancellationToken cancellationToken = default)
     {
         var generationConfig = _config.TestingConfig.GenerationConfig;
         var selectionConfig = CreateSelectionConfiguration(task);
@@ -134,19 +125,7 @@ public class GenerateTestService : IGenerateTestService
                 continue;
             }
 
-            var candidateInfo = ToCandidateMethodInfo(methodContext);
-
-            var succeeded = await GenerateTestForMethodAsync(
-                task,
-                methodContext,
-                candidateInfo,
-                generationConfig.Provider,
-                generationConfig.BudgetMode,
-                generationConfig.Temperature,
-                generationConfig.StepErrorRetries,
-                generationConfig.StepRetryDelayMs,
-                generationApproach);
-            if (succeeded) successCount++;
+            if (await GenerateForMethodAsync(task, methodContext, candidateMethod, cancellationToken)) successCount++;
         }
 
         _context.Project.Logger?.Information(
@@ -155,177 +134,62 @@ public class GenerateTestService : IGenerateTestService
             candidateMethods.Count);
     }
 
-    /// <summary>
-    /// Generates a test for a specific method using the decomposed pipeline with retry logic.
-    /// </summary>
-    private async Task<bool> GenerateTestForMethodAsync(
+    /// <summary>Asks for a test until one is good enough, or the budget is used up.</summary>
+    /// <returns>Whether a test was kept.</returns>
+    private async Task<bool> GenerateForMethodAsync(
         ITaskDefinition task,
-        CandidateMethodContext methodContext,
-        CandidateMethodInfo method,
-        AiProvider provider,
-        Models.Configuration.Testing.Generation.GenerationBudgetMode budgetMode,
-        double temperature,
-        int stepErrorRetries,
-        int stepRetryDelayMs,
-        ITestGenerationApproach generationApproach,
-        CancellationToken cancellationToken = default)
+        CandidateMethodContext method,
+        CandidateMethod chosen,
+        CancellationToken cancellationToken)
     {
-        string? candidateTest = null;
-        string? resultHistory = null;
-        string? modifiedTestFileContents = null;
-        GeneratedTestExecutionResult? previous = null;
-        var generationConfig = _config.TestingConfig.GenerationConfig;
-        var attempts = GenerationBudgetPlanner.Plan(budgetMode);
-
-        foreach (var attempt in attempts)
+        var config = _config.TestingConfig.GenerationConfig;
+        // Every attempt is compared with the method as it is now. A test that an earlier method got is part of that.
+        var baseline = await _buildTest.BuildTestAsync(
+            BuildTestRunRequest.CreateIteration(
+                method.TestProjectPath,
+                method.TargetBuildFramework,
+                method.ToTargetMemberDescriptor(),
+                string.IsNullOrWhiteSpace(method.SourceProjectPath) ? null : method.SourceProjectPath,
+                null,
+                isMutationBaseline: true));
+        if (!PatchMeasurementService.IsUsableBaseline(baseline))
         {
-            _context.Project.Logger?.Information(
-                "[Attempt {Attempt}/{AttemptCount}] Generating test for {MethodName} using {BudgetMode}",
-                attempt.AttemptNumber,
-                attempts.Count,
-                method.MethodName,
-                budgetMode);
-
-            TestGenerationResult result;
-
-            if (!attempt.IsRepair)
-            {
-                var request = generationApproach.CreateGenerationRequest(new TestGenerationApproachContext
-                {
-                    MethodContext = methodContext,
-                    Provider = provider,
-                    Temperature = temperature,
-                    StepErrorRetries = stepErrorRetries,
-                    StepRetryDelayMs = stepRetryDelayMs
-                });
-
-                result = await _pipelineService.GenerateTestAsync(
-                    ApplyGenerationConfiguration(request, generationConfig),
-                    cancellationToken);
-            }
-            else
-            {
-                var reason = previous == null
-                    ? RepairReason.NotApplied
-                    : previous.RepairReason;
-                var repairRequest = generationApproach.CreateRepairRequest(new TestRepairApproachContext
-                {
-                    MethodContext = methodContext,
-                    GeneratedTest = candidateTest ?? string.Empty,
-                    Reason = reason,
-                    ErrorLogs = DescribePrevious(reason, previous, generationConfig),
-                    StructuredErrors = previous?.Measurement.StructuredErrors,
-                    PriorConversationTranscript = resultHistory,
-                    ModifiedTestFileContents = modifiedTestFileContents,
-                    Provider = provider,
-                    Temperature = temperature,
-                    AttemptNumber = attempt.AttemptNumber,
-                    StepErrorRetries = stepErrorRetries,
-                    StepRetryDelayMs = stepRetryDelayMs
-                });
-
-                result = await _pipelineService.RepairTestAsync(
-                    ApplyGenerationConfiguration(repairRequest, generationConfig),
-                    cancellationToken);
-            }
-
-            if (!result.Success || string.IsNullOrWhiteSpace(result.GeneratedTest))
-            {
-                _context.Project.Logger?.Warning("Generation failed: {ErrorMessage}", result.ErrorMessage);
-                await _workspace.RollbackChangesAsync(cancellationToken);
-                continue;
-            }
-
-            candidateTest = result.GeneratedTest;
-            previous = null;
-            resultHistory = result.ConversationTranscript;
-            var testMethodName = result.TestMethodName ?? Utilities.Utilities.ExtractTestMethodName(candidateTest);
-
-            if (string.IsNullOrWhiteSpace(testMethodName))
-            {
-                _context.Project.Logger?.Warning(
-                    "Generated test for {MethodName} did not include a detectable test method name.",
-                    method.MethodName);
-                await _workspace.RollbackChangesAsync(cancellationToken);
-                continue;
-            }
-
-            _context.Project.Logger?.Information(
-                "Generated test in {DurationSeconds:F2}s using {TotalTokens} tokens",
-                result.TotalDurationSeconds,
-                result.TotalTokens);
-
-            var executionResult = await _generatedTestExecutionService.ExecuteAsync(
-                task,
-                methodContext,
-                candidateTest,
-                testMethodName,
-                cancellationToken: cancellationToken);
-
-            previous = executionResult;
-
-            if (!executionResult.ApplicationSucceeded || !File.Exists(method.TestFilePath))
-            {
-                _context.Project.Logger?.Warning(
-                    "Generated test for {MethodName} could not be applied or verified in {TestFilePath}. Reason={Reason}",
-                    method.MethodName,
-                    method.TestFilePath,
-                    executionResult.Measurement.FailureSummary ?? executionResult.Measurement.Errors ?? "Application failed.");
-                // Capture the post-patch file before rollback if compilation failed after successful
-                // patch application, so the repair prompt can show the integrated state that failed.
-                modifiedTestFileContents = await TryCapturePostPatchFileAsync(executionResult, cancellationToken);
-                await _workspace.RollbackChangesAsync(cancellationToken);
-                continue;
-            }
-
-            var measured = executionResult.Measurement;
-            var rejection = task.RejectionReason(
-                measured.Evidence, _config.TestingConfig.GenerationConfig.Acceptance);
-
-            if (rejection == null)
-            {
-                _context.Project.Logger?.Information(
-                    "Generated test accepted. BaselineCoverage={BaselineCoverage:P}, NewCoverage={NewCoverage:P}, MutationScoreChange={MutationScoreChange}",
-                    method.BaselineCoverage,
-                    measured.Metrics.CoverageAfter,
-                    measured.Metrics.MutationScoreDelta);
-                await _workspace.PersistAcceptedChangesAsync(
-                    $"Add generated test for {method.MethodName}",
-                    cancellationToken);
-                return true;
-            }
-
             _context.Project.Logger?.Warning(
-                "Generated test for {MethodName} did not meet criteria. Reason={Reason}, Compiled={Compiled}, Passed={Passed}, CoverageImproved={CoverageImproved}, Baseline={BaselineCoverage:P}, Current={NewCoverage:P}",
-                method.MethodName,
-                rejection,
-                measured.Compiled,
-                measured.Passed,
-                measured.Evidence.CoverageImproved,
-                method.BaselineCoverage,
-                measured.Metrics.CoverageAfter);
-
-            // Capture post-patch file before rollback if compilation failed (for repair prompt).
-            modifiedTestFileContents = await TryCapturePostPatchFileAsync(executionResult, cancellationToken);
-            await _workspace.RollbackChangesAsync(cancellationToken);
-
-            if (budgetMode == Models.Configuration.Testing.Generation.GenerationBudgetMode.PassAt1RepairAt5 &&
-                RepairRules.IsFinished(
-                    measured.Passed,
-                    measured.Evidence.CoverageImproved || measured.Evidence.MutationScoreImproved,
-                    generationConfig.ShowScoresInRepairs ?? true))
-            {
-                _context.Project.Logger?.Warning(
-                    "The test for {MethodName} passes, so nothing is left to repair, and it isn't kept.", method.MethodName);
-                return false;
-            }
+                "Skipping method {MethodName}, because its own tests couldn't be measured: {Reason}",
+                method.Method.MethodName,
+                baseline.FailureAnalysis?.Summary ?? "no test ran.");
+            return false;
         }
 
-        _context.Project.Logger?.Error(
-            "Failed to generate a valid test for {MethodName} after {AttemptCount} attempts",
-            method.MethodName,
-            attempts.Count);
-        return false;
+        var trial = new GenerateTestsTrial(
+            _context,
+            _measurement,
+            _workspace,
+            task,
+            method,
+            baseline.DbId > 0 ? baseline.DbId : null,
+            config.Acceptance,
+            config.ShowScoresInRepairs ?? true);
+        var writer = _models.Create(new ModelPatchOptions
+        {
+            Provider = config.Provider,
+            Approach = config.Strategy,
+            MetricsPath = config.Strategy == TestGenerationApproach.Naive ? null : config.MetricsPath,
+            ContextMode = config.ContextMode,
+            Budget = config.BudgetMode,
+            Steps = config.Steps,
+            Temperature = config.Temperature,
+            StepErrorRetries = config.StepErrorRetries,
+            StepRetryDelayMs = config.StepRetryDelayMs,
+            ChecksBeforeBuild = config.Steps.EnableRoslynValidation
+        });
+        await writer.WriteAsync(new PatchTask(task.Name, method, chosen, task.MayChange), trial, cancellationToken);
+        if (!trial.Kept)
+            _context.Project.Logger?.Error(
+                "No test for {MethodName} was kept, after {AttemptCount} attempt(s).",
+                method.Method.MethodName,
+                trial.Attempts);
+        return trial.Kept;
     }
 
     private ExperimentConfig CreateSelectionConfiguration(ITaskDefinition task)
@@ -356,20 +220,12 @@ public class GenerateTestService : IGenerateTestService
         };
     }
 
-    private ITestGenerationApproach ResolveGenerationApproach(
-        Models.Configuration.Testing.Generation.TestGenerationApproach strategy)
-    {
-        if (_generationApproaches.TryGetValue(strategy, out var approach)) return approach;
-
-        throw new InvalidOperationException($"No generation approach is registered for '{strategy}'.");
-    }
-
     private void ValidateGenerationConfiguration(
         ITaskDefinition task,
         AiProvider provider,
-        Models.Configuration.Testing.Generation.TestGenerationApproach approach,
-        Models.Configuration.Testing.Generation.TestActionExecutorMode executor,
-        Models.Configuration.Testing.Generation.GenerationBudgetMode budgetMode,
+        TestGenerationApproach approach,
+        TestActionExecutorMode executor,
+        GenerationBudgetMode budgetMode,
         double temperature,
         int stepErrorRetries,
         int stepRetryDelayMs)
@@ -409,175 +265,4 @@ public class GenerateTestService : IGenerateTestService
                 plan.ProjectBootstrap?.TestProjectPath);
         return plan.Detection.ShouldBootstrap;
     }
-
-    /// <summary>
-    /// Reads the current test file contents when a patch was applied but the build failed.
-    /// This captures the post-patch state before the workspace rollback restores the original file,
-    /// so the repair prompt can show the model the integrated state that failed to compile.
-    /// Returns null if the failure was not a build failure or if the file cannot be read.
-    /// </summary>
-    private static async Task<string?> TryCapturePostPatchFileAsync(
-        GeneratedTestExecutionResult executionResult,
-        CancellationToken cancellationToken)
-    {
-        if (executionResult.Measurement.FailureStage != "build") return null;
-        if (string.IsNullOrWhiteSpace(executionResult.AppliedFilePath)) return null;
-        if (!File.Exists(executionResult.AppliedFilePath)) return null;
-
-        return await File.ReadAllTextAsync(executionResult.AppliedFilePath, cancellationToken);
-    }
-
-    private static string DescribePrevious(
-        RepairReason reason,
-        GeneratedTestExecutionResult? previous,
-        Models.Configuration.Testing.Generation.GenerationConfig config)
-    {
-        if (previous == null) return "The answer held no test with a method name that could be read.";
-
-        if (reason == RepairReason.PassedWithoutGain)
-            return RepairInstructions.Unimproved(
-                config.Strategy == Models.Configuration.Testing.Generation.TestGenerationApproach.Naive
-                    ? null
-                    : config.MetricsPath,
-                previous.Measurement.Metrics.CoverageBefore,
-                previous.Measurement.Metrics.CoverageAfter,
-                previous.Measurement.Metrics.MutationScoreBefore,
-                previous.Measurement.Metrics.MutationScoreAfter);
-
-        return new[] { previous.Measurement.Errors, previous.Measurement.FailureSummary }
-            .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? "No message was recorded.";
-    }
-
-    private static CandidateMethodInfo ToCandidateMethodInfo(CandidateMethodContext context)
-    {
-        return new CandidateMethodInfo(
-            context.Method.MethodName,
-            context.MethodSignature,
-            context.Method.SourceCode,
-            context.ContainingClass,
-            context.TestClassName,
-            context.TestFilePath,
-            context.SourceProjectPath,
-            context.TestProjectPath,
-            context.TargetBuildFramework,
-            context.SolutionFilePath,
-            context.ExampleTest,
-            context.TestClass,
-            context.TestFileContents,
-            context.TestSupportContext,
-            context.TestFramework,
-            context.TestDependencies,
-            context.CoverageGapSummary,
-            context.MutationSummary,
-            context.Method.BaselineCoverage);
-    }
-
-    private static TestGenerationRequest ApplyGenerationConfiguration(
-        TestGenerationRequest request,
-        Models.Configuration.Testing.Generation.GenerationConfig generationConfig)
-    {
-        return new TestGenerationRequest
-        {
-            Approach = generationConfig.Strategy,
-            MetricsPath = generationConfig.Strategy == Models.Configuration.Testing.Generation.TestGenerationApproach.Naive
-                ? null
-                : generationConfig.MetricsPath,
-            ContextMode = generationConfig.ContextMode,
-            Steps = generationConfig.Steps,
-            MethodBody = request.MethodBody,
-            MethodName = request.MethodName,
-            MethodSignature = request.MethodSignature,
-            ContainingClass = request.ContainingClass,
-            SourceFilePath = request.SourceFilePath,
-            SourceProjectPath = request.SourceProjectPath,
-            SolutionFilePath = request.SolutionFilePath,
-            SourceStartLine = request.SourceStartLine,
-            SourceEndLine = request.SourceEndLine,
-            SourceStartPosition = request.SourceStartPosition,
-            SourceEndPosition = request.SourceEndPosition,
-            ExistingTestFilePath = request.ExistingTestFilePath,
-            ExistingTestStartLine = request.ExistingTestStartLine,
-            ExistingTestEndLine = request.ExistingTestEndLine,
-            ExampleTest = request.ExampleTest,
-            TestClass = request.TestClass,
-            TestFileContents = request.TestFileContents,
-            TestSupportContext = request.TestSupportContext,
-            TestFramework = request.TestFramework,
-            TestDependencies = request.TestDependencies,
-            CoverageGapSummary = request.CoverageGapSummary,
-            MutationSummary = request.MutationSummary,
-            ConstructorSignatures = request.ConstructorSignatures,
-            AccessPathSummary = request.AccessPathSummary,
-            UseStructuredPatchOutput = request.UseStructuredPatchOutput,
-            TestProjectPath = request.TestProjectPath,
-            Provider = request.Provider,
-            Temperature = request.Temperature,
-            StepErrorRetries = request.StepErrorRetries,
-            StepRetryDelayMs = request.StepRetryDelayMs
-        };
-    }
-
-    private static TestRepairRequest ApplyGenerationConfiguration(
-        TestRepairRequest request,
-        Models.Configuration.Testing.Generation.GenerationConfig generationConfig)
-    {
-        return new TestRepairRequest
-        {
-            Approach = generationConfig.Strategy,
-            MetricsPath = generationConfig.Strategy == Models.Configuration.Testing.Generation.TestGenerationApproach.Naive
-                ? null
-                : generationConfig.MetricsPath,
-            ContextMode = generationConfig.ContextMode,
-            Steps = generationConfig.Steps,
-            MethodBody = request.MethodBody,
-            MethodName = request.MethodName,
-            GeneratedTest = request.GeneratedTest,
-            TestClass = request.TestClass,
-            TestFramework = request.TestFramework,
-            TestDependencies = request.TestDependencies,
-            TestFileContents = request.TestFileContents,
-            TestSupportContext = request.TestSupportContext,
-            CoverageGapSummary = request.CoverageGapSummary,
-            MutationSummary = request.MutationSummary,
-            ConstructorSignatures = request.ConstructorSignatures,
-            AccessPathSummary = request.AccessPathSummary,
-            UseStructuredPatchOutput = request.UseStructuredPatchOutput,
-            Reason = request.Reason,
-            ErrorLogs = request.ErrorLogs,
-            StructuredErrors = request.StructuredErrors,
-            PriorConversationTranscript = request.PriorConversationTranscript,
-            PriorAttemptsSummary = request.PriorAttemptsSummary,
-            ModifiedTestFileContents = request.ModifiedTestFileContents,
-            Provider = request.Provider,
-            Temperature = request.Temperature,
-            AttemptNumber = request.AttemptNumber,
-            StepErrorRetries = request.StepErrorRetries,
-            StepRetryDelayMs = request.StepRetryDelayMs
-        };
-    }
 }
-
-/// <summary>
-/// Information about a candidate method for test generation.
-/// </summary>
-internal record CandidateMethodInfo(
-    string MethodName,
-    string MethodSignature,
-    string MethodBody,
-    string ContainingClass,
-    string TestClassName,
-    string TestFilePath,
-    string SourceProjectPath,
-    string TestProjectPath,
-    string TargetBuildFramework,
-    string SolutionFilePath,
-    string ExampleTest,
-    string TestClass,
-    string TestFileContents,
-    string TestSupportContext,
-    string TestFramework,
-    string TestDependencies,
-    string CoverageGapSummary,
-    string MutationSummary,
-    double? BaselineCoverage
-);

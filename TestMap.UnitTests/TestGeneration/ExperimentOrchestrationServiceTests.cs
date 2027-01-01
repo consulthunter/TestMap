@@ -75,53 +75,6 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task CaptureModifiedFileAsync_AppliedPatch_StoresExactSnapshotAndHash()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), $"testmap-snapshot-{Guid.NewGuid():N}");
-        _directoriesToDelete.Add(directory);
-        Directory.CreateDirectory(directory);
-        var filePath = Path.Combine(directory, "WidgetTests.cs");
-        var contents = "public class WidgetTests\r\n{\r\n    // exact snapshot\r\n}\r\n";
-        await File.WriteAllTextAsync(filePath, contents);
-        var attempt = new GenerationAttempt
-        {
-            TestExecution = new TestMap.Models.Experiment.TestExecution
-            {
-                PatchApplicationOutcome = "Success"
-            }
-        };
-
-        await ExperimentOrchestrationService.CaptureModifiedFileAsync(attempt, filePath);
-
-        Assert.Equal(Path.GetFullPath(filePath), attempt.ModifiedFilePath);
-        Assert.Equal(contents, attempt.ModifiedFileContents);
-    }
-
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task CaptureModifiedFileAsync_FailedPatch_DoesNotStoreOriginalFile()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), $"testmap-snapshot-{Guid.NewGuid():N}");
-        _directoriesToDelete.Add(directory);
-        Directory.CreateDirectory(directory);
-        var filePath = Path.Combine(directory, "WidgetTests.cs");
-        await File.WriteAllTextAsync(filePath, "original");
-        var attempt = new GenerationAttempt
-        {
-            TestExecution = new TestMap.Models.Experiment.TestExecution
-            {
-                PatchApplicationOutcome = "MalformedTestMethod"
-            }
-        };
-
-        await ExperimentOrchestrationService.CaptureModifiedFileAsync(attempt, filePath);
-
-        Assert.Null(attempt.ModifiedFilePath);
-        Assert.Null(attempt.ModifiedFileContents);
-    }
-
-    [Fact]
-    [Trait("Category", "Unit")]
     public void ResolveReportedAccessStrategy_WithoutResolvedPath_ReturnsUnknown()
     {
         var result = ExperimentOrchestrationService.ResolveReportedAccessStrategy(new SourceMemberTestability
@@ -584,15 +537,12 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             context,
             new TestMapConfig(),
             methodSelection: null!,
-            pipeline: null!,
             experimentRunRepo: experimentRunRepository!,
             workItemRepo: workItemRepository!,
             candidateMethodRepo: candidateMethodRepository!,
             candidateLists: candidateLists!,
             attemptRepo: null!,
-            generatedTestExecutionService: null!,
             matrixGenerator: null!,
-            budgetExecutor: null!,
             buildTestService: null!,
             resumeService: null!,
             resultsWriter: null!,
@@ -601,10 +551,10 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             dockerToolRunner: null!,
             agentToolEnvironmentResolver: null!,
             toolAttemptRepo: null!,
-            taskCardWriter: null!,
             targetedBaselineService,
             patchMeasurement: null!,
-            generationApproaches: [],
+            metricComparison: null!,
+            models: null!,
             new RollbackWorkspaceService(context),
             new AlwaysCleanWorkspaceIntegrityService(),
             assertionStrengthRepository: null!,

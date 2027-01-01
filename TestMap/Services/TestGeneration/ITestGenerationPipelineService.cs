@@ -34,13 +34,12 @@ public interface ITestGenerationPipelineService
 /// <summary>
 /// Request for generating a new test.
 /// </summary>
-public class TestGenerationRequest
+public record TestGenerationRequest
 {
     public TestGenerationApproach Approach { get; init; } = TestGenerationApproach.MetricsDriven;
     public MetricsDrivenPath? MetricsPath { get; init; }
     public GenerationContextMode ContextMode { get; init; } = GenerationContextMode.ChainedHistory;
     public GenerationStepConfig Steps { get; init; } = new();
-    public string? ExperimentVariantId { get; init; }
     public required string MethodBody { get; init; }
     public required string MethodName { get; init; }
     public required string MethodSignature { get; init; }
@@ -95,13 +94,12 @@ public class TestGenerationRequest
 /// <summary>
 /// Request for an attempt that follows one that failed, or that passed without a gain.
 /// </summary>
-public class TestRepairRequest
+public record TestRepairRequest
 {
     public TestGenerationApproach Approach { get; init; } = TestGenerationApproach.MetricsDriven;
     public MetricsDrivenPath? MetricsPath { get; init; }
     public GenerationContextMode ContextMode { get; init; } = GenerationContextMode.ChainedHistory;
     public GenerationStepConfig Steps { get; init; } = new();
-    public string? ExperimentVariantId { get; init; }
     public required string MethodBody { get; init; }
     public required string MethodName { get; init; }
     public required string GeneratedTest { get; init; }
@@ -127,11 +125,10 @@ public class TestRepairRequest
     /// </summary>
     public required string ErrorLogs { get; init; }
     public string? StructuredErrors { get; init; }
-    public string? PriorConversationTranscript { get; init; }
     /// <summary>
     /// Compact one-line-per-attempt summary of the attempts in this repair chain before the last one.
     /// Shown in the repair prompt so the model doesn't repeat what was tried.
-    /// Null for the first repair attempt (no prior history) or non-experiment repair paths.
+    /// Empty for the first repair.
     /// </summary>
     public string? PriorAttemptsSummary { get; init; }
     /// <summary>

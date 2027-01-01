@@ -19,7 +19,6 @@ public sealed class GenerationRequestModelTests
         Assert.Equal(GenerationContextMode.ChainedHistory, request.ContextMode);
         Assert.NotNull(request.Steps);
         Assert.True(request.Steps.EnableScenario);
-        Assert.Null(request.ExperimentVariantId);
     }
 
     [Fact]
@@ -47,7 +46,6 @@ public sealed class GenerationRequestModelTests
         Assert.Equal(GenerationContextMode.ChainedHistory, request.ContextMode);
         Assert.NotNull(request.Steps);
         Assert.True(request.Steps.EnableFinalTest);
-        Assert.Null(request.ExperimentVariantId);
     }
 
     [Fact]

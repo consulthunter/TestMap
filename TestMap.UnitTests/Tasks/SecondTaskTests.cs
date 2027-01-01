@@ -21,7 +21,7 @@ namespace TestMap.UnitTests.Tasks;
 /// <summary>
 /// Shows with <see cref="StrengthenTestTask"/> that the code that runs experiments needs no change for another task: it
 /// chooses, saves, finds again, asks and judges by what the task says. What an agent is asked is in
-/// <see cref="AgentTools.AgentToolEvaluationLaneTests"/>.
+/// <see cref="AgentTools.AgentPatchWriterTests"/>.
 /// </summary>
 [Trait("Category", "Unit")]
 public sealed class SecondTaskTests : IAsyncLifetime

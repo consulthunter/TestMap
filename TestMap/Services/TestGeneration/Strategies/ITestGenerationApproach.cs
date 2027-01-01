@@ -32,12 +32,10 @@ public sealed class TestRepairApproachContext
     public required RepairReason Reason { get; init; }
     public required string ErrorLogs { get; init; }
     public string? StructuredErrors { get; init; }
-    public string? PriorConversationTranscript { get; init; }
     /// <summary>
     /// Compact one-line-per-attempt summary of the attempts in this repair chain before the last one.
     /// Included in the repair prompt so the model knows which approaches have already been
-    /// tried and should not be repeated. Built by the orchestration layer from the
-    /// <see cref="GenerationAttempt"/> history; null when not applicable (e.g. first repair).
+    /// tried and should not be repeated. Empty for the first repair.
     /// </summary>
     public string? PriorAttemptsSummary { get; init; }
     /// <summary>

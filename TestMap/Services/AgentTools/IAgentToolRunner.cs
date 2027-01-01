@@ -1,4 +1,3 @@
-using TestMap.Models.AgentTools;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Services.ModelCalls;
 
@@ -17,7 +16,11 @@ public sealed class ToolAvailabilityResult
 
 public sealed class ToolRunRequest
 {
-    public ToolAttempt Attempt { get; init; } = new();
+    /// <summary>What the containers of this attempt are called.</summary>
+    public string AttemptId { get; init; } = string.Empty;
+
+    /// <summary>0 for the limit in the config of the agent.</summary>
+    public int TimeoutSeconds { get; init; }
     public ExperimentToolConfig ToolConfig { get; init; } = new();
     public string WorkspacePath { get; init; } = string.Empty;
     public string ArtifactPath { get; init; } = string.Empty;

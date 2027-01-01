@@ -74,14 +74,6 @@ public class GenerationAttempt
     // -----------------------------------------------------------------------
 
     /// <summary>
-    /// Conversation transcript produced by the generation/repair pipeline for this attempt.
-    /// Not persisted. Passed into the next repair attempt when
-    /// <see cref="GenerationContextMode.ChainedHistory"/> is active so that the model sees
-    /// the full prior exchange rather than just the previous patch and its errors.
-    /// </summary>
-    public string? ConversationTranscript { get; set; }
-
-    /// <summary>
     /// Running sum of <see cref="TotalTokensUsed"/> across all attempts in this repair chain
     /// (initial generation + all preceding repairs + this attempt).
     /// Not persisted; computed at write time by the orchestration layer.

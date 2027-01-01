@@ -2,6 +2,7 @@ using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Rules;
+using TestMap.Services.TestGeneration.Patches;
 
 namespace TestMap.Services.Tasks;
 

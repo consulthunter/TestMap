@@ -112,7 +112,8 @@ public sealed class DockerToolRunnerContainerLifecycleTests : IDisposable
         return new ToolRunRequest
         {
             ToolConfig = new ExperimentToolConfig { Id = "aider-custom-glm", ImageKey = "aider" },
-            Attempt = new ToolAttempt { Id = attemptId, TimeoutSeconds = 1 },
+            AttemptId = attemptId == 0 ? "" : $"{attemptId}",
+            TimeoutSeconds = 1,
             WorkspacePath = _workspace.FullName,
             ArtifactPath = _artifacts.FullName
         };

@@ -4,6 +4,7 @@ using TestMap.Models.Testing;
 using TestMap.Services.Experiment.Execution;
 using TestMap.Services.StaticAnalysis.Assertions;
 using TestMap.Services.Tasks;
+using TestMap.Services.TestGeneration.Patches;
 using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.Services.Measurement;
@@ -72,5 +73,64 @@ public sealed record PatchMeasurement
                 Measured = impact.ImpactEvaluable
             };
         }
+    }
+
+    /// <summary>What counts as measured for a patch that never got to the build.</summary>
+    public static PatchMeasurement Of(PatchProblem problem)
+    {
+        return new PatchMeasurement
+        {
+            Compiled = problem.Kind == TestFailureKind.Compilation ? false : null,
+            FailureKind = problem.Kind,
+            FailureStage = problem.Stage,
+            FailureCategory = problem.Category,
+            FailureSummary = problem.Summary,
+            Errors = problem.Errors
+        };
+    }
+
+    /// <summary>What whoever wrote the patch hears about it.</summary>
+    public PatchFeedback ToFeedback(bool showScores)
+    {
+        return new PatchFeedback
+        {
+            Passed = Passed,
+            Reason = RepairReasons.Of(Passed, Compiled == true, FailureKind, FailureStage),
+            FailureKind = FailureKind,
+            Errors = Errors,
+            Summary = FailureSummary,
+            StructuredErrors = StructuredErrors,
+            Scores = showScores
+                ? new PatchScores(
+                    Metrics.CoverageBefore,
+                    Metrics.CoverageAfter,
+                    Metrics.MutationScoreBefore,
+                    Metrics.MutationScoreAfter,
+                    Evidence.CoverageImproved || Evidence.MutationScoreImproved)
+                : null
+        };
+    }
+
+    /// <summary>The test of that name among the new ones, or any of them. Null when the code was never analyzed.</summary>
+    public PatchTest? FindTest(string name)
+    {
+        return Tests.FirstOrDefault(x => x.Name == name) ?? Tests.FirstOrDefault();
+    }
+
+    /// <summary>How many milliseconds the test of that name ran, all its cases together. Null when it didn't.</summary>
+    public double? TimeOf(string testName)
+    {
+        if (Run == null || string.IsNullOrWhiteSpace(testName)) return null;
+
+        var matching = Run.Results.Where(x =>
+        {
+            var name = x.TestName;
+            var arguments = name.IndexOf('(');
+            if (arguments >= 0) name = name[..arguments];
+            return name.Equals(testName, StringComparison.OrdinalIgnoreCase) ||
+                   name.EndsWith("." + testName, StringComparison.OrdinalIgnoreCase) ||
+                   name.EndsWith("+" + testName, StringComparison.OrdinalIgnoreCase);
+        }).ToList();
+        return matching.Count == 0 ? null : matching.Sum(x => x.Duration.TotalMilliseconds);
     }
 }
