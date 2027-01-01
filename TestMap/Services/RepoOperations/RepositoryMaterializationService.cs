@@ -73,39 +73,10 @@ public sealed class RepositoryMaterializationService(
             Repository.Clone(target.Url, workspacePath);
         }
 
-        await DiscardInterruptedAttemptAsync(target, workspacePath, cancellationToken);
+        using (var repository = new Repository(workspacePath)) RequireOrigin(repository, target);
+        await new RollbackWorkspaceService(context).DiscardInterruptedRunAsync(cancellationToken);
         CheckoutCommit(target, workspacePath);
         RepositoryLineEndings.EnsureExactCheckout(workspacePath, target.Commit);
-    }
-
-    /// <summary>
-    /// An experiment that is killed mid-attempt leaves that attempt's edits in the workspace. The
-    /// attempt is repeated on resume, so its leftovers are discarded here; otherwise the
-    /// uncommitted-changes check below would keep the target from ever resuming. Changes in a
-    /// workspace without a leftover marker are not TestMap's, and that check still refuses them.
-    /// </summary>
-    private async Task DiscardInterruptedAttemptAsync(
-        RepositoryTarget target,
-        string workspacePath,
-        CancellationToken cancellationToken)
-    {
-        using var interrupted = ExperimentWorkspaceMarker.TakeOverInterrupted(workspacePath);
-        if (interrupted is null) return;
-
-        using (var repository = new Repository(workspacePath))
-        {
-            RequireOrigin(repository, target);
-            var changes = repository.RetrieveStatus()
-                .Where(x => x.State != FileStatus.Ignored && x.State != FileStatus.Unaltered)
-                .Select(x => x.FilePath)
-                .ToList();
-            context.Project.Logger?.Warning(
-                "An earlier experiment was interrupted in {WorkspacePath}. Discarding what it left behind: {Changes}",
-                workspacePath,
-                changes.Count == 0 ? "no uncommitted changes" : string.Join(", ", changes));
-        }
-
-        await new RollbackWorkspaceService(context).RollbackChangesAsync(cancellationToken);
     }
 
     private void RequireOrigin(Repository repository, RepositoryTarget target)

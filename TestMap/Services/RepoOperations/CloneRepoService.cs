@@ -9,6 +9,7 @@
 using LibGit2Sharp;
 using TestMap.Models;
 using TestMap.App;
+using TestMap.Services.TestGeneration.Workspace;
 
 namespace TestMap.Services.RepoOperations;
 
@@ -27,18 +28,19 @@ public class CloneRepoService(ProjectContext context) : ICloneRepoService
     ///     if it's not already cloned.
     /// </summary>
     /// <returns></returns>
-    private Task Clone()
+    private async Task Clone()
     {
         try
         {
             if (Repository.IsValid(context.Project.DirectoryPath))
             {
+                await new RollbackWorkspaceService(context).DiscardInterruptedRunAsync();
                 using var existingRepo = new Repository(context.Project.DirectoryPath);
                 CaptureRepositoryMetadata(existingRepo);
 
                 context.Project.Logger?.Information(
                     $"Repository already exists at {context.Project.DirectoryPath}, skipping clone.");
-                return Task.CompletedTask;
+                return;
             }
 
             var parentDir = Directory.GetParent(context.Project.DirectoryPath);
@@ -62,8 +64,6 @@ public class CloneRepoService(ProjectContext context) : ICloneRepoService
         {
             context.Project.Logger?.Error($"Failed to clone repository: {ex.Message}");
         }
-
-        return Task.CompletedTask;
     }
 
     private void CaptureRepositoryMetadata(Repository repo)

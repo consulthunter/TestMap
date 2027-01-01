@@ -5,13 +5,13 @@ using TestMap.Models.Targets;
 namespace TestMap.Services.RepoOperations;
 
 /// <summary>
-/// Marks a workspace as in use by an experiment, through a file beside it that the experiment
-/// keeps open. The operating system closes the file when the process ends for any reason, so the
+/// Marks a workspace as in use by a run that changes it for its attempts, <c>experiment</c> or
+/// <c>generate-tests</c>, through a file beside it that the run keeps open. The operating system closes the file when the process ends for any reason, so the
 /// file tells three cases apart at the next start:
 /// <list type="bullet">
 /// <item>no file: any uncommitted change is a researcher's and must not be discarded;</item>
-/// <item>a file another process holds: an experiment is running there;</item>
-/// <item>a file nobody holds: an experiment was interrupted and its leftovers can be discarded.</item>
+/// <item>a file another process holds: a run is going on there;</item>
+/// <item>a file nobody holds: a run was interrupted and its leftovers can be discarded.</item>
 /// </list>
 /// </summary>
 public sealed class ExperimentWorkspaceMarker : IDisposable
@@ -96,7 +96,7 @@ public sealed class ExperimentWorkspaceMarker : IDisposable
         {
             throw new RepositoryMaterializationException(
                 MaterializationStatus.WorkspaceBusy,
-                "Another experiment is using the revision workspace.",
+                "Another run is changing the files of the checkout.",
                 exception);
         }
     }

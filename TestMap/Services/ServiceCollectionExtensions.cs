@@ -94,7 +94,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IGeneratedTestApplicationService, GeneratedTestApplicationService>();
         services.AddScoped<RollbackWorkspaceService>();
         services.AddScoped<IWorkspaceIntegrityService, WorkspaceIntegrityService>();
-        services.AddScoped<IGenerationWorkspaceService, BranchWorkspaceService>();
+        services.AddScoped<IGenerationWorkspaceService, GenerationWorkspaceService>();
         services.AddScoped<CollectCoverageResultsService>();
         services.AddScoped<CollectMutationTestingResultsService>();
         services.AddScoped<CollectTestResultsService>();
@@ -278,7 +278,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<AnalyzeProjectStep>();
         services.AddScoped<CollectCodeMetricsStep>();
         services.AddScoped<CollectTestSmellsStep>();
-        services.AddScoped<BuildTestStep>();
+        services.AddScoped<BuildTestForGenerationStep>();
         services.AddScoped<BuildTestInOwnImageStep>();
         services.AddScoped<BuildTestForExperimentStep>();
         services.AddScoped<WriteCollectTestsResultStep>();

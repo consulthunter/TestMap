@@ -575,21 +575,27 @@ public sealed class RepositoryImageServiceTests : IDisposable
 
     [Fact]
     [Trait("Category", "Unit")]
-    public async Task CollectTestsAndExperiments_AskForTheRepositorysImage()
+    public async Task EveryCommand_AsksForTheRepositorysImage()
     {
         var service = new RecordingBuildTestService();
 
         await new BuildTestInOwnImageStep(service).ExecuteAsync();
         await new BuildTestForExperimentStep(service).ExecuteAsync();
-        await new BuildTestStep(service).ExecuteAsync();
+        var project = new ProjectModel(directoryPath: "/src");
+        var generation = new BuildTestForGenerationStep(service);
+        await generation.ExecuteAsync(new ProjectContext(project));
+        project.Projects.Add(new CSharpProjectModel(
+            [], [], [], new ProjectBuildMetadataModel { IsTestProject = true }, filePath: "/src/a.Tests/a.Tests.csproj"));
+        await generation.ExecuteAsync(new ProjectContext(project));
 
-        Assert.Equal([true, true, false], service.Requests.Select(x => x.UseRepositoryImage));
-        // collect-tests always measures again.
-        Assert.Equal([false, true, false], service.Requests.Select(x => x.IsForExperiment));
+        // Without a test project there is no image. generate-tests can add one.
+        Assert.Equal([true, true, false, true], service.Requests.Select(x => x.UseRepositoryImage));
+        // collect-tests always measures again, and no attempt follows.
+        Assert.Equal([false, true, false, true], service.Requests.Select(x => x.IsForExperiment));
         Assert.All(service.Requests, x => Assert.True(x.IsBaseline));
         Assert.Contains(typeof(BuildTestInOwnImageStep), StepsOf(typeof(CollectTestsRun)));
         Assert.Contains(typeof(BuildTestForExperimentStep), StepsOf(typeof(ExperimentRun)));
-        Assert.Contains(typeof(BuildTestStep), StepsOf(typeof(GenerateTestsRun)));
+        Assert.Contains(typeof(BuildTestForGenerationStep), StepsOf(typeof(GenerateTestsRun)));
     }
 
     private string ListPath => Path.Combine(_output, "targets", SavedImageList.FileName);

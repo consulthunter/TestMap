@@ -5,7 +5,8 @@ using TestMap.Services.RepoOperations;
 
 namespace TestMap.Services.TestGeneration.Workspace;
 
-public sealed class RollbackWorkspaceService : IGenerationWorkspaceService
+/// <summary>Puts the checkout back to its commit, whatever was changed in it.</summary>
+public sealed class RollbackWorkspaceService
 {
     private readonly ProjectContext _context;
 
@@ -19,6 +20,31 @@ public sealed class RollbackWorkspaceService : IGenerationWorkspaceService
         return RollbackChangesAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Discards what a run left in the checkout when it was killed during an attempt. The attempt is repeated on resume. Changes in
+    /// a checkout without a leftover marker are not TestMap's, and stay.
+    /// </summary>
+    public async Task DiscardInterruptedRunAsync(CancellationToken cancellationToken = default)
+    {
+        var workspacePath = _context.Project.DirectoryPath;
+        using var interrupted = ExperimentWorkspaceMarker.TakeOverInterrupted(workspacePath);
+        if (interrupted is null) return;
+
+        using (var repository = new Repository(workspacePath))
+        {
+            var changes = repository.RetrieveStatus()
+                .Where(x => x.State != FileStatus.Ignored && x.State != FileStatus.Unaltered)
+                .Select(x => x.FilePath)
+                .ToList();
+            _context.Project.Logger?.Warning(
+                "An earlier run was interrupted in {WorkspacePath}. Discarding what it left behind: {Changes}",
+                workspacePath,
+                changes.Count == 0 ? "no uncommitted changes" : string.Join(", ", changes));
+        }
+
+        await RollbackChangesAsync(cancellationToken);
+    }
+
     public Task RollbackChangesAsync(CancellationToken cancellationToken = default)
     {
         string baseCommitSha;
@@ -30,7 +56,9 @@ public sealed class RollbackWorkspaceService : IGenerationWorkspaceService
             gitDirectory = head.Info.Path;
         }
         RemoveStaleIndexLock(gitDirectory);
-        RepositoryLineEndings.EnsureExactCheckout(_context.Project.DirectoryPath, baseCommitSha);
+        // Without a pinned commit, the line endings of the checkout were read by now, and stay as they are.
+        if (_context.RepositoryTarget != null)
+            RepositoryLineEndings.EnsureExactCheckout(_context.Project.DirectoryPath, baseCommitSha);
 
         var remaining = RestoreBaseCommit(baseCommitSha);
         if (remaining.Count > 0)
@@ -64,7 +92,9 @@ public sealed class RollbackWorkspaceService : IGenerationWorkspaceService
         using var repo = new Repository(_context.Project.DirectoryPath);
         var baseCommit = repo.Lookup<Commit>(baseCommitSha) ??
                          throw new InvalidOperationException("The verified base commit is unavailable locally.");
-        Commands.Checkout(repo, baseCommit, new CheckoutOptions { CheckoutModifiers = CheckoutModifiers.Force });
+        // Checking out a commit takes the checkout off its branch, so only when it isn't there already.
+        if (repo.Info.IsHeadDetached || repo.Head.Tip?.Id != baseCommit.Id)
+            Commands.Checkout(repo, baseCommit, new CheckoutOptions { CheckoutModifiers = CheckoutModifiers.Force });
         repo.Reset(ResetMode.Hard, baseCommit);
         DeleteUntrackedFiles(repo);
         DeleteIgnoredBuildArtifacts(repo.Info.WorkingDirectory);
@@ -93,12 +123,6 @@ public sealed class RollbackWorkspaceService : IGenerationWorkspaceService
             "Removing stale git index lock {IndexLock} left in the workspace before rollback.",
             indexLock);
         File.Delete(indexLock);
-    }
-
-    public Task PersistAcceptedChangesAsync(string message, CancellationToken cancellationToken = default)
-    {
-        _context.Project.Logger?.Debug("Rollback workspace ignores persist request: {Message}", message);
-        return Task.CompletedTask;
     }
 
     private static void DeleteUntrackedFiles(Repository repo)
