@@ -56,7 +56,7 @@ public sealed class AttemptMappingTests
         var attempt = Ended(new Models.Experiment.TestExecution
         {
             FailureKind = TestFailureKind.Compilation, FailureStage = "build", FailureCategory = "CompileError",
-            FailureSummary = "CS0103", CompilationErrors = "T.cs(1,1): CS0103"
+            FailureSummary = "CS0103", ErrorLogs = "T.cs(1,1): CS0103"
         });
         attempt.ErrorMessage = "failed";
 
@@ -68,19 +68,17 @@ public sealed class AttemptMappingTests
 
     /// <summary>The change isn't saved. That the two scores can't be compared has to be, because they don't show it.</summary>
     [Theory]
-    [InlineData(1, 0.2, 0.5, 0.3, "Paired")]
-    [InlineData(1, 0.2, 0.5, null, "ScopeMismatch")]
-    [InlineData(1, null, 0.5, null, "MissingBaseline")]
-    [InlineData(1, 0.2, null, null, "MissingPost")]
-    [InlineData(1, null, null, null, "MissingBoth")]
-    [InlineData(null, 0.2, null, null, "NotMeasured")]
+    [InlineData(1, 0.2, 0.5, "Paired", "Paired")]
+    [InlineData(1, 0.2, 0.5, "ScopeMismatch", "ScopeMismatch")]
+    // There was no run, so it isn't the run that lacks a score.
+    [InlineData(null, 0.2, null, "MissingPost", "NotMeasured")]
     public void ToEntity_AModelsAttempt_SaysIfItsScoresCanBeCompared(int? testRun, double? before, double? after,
-        double? change, string status)
+        string compared, string status)
     {
         var entity = Ended(new Models.Experiment.TestExecution
         {
-            TestRunId = testRun, CoverageBefore = before, CoverageAfter = after, CoverageImprovement = change,
-            BaselineMutationScore = before, MutationScoreAfter = after, MutationScoreImprovement = change
+            TestRunId = testRun, CoverageBefore = before, CoverageAfter = after, CoverageMeasurementStatus = compared,
+            BaselineMutationScore = before, MutationScoreAfter = after, MutationMeasurementStatus = compared
         }).ToEntity();
 
         Assert.Equal((before, after, status),
@@ -91,14 +89,15 @@ public sealed class AttemptMappingTests
     }
 
     [Theory]
-    [InlineData(ToolValidationOutcome.Passed, true, true)]
-    [InlineData(ToolValidationOutcome.TestsFailed, true, false)]
-    [InlineData(ToolValidationOutcome.BuildFailed, false, null)]
-    [InlineData(ToolValidationOutcome.NotEvaluated, null, null)]
-    [InlineData(ToolValidationOutcome.ConstraintViolation, null, null)]
-    public void ToEntity_AnAgentsAttempt_SaysHowFarItsTestsCame(ToolValidationOutcome outcome, bool? compiled, bool? passed)
+    [InlineData(ToolValidationOutcome.Passed, true, true, true)]
+    [InlineData(ToolValidationOutcome.TestsFailed, true, true, false)]
+    [InlineData(ToolValidationOutcome.TestsFailed, true, false, null)]
+    [InlineData(ToolValidationOutcome.BuildFailed, false, false, null)]
+    [InlineData(ToolValidationOutcome.NotEvaluated, null, false, null)]
+    public void ToEntity_AnAgentsAttempt_SaysHowFarItsTestsCame(
+        ToolValidationOutcome outcome, bool? compiled, bool ran, bool? passed)
     {
-        var entity = new ToolAttempt { ValidationOutcome = outcome }.ToEntity();
+        var entity = new ToolAttempt { ValidationOutcome = outcome, Compiled = compiled, TestsRan = ran }.ToEntity();
 
         Assert.Equal(AttemptKind.Agent, entity.Kind);
         Assert.Equal(compiled, entity.Compiled);

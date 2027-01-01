@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using TestMap.Services.Measurement;
 using TestMap.App;
 using TestMap.Models;
 using TestMap.Models.Code;
@@ -279,25 +280,22 @@ public sealed class AttemptRowsTests : IAsyncLifetime
             ofRepository.Contains);
     }
 
+    /// <summary>A test that only changed isn't a new one, and two attempts never share a test.</summary>
     [Fact]
-    public async Task Mark_TakesTheTestOfTheAttempt_AndNeverMarksOneOfTheRepository()
+    public async Task Analyze_FindsTheTestThatTheAttemptAdded_AndMarksOnlyThat()
     {
-        SetFiles(WithNewTest());
-        await AnalyzeAttemptAsync(1);
-        await AnalyzeAttemptAsync(2);
-        var members = new MemberRepository(_db);
+        SetFiles(WithNewTest().Replace("Assert.Equal(2, price.Of(_count));", "Assert.NotNull(price);"));
 
-        var ofFirst = await members.ResolveAndMarkGeneratedTestMemberAsync(
-            "Of_Three", TestFile, MemberAnalysisOrigin.ToolAttempt(1));
-        var ofRepository = await members.ResolveAndMarkGeneratedTestMemberAsync(
-            "Of_One", TestFile, MemberAnalysisOrigin.ToolAttempt(1));
-        var ofAnother = await members.ResolveAndMarkGeneratedTestMemberAsync(
-            "Of_Three", TestFile, MemberAnalysisOrigin.ToolAttempt(3));
+        var ofFirst = Assert.Single(await AnalyzeAttemptAsync(1));
+        var ofSecond = Assert.Single(await AnalyzeAttemptAsync(2));
 
-        Assert.Equal(await TestOf(1), ofFirst);
-        Assert.Null(ofAnother);
-        Assert.Equal([ofFirst!.Value], await _db.Members.Where(x => x.IsGenerated).Select(x => x.Id).ToListAsync());
-        Assert.Equal(MemberOrigin.Baseline, (await _db.Members.SingleAsync(x => x.Id == ofRepository)).OriginKind);
+        Assert.Equal(("Of_Three", "Of_Three"), (ofFirst.Name, ofSecond.Name));
+        Assert.Equal(1, (await _db.Members.SingleAsync(x => x.Id == ofFirst.MemberId)).OriginAttemptId);
+        Assert.Equal(2, (await _db.Members.SingleAsync(x => x.Id == ofSecond.MemberId)).OriginAttemptId);
+        Assert.NotNull(ofFirst.Assertions);
+        Assert.Equal(
+            [ofFirst.MemberId, ofSecond.MemberId],
+            await _db.Members.Where(x => x.IsGenerated).Select(x => x.Id).Order().ToListAsync());
     }
 
     /// <summary>The attempts changed one test and added another, each in the same way.</summary>
@@ -381,11 +379,10 @@ public sealed class AttemptRowsTests : IAsyncLifetime
         await Smells().CollectAsync(SolutionPath);
     }
 
-    private async Task AnalyzeAttemptAsync(int attempt)
+    private async Task<IReadOnlyList<PatchTest>> AnalyzeAttemptAsync(int attempt)
     {
-        var result = await new ToolPostAttemptAnalysisService(_context, Analysis(), Metrics(), Smells())
-            .AnalyzeAsync(ToolPostAttemptAnalysisServiceTests.MakeContext(TestProject), attempt);
-        Assert.True(result.Analyzed, result.SkipReason);
+        return await new PatchAnalysis(_context, _db, Analysis(), Metrics(), Smells(), new TestAssertionStrengthRepository(_db))
+            .AnalyzeAsync(TestProject, MemberAnalysisOrigin.ToolAttempt(attempt));
     }
 
     private async Task<List<(string Table, string Row)>> ReadAsync()

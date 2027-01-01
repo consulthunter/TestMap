@@ -30,6 +30,17 @@ public sealed class ToolAttempt
     public ToolRunStatus RunStatus { get; set; } = ToolRunStatus.Planned;
     public ToolValidationOutcome ValidationOutcome { get; set; } = ToolValidationOutcome.NotEvaluated;
     public ToolObservedOutcome ObservedOutcome { get; set; } = ToolObservedOutcome.NotEvaluated;
+
+    /// <summary>Null when it wasn't measured, or when that failed before the build ended.</summary>
+    public bool? Compiled { get; set; }
+    public bool TestsRan { get; set; }
+    public TestFailureKind FailureKind { get; set; } = TestFailureKind.None;
+    public string? FailureStage { get; set; }
+    public string? FailureCategory { get; set; }
+    public string? FailureSummary { get; set; }
+
+    /// <summary>What the build or the tests said about the patch.</summary>
+    public string? Errors { get; set; }
     public string ImageName { get; set; } = string.Empty;
     public string WorkspaceIntegrityStatus { get; set; } = string.Empty;
     public string WorkspacePath { get; set; } = string.Empty;

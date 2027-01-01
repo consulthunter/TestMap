@@ -13,6 +13,12 @@ public class GenerationConfig
     public MetricsDrivenPath MetricsPath { get; set; } = MetricsDrivenPath.CoverageAndMutation;
     public TestActionExecutorMode Executor { get; set; } = TestActionExecutorMode.BasicExtension;
     public GenerationBudgetMode BudgetMode { get; set; } = GenerationBudgetMode.PassAt1RepairAt5;
+
+    /// <summary>
+    /// Whether a repair is told coverage and the mutation score, and goes on after a pass without a gain. Left out, only the
+    /// repairs of <c>generate-tests</c> are.
+    /// </summary>
+    public bool? ShowScoresInRepairs { get; set; }
     public double Temperature { get; set; } = 0.0;
     public int StepErrorRetries { get; set; } = 0;
     public int StepRetryDelayMs { get; set; } = 1000;

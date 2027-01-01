@@ -130,7 +130,9 @@ path is Basic Extension:
 4. Capture the modified file snapshot.
 5. Run Roslyn validation, build/test validation, coverage, and mutation measurement.
 6. Run repair attempts when configured. The prompt says what the last attempt ended in, and asks for one thing: an answer
-   that can be added to the file, code that compiles, a test that passes, or, after a pass without a gain, a stronger test.
+   that can be added to the file, code that compiles, or a test that passes. With
+   [`ShowScoresInRepairs`](reference/rules.md#repair) it asks for a stronger test after a pass without a gain, which
+   `generate-tests` does by itself.
 
 Each generation attempt stores the raw patch, repair patch, modified file path, modified file
 contents, modified file hash, validation result, timing, token estimate, and result classification.
@@ -162,10 +164,11 @@ compare against that same baseline, it is stored in `candidate_baselines`, and a
 it rather than measuring again. It stops when that baseline comes from
 [another image, tool or setting](reference/rules.md#collection).
 
-After an LLM or tool attempt, TestMap re-analyzes every project in dependency order under the
-attempt's origin, traces mappings for the new or changed tests, links generated test members, runs
-build/test validation, and measures the effect on coverage and mutation against the shared baseline.
-The workspace is then rolled back to the pinned commit.
+One function measures what either lane put into the workspace, and doesn't know which one it was: it
+re-analyzes every project in dependency order, finds the tests that are new, builds the test project,
+runs its tests with coverage and mutation testing, and compares them with the shared baseline. The
+workspace is then rolled back to the pinned commit. `generate-tests` is measured the same way, against a
+run of its own before each attempt.
 
 The key distinction:
 

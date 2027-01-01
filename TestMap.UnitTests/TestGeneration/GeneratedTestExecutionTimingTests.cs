@@ -1,3 +1,4 @@
+using TestMap.Services.Measurement;
 using TestMap.Models.Testing;
 using TestMap.Services.TestGeneration.Execution;
 
@@ -74,6 +75,6 @@ public sealed class GeneratedTestExecutionTimingTests
             ]
         };
 
-        Assert.True(GeneratedTestExecutionService.IsUsableValidationRun(run));
+        Assert.True(PatchMeasurementService.IsUsableBaseline(run));
     }
 }

@@ -151,6 +151,9 @@ public sealed class TargetedBaselineServiceTests
 
     private sealed class MockBuildTestService : IBuildTestService
     {
+        public Task<DockerCompilationValidationResult> ValidateBuildAsync(
+            string projectPath, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         private readonly int _dbId;
         public MockBuildTestService(int dbId = 1) => _dbId = dbId;
 
@@ -164,6 +167,9 @@ public sealed class TargetedBaselineServiceTests
 
     private sealed class CapturingMockBuildTestService : IBuildTestService
     {
+        public Task<DockerCompilationValidationResult> ValidateBuildAsync(
+            string projectPath, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public BuildTestRunRequest? CapturedRequest { get; private set; }
 
         public Task<TestRunModel> BuildTestAsync(BuildTestRunRequest request)

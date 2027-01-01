@@ -121,7 +121,12 @@ Recommended Basic Extension defaults:
 ```
 
 The structured Basic Extension path asks the model for one patch-like JSON object, applies it
-deterministically, validates it, and asks for another attempt when it failed or nothing got better.
+deterministically, validates it, and asks for another attempt when it failed.
+
+`ShowScoresInRepairs` says [what a repair is told](reference/rules.md#repair). With `false` it sees only what the build and the
+tests said, and the chain ends with the first attempt that passes. With `true` it also sees coverage and the mutation score, and
+goes on until one of them gets better. Left out, it is `false` for `experiment` and `true` for `generate-tests`. An experiment
+can't go on under another value than it started with.
 
 ### Which Tests `generate-tests` Keeps
 

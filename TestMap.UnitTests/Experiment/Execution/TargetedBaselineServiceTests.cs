@@ -151,6 +151,9 @@ public sealed class TargetedBaselineServiceTests
 
     private sealed class CapturingBuildTestService : IBuildTestService
     {
+        public Task<DockerCompilationValidationResult> ValidateBuildAsync(
+            string projectPath, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public BuildTestRunRequest? Request { get; private set; }
         public TestRunModel Result { get; init; } = new();
 

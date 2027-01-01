@@ -1,9 +1,8 @@
-using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
-using TestMap.Models.Testing;
+using TestMap.Services.Measurement;
+using TestMap.Services.Tasks;
 using TestMap.Services.TestGeneration.TargetSelection;
 using TestMap.Services.TestGeneration.Validation;
-using TestMap.Services.StaticAnalysis.Assertions;
 
 namespace TestMap.Services.TestGeneration.Execution;
 
@@ -11,50 +10,30 @@ public interface IGeneratedTestExecutionService
 {
     /// <remarks>What the test adds to the code graph is saved under <c>attemptId</c>. The generate command has no attempts.</remarks>
     Task<GeneratedTestExecutionResult> ExecuteAsync(
-        CandidateMethodContext context,
+        ITaskDefinition task,
+        CandidateMethodContext candidate,
         string generatedTest,
         string testMethodName,
-        TestActionExecutorMode mode,
         int? experimentRunId = null,
         int? baselineTestRunId = null,
         int? attemptId = null,
         CancellationToken cancellationToken = default);
 }
 
-public sealed class GeneratedTestExecutionResult
+/// <summary>What became of a model's test: how it got into the test file, and what was measured.</summary>
+public sealed record GeneratedTestExecutionResult
 {
     public string GeneratedTestCode { get; init; } = string.Empty;
     public string GeneratedTestMethodName { get; init; } = string.Empty;
-    public bool CodeExtracted { get; init; }
-    public bool MethodNameExtracted { get; init; }
-    public bool SyntaxValid { get; init; } = true;
     public bool ApplicationSucceeded { get; init; }
     public string? AppliedFilePath { get; init; }
-    public CandidateActionKind ActionKind { get; init; }
-    public bool CompilationSucceeded { get; init; }
-    public bool TestsExecuted { get; init; }
-    public bool AllTestsPassed { get; init; }
-    public int FailedTestCount { get; init; }
-    public double? BaselineCoverage { get; init; }
-    public double? CoverageAfter { get; init; }
-    public double? CoverageImprovement { get; init; }
-    public double? BaselineMutationScore { get; init; }
-    public double? MutationScoreAfter { get; init; }
-    public double? MutationScoreImprovement { get; init; }
-    public TestFailureKind FailureKind { get; init; } = TestFailureKind.None;
-    public string? CompilationErrors { get; init; }
-    public string? RuntimeErrors { get; init; }
-    public string? AssertionErrors { get; init; }
-    public string? StructuredErrors { get; init; }
-    public string? ErrorLogs { get; init; }
-    public string? FailureStage { get; init; }
-    public string? FailureCategory { get; init; }
-    public string? FailureSummary { get; init; }
-    public bool RoslynValidationSucceeded { get; init; } = true;
-    public bool RoslynValidationSkipped { get; init; }
-    public IReadOnlyList<RoslynDiagnosticSnapshot> RoslynDiagnosticsBefore { get; init; } = [];
-    public IReadOnlyList<RoslynDiagnosticSnapshot> RoslynDiagnosticsAfter { get; init; } = [];
-    public IReadOnlyList<RoslynDiagnosticSnapshot> NewRoslynDiagnostics { get; init; } = [];
+
+    /// <summary>A failure before the measurement is in here too, so that whoever reads it has one place to look.</summary>
+    public required PatchMeasurement Measurement { get; init; }
+
+    /// <summary>The check before the build. Null when it never came to that.</summary>
+    public RoslynGeneratedTestValidationResult? Roslyn { get; init; }
+
     /// <summary>
     /// Machine-readable patch outcome token from <c>BasicExtensionPatchApplicationService</c>.
     /// Null for non-Basic-Extension executor paths.
@@ -65,15 +44,16 @@ public sealed class GeneratedTestExecutionResult
     /// <summary>Number of helper methods added by the patch applier (0 for non-patch paths).</summary>
     public int AppliedHelperCount { get; init; }
     public double? GeneratedTestExecutionTimeMs { get; init; }
-    public TestRunModel? TestRun { get; init; }
     /// <summary>
     /// DB id of the baseline the attempt was compared against: the candidate's shared targeted
     /// baseline in experiments, or the attempt's own pre-integration run otherwise.
     /// </summary>
     public int? BaselineTestRunId { get; init; }
-    /// <summary>DB id of the persisted generated-test member (when it validated and was analyzed).</summary>
-    public int? GeneratedTestMemberId { get; init; }
-    /// <summary>The assertions of the test as it stands in its project; null when it never became part of it.</summary>
-    public TestAssertions? Assertions { get; init; }
-    public DateTime ExecutedAt { get; init; } = DateTime.UtcNow;
+
+    /// <summary>The test of that name among the new ones. Null when the code was never analyzed.</summary>
+    public PatchTest? Test => Measurement.Tests.FirstOrDefault(x => x.Name == GeneratedTestMethodName) ??
+                              Measurement.Tests.FirstOrDefault();
+
+    public RepairReason RepairReason =>
+        RepairReasons.Of(Measurement.Passed, Measurement.Compiled == true, Measurement.FailureKind, Measurement.FailureStage);
 }

@@ -647,6 +647,9 @@ public sealed class RepositoryImageServiceTests : IDisposable
 
     private sealed class RecordingBuildTestService : IBuildTestService
     {
+        public Task<DockerCompilationValidationResult> ValidateBuildAsync(
+            string projectPath, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public List<BuildTestRunRequest> Requests { get; } = [];
 
         public Task<TestRunModel> BuildTestAsync(BuildTestRunRequest request)

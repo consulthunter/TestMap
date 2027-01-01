@@ -1,6 +1,6 @@
 using TestMap.Models.Experiment;
 using TestMap.Services.TestExecution;
-using TestMap.Services.TestGeneration.Execution;
+using TestMap.Services.Measurement;
 using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.Services.Experiment.Execution;
@@ -38,7 +38,7 @@ public sealed class TargetedBaselineService : ITargetedBaselineService
                 isMutationBaseline: true));
 
         int? testRunId = run.DbId > 0 ? run.DbId : null;
-        var usableRun = GeneratedTestExecutionService.IsUsableValidationRun(run);
+        var usableRun = PatchMeasurementService.IsUsableBaseline(run);
         return new TargetedBaselineResult
         {
             TestRunId = testRunId,

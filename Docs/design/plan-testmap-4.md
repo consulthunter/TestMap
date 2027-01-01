@@ -1,6 +1,6 @@
 # Plan: TestMap 4
 
-Status: live plan · last checked 2027-01-01 at 23653b6 · left: in step 4 the rest of the images, the first two parts of step 5, and steps 6 to 8
+Status: live plan · last checked 2027-01-01 at 5af78fb · left: in step 4 the rest of the images, most of step 5, the rest of step 6, and steps 7 and 8
 
 Approved on December 27, 2026. The steps are the sub-issues of
 [#35](https://github.com/consulthunter/testmap/issues/35), which says how far each one is. This page has the
@@ -432,18 +432,21 @@ machine.
 
 ### One way to measure a patch, and then two projects ([#27](https://github.com/consulthunter/testmap/issues/27))
 
-**Today** a model's attempt and an agent's attempt are run, saved and written to the results by separate code. That is how
+A model's attempt and an agent's attempt were run, saved and written to the results by separate code. That is how
 they came to differ in what counts as passed ([#86](https://github.com/consulthunter/testmap/issues/86)), which is
 [one rule](../reference/rules.md#passed) now.
 
-1. **First, one function measures every patch,** after #99 and #100. It doesn't know who wrote it.
+1. **One function measures every patch. Built.** It doesn't know who wrote it. It reads the code, builds the test project,
+   runs its tests with coverage and mutation testing, and compares them with the run before. `generate-tests` uses it too.
+   An agent's attempt now says [what kind of failure](../reference/rules.md#failure-kind) it ended in, as a model's does.
+   Only the rows of the result files are still put together in two places, because an agent can add several tests.
 2. **Then the generator and the experiments become projects of their own,** in this repository, because they change
    together. The generator gets a task and gives back a patch, what it used, and a log. The harness chooses, measures,
    sorts and saves.
 
-**Repairs see only what the build and the tests say,** as an agent does. Showing them coverage and the mutation score is a
-setting, for generating tests outside a comparison. Today they stop when the score got better, and a repair after a pass
-without a gain is told so ([#87](https://github.com/consulthunter/testmap/issues/87)).
+**Repairs see only what the build and the tests say,** as an agent does, and the chain ends with the first attempt that passes.
+Built: [the rule](../reference/rules.md#repair). Showing them coverage and the mutation score is a setting, for generating tests
+outside a comparison, and `generate-tests` has it on by itself.
 
 ### Agents in the repository's own image ([#59](https://github.com/consulthunter/testmap/issues/59))
 
