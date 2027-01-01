@@ -383,9 +383,8 @@ public sealed class AttemptRowsTests : IAsyncLifetime
 
     private async Task AnalyzeAttemptAsync(int attempt)
     {
-        var result = await new ToolPostAttemptAnalysisService(_context, Analysis(), Metrics(), Smells())
-            .AnalyzeAsync(ToolPostAttemptAnalysisServiceTests.MakeContext(TestProject), attempt);
-        Assert.True(result.Analyzed, result.SkipReason);
+        await new PatchAnalysis(_context, _db, Analysis(), Metrics(), Smells(), new TestAssertionStrengthRepository(_db))
+            .AnalyzeAsync(TestProject, MemberAnalysisOrigin.ToolAttempt(attempt));
     }
 
     private async Task<List<(string Table, string Row)>> ReadAsync()

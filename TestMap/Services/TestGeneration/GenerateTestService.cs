@@ -5,6 +5,7 @@ using TestMap.Models.Configuration.AiProviders.Google;
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Experiment;
 using TestMap.Models.Results;
+using TestMap.Rules;
 using TestMap.Services.Configuration;
 using TestMap.Services.Experiment.Execution;
 using TestMap.Services.StaticAnalysis;
@@ -37,7 +38,6 @@ public class GenerateTestService : IGenerateTestService
         _generationApproaches;
 
     private readonly IGeneratedTestExecutionService _generatedTestExecutionService;
-    private readonly IGenerationValidationService _generationValidationService;
     private readonly TaskCatalog _tasks;
     private readonly IGenerationWorkspaceService _workspace;
 
@@ -50,7 +50,6 @@ public class GenerateTestService : IGenerateTestService
         IAnalyzeProjectService analyzeProjectService,
         IEnumerable<ITestGenerationApproach> generationApproaches,
         IGeneratedTestExecutionService generatedTestExecutionService,
-        IGenerationValidationService generationValidationService,
         TaskCatalog tasks,
         IGenerationWorkspaceService workspace)
     {
@@ -62,7 +61,6 @@ public class GenerateTestService : IGenerateTestService
         _analyzeProjectService = analyzeProjectService;
         _generationApproaches = generationApproaches.ToDictionary(x => x.Strategy);
         _generatedTestExecutionService = generatedTestExecutionService;
-        _generationValidationService = generationValidationService;
         _tasks = tasks;
         _workspace = workspace;
     }
@@ -209,15 +207,14 @@ public class GenerateTestService : IGenerateTestService
             {
                 var reason = previous == null
                     ? RepairReason.NotApplied
-                    : RepairReasons.Of(
-                        previous.AllTestsPassed, previous.CompilationSucceeded, previous.FailureKind, previous.FailureStage);
+                    : previous.RepairReason;
                 var repairRequest = generationApproach.CreateRepairRequest(new TestRepairApproachContext
                 {
                     MethodContext = methodContext,
                     GeneratedTest = candidateTest ?? string.Empty,
                     Reason = reason,
                     ErrorLogs = DescribePrevious(reason, previous, generationConfig),
-                    StructuredErrors = previous?.StructuredErrors,
+                    StructuredErrors = previous?.Measurement.StructuredErrors,
                     PriorConversationTranscript = resultHistory,
                     ModifiedTestFileContents = modifiedTestFileContents,
                     Provider = provider,
@@ -259,10 +256,10 @@ public class GenerateTestService : IGenerateTestService
                 result.TotalTokens);
 
             var executionResult = await _generatedTestExecutionService.ExecuteAsync(
+                task,
                 methodContext,
                 candidateTest,
                 testMethodName,
-                task.MayChange.Executor,
                 cancellationToken: cancellationToken);
 
             previous = executionResult;
@@ -273,7 +270,7 @@ public class GenerateTestService : IGenerateTestService
                     "Generated test for {MethodName} could not be applied or verified in {TestFilePath}. Reason={Reason}",
                     method.MethodName,
                     method.TestFilePath,
-                    executionResult.FailureSummary ?? executionResult.ErrorLogs ?? "Application failed.");
+                    executionResult.Measurement.FailureSummary ?? executionResult.Measurement.Errors ?? "Application failed.");
                 // Capture the post-patch file before rollback if compilation failed after successful
                 // patch application, so the repair prompt can show the integrated state that failed.
                 modifiedTestFileContents = await TryCapturePostPatchFileAsync(executionResult, cancellationToken);
@@ -281,22 +278,17 @@ public class GenerateTestService : IGenerateTestService
                 continue;
             }
 
-            var validation = _generationValidationService.Validate(
-                executionResult,
-                methodContext,
-                generationConfig.Strategy == Models.Configuration.Testing.Generation.TestGenerationApproach.Naive
-                    ? null
-                    : generationConfig.MetricsPath);
+            var measured = executionResult.Measurement;
             var rejection = task.RejectionReason(
-                validation.ToEvidence(), _config.TestingConfig.GenerationConfig.Acceptance);
+                measured.Evidence, _config.TestingConfig.GenerationConfig.Acceptance);
 
             if (rejection == null)
             {
                 _context.Project.Logger?.Information(
                     "Generated test accepted. BaselineCoverage={BaselineCoverage:P}, NewCoverage={NewCoverage:P}, MutationScoreChange={MutationScoreChange}",
                     method.BaselineCoverage,
-                    executionResult.CoverageAfter,
-                    executionResult.MutationScoreImprovement);
+                    measured.Metrics.CoverageAfter,
+                    measured.Metrics.MutationScoreDelta);
                 await _workspace.PersistAcceptedChangesAsync(
                     $"Add generated test for {method.MethodName}",
                     cancellationToken);
@@ -307,15 +299,26 @@ public class GenerateTestService : IGenerateTestService
                 "Generated test for {MethodName} did not meet criteria. Reason={Reason}, Compiled={Compiled}, Passed={Passed}, CoverageImproved={CoverageImproved}, Baseline={BaselineCoverage:P}, Current={NewCoverage:P}",
                 method.MethodName,
                 rejection,
-                validation.CompilationSucceeded,
-                validation.AllTestsPassed,
-                validation.CoverageImproved,
+                measured.Compiled,
+                measured.Passed,
+                measured.Evidence.CoverageImproved,
                 method.BaselineCoverage,
-                executionResult.CoverageAfter);
+                measured.Metrics.CoverageAfter);
 
             // Capture post-patch file before rollback if compilation failed (for repair prompt).
             modifiedTestFileContents = await TryCapturePostPatchFileAsync(executionResult, cancellationToken);
             await _workspace.RollbackChangesAsync(cancellationToken);
+
+            if (budgetMode == Models.Configuration.Testing.Generation.GenerationBudgetMode.PassAt1RepairAt5 &&
+                RepairRules.IsFinished(
+                    measured.Passed,
+                    measured.Evidence.CoverageImproved || measured.Evidence.MutationScoreImproved,
+                    generationConfig.ShowScoresInRepairs ?? true))
+            {
+                _context.Project.Logger?.Warning(
+                    "The test for {MethodName} passes, so nothing is left to repair, and it isn't kept.", method.MethodName);
+                return false;
+            }
         }
 
         _context.Project.Logger?.Error(
@@ -417,7 +420,7 @@ public class GenerateTestService : IGenerateTestService
         GeneratedTestExecutionResult executionResult,
         CancellationToken cancellationToken)
     {
-        if (executionResult.FailureStage != "build") return null;
+        if (executionResult.Measurement.FailureStage != "build") return null;
         if (string.IsNullOrWhiteSpace(executionResult.AppliedFilePath)) return null;
         if (!File.Exists(executionResult.AppliedFilePath)) return null;
 
@@ -436,12 +439,12 @@ public class GenerateTestService : IGenerateTestService
                 config.Strategy == Models.Configuration.Testing.Generation.TestGenerationApproach.Naive
                     ? null
                     : config.MetricsPath,
-                previous.BaselineCoverage,
-                previous.CoverageAfter,
-                previous.BaselineMutationScore,
-                previous.MutationScoreAfter);
+                previous.Measurement.Metrics.CoverageBefore,
+                previous.Measurement.Metrics.CoverageAfter,
+                previous.Measurement.Metrics.MutationScoreBefore,
+                previous.Measurement.Metrics.MutationScoreAfter);
 
-        return new[] { previous.ErrorLogs, previous.FailureSummary }
+        return new[] { previous.Measurement.Errors, previous.Measurement.FailureSummary }
             .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? "No message was recorded.";
     }
 

@@ -17,6 +17,7 @@ public sealed class GenerationProfile
     public GenerationBudgetMode BudgetMode { get; set; } = GenerationBudgetMode.PassAt1RepairAt5;
     public GenerationContextMode ContextMode { get; set; } = GenerationContextMode.ChainedHistory;
     public GenerationStepConfig Steps { get; set; } = new();
+    public bool ShowScoresInRepairs { get; set; }
     public double Temperature { get; set; }
     public int StepErrorRetries { get; set; }
     public int StepRetryDelayMs { get; set; } = 1000;

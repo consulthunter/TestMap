@@ -21,6 +21,7 @@ public static class GenerationProfileResolver
             BudgetMode = config.BudgetMode,
             ContextMode = config.ContextMode,
             Steps = config.Steps.Copy(config.Steps.VariantId),
+            ShowScoresInRepairs = config.ShowScoresInRepairs ?? true,
             Temperature = config.Temperature,
             StepErrorRetries = Math.Max(0, config.StepErrorRetries),
             StepRetryDelayMs = Math.Max(0, config.StepRetryDelayMs)
@@ -45,6 +46,7 @@ public static class GenerationProfileResolver
         profile.BudgetMode = matrixItem.BudgetMode;
         profile.ContextMode = matrixItem.ContextMode;
         profile.Steps = matrixItem.Steps.Copy(matrixItem.Steps.VariantId);
+        profile.ShowScoresInRepairs = generationConfig.ShowScoresInRepairs ?? false;
         profile.Temperature = matrixItem.Temperature;
         profile.StepErrorRetries = Math.Max(0, experimentConfig.StepErrorRetries);
         profile.StepRetryDelayMs = Math.Max(0, experimentConfig.StepRetryDelayMs);

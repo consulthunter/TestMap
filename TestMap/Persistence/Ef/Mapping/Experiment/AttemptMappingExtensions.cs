@@ -48,9 +48,6 @@ public static class AttemptMappingExtensions
         entity.FailureCategory = EmptyToNull(attempt.FailureCategory ?? execution?.FailureCategory);
         entity.FailureSummary = EmptyToNull(execution?.FailureSummary);
         entity.ErrorMessage = EmptyToNull(execution?.ErrorLogs)
-                              ?? EmptyToNull(execution?.CompilationErrors)
-                              ?? EmptyToNull(execution?.RuntimeErrors)
-                              ?? EmptyToNull(execution?.AssertionErrors)
                               ?? EmptyToNull(attempt.ErrorMessage);
         entity.PatchApplicationOutcome = EmptyToNull(attempt.PatchApplicationOutcome);
         entity.ModifiedFilePath = attempt.ModifiedFilePath;
@@ -69,10 +66,8 @@ public static class AttemptMappingExtensions
         entity.MutationScoreAfter = execution.MutationScoreAfter;
         if (execution.TestRunId == null) return entity;
 
-        entity.CoverageMeasurementStatus = StatusOf(
-            execution.CoverageBefore, execution.CoverageAfter, execution.CoverageImprovement);
-        entity.MutationMeasurementStatus = StatusOf(
-            execution.BaselineMutationScore, execution.MutationScoreAfter, execution.MutationScoreImprovement);
+        entity.CoverageMeasurementStatus = execution.CoverageMeasurementStatus;
+        entity.MutationMeasurementStatus = execution.MutationMeasurementStatus;
         entity.MeasurementPolicyVersion = EvaluationImpactPolicy.Version;
         return entity;
     }
@@ -102,22 +97,16 @@ public static class AttemptMappingExtensions
             Status = attempt.RunStatus.ToString(),
             ExitCode = attempt.ExitCode,
             WorkspaceIntegrityStatus = attempt.WorkspaceIntegrityStatus,
-            Compiled = attempt.ValidationOutcome switch
-            {
-                ToolValidationOutcome.Passed or ToolValidationOutcome.TestsFailed => true,
-                ToolValidationOutcome.BuildFailed => false,
-                _ => null
-            },
-            Passed = attempt.ValidationOutcome switch
-            {
-                ToolValidationOutcome.Passed => true,
-                ToolValidationOutcome.TestsFailed => false,
-                _ => null
-            },
+            Compiled = attempt.Compiled,
+            Passed = attempt.TestsRan ? attempt.ValidationOutcome == ToolValidationOutcome.Passed : null,
+            FailureKind = attempt.FailureKind == TestFailureKind.None ? null : attempt.FailureKind.ToString(),
+            FailureStage = EmptyToNull(attempt.FailureStage),
+            FailureCategory = EmptyToNull(attempt.FailureCategory),
+            FailureSummary = EmptyToNull(attempt.FailureSummary),
             Outcome = attempt.ObservedOutcome == ToolObservedOutcome.NotEvaluated
                 ? null
                 : attempt.ObservedOutcome.ToString(),
-            ErrorMessage = EmptyToNull(attempt.Notes),
+            ErrorMessage = EmptyToNull(attempt.Notes) ?? EmptyToNull(attempt.Errors),
             CoverageBefore = attempt.CoverageBefore,
             CoverageAfter = attempt.CoverageAfter,
             CoverageMeasurementStatus = attempt.CoverageMeasurementStatus,
@@ -180,18 +169,6 @@ public static class AttemptMappingExtensions
     }
 
     private const string NotMeasured = "NotMeasured";
-
-    /// <summary>What the comparison of the two runs says: a missing change means that they measured something else.</summary>
-    private static string StatusOf(double? before, double? after, double? change)
-    {
-        return (before, after) switch
-        {
-            (null, null) => "MissingBoth",
-            (null, _) => "MissingBaseline",
-            (_, null) => "MissingPost",
-            _ => change == null ? "ScopeMismatch" : "Paired"
-        };
-    }
 
     private static string StatusOf(GenerationAttempt attempt)
     {

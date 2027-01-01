@@ -25,6 +25,7 @@ using TestMap.Services.Experiment.Reporting;
 using TestMap.Services.Experiment.TaskCards;
 using TestMap.Services.TestExecution.Machine;
 using TestMap.Services.TestExecution;
+using TestMap.Services.Measurement;
 using TestMap.Services.Tasks;
 using TestMap.Services.TestGeneration;
 using TestMap.Services.TestGeneration.Execution;
@@ -50,7 +51,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     private readonly CandidateListService _candidateLists;
     private readonly GenerationAttemptRepository _attemptRepo;
     private readonly IGeneratedTestExecutionService _generatedTestExecutionService;
-    private readonly IGenerationValidationService _generationValidationService;
     private readonly IGenerationExperimentMatrixGenerator _matrixGenerator;
     private readonly IGenerationBudgetExecutor _budgetExecutor;
     private readonly BuildTestService _buildTestService;
@@ -63,9 +63,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     private readonly ToolAttemptRepository _toolAttemptRepo;
     private readonly TaskCardWriter _taskCardWriter;
     private readonly ITargetedBaselineService _targetedBaselineService;
-    private readonly IToolPostAttemptAnalysisService _toolPostAttemptAnalysisService;
-    private readonly IToolAttemptGeneratedTestService _toolAttemptGeneratedTestService;
-    private readonly IToolPostAttemptMeasurementService _toolPostAttemptMeasurementService;
+    private readonly IPatchMeasurementService _patchMeasurement;
 
     private readonly
         IReadOnlyDictionary<TestMap.Models.Configuration.Testing.Generation.TestGenerationApproach,
@@ -100,7 +98,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         CandidateListService candidateLists,
         GenerationAttemptRepository attemptRepo,
         IGeneratedTestExecutionService generatedTestExecutionService,
-        IGenerationValidationService generationValidationService,
         IGenerationExperimentMatrixGenerator matrixGenerator,
         IGenerationBudgetExecutor budgetExecutor,
         BuildTestService buildTestService,
@@ -113,9 +110,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         ToolAttemptRepository toolAttemptRepo,
         TaskCardWriter taskCardWriter,
         ITargetedBaselineService targetedBaselineService,
-        IToolPostAttemptAnalysisService toolPostAttemptAnalysisService,
-        IToolAttemptGeneratedTestService toolAttemptGeneratedTestService,
-        IToolPostAttemptMeasurementService toolPostAttemptMeasurementService,
+        IPatchMeasurementService patchMeasurement,
         IEnumerable<ITestGenerationApproach> generationApproaches,
         RollbackWorkspaceService workspace,
         IWorkspaceIntegrityService workspaceIntegrity,
@@ -136,7 +131,6 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         _candidateLists = candidateLists;
         _attemptRepo = attemptRepo;
         _generatedTestExecutionService = generatedTestExecutionService;
-        _generationValidationService = generationValidationService;
         _matrixGenerator = matrixGenerator;
         _budgetExecutor = budgetExecutor;
         _buildTestService = buildTestService;
@@ -149,9 +143,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         _toolAttemptRepo = toolAttemptRepo;
         _taskCardWriter = taskCardWriter;
         _targetedBaselineService = targetedBaselineService;
-        _toolPostAttemptAnalysisService = toolPostAttemptAnalysisService;
-        _toolAttemptGeneratedTestService = toolAttemptGeneratedTestService;
-        _toolPostAttemptMeasurementService = toolPostAttemptMeasurementService;
+        _patchMeasurement = patchMeasurement;
         _generationApproaches = generationApproaches.ToDictionary(x => x.Strategy);
         _workspace = workspace;
         _workspaceIntegrity = workspaceIntegrity;
@@ -211,7 +203,9 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             _candidateLists.RequireNoList(config, GetRepositoryIdentity(), GetCommitHash());
         var startIntegrity = await RequireVerifiedIntegrityAsync(
             IntegrityCheckpoint.ExperimentStart, false, null, null, null, cancellationToken);
-        var measuredWith = await _buildTestService.DescribeMeasurementAsync();
+        // What a repair is told isn't measured, but attempts under two settings don't belong in one experiment either.
+        var measuredWith = await _buildTestService.DescribeMeasurementAsync() +
+                           $"; repairs-see-scores={(RepairsSeeScores ? "yes" : "no")}";
         if (config.Resume.Enabled && ConfiguredResumeGroup is { } resumeGroup)
         {
             var started = await RequireSameTaskAsync(
@@ -426,6 +420,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             await JoinResultsAsync(experimentRun);
         }
     }
+
+    private bool RepairsSeeScores => _config.TestingConfig.GenerationConfig.ShowScoresInRepairs ?? false;
 
     private WorkStopwatch StartWorkStopwatch()
     {
@@ -1048,43 +1044,19 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                             {
                                 validationStopwatch = StartWorkStopwatch();
 
-                                // Re-analyze the workspace: update the code graph, collect code metrics,
-                                // and collect test smells for the test project. This must run before
-                                // LinkAsync so that newly-generated test member IDs exist in the DB.
-                                var analysis = await _toolPostAttemptAnalysisService.AnalyzeAsync(
-                                    methodContext,
-                                    result.ToolAttempt.Id,
+                                var measured = await _patchMeasurement.MeasureAsync(
+                                    new PatchToMeasure
+                                    {
+                                        Task = _activeTask,
+                                        Candidate = methodContext,
+                                        Origin = MemberAnalysisOrigin.ToolAttempt(result.ToolAttempt.Id),
+                                        BaselineTestRunId = result.ToolAttempt.TargetedBaselineId,
+                                        ExperimentRunId = experimentRun.Id
+                                    },
                                     cancellationToken);
-                                if (!analysis.Analyzed)
-                                    _context.Project.Logger?.Warning(
-                                        "Skipping post-attempt analysis for tool attempt {ToolAttemptId}: {Reason}",
-                                        result.ToolAttempt.Id,
-                                        analysis.SkipReason);
-
-                                // Link test members in changed files to the tool attempt.
-                                var linkResult = await _toolAttemptGeneratedTestService.LinkAsync(
-                                    result.ToolAttempt,
-                                    result.ChangedFiles,
-                                    analysis.Analyzed ? analysis.ObservedMemberIds : null,
-                                    cancellationToken);
-                                if (linkResult.LinkedCount > 0)
-                                    _context.Project.Logger?.Information(
-                                        "Linked {Count} test member(s) to tool attempt {ToolAttemptId}.",
-                                        linkResult.LinkedCount,
-                                        result.ToolAttempt.Id);
-
-                                // Run build/test measurement on the modified workspace and reclassify outcome.
-                                var measurement = await _toolPostAttemptMeasurementService.MeasureAsync(
-                                    _activeTask,
-                                    result.ToolAttempt,
-                                    candidateMethod,
-                                    methodContext,
-                                    cancellationToken);
-                                if (!measurement.Measured)
-                                    _context.Project.Logger?.Warning(
-                                        "Skipping post-attempt measurement for tool attempt {ToolAttemptId}: {Reason}",
-                                        result.ToolAttempt.Id,
-                                        measurement.SkipReason);
+                                result.ToolAttempt.Take(measured, _activeTask.Judge(measured.Evidence).Outcome);
+                                await _toolAttemptRepo.AddTestsAsync(
+                                    result.ToolAttempt, measured.Tests.Select(x => x.MemberId).ToList(), cancellationToken);
                             }
                         }
                         finally
@@ -1401,11 +1373,9 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             MetricImproved = impact.MetricImproved,
             PositiveImpact = impact.PositiveImpact,
             ProducedChange = producedChange,
-            CoverageMeasurementStatus = impact.CoverageEvaluable ? "Paired" : "Missing",
-            MutationMeasurementStatus = impact.MutationEvaluable ? "Paired" : "Missing",
-            ImpactMeasurementStatus = impact.CoverageEvaluable && impact.MutationEvaluable
-                ? "Complete"
-                : impact.ImpactEvaluable ? "Partial" : "Missing",
+            CoverageMeasurementStatus = execution?.CoverageMeasurementStatus ?? "NotMeasured",
+            MutationMeasurementStatus = execution?.MutationMeasurementStatus ?? "NotMeasured",
+            ImpactMeasurementStatus = execution?.ImpactMeasurementStatus ?? "NotMeasured",
             AssertionCount = assertions?.Counts.Total,
             AssertionStrength = assertions?.Counts.Strength,
             AssertionKinds = assertions?.Counts.Describe(),
@@ -1483,12 +1453,11 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             attempt.CoverageDelta,
             attempt.MutationScoreDelta);
 
-        // Whether the tests compiled/ran is derived from the validation outcome.
-        // Tests failing still means the code compiled and the tests executed.
-        var compiled = attempt.PostAttemptTestRunId.HasValue
-                       || attempt.ValidationOutcome == ToolValidationOutcome.TestsFailed;
-        var ran = attempt.PostAttemptTestRunId.HasValue;
+        var compiled = attempt.Compiled == true;
+        var ran = attempt.TestsRan;
         var allPassed = attempt.ValidationOutcome == ToolValidationOutcome.Passed;
+        var toolFailed = attempt.RunStatus is not
+            (ToolRunStatus.Completed or ToolRunStatus.CompletedNoChange or ToolRunStatus.Skipped);
 
         // Pre-fetch linked test members with IDs so code metrics and test smells can be
         // looked up per-test-method and written into each row.
@@ -1656,14 +1625,11 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 AssertionKinds = assertions?.Counts.Describe(),
                 AssertionBasis = assertions?.Basis,
                 ToolObservedOutcome = attempt.ObservedOutcome.ToString(),
-                FailureKind = attempt.RunStatus is ToolRunStatus.Completed or ToolRunStatus.CompletedNoChange or ToolRunStatus.Skipped
-                    ? string.Empty
-                    : "ToolExecution",
-                FailureStage = attempt.RunStatus is ToolRunStatus.Completed or ToolRunStatus.CompletedNoChange or ToolRunStatus.Skipped
-                    ? string.Empty
-                    : "tool",
-                FailureCategory = attempt.RunStatus.ToString(),
-                FailureSummary = attempt.Notes,
+                FailureKind = toolFailed ? "ToolExecution"
+                    : attempt.FailureKind == TestFailureKind.None ? string.Empty : attempt.FailureKind.ToString(),
+                FailureStage = toolFailed ? "tool" : attempt.FailureStage ?? string.Empty,
+                FailureCategory = attempt.FailureCategory ?? attempt.RunStatus.ToString(),
+                FailureSummary = attempt.FailureSummary ?? attempt.Notes,
                 RoslynValidationSucceeded = false,
                 RoslynValidationSkipped = true,
                 UsageAvailable = attempt.UsageAvailable,
@@ -2162,14 +2128,14 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 },
                 ShouldStopRepair = attempt =>
                 {
-                    if (attempt.TestExecution is not { TestPassed: true } execution)
-                        return false;
-
-                    return EvaluationImpactPolicy.Evaluate(
-                            validatedSuccess: true,
-                            execution.CoverageImprovement,
-                            execution.MutationScoreImprovement)
-                        .ValidatedEvidencePositive;
+                    return attempt.TestExecution is { } execution &&
+                           RepairRules.IsFinished(
+                               execution.TestPassed,
+                               EvaluationImpactPolicy.Evaluate(
+                                   execution.TestPassed,
+                                   execution.CoverageImprovement,
+                                   execution.MutationScoreImprovement).MetricImproved,
+                               RepairsSeeScores);
                 },
                 RollbackAsync = async token =>
                 {
@@ -2542,60 +2508,61 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         CancellationToken cancellationToken)
     {
         var execution = await _generatedTestExecutionService.ExecuteAsync(
+            _activeTask,
             context,
             generatedTest,
             testMethodName,
-            _activeTask.MayChange.Executor,
             _activeExperimentRunId,
             _activeBaselineTestRunId,
             attemptId,
             cancellationToken);
-        var validation = _generationValidationService.Validate(
-            execution,
-            context,
-            matrixItem.MetricsPath);
-        var verdict = _activeTask.Judge(validation.ToEvidence());
+        var measured = execution.Measurement;
 
+        var result = ToTestExecution(measured, _activeTask.Judge(measured.Evidence).Outcome);
+        result.GeneratedTestCode = generatedTest;
+        result.GeneratedTestMethodName = testMethodName;
+        result.RoslynValidationSucceeded = execution.Roslyn?.Succeeded ?? true;
+        result.RoslynValidationSkipped = execution.Roslyn?.Skipped ?? false;
+        result.RoslynDiagnosticsBeforeCount = execution.Roslyn?.Before.Diagnostics.Count ?? 0;
+        result.RoslynDiagnosticsAfterCount = execution.Roslyn?.After.Diagnostics.Count ?? 0;
+        result.NewRoslynDiagnosticsCount = execution.Roslyn?.NewDiagnostics.Count ?? 0;
+        result.NewRoslynDiagnostics = FormatRoslynDiagnostics(execution.Roslyn?.NewDiagnostics ?? []);
+        result.ExecutionTimeMs = execution.GeneratedTestExecutionTimeMs is { } time ? (long)Math.Round(time) : null;
+        result.BaselineTestRunId = execution.BaselineTestRunId;
+        result.MemberId = execution.Test?.MemberId;
+        result.Assertions = execution.Test?.Assertions ?? AnalyzeText(generatedTest, testMethodName);
+        // Transient: carry patch metadata back to the orchestrator for attempt-level persistence.
+        result.PatchApplicationOutcome = execution.PatchApplicationOutcome;
+        result.AppliedUsingCount = execution.AppliedUsingCount;
+        result.AppliedHelperCount = execution.AppliedHelperCount;
+        return result;
+    }
+
+    /// <summary>What was measured, as the attempt of a model keeps it.</summary>
+    internal static ExperimentTestExecution ToTestExecution(PatchMeasurement measured, GeneratedTestClassification outcome)
+    {
         return new ExperimentTestExecution
         {
-            GeneratedTestCode = generatedTest,
-            GeneratedTestMethodName = testMethodName,
-            CompilationSuccess = execution.CompilationSucceeded,
-            TestsExecuted = execution.TestsExecuted,
-            TestPassed = execution.CompilationSucceeded && execution.TestsExecuted && execution.AllTestsPassed,
-            CoverageBefore = execution.BaselineCoverage,
-            CoverageAfter = execution.CoverageAfter,
-            CoverageImprovement = execution.CoverageImprovement,
-            BaselineMutationScore = execution.BaselineMutationScore,
-            MutationScoreAfter = execution.MutationScoreAfter,
-            MutationScoreImprovement = execution.MutationScoreImprovement,
-            Classification = MapClassification(verdict.Outcome),
-            FailureKind = execution.FailureKind,
-            CompilationErrors = execution.CompilationErrors,
-            RuntimeErrors = execution.RuntimeErrors,
-            AssertionErrors = execution.AssertionErrors,
-            StructuredErrors = execution.StructuredErrors,
-            ErrorLogs = execution.ErrorLogs,
-            FailureStage = execution.FailureStage,
-            FailureCategory = execution.FailureCategory,
-            FailureSummary = execution.FailureSummary,
-            RoslynValidationSucceeded = execution.RoslynValidationSucceeded,
-            RoslynValidationSkipped = execution.RoslynValidationSkipped,
-            RoslynDiagnosticsBeforeCount = execution.RoslynDiagnosticsBefore.Count,
-            RoslynDiagnosticsAfterCount = execution.RoslynDiagnosticsAfter.Count,
-            NewRoslynDiagnosticsCount = execution.NewRoslynDiagnostics.Count,
-            NewRoslynDiagnostics = FormatRoslynDiagnostics(execution.NewRoslynDiagnostics),
-            ExecutionTimeMs = execution.GeneratedTestExecutionTimeMs.HasValue
-                ? (long)Math.Round(execution.GeneratedTestExecutionTimeMs.Value)
-                : null,
-            TestRunId = execution.TestRun?.DbId > 0 ? execution.TestRun.DbId : null,
-            BaselineTestRunId = execution.BaselineTestRunId,
-            MemberId = execution.GeneratedTestMemberId,
-            Assertions = execution.Assertions ?? AnalyzeText(generatedTest, testMethodName),
-            // Transient: carry patch metadata back to the orchestrator for attempt-level persistence.
-            PatchApplicationOutcome = execution.PatchApplicationOutcome,
-            AppliedUsingCount = execution.AppliedUsingCount,
-            AppliedHelperCount = execution.AppliedHelperCount
+            CompilationSuccess = measured.Compiled == true,
+            TestsExecuted = measured.TestsRan,
+            TestPassed = measured.Passed,
+            CoverageBefore = measured.Metrics.CoverageBefore,
+            CoverageAfter = measured.Metrics.CoverageAfter,
+            CoverageImprovement = measured.Metrics.CoverageDelta,
+            CoverageMeasurementStatus = measured.Metrics.CoverageStatus,
+            BaselineMutationScore = measured.Metrics.MutationScoreBefore,
+            MutationScoreAfter = measured.Metrics.MutationScoreAfter,
+            MutationScoreImprovement = measured.Metrics.MutationScoreDelta,
+            MutationMeasurementStatus = measured.Metrics.MutationStatus,
+            ImpactMeasurementStatus = measured.Metrics.ImpactStatus,
+            Classification = MapClassification(outcome),
+            FailureKind = measured.FailureKind,
+            FailureStage = measured.FailureStage,
+            FailureCategory = measured.FailureCategory,
+            FailureSummary = measured.FailureSummary,
+            StructuredErrors = measured.StructuredErrors,
+            ErrorLogs = measured.Errors,
+            TestRunId = measured.TestRunId
         };
     }
 

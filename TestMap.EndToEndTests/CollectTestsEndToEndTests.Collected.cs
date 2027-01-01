@@ -158,18 +158,9 @@ public sealed partial class CollectTestsEndToEndTests
             db.Attempts.Add(attempt);
             await db.SaveChangesAsync();
 
-            var result = await provider.GetRequiredService<IToolPostAttemptAnalysisService>().AnalyzeAsync(
-                // It asks for nothing but the project.
-                new CandidateMethodContext
-                {
-                    TestProjectPath = Path.Combine(project.DirectoryPath!, "tests", "A.Tests.csproj"), Method = null!,
-                    MethodSignature = "", ContainingClass = "", TestNamespace = "", TestClassName = "", TestFilePath = "",
-                    SourceFilePath = "", SourceLocation = null!, SourceProjectPath = "", TargetBuildFramework = "",
-                    SolutionFilePath = "", ExampleTest = "", TestClass = "", TestFileContents = "", TestSupportContext = "",
-                    TestFramework = "", TestDependencies = "", CoverageGapSummary = ""
-                },
-                attempt.Id);
-            Assert.True(result.Analyzed);
+            var added = await provider.GetRequiredService<PatchAnalysis>().AnalyzeAsync(
+                Path.Combine(project.DirectoryPath!, "tests", "A.Tests.csproj"), MemberAnalysisOrigin.ToolAttempt(attempt.Id));
+            Assert.Equal("New", Assert.Single(added).Name);
             Assert.Contains("New", (await db.Members.Where(x => x.OriginAttemptId == attempt.Id).ToListAsync()).Select(x => x.Name));
         }
         finally

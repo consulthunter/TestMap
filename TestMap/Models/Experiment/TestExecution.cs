@@ -24,11 +24,13 @@ public class TestExecution
     public double? BaselineMutationScore { get; set; }
     public double? MutationScoreAfter { get; set; }
     public double? MutationScoreImprovement { get; set; }
+
+    /// <summary>Whether each value can be compared with the one before, in the words of the comparison.</summary>
+    public string CoverageMeasurementStatus { get; set; } = "NotMeasured";
+    public string MutationMeasurementStatus { get; set; } = "NotMeasured";
+    public string ImpactMeasurementStatus { get; set; } = "NotMeasured";
     public TestClassification Classification { get; set; } = TestClassification.ValidationFailed;
     public TestFailureKind FailureKind { get; set; } = TestFailureKind.None;
-    public string? CompilationErrors { get; set; }
-    public string? RuntimeErrors { get; set; }
-    public string? AssertionErrors { get; set; }
     public string? FailureStage { get; set; }
     public string? FailureCategory { get; set; }
     public string? FailureSummary { get; set; }

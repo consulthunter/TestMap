@@ -9,6 +9,10 @@ namespace TestMap.Services.TestExecution;
 public interface IBuildTestService
 {
     Task<TestRunModel> BuildTestAsync(BuildTestRunRequest request);
+
+    /// <summary>Only builds a project, and says why it doesn't compile.</summary>
+    Task<DockerCompilationValidationResult> ValidateBuildAsync(
+        string projectPath, CancellationToken cancellationToken = default);
 }
 
 public enum BuildTestRunMode

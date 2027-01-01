@@ -122,17 +122,18 @@ public sealed class SecondTaskTests : IAsyncLifetime
 
     /// <summary>Better coverage is enough for adding tests, and not for this task. Agents and models get the same answer.</summary>
     [Theory]
-    [InlineData(0.2, 0.0, ToolObservedOutcome.ValidatedEvidencePositive, ToolObservedOutcome.ValidatedLowImpact)]
-    [InlineData(0.0, 5.0, ToolObservedOutcome.ValidatedEvidencePositive, ToolObservedOutcome.ValidatedEvidencePositive)]
+    [InlineData(0.2, 0.0, GeneratedTestClassification.ValidatedEvidencePositive, GeneratedTestClassification.ValidatedLowImpact)]
+    [InlineData(0.0, 5.0, GeneratedTestClassification.ValidatedEvidencePositive, GeneratedTestClassification.ValidatedEvidencePositive)]
     public void Judge_EachTaskHasItsOwnIdeaOfSuccess(
-        double coverage, double mutationScore, ToolObservedOutcome addingTests, ToolObservedOutcome strengthening)
+        double coverage, double mutationScore, GeneratedTestClassification addingTests, GeneratedTestClassification strengthening)
     {
         var run = new TestRunModel { Success = true, Results = [new TestResultModel { Outcome = "Passed" }] };
         var comparison = new AttemptMetricComparison(
             0.5, 0.5 + coverage, coverage, "Paired", 50, 50 + mutationScore, mutationScore, "Paired", "Complete");
+        var measured = PatchMeasurementService.Judge(run, null, comparison);
 
-        Assert.Equal(addingTests, ToolPostAttemptMeasurementService.Classify(new AddTestsTask(), run, null, comparison).Observed);
-        Assert.Equal(strengthening, ToolPostAttemptMeasurementService.Classify(_task, run, null, comparison).Observed);
+        Assert.Equal(addingTests, new AddTestsTask().Judge(measured.Evidence).Outcome);
+        Assert.Equal(strengthening, _task.Judge(measured.Evidence).Outcome);
     }
 
     [Fact]

@@ -16,6 +16,7 @@ using TestMap.Services.ProjectDiscovery;
 using TestMap.Services.Configuration;
 using TestMap.Services.TestExecution.Mapping;
 using TestMap.Services.RepoOperations;
+using TestMap.Services.Measurement;
 using TestMap.Services.StaticAnalysis;
 using TestMap.Services.StaticAnalysis.Assertions;
 using TestMap.Services.StaticAnalysis.Enrichment;
@@ -81,7 +82,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITestTypeClassificationService, TestTypeClassificationService>();
         services.AddScoped<ITestBootstrapService, TestBootstrapService>();
         services.AddScoped<IGeneratedTestExecutionService, GeneratedTestExecutionService>();
-        services.AddScoped<IGenerationValidationService, GenerationValidationService>();
         services.AddScoped<IRoslynGeneratedTestValidationService, RoslynGeneratedTestValidationService>();
         services.AddSingleton(TaskCatalog.BuiltIn);
         services.AddSingleton(MachineGate.Shared);
@@ -259,9 +259,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IExperimentResumeService, ExperimentResumeService>();
         services.AddScoped<ITargetedBaselineService, TargetedBaselineService>();
         services.AddScoped<IAttemptMetricComparisonService, AttemptMetricComparisonService>();
-        services.AddScoped<IToolPostAttemptAnalysisService, ToolPostAttemptAnalysisService>();
-        services.AddScoped<IToolAttemptGeneratedTestService, ToolAttemptGeneratedTestService>();
-        services.AddScoped<IToolPostAttemptMeasurementService, ToolPostAttemptMeasurementService>();
+        services.AddScoped<PatchAnalysis>();
+        services.AddScoped<IPatchMeasurementService, PatchMeasurementService>();
 
         return services;
     }

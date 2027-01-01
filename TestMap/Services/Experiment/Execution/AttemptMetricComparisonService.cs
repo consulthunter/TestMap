@@ -175,4 +175,9 @@ public sealed record AttemptMetricComparison(
     double? MutationScoreAfter,
     double? MutationScoreDelta,
     string MutationStatus,
-    string ImpactStatus);
+    string ImpactStatus)
+{
+    /// <summary>For an attempt without a run that could be compared.</summary>
+    public static AttemptMetricComparison NotMeasured { get; } =
+        new(null, null, null, "NotMeasured", null, null, null, "NotMeasured", "NotMeasured");
+}

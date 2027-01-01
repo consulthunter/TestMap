@@ -130,7 +130,9 @@ path is Basic Extension:
 4. Capture the modified file snapshot.
 5. Run Roslyn validation, build/test validation, coverage, and mutation measurement.
 6. Run repair attempts when configured. The prompt says what the last attempt ended in, and asks for one thing: an answer
-   that can be added to the file, code that compiles, a test that passes, or, after a pass without a gain, a stronger test.
+   that can be added to the file, code that compiles, or a test that passes. With
+   [`ShowScoresInRepairs`](reference/rules.md#repair) it asks for a stronger test after a pass without a gain, which
+   `generate-tests` does by itself.
 
 Each generation attempt stores the raw patch, repair patch, modified file path, modified file
 contents, modified file hash, validation result, timing, token estimate, and result classification.
