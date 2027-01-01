@@ -1,19 +1,19 @@
+using System.Globalization;
 using Microsoft.Build.Locator;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 using TestMap.Execution;
+using TestMap.Experiments.Reporting;
+using TestMap.Experiments.Tasks;
 using TestMap.Models;
 using TestMap.Models.Configuration;
+using TestMap.Models.Targets;
 using TestMap.Persistence.Ef;
 using TestMap.Runs;
-using TestMap.Services;
 using TestMap.Services.Configuration;
-using TestMap.Models.Targets;
 using TestMap.Services.RepoOperations;
 using TestMap.Services.Targets;
-using TestMap.Services.TestExecution.Collection;
-using System.Globalization;
 
 namespace TestMap.App;
 
@@ -31,6 +31,7 @@ public class ProjectRunCoordinator
         ConfigurationService = configurationService;
 
         MSBuildLocator.RegisterDefaults();
+        TaskCatalog.BuiltIn.Validate(configurationService.Config, configurationService.RunMode);
         configurationService.ConfigureRunAsync().GetAwaiter().GetResult();
 
         _config = configurationService.Config;

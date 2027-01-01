@@ -1,5 +1,5 @@
+using TestMap.Experiments.Selection;
 using TestMap.Services.StaticAnalysis;
-using TestMap.Services.TestGeneration.TargetSelection;
 using Location = TestMap.Models.Code.Location;
 
 namespace TestMap.UnitTests.TestGeneration;

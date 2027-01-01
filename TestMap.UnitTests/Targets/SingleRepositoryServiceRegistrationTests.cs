@@ -1,8 +1,8 @@
+using TestMap.App;
 using Microsoft.Extensions.DependencyInjection;
-using TestMap.Services;
+using TestMap.Services.Logging;
 using TestMap.Services.Targets;
 using TestMap.Services.Targets.Contracts;
-using TestMap.Services.Logging;
 
 namespace TestMap.UnitTests.Targets;
 

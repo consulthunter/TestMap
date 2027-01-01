@@ -1,6 +1,13 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TestMap.App;
+using TestMap.Experiments.Execution;
+using TestMap.Experiments.GenerateTests;
+using TestMap.Experiments.Rules;
+using TestMap.Experiments.Tasks;
+using TestMap.Experiments.Workspace;
+using TestMap.Generation;
+using TestMap.Generation.Agents;
 using TestMap.Models;
 using TestMap.Models.AgentTools;
 using TestMap.Models.Configuration.Testing.Generation;
@@ -11,14 +18,7 @@ using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.AgentTools;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Rules;
-using TestMap.Services.AgentTools;
-using TestMap.Services.Experiment.Execution;
-using TestMap.Services.Measurement;
 using TestMap.Services.StaticAnalysis.Assertions;
-using TestMap.Services.Tasks;
-using TestMap.Services.TestGeneration;
-using TestMap.Services.TestGeneration.Patches;
-using TestMap.Services.TestGeneration.Workspace;
 using TestMap.UnitTests.TestGeneration.Patches;
 
 namespace TestMap.UnitTests.Experiment.Execution;

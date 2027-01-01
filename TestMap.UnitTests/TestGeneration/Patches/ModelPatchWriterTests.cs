@@ -1,19 +1,19 @@
 using System.Text.Json;
 using TestMap.App;
+using TestMap.Experiments.Selection;
+using TestMap.Experiments.Tasks;
+using TestMap.Generation;
+using TestMap.Generation.Editing;
+using TestMap.Generation.Execution;
+using TestMap.Generation.Prompts;
+using TestMap.Generation.Providers.Abstractions;
+using TestMap.Generation.Strategies;
+using TestMap.Generation.Validation;
 using TestMap.Models;
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
-using TestMap.Services.Tasks;
-using TestMap.Services.TestGeneration;
-using TestMap.Services.TestGeneration.Editing;
-using TestMap.Services.TestGeneration.Execution;
-using TestMap.Services.TestGeneration.Patches;
-using TestMap.Services.TestGeneration.Providers.Abstractions;
-using TestMap.Services.TestGeneration.Strategies;
-using TestMap.Services.TestGeneration.TargetSelection;
-using TestMap.Services.TestGeneration.Validation;
 
 namespace TestMap.UnitTests.TestGeneration.Patches;
 

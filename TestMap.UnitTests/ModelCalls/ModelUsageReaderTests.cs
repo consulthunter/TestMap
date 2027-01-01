@@ -1,7 +1,7 @@
 using System.Text;
+using TestMap.Generation.ModelCalls;
+using TestMap.Generation.Prompts;
 using TestMap.Models.Experiment;
-using TestMap.Services.ModelCalls;
-using TestMap.Services.TestGeneration;
 
 namespace TestMap.UnitTests.ModelCalls;
 

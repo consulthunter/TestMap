@@ -1,24 +1,26 @@
+using System.Security.Cryptography;
+using System.Text;
 using LibGit2Sharp;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using System.Security.Cryptography;
-using System.Text;
 using TestMap.App;
+using TestMap.Experiments.Execution;
+using TestMap.Experiments.Selection;
+using TestMap.Experiments.Tasks;
+using TestMap.Experiments.Workspace;
+using TestMap.Generation;
 using TestMap.Models;
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
+using TestMap.Models.Targets;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.Experiment;
-using TestMap.Services.AgentTools;
-using TestMap.Services.Experiment.Execution;
-using TestMap.Services.Tasks;
-using TestMap.Services.TestGeneration.TargetSelection;
-using TestMap.Services.TestGeneration.Workspace;
-using TestMap.Models.Targets;
+using TestMap.Services.RepoOperations;
+using TestMap.Services.StaticAnalysis;
 
 namespace TestMap.UnitTests.TestGeneration;
 

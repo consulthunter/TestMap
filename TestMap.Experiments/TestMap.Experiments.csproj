@@ -1,0 +1,20 @@
+<!-- The harness: it chooses the methods, has patches written, measures them, and sorts and saves the results. -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\TestMap.Core\TestMap.Core.csproj" />
+        <ProjectReference Include="..\TestMap.Generation\TestMap.Generation.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="TestMap" />
+        <InternalsVisibleTo Include="TestMap.UnitTests" />
+    </ItemGroup>
+
+</Project>

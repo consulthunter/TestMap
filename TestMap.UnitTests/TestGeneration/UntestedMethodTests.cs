@@ -1,17 +1,18 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using TestMap.Experiments.Selection;
+using TestMap.Generation;
 using TestMap.Models.Code;
 using TestMap.Models.Configuration;
 using TestMap.Models.Experiment;
 using TestMap.Models.Testing;
 using TestMap.Persistence.Ef;
+using TestMap.Persistence.Ef.Entities;
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
-using TestMap.Persistence.Ef.Entities;
 using TestMap.Persistence.Ef.Entities.Testing;
-using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.UnitTests.TestGeneration;
 

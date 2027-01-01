@@ -565,7 +565,7 @@ Saved in: `attempts.passed` and `attempts.outcome`. The results themselves are i
 - The rule [passed](#passed) says when every test passes. Both judge models and agents the same way.
 - This is the rule of the task `add-tests`. Another [task](#tasks) has its own, with the same labels: there "evidence positive" means that the attempt did what that task asks for.
 
-Saved in: `attempts.outcome`. Decided by: `OutcomeRules.Outcome`.
+Saved in: `attempts.outcome`. Decided by: `AttemptRules.Outcome`.
 
 ### impact
 
@@ -592,7 +592,7 @@ Saved in: `attempts`: the scores before and after, whose difference is the chang
 - Each step can be switched off in the config, under `GenerationConfig.Acceptance`. All are on by default.
 - An experiment keeps no test. There the [outcome](#outcome) counts.
 
-Saved in: the log. A test that is kept is committed to a branch of its own in the working copy. Decided by: `OutcomeRules.RejectionReason`.
+Saved in: the log. A test that is kept is committed to a branch of its own in the working copy. Decided by: `AttemptRules.RejectionReason`.
 
 ### image-check
 

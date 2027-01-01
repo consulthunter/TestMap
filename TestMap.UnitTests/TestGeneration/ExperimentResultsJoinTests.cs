@@ -1,5 +1,5 @@
+using TestMap.Experiments.Reporting;
 using TestMap.Models.Experiment;
-using TestMap.Services.Experiment.Reporting;
 using TestMap.Services.Targets;
 
 namespace TestMap.UnitTests.TestGeneration;

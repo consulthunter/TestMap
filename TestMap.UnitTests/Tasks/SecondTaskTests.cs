@@ -1,6 +1,8 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using TestMap.Services.Measurement;
+using TestMap.Experiments.Execution;
+using TestMap.Experiments.Measurement;
+using TestMap.Experiments.Tasks;
 using TestMap.Models.AgentTools;
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.AiProviders;
@@ -12,8 +14,6 @@ using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Rules;
-using TestMap.Services.Experiment.Execution;
-using TestMap.Services.Tasks;
 using TestMap.UnitTests.TestGeneration;
 
 namespace TestMap.UnitTests.Tasks;
@@ -149,7 +149,7 @@ public sealed class SecondTaskTests : IAsyncLifetime
             () => ExperimentConfigurationValidator.ValidateMatrixSettings(config, _tasks));
 
         Assert.Contains("'MetricsDriven' can't be used for the task 'strengthen-test'", error.Message);
-        Assert.EndsWith(" strengthen-test-3", RuleVersions.For(_task));
+        Assert.EndsWith(" strengthen-test-3", TaskVersions.For(_task));
     }
 
     private async Task<List<CandidateMethod>> SelectAsync(string outcome)

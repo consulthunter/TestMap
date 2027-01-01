@@ -2,7 +2,6 @@ using Microsoft.Extensions.DependencyInjection;
 using TestMap.App;
 using TestMap.Models;
 using TestMap.Models.Configuration;
-using TestMap.Services;
 using TestMap.Services.Configuration;
 
 namespace TestMap.UnitTests.Services;

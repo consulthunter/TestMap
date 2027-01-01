@@ -1,8 +1,8 @@
+using LibGit2Sharp;
 using Microsoft.Build.Locator;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using LibGit2Sharp;
 using TestMap.App;
 using TestMap.Execution;
 using TestMap.Execution.Steps;
@@ -12,7 +12,6 @@ using TestMap.Models.Testing;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Testing;
 using TestMap.Runs;
-using TestMap.Services;
 using TestMap.Services.Configuration;
 using TestMap.Services.TestExecution.Images;
 

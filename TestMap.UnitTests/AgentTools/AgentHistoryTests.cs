@@ -1,6 +1,6 @@
-using LibGit2Sharp;
 using System.Formats.Tar;
-using TestMap.Services.AgentTools;
+using LibGit2Sharp;
+using TestMap.Generation.Agents;
 using TestMap.Services.TestExecution.Images;
 using TestMap.UnitTests.TestExecution.Images;
 

@@ -1,9 +1,10 @@
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using TestMap.Experiments.Selection;
+using TestMap.Generation;
+using TestMap.Generation.Editing;
 using TestMap.Models.Experiment;
 using TestMap.Models.Generation;
-using TestMap.Services.TestGeneration.Editing;
-using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.UnitTests.TestGeneration;
 

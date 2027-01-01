@@ -1,8 +1,8 @@
+using TestMap.Generation.Providers.Abstractions;
+using TestMap.Generation.Providers.Anthropic;
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.AiProviders.Anthropic;
 using TestMap.Models.Configuration.AiProviders.OpenAI;
-using TestMap.Services.TestGeneration.Providers.Abstractions;
-using TestMap.Services.TestGeneration.Providers.Anthropic;
 
 // Temperature is obsolete in the SDK; these tests read it to pin when the provider sets it.
 #pragma warning disable CS0618

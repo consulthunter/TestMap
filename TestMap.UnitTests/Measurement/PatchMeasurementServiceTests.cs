@@ -1,4 +1,8 @@
 using TestMap.App;
+using TestMap.Experiments.Execution;
+using TestMap.Experiments.Measurement;
+using TestMap.Experiments.Rules;
+using TestMap.Experiments.Tasks;
 using TestMap.Models;
 using TestMap.Models.AgentTools;
 using TestMap.Models.Code;
@@ -7,9 +11,6 @@ using TestMap.Models.Results;
 using TestMap.Models.Testing;
 using TestMap.Persistence.Ef.Mapping.Experiment;
 using TestMap.Rules;
-using TestMap.Services.Experiment.Execution;
-using TestMap.Services.Measurement;
-using TestMap.Services.Tasks;
 using TestMap.Services.TestExecution;
 
 namespace TestMap.UnitTests.Measurement;

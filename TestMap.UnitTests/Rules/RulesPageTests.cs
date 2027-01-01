@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using TestMap.Rules;
+using TestMap.Experiments.Rules;
 using TestMap.Models.Experiment;
 
 namespace TestMap.UnitTests.Rules;

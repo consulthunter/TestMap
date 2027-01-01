@@ -1,7 +1,7 @@
 using TestMap.App;
-using TestMap.Services.ProjectDiscovery;
+using TestMap.Experiments.Workspace;
 using TestMap.Models.Targets;
-using TestMap.Services.TestGeneration.Workspace;
+using TestMap.Services.ProjectDiscovery;
 
 namespace TestMap.Execution.Steps;
 

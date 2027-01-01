@@ -1,16 +1,17 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TestMap.App;
+using TestMap.Experiments.Measurement;
+using TestMap.Experiments.Selection;
+using TestMap.Generation;
 using TestMap.Models;
 using TestMap.Models.Code;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Repositories.Testing;
-using TestMap.Services.Measurement;
 using TestMap.Services.StaticAnalysis;
 using TestMap.Services.StaticAnalysis.Enrichment;
-using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.UnitTests.Measurement;
 

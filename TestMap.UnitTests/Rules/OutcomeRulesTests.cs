@@ -1,9 +1,10 @@
+using TestMap.Experiments.Rules;
+using TestMap.Experiments.Tasks;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Models.Results;
 using TestMap.Models.Testing;
 using TestMap.Rules;
-using TestMap.Services.Tasks;
 
 namespace TestMap.UnitTests.Rules;
 
@@ -81,7 +82,7 @@ public sealed class OutcomeRulesTests
         string expected,
         string reason)
     {
-        var (classification, actualReason) = OutcomeRules.Outcome(new AttemptEvidence
+        var (classification, actualReason) = AttemptRules.Outcome(new AttemptEvidence
         {
             Compiled = compiled,
             TestsRan = ran,
@@ -119,7 +120,7 @@ public sealed class OutcomeRulesTests
             CoverageChange = improvement
         };
 
-        Assert.Equal(expected, OutcomeRules.RejectionReason(
+        Assert.Equal(expected, AttemptRules.RejectionReason(
             attempt, new TestAcceptanceConfig { MinCoverageImprovement = 0.1 }));
     }
 

@@ -1,10 +1,10 @@
+using TestMap.Generation.Agents;
 using TestMap.Models.AgentTools;
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.AiProviders.Custom;
 using TestMap.Models.Configuration.AiProviders.OpenAI;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Testing.Generation;
-using TestMap.Services.AgentTools;
 
 namespace TestMap.UnitTests.AgentTools;
 

@@ -1,7 +1,7 @@
 using System.CommandLine;
+using TestMap.Experiments.Export;
+using TestMap.Experiments.Reporting;
 using TestMap.Models.Configuration;
-using TestMap.Services.Experiment.Reporting;
-using TestMap.Services.Export;
 
 namespace TestMap.CLIOptions;
 

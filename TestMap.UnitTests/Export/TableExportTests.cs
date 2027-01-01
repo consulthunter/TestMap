@@ -1,10 +1,10 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using TestMap.Experiments.Export;
+using TestMap.Experiments.Reporting;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities;
 using TestMap.Persistence.Ef.Entities.Testing;
-using TestMap.Services.Experiment.Reporting;
-using TestMap.Services.Export;
 
 namespace TestMap.UnitTests.Export;
 

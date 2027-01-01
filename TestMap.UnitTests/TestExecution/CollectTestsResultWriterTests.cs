@@ -1,10 +1,10 @@
 using TestMap.App;
+using TestMap.Experiments.Reporting;
 using TestMap.Models;
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Runtime;
 using TestMap.Models.Coverage;
 using TestMap.Persistence.Ef.Entities.Coverage;
-using TestMap.Services.TestExecution.Collection;
 
 namespace TestMap.UnitTests.TestExecution;
 

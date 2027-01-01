@@ -1,11 +1,11 @@
+using TestMap.Experiments.Execution;
+using TestMap.Experiments.Measurement;
+using TestMap.Experiments.Selection;
+using TestMap.Generation;
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Experiment;
 using TestMap.Models.Targets;
-using TestMap.Services.Experiment.Execution;
-using TestMap.Services.Measurement;
 using TestMap.Services.TestExecution.Machine;
-using TestMap.Services.TestGeneration.Patches;
-using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.UnitTests.TestGeneration.Patches;
 

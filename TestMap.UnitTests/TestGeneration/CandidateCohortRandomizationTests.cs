@@ -1,8 +1,8 @@
+using TestMap.Experiments.Execution;
+using TestMap.Experiments.Selection;
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Experiment;
-using TestMap.Services.Experiment.Execution;
-using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.UnitTests.TestGeneration;
 

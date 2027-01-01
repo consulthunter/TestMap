@@ -1,6 +1,5 @@
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
-using TestMap.Services.Experiment.Execution;
 using ExperimentTestExecution = TestMap.Models.Experiment.TestExecution;
 
 namespace TestMap.UnitTests.Experiment.Execution;

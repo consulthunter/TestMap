@@ -4,6 +4,9 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
+  <Project Path="TestMap.Core/TestMap.Core.csproj" />
+  <Project Path="TestMap.Generation/TestMap.Generation.csproj" />
+  <Project Path="TestMap.Experiments/TestMap.Experiments.csproj" />
   <Project Path="TestMap.EndToEndTests/TestMap.EndToEndTests.csproj" />
   <Project Path="TestMap.IntegrationTests/TestMap.IntegrationTests.csproj" />
   <Project Path="TestMap.UnitTests/TestMap.UnitTests.csproj" />
