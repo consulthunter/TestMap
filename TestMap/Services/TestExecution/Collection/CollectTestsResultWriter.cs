@@ -16,6 +16,8 @@ namespace TestMap.Services.TestExecution.Collection;
 
 public class CollectTestsResultWriter
 {
+    public const string FileName = "project-validation.csv";
+
     internal const string CsvHeader =
         "URL,Owner,Repo,Restores,Builds,TestsRun,TestsPass,HasCoverage,HasMutationScore,HasCandidateMethods,CandidateCount,ExperimentEligibleCandidateCount,DockerContext,DockerOs,ExecutionSupport,UnsupportedProjectCount,UnsupportedProjects,BaselineRunId,FailureCategory,FailureSummary,CoverageStatus,CoverageReason,CoveragePolicyVersion,RawCoverageObjectCount,MappedCoverageObjectCount,RawCoverageMemberCount,MappedCoverageMemberCount,MutationStatus,MutationReason,Environment";
 
@@ -249,7 +251,7 @@ public class CollectTestsResultWriter
               ?? context.Project.DirectoryPath;
         if (string.IsNullOrWhiteSpace(outputRoot))
             throw new InvalidOperationException("Project validation output requires a configured output directory.");
-        return Path.GetFullPath(Path.Combine(outputRoot, "project-validation.csv"));
+        return Path.GetFullPath(Path.Combine(outputRoot, FileName));
     }
 
     internal static CoverageValidationSummary CreateCoverageSummary(CoverageReportEntity? report)

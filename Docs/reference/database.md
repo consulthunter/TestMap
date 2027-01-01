@@ -4,6 +4,9 @@ TestMap saves what it finds in one SQLite file for each repository and commit, `
 ([where it is](../CONFIG.md#runtimeconfig)). This page says what each table holds and who reads it. A table that
 nothing reads doesn't belong in the layout.
 
+To calculate with a study, use [the exported tables](tables.md) and not the database: they stay the same when the layout
+changes, or say with their version that they don't.
+
 ## Versions
 
 **TestMap 4 opens only databases that were made with the layout of its own build.** With one from TestMap 3, or from
