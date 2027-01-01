@@ -131,8 +131,8 @@ public static class SelectionRules
         [
             "`CandidateGaps.UntestedMethods` says how many to take. Without it an experiment takes none, and the reason says so. " +
             "`CandidateGaps.Kinds` and the coverage thresholds don't limit this group.",
-            "A first test gains more easily than one that adds to others, so results of this group are never averaged with the " +
-            "others.",
+            "A first test gains more easily than one that adds to others, so results of this group belong in a row of their own, and not " +
+            "in one average with the others.",
             "A method that wasn't measured at all isn't looked at: [candidate-method](#candidate-method).",
             "Whether a test can call the method isn't checked. A private one can only be tested through a method that calls it."
         ],
