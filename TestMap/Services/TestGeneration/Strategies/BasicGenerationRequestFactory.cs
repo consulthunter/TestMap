@@ -72,6 +72,7 @@ internal static class BasicGenerationRequestFactory
             ConstructorSignatures = methodContext.ConstructorSignatures,
             AccessPathSummary = methodContext.AccessPathSummary,
             UseStructuredPatchOutput = !string.IsNullOrWhiteSpace(methodContext.TestFileContents),
+            Reason = context.Reason,
             ErrorLogs = context.ErrorLogs,
             StructuredErrors = context.StructuredErrors,
             PriorConversationTranscript = context.PriorConversationTranscript,

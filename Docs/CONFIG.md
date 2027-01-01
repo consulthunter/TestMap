@@ -110,7 +110,7 @@ Recommended Basic Extension defaults:
 ```
 
 The structured Basic Extension path asks the model for one patch-like JSON object, applies it
-deterministically, validates it, and repairs it when needed.
+deterministically, validates it, and asks for another attempt when it failed or nothing got better.
 
 ### Which Tests `generate-tests` Keeps
 

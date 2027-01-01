@@ -172,6 +172,55 @@ public sealed class TestGenerationPipelineServiceRepairTests
         Assert.Contains("```", prompt); // requests code block
     }
 
+    /// <summary>Each reason asks for one thing, and only a build failure asks to fix compile errors.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(RepairReason.NotApplied, "could not be added to the test file", GenerationStepType.BehaviorRepair, true)]
+    [InlineData(RepairReason.NotBuilt, "did not compile", GenerationStepType.CompileRepair, true)]
+    [InlineData(RepairReason.Failed, "did not pass", GenerationStepType.BehaviorRepair, true)]
+    [InlineData(RepairReason.PassedWithoutGain, "compiled and passed", GenerationStepType.BehaviorRepair, true)]
+    [InlineData(RepairReason.NotApplied, "could not be added to the test file", GenerationStepType.BehaviorRepair, false)]
+    [InlineData(RepairReason.NotBuilt, "compile repair", GenerationStepType.CompileRepair, false)]
+    [InlineData(RepairReason.Failed, "did not pass", GenerationStepType.BehaviorRepair, false)]
+    [InlineData(RepairReason.PassedWithoutGain, "compiled and passed", GenerationStepType.BehaviorRepair, false)]
+    public async Task RepairTestAsync_SaysWhyAnotherAttemptIsNeeded(
+        RepairReason reason, string expected, GenerationStepType stepType, bool patch)
+    {
+        var provider = new RecordingProvider(["```csharp\n[Fact] public void T() { }\n```"]);
+
+        var result = await CreateService(provider).RepairTestAsync(CreateRepairRequest(
+            useStructuredPatchOutput: patch,
+            modifiedTestFileContents: "// MODIFIED_MARKER",
+            reason: reason,
+            errorLogs: "THE_EVIDENCE"));
+
+        var prompt = Assert.Single(provider.Prompts);
+        var builds = reason == RepairReason.NotBuilt;
+        Assert.Contains(expected, prompt);
+        Assert.Contains("THE_EVIDENCE", prompt);
+        Assert.Equal(builds, prompt.Contains("compilation and integration errors") || prompt.Contains("compile repair"));
+        Assert.Equal(builds && patch, prompt.Contains("MODIFIED_MARKER"));
+        Assert.Equal(stepType, Assert.Single(result.Steps).StepType);
+    }
+
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(MetricsDrivenPath.CoverageAndMutation, true, true)]
+    [InlineData(MetricsDrivenPath.Coverage, true, false)]
+    [InlineData(null, false, false)]
+    public async Task RepairTestAsync_AfterAPassWithoutGain_ShowsWhatIsStillOpen(
+        MetricsDrivenPath? path, bool showsCoverage, bool showsMutants)
+    {
+        var provider = new RecordingProvider(["```json\n{}\n```"]);
+
+        await CreateService(provider).RepairTestAsync(CreateRepairRequest(
+            useStructuredPatchOutput: true, reason: RepairReason.PassedWithoutGain, path: path));
+
+        var prompt = Assert.Single(provider.Prompts);
+        Assert.Equal(showsCoverage, prompt.Contains("Line 12 is not covered."));
+        Assert.Equal(showsMutants, prompt.Contains("Mutant 3 survived."));
+    }
+
     // ---------------------------------------------------------------------------
     // Method name extraction from patch JSON
     // ---------------------------------------------------------------------------
@@ -261,7 +310,9 @@ public sealed class TestGenerationPipelineServiceRepairTests
         string? modifiedTestFileContents = null,
         string? structuredErrors = null,
         string? errorLogs = null,
-        int stepErrorRetries = 0)
+        int stepErrorRetries = 0,
+        RepairReason? reason = null,
+        MetricsDrivenPath? path = null)
     {
         return new TestRepairRequest
         {
@@ -273,7 +324,10 @@ public sealed class TestGenerationPipelineServiceRepairTests
             TestDependencies = "using Xunit;",
             TestFileContents = testFileContents ?? "public sealed class CalculatorTests { }",
             TestSupportContext = string.Empty,
-            CoverageGapSummary = string.Empty,
+            CoverageGapSummary = path == null ? string.Empty : "Line 12 is not covered.",
+            MutationSummary = "Mutant 3 survived.",
+            Reason = reason ?? (structuredErrors == null ? RepairReason.Failed : RepairReason.NotBuilt),
+            MetricsPath = path,
             ErrorLogs = errorLogs ?? "Build failed: 1 error(s).",
             StructuredErrors = structuredErrors,
             ModifiedTestFileContents = modifiedTestFileContents,

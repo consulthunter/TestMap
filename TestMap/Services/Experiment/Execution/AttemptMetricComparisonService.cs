@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TestMap.Persistence.Ef;
+using TestMap.Rules;
 
 namespace TestMap.Services.Experiment.Execution;
 
@@ -10,6 +11,10 @@ public interface IAttemptMetricComparisonService
         int? baselineTestRunId,
         int? postTestRunId,
         CancellationToken cancellationToken = default);
+
+    /// <returns>How the tests of a saved run ended, or null when there is no run.</returns>
+    Task<IReadOnlyList<TestOutcome>?> GetTestOutcomesAsync(
+        int? testRunId, CancellationToken cancellationToken = default);
 }
 
 public sealed class AttemptMetricComparisonService(TestMapDbContext dbContext)
@@ -41,6 +46,17 @@ public sealed class AttemptMetricComparisonService(TestMapDbContext dbContext)
             mutationComparable ? postMutation!.Score - baselineMutation!.Score : null,
             mutationStatus,
             BuildImpactStatus(coverageStatus, mutationStatus));
+    }
+
+    public async Task<IReadOnlyList<TestOutcome>?> GetTestOutcomesAsync(
+        int? testRunId, CancellationToken cancellationToken = default)
+    {
+        if (!testRunId.HasValue) return null;
+
+        return await dbContext.TestResults
+            .Where(x => x.TestRunId == testRunId.Value)
+            .Select(x => new TestOutcome(x.TestName, x.Outcome))
+            .ToListAsync(cancellationToken);
     }
 
     private async Task<CoverageObservation?> GetMemberCoverageAsync(

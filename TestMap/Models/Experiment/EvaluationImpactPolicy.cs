@@ -8,7 +8,7 @@ public static class EvaluationImpactPolicy
     public const double CoverageNoiseFloor = 0.01;
     public const double MutationNoiseFloor = 1.0;
 
-    [Rule(RuleGroup.Outcome, 5, "impact", "When did a test make something better?",
+    [Rule(RuleGroup.Outcome, 6, "impact", "When did a test make something better?",
         Steps =
         [
             "**Coverage** of the method went up by at least 0.01, which is one percentage point.",

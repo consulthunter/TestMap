@@ -12,7 +12,7 @@ which writes it again.
 - **Finding tests:** [test](#test), [test-projects](#test-projects), [found-tests](#found-tests), [result-method](#result-method)
 - **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [what-to-test](#what-to-test), [coverage-tool](#coverage-tool), [what-to-mutate](#what-to-mutate), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [project-framework](#project-framework), [what-to-mutate-for-a-method](#what-to-mutate-for-a-method), [time-limit](#time-limit), [collection](#collection)
 - **Choosing methods:** [candidate-method](#candidate-method), [gap](#gap), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test)
-- **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test)
+- **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [passed](#passed), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test)
 - **[Tasks](#tasks):** [add-tests](#add-tests)
 - [Known failure messages](#known-failure-messages)
 - [Versions](#versions)
@@ -483,6 +483,21 @@ Saved in: `attempts`: `failure_kind`, `failure_stage` and `failure_category`. De
 
 Saved in: `attempts`: `failure_stage` is `roslyn-pre-build`, with the category. Decided by: `RoslynPreBuildDecisionClassifier.Classify`.
 
+### passed
+
+**When did every test of an attempt pass?**
+
+1. Not when the run failed or no test ran.
+2. Not when a test failed. Every result is a failure that is neither `Passed` nor one of a test that didn't run.
+3. Not when a test was skipped that the baseline didn't skip. That can be a new test that never runs, or an old one that the attempt switched off.
+4. Otherwise it passed.
+
+- One function decides it for models and agents.
+- **A test that the baseline skips too changes nothing.** Of a test with several cases, one skipped case in the baseline is enough, because the arguments in its name can change from run to run.
+- A test that failed in the baseline already still counts against an attempt, the same way for models and agents.
+
+Saved in: `attempts.passed` and `attempts.outcome`. The results themselves are in `test_results`. Decided by: `OutcomeRules.Passed`.
+
 ### outcome
 
 **What does an attempt to add tests count as?**
@@ -496,7 +511,7 @@ Saved in: `attempts`: `failure_stage` is `roslyn-pre-build`, with the category. 
 
 - The rule [impact](#impact) says what better means.
 - All tests of the test project run, not only the new one.
-- The same rule judges models and agents, with one difference in what passing means: for an agent a skipped test is fine, and for a model's test it counts as not passed.
+- The rule [passed](#passed) says when every test passes. Both judge models and agents the same way.
 - This is the rule of the task `add-tests`. Another [task](#tasks) has its own, with the same labels: there "evidence positive" means that the attempt did what that task asks for.
 
 Saved in: `attempts.outcome`. Decided by: `OutcomeRules.Outcome`.
@@ -520,7 +535,7 @@ Saved in: `attempts`: the scores before and after, whose difference is the chang
 
 1. It compiles (`RequireCompilationSuccess`).
 2. Tests ran (`RequireTestsToRun`).
-3. Every test passes (`RequireAllTestsPass`).
+3. Every test [passes](#passed) (`RequireAllTestsPass`).
 4. Coverage got better by more than `MinCoverageImprovement`, or the mutation score got better. With `RequireCoverageImprovement` true only coverage counts, and with false this isn't asked.
 
 - Each step can be switched off in the config, under `GenerationConfig.Acceptance`. All are on by default.
@@ -610,7 +625,7 @@ Each group has a version, which goes up when one of its rules decides differentl
 | Finding tests | `tests-4` |
 | Environment | `environment-10` |
 | Choosing methods | `selection-6` |
-| Results | `outcome-3` |
+| Results | `outcome-4` |
 | The code analysis | `analysis-1` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |
 | The task [add-tests](#add-tests) | `add-tests-2` |

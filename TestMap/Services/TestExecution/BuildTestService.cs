@@ -699,10 +699,7 @@ public class BuildTestService : IBuildTestService
 
         if (LatestTestResults.Count == 0) return false;
 
-        return LatestTestResults.All(x =>
-            !string.Equals(x.Outcome, "Failed", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(x.Outcome, "Error", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(x.Outcome, "Aborted", StringComparison.OrdinalIgnoreCase));
+        return !LatestTestResults.Any(x => OutcomeRules.Failed(x.Outcome));
     }
 
     private async Task<FailureAnalysisModel?> AnalyzeFailureFromLogsAsync()

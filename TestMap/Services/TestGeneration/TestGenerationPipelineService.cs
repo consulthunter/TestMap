@@ -21,7 +21,7 @@ namespace TestMap.Services.TestGeneration;
 /// </summary>
 public class TestGenerationPipelineService : ITestGenerationPipelineService
 {
-    private const string PromptVersion = "generation-pipeline-v5";
+    private const string PromptVersion = "generation-pipeline-v6";
     private readonly ProjectContext _context;
     private readonly TestMapConfig _config;
     private readonly Dictionary<AiProvider, IAiGenerationProvider> _providers;
@@ -672,7 +672,7 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
 
     private static GenerationStepType DetermineRepairStepType(TestRepairRequest request)
     {
-        return !string.IsNullOrWhiteSpace(request.StructuredErrors)
+        return request.Reason == RepairReason.NotBuilt
             ? GenerationStepType.CompileRepair
             : GenerationStepType.BehaviorRepair;
     }
@@ -1054,13 +1054,12 @@ Respond with only the complete test method code wrapped in ```csharp.";
 
     private string CreateRepairPrompt(TestRepairRequest request)
     {
-        // When UseStructuredPatchOutput is set this is a Basic Extension repair regardless of
-        // failure type (application failure, build failure, or runtime/assertion failure).
-        // ModifiedTestFileContents enriches the prompt when available but does not gate it.
+        // When UseStructuredPatchOutput is set this is a Basic Extension repair, whatever the reason for it.
         if (request.UseStructuredPatchOutput)
             return CreateBasicExtensionRepairPrompt(request);
 
         var mutationEvidence = BuildMutationEvidencePromptBlock(request.MetricsPath, request.MutationSummary);
+        var instructions = RepairInstructions.For(request.Reason);
 
         if (DetermineRepairStepType(request) == GenerationStepType.CompileRepair)
             return $@"I previously attempted to generate a test for this method:
@@ -1125,9 +1124,9 @@ Access path:
 Constructors:
 {request.ConstructorSignatures}
 
-The build succeeded, but behavior or coverage was insufficient.
+{instructions.WhatHappened}
 
-Observed execution/test feedback:
+{instructions.EvidenceTitle}:
 {request.ErrorLogs}
 
 Coverage gaps for the target method are:
@@ -1135,11 +1134,8 @@ Coverage gaps for the target method are:
 
 {mutationEvidence}
 
-Focus only on behavior repair. Fix:
-- wrong assertion logic
-- brittle expectations
-- weak input selection
-- poor coverage targeting
+{instructions.Objective}
+{instructions.BehaviorRule}
 
 Respond with only the complete test method code wrapped in ```.";
     }
@@ -1435,54 +1431,52 @@ Respond with only the JSON object wrapped in ```json.";
 
     /// <summary>
     /// Builds the repair prompt for Basic Extension mode.
-    /// Used for all failure types in the BasicExtension patch path:
-    /// <list type="bullet">
-    ///   <item>Application failure — patch could not be applied (e.g. duplicate method, malformed JSON):
-    ///   shows original file + error; <see cref="TestRepairRequest.ModifiedTestFileContents"/> is null.</item>
-    ///   <item>Build failure — patch applied but compilation failed:
-    ///   shows original file + integrated post-patch state + structured diagnostics.</item>
-    ///   <item>Runtime/assertion failure — compiled and ran but test did not pass:
-    ///   shows original file + runtime feedback; <see cref="TestRepairRequest.ModifiedTestFileContents"/> is null.</item>
-    /// </list>
-    /// In all cases the model is asked to return a corrected <c>BasicExtensionPatch</c> JSON applied
-    /// to the original (pre-patch) file. <see cref="TestRepairRequest.ModifiedTestFileContents"/>
-    /// enriches the prompt when present but does not determine the output format.
+    /// <see cref="RepairInstructions"/> has what it asks for in each case. A build failure also shows the file as it
+    /// was after the patch, and a test that passed without a gain shows what is still open.
+    /// The answer is always a <c>BasicExtensionPatch</c> for the original file.
     /// </summary>
     private string CreateBasicExtensionRepairPrompt(TestRepairRequest request)
     {
-        var hasIntegratedSnapshot = !string.IsNullOrWhiteSpace(request.ModifiedTestFileContents);
-        var hasStructuredErrors = !string.IsNullOrWhiteSpace(request.StructuredErrors);
-
-        // Repair objective adapts to the failure type:
-        // build failure → fix compilation; application/runtime failure → fix patch or test logic.
-        var repairObjective = hasIntegratedSnapshot
-            ? "Fix only the compilation and integration errors shown below. Preserve the intended test behavior."
-            : "Return a corrected patch that can be applied cleanly and produces a passing test.";
+        var instructions = RepairInstructions.For(request.Reason);
+        var notBuilt = request.Reason == RepairReason.NotBuilt;
 
         // Shown only for build failures — the file as it looked after the failed patch was applied.
-        var postPatchBlock = hasIntegratedSnapshot
+        var postPatchBlock = notBuilt && !string.IsNullOrWhiteSpace(request.ModifiedTestFileContents)
             ? $"\n\nPost-patch test file (the integrated state after the previous patch was applied — use this to understand the compilation errors):\n{request.ModifiedTestFileContents}"
             : string.Empty;
 
         // Shown only when structured compiler diagnostics are available (build failure path).
-        var diagnosticsBlock = hasStructuredErrors
+        var diagnosticsBlock = notBuilt && !string.IsNullOrWhiteSpace(request.StructuredErrors)
             ? $"\n\nStructured compiler/build diagnostics:\n{request.StructuredErrors}"
             : string.Empty;
 
-        // Shown for repair attempts 3+ only: earlier failures the model wouldn't otherwise
+        // Shown only when the test passed: what is still open, where this way of prompting shows it at all. The next
+        // patch goes onto the original file, so the gaps of the baseline are still the ones to close.
+        var gaps = request.Reason != RepairReason.PassedWithoutGain
+            ? []
+            : new[]
+            {
+                string.IsNullOrWhiteSpace(request.CoverageGapSummary)
+                    ? string.Empty
+                    : $"Coverage gaps to target:\n{request.CoverageGapSummary}",
+                BuildMutationEvidencePromptBlock(request.MetricsPath, request.MutationSummary)
+            }.Where(x => x.Length > 0).ToList();
+        var gapsBlock = string.Concat(gaps.Select(x => $"\n\n{x}"));
+
+        // Shown for repair attempts 3+ only: earlier attempts the model wouldn't otherwise
         // see (the immediately previous attempt is already covered by GeneratedTest + ErrorLogs).
         var priorAttemptsBlock = !string.IsNullOrWhiteSpace(request.PriorAttemptsSummary)
             ? $"\n\n{request.PriorAttemptsSummary}"
             : string.Empty;
 
-        return $@"The previous Basic Extension patch did not produce a passing test. {repairObjective}
-The corrected patch will be applied to the original test file shown below.
+        return $@"{instructions.WhatHappened} {instructions.Objective}
+The new patch will be applied to the original test file shown below.
 Do not modify production code, project files, or unrelated tests.
 
 Target method:
 {request.MethodBody}
 
-Original test file (before patch application — the corrected patch will be applied to this):
+Original test file (before patch application — the new patch will be applied to this):
 {request.TestFileContents}{postPatchBlock}
 
 Previous patch (reference only — do not reproduce it verbatim):
@@ -1491,27 +1485,26 @@ Previous patch (reference only — do not reproduce it verbatim):
 Test class dependencies:
 {request.TestDependencies}
 
-Failure details:
-{request.ErrorLogs}{diagnosticsBlock}{priorAttemptsBlock}
+{instructions.EvidenceTitle}:
+{request.ErrorLogs}{diagnosticsBlock}{gapsBlock}{priorAttemptsBlock}
 
 --- OUTPUT FORMAT ---
 
-Return a corrected JSON object matching this schema exactly, wrapped in ```json fences:
+Return a JSON object matching this schema exactly, wrapped in ```json fences:
 
 {{
   ""usingsToAdd"": [""Fully.Qualified.Namespace""],
   ""helperMethodsToAdd"": [""private static ReturnType HelperName(...) {{ ... }}""],
   ""testMethod"": ""[TestAttribute]\npublic void TestMethodName() {{ ... }}"",
   ""testMethodName"": ""TestMethodName"",
-  ""integrationRationale"": ""One sentence explaining the corrections made.""
+  ""integrationRationale"": ""One sentence explaining what changed and why.""
 }}
 
 Rules:
-- Fix only the issues visible in the failure details above.
-- Do not change the test's intended behavior or rename the test method unless the name itself caused the failure.
+- {instructions.BehaviorRule}
 - usingsToAdd: only include namespaces NOT already in the original file.
 - helperMethodsToAdd: only include new helpers not already in the original file.
-- testMethod: the corrected, complete test method including attributes and XML doc comment.
+- testMethod: the complete test method including attributes and XML doc comment.
 - testMethodName: must match the method name declared in testMethod.
 - Respond with only the JSON object wrapped in ```json.";
     }

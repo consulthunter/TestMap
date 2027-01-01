@@ -22,8 +22,8 @@ different names in one comparison.
 and the other labels) and when coverage or the mutation score got better. The same page has the environment that a
 repository's tests run in and which methods can be chosen. Their versions stand together in `rules_version`.
 
-**The lanes differ in one thing:** a test that is skipped counts as not passed for a model's attempt, and doesn't
-matter for an agent's. So in a test project with a skipped test, no attempt of a model gets a `Validated` label.
+**When every test passes** is decided by [one rule](../reference/rules.md#passed) for models and agents. A test that the
+repository's own run skips too changes nothing. A new test that is skipped is no pass.
 
 ## Coverage
 
@@ -311,7 +311,7 @@ Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and 
 | Results from | With these | |
 |---|---|---|
 | version 3 | version 4 | no. Read version 3's results with version 3's `Analysis`. Version 4 stops at a result file with another schema than its own, 5.4 |
-| one `prompt_version` | another | no, for what models or agents did with the prompt. In an experiment, only `generation-pipeline-v5` follows `EnableSpeculativePlanning: false` and asks for the test in one step. The versions before ran as if it were `true`, whatever the config says. Agents never use this setting. `generation-pipeline-v4` and `agent-tool-task-card-v3` name the tests that ran a mutant, where the versions before had ids that Stryker made up. From `generation-pipeline-v3` and `agent-tool-task-card-v2` on, prompts give the constructors of the types involved, and no labels or hints |
+| one `prompt_version` | another | no, for what models or agents did with the prompt. In `generation-pipeline-v6`, the prompt of a repair says what the attempt before it ended in. Before, it asked for a fix of compile errors whenever the test was in the file, also when that test had been built, or had passed without a gain. `generation-pipeline-v5` and later versions follow `EnableSpeculativePlanning: false` in an experiment and ask for the test in one step. The versions before ran as if it were `true`, whatever the config says. Agents never use this setting. `generation-pipeline-v4` and `agent-tool-task-card-v3` name the tests that ran a mutant, where the versions before had ids that Stryker made up. From `generation-pipeline-v3` and `agent-tool-task-card-v2` on, prompts give the constructors of the types involved, and no labels or hints |
 | before `coverage-integrity-v1` | later coverage | no. Collect again. Old rows aren't filled in, since the files they came from can't show what went wrong |
 | before `token-accounting-v1` | later token counts | no. The counts covered other parts |
 | one `strength-` version | another | no |
@@ -328,6 +328,7 @@ Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and 
 | any version 4 database with `objects.signature` | one without it | not opened. Types that shared a name in one file had one row, with the text, metrics and coverage of either |
 | `roslyn-source-test-trace-v2` | links of an earlier version | no. A call through an interface was linked to every class that implements it, and counted as a direct one |
 | `selection-6` | `selection-5` | no, for which methods are chosen, unless `CandidateGaps.Kinds` is `coverage`. Before, a method could only be chosen for its line coverage, so one with every line covered was never looked at. A database of before isn't opened. The result files have `coverage_gap`, `mutation_gap` and `gap_group` now, and every experiment has a `candidate_list` |
+| `outcome-4` | `outcome-3` | yes, when neither the repository's tests nor an attempt's have a skipped one. Otherwise no, for the labels of attempts: before, one skipped test in the project made every attempt of a model fail, and an agent's own test counted as passed when it was skipped |
 | `outcome-3` | `outcome-2` | yes for experiments. `generate-tests` now also keeps a test that improves only the mutation score |
 | `selection-5` | `selection-4` | yes for the first experiment on a database, and for all without `metric-driven-improvement`. With it, runs of earlier experiments and tests of agents counted in the scores, so a later experiment could choose other methods than on a fresh database |
 | `selection-4` | `selection-3` | yes, except for a property. The lines without coverage of its `get` and its `set` both count now, and before only those of the one that the report named last. So its place among the chosen methods and the lines that a prompt names can differ |

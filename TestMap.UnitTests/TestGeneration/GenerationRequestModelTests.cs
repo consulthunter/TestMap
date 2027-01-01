@@ -37,6 +37,7 @@ public sealed class GenerationRequestModelTests
             TestFileContents = "public class CalculatorTests { }",
             TestSupportContext = string.Empty,
             CoverageGapSummary = string.Empty,
+            Reason = RepairReason.Failed,
             ErrorLogs = string.Empty,
             Provider = AiProvider.OpenAi
         };

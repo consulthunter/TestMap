@@ -74,6 +74,7 @@ public sealed class ActionAwareGenerationApproach : ITestGenerationApproach
             MutationSummary = methodContext.MutationSummary,
             ConstructorSignatures = methodContext.ConstructorSignatures,
             AccessPathSummary = methodContext.AccessPathSummary,
+            Reason = context.Reason,
             ErrorLogs = context.ErrorLogs,
             StructuredErrors = context.StructuredErrors,
             PriorConversationTranscript = context.PriorConversationTranscript,

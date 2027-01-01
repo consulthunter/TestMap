@@ -6,6 +6,7 @@ using TestMap.Models.Testing;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.AgentTools;
+using TestMap.Rules;
 using TestMap.Services.Experiment.Execution;
 using TestMap.Services.Tasks;
 using TestMap.Services.TestExecution;
@@ -20,6 +21,7 @@ namespace TestMap.UnitTests.AgentTools;
 public sealed class ToolPostAttemptMeasurementServiceTests
 {
     private static readonly AddTestsTask AddTests = new();
+    private static readonly TestResultModel Passing = new() { TestName = "Tests.New", Outcome = "Passed" };
 
     // ─── Classify (static / pure) ─────────────────────────────────────────────
 
@@ -30,11 +32,12 @@ public sealed class ToolPostAttemptMeasurementServiceTests
     [Trait("Category", "Unit")]
     public void Classify_AllTestsPassMutationPositive_ReturnsValidatedEvidencePositive()
     {
-        var run = new TestRunModel { Success = true, MutationScore = 0.12, Coverage = 0 };
+        var run = new TestRunModel { Success = true, Results = [Passing], MutationScore = 0.12, Coverage = 0 };
 
         var (validation, observed) = ToolPostAttemptMeasurementService.Classify(
             AddTests,
             run,
+            null,
             Comparison(mutationDelta: 1.01));
 
         Assert.Equal(ToolValidationOutcome.Passed, validation);
@@ -48,11 +51,12 @@ public sealed class ToolPostAttemptMeasurementServiceTests
     [Trait("Category", "Unit")]
     public void Classify_AllTestsPassCoveragePositive_ReturnsValidatedEvidencePositive()
     {
-        var run = new TestRunModel { Success = true, MutationScore = 0, Coverage = 80 };
+        var run = new TestRunModel { Success = true, Results = [Passing], MutationScore = 0, Coverage = 80 };
 
         var (validation, observed) = ToolPostAttemptMeasurementService.Classify(
             AddTests,
             run,
+            null,
             Comparison(coverageDelta: 0.0101));
 
         Assert.Equal(ToolValidationOutcome.Passed, validation);
@@ -66,9 +70,9 @@ public sealed class ToolPostAttemptMeasurementServiceTests
     [Trait("Category", "Unit")]
     public void Classify_AllTestsPassNoImprovement_ReturnsValidatedLowImpact()
     {
-        var run = new TestRunModel { Success = true, MutationScore = 0, Coverage = 0 };
+        var run = new TestRunModel { Success = true, Results = [Passing], MutationScore = 0, Coverage = 0 };
 
-        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(AddTests, run, Comparison());
+        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(AddTests, run, null, Comparison());
 
         Assert.Equal(ToolValidationOutcome.Passed, validation);
         Assert.Equal(ToolObservedOutcome.ValidatedLowImpact, observed);
@@ -78,11 +82,12 @@ public sealed class ToolPostAttemptMeasurementServiceTests
     [Trait("Category", "Unit")]
     public void Classify_AllTestsPassWithoutPairedMetrics_ReturnsImpactUnknown()
     {
-        var run = new TestRunModel { Success = true };
+        var run = new TestRunModel { Success = true, Results = [Passing] };
 
         var (validation, observed) = ToolPostAttemptMeasurementService.Classify(
             AddTests,
             run,
+            null,
             Comparison(coverageDelta: null, mutationDelta: null));
 
         Assert.Equal(ToolValidationOutcome.Passed, validation);
@@ -102,7 +107,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
             Results = [new TestResultModel { Outcome = "Failed" }]
         };
 
-        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(AddTests, run, Comparison());
+        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(AddTests, run, null, Comparison());
 
         Assert.Equal(ToolValidationOutcome.TestsFailed, validation);
         Assert.Equal(ToolObservedOutcome.ValidationFailed, observed);
@@ -117,10 +122,31 @@ public sealed class ToolPostAttemptMeasurementServiceTests
     {
         var run = new TestRunModel { Success = false, Results = [] };
 
-        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(AddTests, run, Comparison());
+        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(AddTests, run, null, Comparison());
 
         Assert.Equal(ToolValidationOutcome.BuildFailed, validation);
         Assert.Equal(ToolObservedOutcome.ValidationFailed, observed);
+    }
+
+    /// <summary>A new test that is skipped checks nothing, also when everything that ran passed.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("Tests.Skipped", ToolValidationOutcome.Passed, ToolObservedOutcome.ValidatedEvidencePositive)]
+    [InlineData("Tests.Another", ToolValidationOutcome.TestsFailed, ToolObservedOutcome.FailedEvidencePositive)]
+    public void Classify_SkippedTest_CountsOnlyWhenTheBaselineRanIt(
+        string skippedBefore, ToolValidationOutcome expectedValidation, ToolObservedOutcome expectedOutcome)
+    {
+        var run = new TestRunModel
+        {
+            Success = true,
+            Results = [Passing, new TestResultModel { TestName = "Tests.Skipped", Outcome = "NotExecuted" }]
+        };
+
+        var (validation, observed) = ToolPostAttemptMeasurementService.Classify(
+            AddTests, run, [new TestOutcome(skippedBefore, "NotExecuted")], Comparison(coverageDelta: 0.1));
+
+        Assert.Equal(expectedValidation, validation);
+        Assert.Equal(expectedOutcome, observed);
     }
 
     // ─── MeasureAsync ────────────────────────────────────────────────────────
@@ -200,11 +226,17 @@ public sealed class ToolPostAttemptMeasurementServiceTests
         };
         attempt.Id = await repo.InsertAsync(attempt);
 
-        var mock = new MockBuildTestService(new TestRunModel { DbId = 7, Success = true, MutationScore = 0.1 });
+        var mock = new MockBuildTestService(new TestRunModel
+        {
+            DbId = 7,
+            Success = true,
+            Results = [Passing, new TestResultModel { TestName = "Tests.Old", Outcome = "NotExecuted" }],
+            MutationScore = 0.1
+        });
         var service = new ToolPostAttemptMeasurementService(
             mock,
             repo,
-            new FixedMetricComparisonService(Comparison(mutationDelta: 1.01)));
+            new FixedMetricComparisonService(Comparison(mutationDelta: 1.01), skippedBefore: "Tests.Old"));
 
         // Act
         var result = await service.MeasureAsync(
@@ -333,7 +365,7 @@ public sealed class ToolPostAttemptMeasurementServiceTests
     }
 
     private sealed class FixedMetricComparisonService(
-        AttemptMetricComparison? comparison = null) : IAttemptMetricComparisonService
+        AttemptMetricComparison? comparison = null, string? skippedBefore = null) : IAttemptMetricComparisonService
     {
         public Task<AttemptMetricComparison> CompareAsync(
             int targetMemberId,
@@ -341,5 +373,10 @@ public sealed class ToolPostAttemptMeasurementServiceTests
             int? postTestRunId,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(comparison ?? Comparison());
+
+        public Task<IReadOnlyList<TestOutcome>?> GetTestOutcomesAsync(
+            int? testRunId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<TestOutcome>?>(
+                skippedBefore == null ? [] : [new TestOutcome(skippedBefore, "NotExecuted")]);
     }
 }

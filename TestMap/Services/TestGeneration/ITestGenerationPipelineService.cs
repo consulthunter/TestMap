@@ -93,7 +93,7 @@ public class TestGenerationRequest
 }
 
 /// <summary>
-/// Request for repairing a failing test.
+/// Request for an attempt that follows one that failed, or that passed without a gain.
 /// </summary>
 public class TestRepairRequest
 {
@@ -120,20 +120,23 @@ public class TestRepairRequest
     /// Set by the generation approach when an existing test file is present (extension mode).
     /// </summary>
     public bool UseStructuredPatchOutput { get; init; }
+    /// <summary>Why the attempt before this one wasn't enough. It decides what the prompt asks for.</summary>
+    public required RepairReason Reason { get; init; }
+    /// <summary>
+    /// What the attempt before this one left behind: the errors, or after a passing test the measures that didn't improve.
+    /// </summary>
     public required string ErrorLogs { get; init; }
     public string? StructuredErrors { get; init; }
     public string? PriorConversationTranscript { get; init; }
     /// <summary>
-    /// Compact one-line-per-attempt summary of every prior failure in this repair chain.
-    /// Shown in the repair prompt so the model avoids repeating already-failed approaches.
+    /// Compact one-line-per-attempt summary of the attempts in this repair chain before the last one.
+    /// Shown in the repair prompt so the model doesn't repeat what was tried.
     /// Null for the first repair attempt (no prior history) or non-experiment repair paths.
     /// </summary>
     public string? PriorAttemptsSummary { get; init; }
     /// <summary>
-    /// The test file content after patch application, if a Basic Extension patch was applied
-    /// before the build failed. When non-null, the repair prompt uses this as the file context
-    /// instead of <see cref="TestFileContents"/>, so the model sees the integrated state that
-    /// failed to compile and is asked to return a corrected <c>BasicExtensionPatch</c> JSON.
+    /// The test file content after patch application. The prompt shows it only when the build failed
+    /// (<see cref="RepairReason.NotBuilt"/>), so that the model sees the state that didn't compile.
     /// </summary>
     public string? ModifiedTestFileContents { get; init; }
     public required AiProvider Provider { get; init; }

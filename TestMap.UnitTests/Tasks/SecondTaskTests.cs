@@ -127,12 +127,12 @@ public sealed class SecondTaskTests : IAsyncLifetime
     public void Judge_EachTaskHasItsOwnIdeaOfSuccess(
         double coverage, double mutationScore, ToolObservedOutcome addingTests, ToolObservedOutcome strengthening)
     {
-        var run = new TestRunModel { Success = true };
+        var run = new TestRunModel { Success = true, Results = [new TestResultModel { Outcome = "Passed" }] };
         var comparison = new AttemptMetricComparison(
             0.5, 0.5 + coverage, coverage, "Paired", 50, 50 + mutationScore, mutationScore, "Paired", "Complete");
 
-        Assert.Equal(addingTests, ToolPostAttemptMeasurementService.Classify(new AddTestsTask(), run, comparison).Observed);
-        Assert.Equal(strengthening, ToolPostAttemptMeasurementService.Classify(_task, run, comparison).Observed);
+        Assert.Equal(addingTests, ToolPostAttemptMeasurementService.Classify(new AddTestsTask(), run, null, comparison).Observed);
+        Assert.Equal(strengthening, ToolPostAttemptMeasurementService.Classify(_task, run, null, comparison).Observed);
     }
 
     [Fact]

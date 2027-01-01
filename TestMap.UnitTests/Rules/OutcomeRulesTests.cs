@@ -1,5 +1,7 @@
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
+using TestMap.Models.Results;
+using TestMap.Models.Testing;
 using TestMap.Rules;
 using TestMap.Services.Tasks;
 
@@ -7,6 +9,56 @@ namespace TestMap.UnitTests.Rules;
 
 public sealed class OutcomeRulesTests
 {
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("New=Passed Old=Passed", "Old=Passed", true)]
+    [InlineData("New=Passed Old=NotExecuted", "Old=NotExecuted", true)]
+    [InlineData("New=passed Old=Skipped", "Old=NotExecuted", true)]
+    [InlineData("New=Passed Old=NotExecuted", "Old=Passed", false)]
+    [InlineData("New=NotExecuted Old=Passed", "Old=Passed", false)]
+    [InlineData("New=Passed Old=NotExecuted", null, true)]
+    [InlineData("New=Passed Random(7)=NotExecuted", "Random(3)=NotExecuted Random(4)=Passed", true)]
+    [InlineData("New=Passed Old=Failed", "Old=Failed", false)]
+    [InlineData("New=Passed Old=Timeout", "Old=Passed", false)]
+    [InlineData("New=Passed Old=Aborted", "Old=Passed", false)]
+    [InlineData("", "Old=Passed", false)]
+    public void Passed_LooksAtFailedTestsAndAtTestsThatTheBaselineDidNotSkip(string after, string? before, bool expected)
+    {
+        var verdict = OutcomeRules.Passed(
+            new TestRunModel
+            {
+                Results = Outcomes(after)
+                    .Select(x => new TestResultModel { TestName = x.TestName, Outcome = x.Outcome }).ToList()
+            },
+            before == null ? null : Outcomes(before));
+
+        Assert.Equal(expected, verdict.Passed);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Passed_IsFalseWhenAPartOfTheTestsDidNotRun()
+    {
+        var verdict = OutcomeRules.Passed(
+            new TestRunModel
+            {
+                Results = [new TestResultModel { TestName = "New", Outcome = "Passed" }],
+                FailureAnalysis = new FailureAnalysisModel { Category = "tests_not_run" }
+            },
+            []);
+
+        Assert.False(verdict.Passed);
+        Assert.Empty(verdict.Failed);
+    }
+
+    private static IReadOnlyList<TestOutcome> Outcomes(string text)
+    {
+        return text.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => x.Split('='))
+            .Select(x => new TestOutcome(x[0], x[1]))
+            .ToList();
+    }
+
     [Theory]
     [Trait("Category", "Unit")]
     [InlineData(false, false, false, false, false, "ValidationFailed", "The test didn't compile.")]

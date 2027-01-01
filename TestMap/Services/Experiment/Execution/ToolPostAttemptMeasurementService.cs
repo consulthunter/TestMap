@@ -1,7 +1,9 @@
 using TestMap.Models.Code;
 using TestMap.Models.AgentTools;
 using TestMap.Models.Experiment;
+using TestMap.Models.Testing;
 using TestMap.Persistence.Ef.Repositories.AgentTools;
+using TestMap.Rules;
 using TestMap.Services.Tasks;
 using TestMap.Services.TestExecution;
 using TestMap.Services.TestGeneration.TargetSelection;
@@ -99,7 +101,8 @@ public sealed class ToolPostAttemptMeasurementService : IToolPostAttemptMeasurem
             attempt.TargetedBaselineId,
             testRunId,
             cancellationToken);
-        var (validationOutcome, observedOutcome) = Classify(task, run, comparison);
+        var before = await _metricComparisonService.GetTestOutcomesAsync(attempt.TargetedBaselineId, cancellationToken);
+        var (validationOutcome, observedOutcome) = Classify(task, run, before, comparison);
 
         attempt.PostAttemptTestRunId = testRunId;
         attempt.CoverageBefore = comparison.CoverageBefore;
@@ -131,11 +134,13 @@ public sealed class ToolPostAttemptMeasurementService : IToolPostAttemptMeasurem
     internal static (ToolValidationOutcome Validation, ToolObservedOutcome Observed)
         Classify(
             ITaskDefinition task,
-            TestMap.Models.Testing.TestRunModel run,
+            TestRunModel run,
+            IReadOnlyCollection<TestOutcome>? before,
             AttemptMetricComparison comparison)
     {
+        var passed = OutcomeRules.Passed(run, before).Passed;
         var impact = EvaluationImpactPolicy.Evaluate(
-            run.Success,
+            passed,
             comparison.CoverageDelta,
             comparison.MutationScoreDelta);
 
@@ -145,16 +150,16 @@ public sealed class ToolPostAttemptMeasurementService : IToolPostAttemptMeasurem
         {
             Compiled = true,
             TestsRan = true,
-            AllTestsPassed = run.Success,
+            AllTestsPassed = passed,
             CoverageChange = comparison.CoverageDelta,
             MutationScoreChange = comparison.MutationScoreDelta,
             CoverageImproved = impact.CoverageImproved,
             MutationScoreImproved = impact.MutationImproved,
             Measured = impact.ImpactEvaluable
         });
-        var validation = run.Success
+        var validation = passed
             ? ToolValidationOutcome.Passed
-            : run.Results.Any(r => !string.Equals(r.Outcome, "Passed", StringComparison.OrdinalIgnoreCase))
+            : run.Results.Count > 0
                 ? ToolValidationOutcome.TestsFailed
                 : ToolValidationOutcome.BuildFailed;
 
