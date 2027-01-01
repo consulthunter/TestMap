@@ -70,6 +70,8 @@ public class CandidateMethodContext
     public required string TestFilePath { get; init; }
     public required string SourceFilePath { get; init; }
     public required CandidateSourceLocation SourceLocation { get; init; }
+
+    /// <summary>The existing test of the method. Null when it has none, and then the test file can be missing too.</summary>
     public CandidateTestLocation? TestLocation { get; init; }
     public required string SourceProjectPath { get; init; }
     public required string TestProjectPath { get; init; }
@@ -86,6 +88,9 @@ public class CandidateMethodContext
     public string ConstructorSignatures { get; init; } = "None listed.";
     public string ContextEvidenceKind { get; init; } = "None";
     public string ContextEvidenceSummary { get; init; } = string.Empty;
+
+    /// <summary>Why a method without a test has no place for its first one. Empty when it has one, or needs none.</summary>
+    public string FirstTestProblem { get; init; } = string.Empty;
     public SourceMemberTestability? Testability { get; init; }
     public string AccessPathSummary { get; init; } = "No access path was resolved.";
 }

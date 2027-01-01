@@ -189,10 +189,10 @@ public sealed class BasicExtensionTestActionExecutorTests
     {
         /// <summary>
         /// A TestFilePath that does not exist on disk triggers the TestFileMissing
-        /// precondition. The executor does not throw.
+        /// precondition when the method has a test, which has to be in that file. The executor does not throw.
         /// </summary>
         var executor = CreateExecutor();
-        var context = CreateContext(@"C:\NonExistent\DoesNotExist.cs", "CalculatorTests");
+        var context = CreateContext(@"C:\NonExistent\DoesNotExist.cs", "CalculatorTests", hasTest: true);
 
         var result = await executor.ExecuteAsync(context, "[Fact] public void T() { }", "T");
 
@@ -232,9 +232,34 @@ public sealed class BasicExtensionTestActionExecutorTests
             new BasicExtensionPatchApplicationService());
     }
 
+    /// <summary>The first test of a method can need a file of its own, which is there only when the test is.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("""{ "testMethod": "[Fact]\npublic void Works() { }", "usingsToAdd": ["System.Text"] }""", true)]
+    [InlineData("""{ "testMethod": "this is no method", "testMethodName": "Works" }""", false)]
+    [InlineData("[Fact] public void Works() { }", true)]
+    [InlineData("I can't do that.", false)]
+    public async Task ExecuteAsync_FirstTestOfAMethod_MakesItsFile(string answer, bool works)
+    {
+        using var dir = new TempTestDirectory();
+        var path = Path.Combine(Path.GetDirectoryName(dir.WriteFile("Other.cs", "class Other;"))!, "New", "CalculatorTests.cs");
+        var executor = new BasicExtensionTestActionExecutor(
+            new TestCodeEditService(), new BasicExtensionPatchApplicationService());
+
+        var result = await executor.ExecuteAsync(CreateContext(path), answer, "Works");
+
+        Assert.Equal((works, works), (result.Success, File.Exists(path)));
+        if (!works) return;
+        var text = await File.ReadAllTextAsync(path);
+        Assert.Contains("using Xunit;", text);
+        Assert.Contains("namespace Sample.Tests;", text);
+        Assert.Contains("public void Works()", text);
+    }
+
     private static CandidateMethodContext CreateContext(
         string testFilePath,
-        string testClassName = "CalculatorTests")
+        string testClassName = "CalculatorTests",
+        bool hasTest = false)
     {
         return new CandidateMethodContext
         {
@@ -255,6 +280,7 @@ public sealed class BasicExtensionTestActionExecutorTests
                 StartLine = 1,
                 EndLine = 1
             },
+            TestLocation = hasTest ? new CandidateTestLocation { TestFilePath = testFilePath } : null,
             SourceProjectPath = "Sample.csproj",
             TestProjectPath = "Sample.Tests.csproj",
             TargetBuildFramework = "net10.0",

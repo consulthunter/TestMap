@@ -139,7 +139,7 @@ public sealed class GapSelectionTests
 
         await database.SelectAsync(new ExperimentConfig { CandidateLimit = 40 }, log);
 
-        Assert.Contains("Chosen: 5 with a coverage gap, 3 with only a mutation gap.", log.Lines);
+        Assert.Contains("Chosen: 5 with a coverage gap, 3 with only a mutation gap, 0 without a test.", log.Lines);
     }
 
     /// <summary>Another seed is another sample, also inside a group.</summary>

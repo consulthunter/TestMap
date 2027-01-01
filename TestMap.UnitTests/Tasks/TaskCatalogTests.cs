@@ -18,6 +18,9 @@ public sealed class TaskCatalogTests
     [InlineData("""{ "ExperimentConfig": { "CandidateGaps": { "Kinds": "mutation", "MutationMethods": 5 } } }""", "add-tests")]
     [InlineData("""{ "ExperimentConfig": { "CandidateGaps": { "Kinds": "both", "CoverageMethods": 5, "MutationMethods": 5 } } }""",
         "add-tests")]
+    [InlineData("""{ "ExperimentConfig": { "CandidateGaps": { "UntestedMethods": 5 } } }""", "add-tests")]
+    [InlineData("""{ "ExperimentConfig": { "CandidateGaps": { "Kinds": "mutation", "MutationMethods": 5, "UntestedMethods": 5 } } }""",
+        "add-tests")]
     public void ForExperiment_FindsTheTaskByItsName(string json, string expected)
     {
         var config = Read(json);
@@ -55,6 +58,10 @@ public sealed class TaskCatalogTests
     [InlineData(RunMode.GenerateTests,
         """{ "TestingConfig": { "GenerationConfig": { "TargetSelection": { "CandidateGaps": { "CoverageMethods": 0, "MutationMethods": 5 } } } } }""",
         "TargetSelection.CandidateGaps.CoverageMethods and")]
+    [InlineData(RunMode.Experiment, """{ "ExperimentConfig": { "CandidateGaps": { "UntestedMethods": 0 } } }""",
+        "ExperimentConfig.CandidateGaps.UntestedMethods has to be at least 1")]
+    [InlineData(RunMode.Experiment, """{ "ExperimentConfig": { "CandidateGaps": { "CoverageMethods": 5, "UntestedMethods": 5 } } }""",
+        "ExperimentConfig.CandidateGaps.MutationMethods isn't. Set both, or neither")]
     public void Validate_NamesWhatTheTaskCannotDo(RunMode mode, string json, string expected)
     {
         var error = Assert.Throws<InvalidOperationException>(() => _tasks.Validate(Read(json), mode));

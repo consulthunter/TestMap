@@ -92,6 +92,9 @@ public class MethodSelectionService : IMethodSelectionService
                 candidate.ExistingTestMethodName = context.Method.ExistingTestMethodName;
             }
 
+            if (SelectionRules.IsUntested(candidate.ExistingTestMemberId != null, candidate.Gaps))
+                candidate.GapGroup = GapGroup.Untested;
+
             candidate.TestState = context.Method.TestState;
             candidate.RecommendedAction = context.Method.RecommendedAction;
             candidate.TestStateReason = context.Method.TestStateReason;
@@ -101,7 +104,8 @@ public class MethodSelectionService : IMethodSelectionService
                 task,
                 candidate,
                 task.IneligibilityReason(new CandidateFacts(
-                    candidate, latestBaseline.RunId, latestBaseline.OutcomeOf(candidate.ExistingTestMemberId))),
+                    candidate, latestBaseline.RunId, latestBaseline.OutcomeOf(candidate.ExistingTestMemberId),
+                    config.CandidateGaps, context.FirstTestProblem)),
                 latestBaseline);
             AddContext(inventoryItem, context);
             inventory.Add(inventoryItem);
@@ -113,6 +117,7 @@ public class MethodSelectionService : IMethodSelectionService
                 index));
         }
 
+        LogWithoutTest(inventory);
         var persistedInventory = await _candidateInventoryRepository.SaveSelectionAsync(
             experimentRunId, inventory, cancellationToken);
         foreach (var (enriched, saved) in enrichedCandidates.Concat(leftOut).OrderBy(x => x.StrategyRank)
@@ -137,8 +142,24 @@ public class MethodSelectionService : IMethodSelectionService
     }
 
     /// <summary>
+    /// A method that tests run without a link to one of them isn't a method without tests. Its link is missing, and that can
+    /// be a fault of TestMap's, so it is counted by itself.
+    /// </summary>
+    private void LogWithoutTest(IReadOnlyCollection<CandidateInventoryItem> inventory)
+    {
+        var untested = inventory.Count(x => x.GapGroup == GapGroup.Untested);
+        var unlinked = inventory.Count(x =>
+            x is { SubjectKind: SubjectKind.Method, ExistingTestMemberId: null, Gaps.Reached: true, GapGroup: not null });
+        if (untested + unlinked > 0)
+            _context.Project.Logger?.Information(
+                "Methods that no test reaches: {Untested}. Methods with a gap that tests run, but without a link to a test: " +
+                "{Unlinked}. The table candidate_inventory names them.",
+                untested, unlinked);
+    }
+
+    /// <summary>
     /// Takes the first ones up to the limit, or as many of each group as the config asks for. A group that is too small
-    /// isn't filled up with methods of the other one, because the study would then have other groups than it asked for.
+    /// isn't filled up with methods of another one, because the study would then have other groups than it asked for.
     /// </summary>
     private List<CandidateMethod> Draw(ExperimentConfig config, IReadOnlyList<CandidateMethod> ordered)
     {
@@ -148,22 +169,25 @@ public class MethodSelectionService : IMethodSelectionService
             var chosen = ordered.Take(limit).ToList();
             if (chosen.Any(x => x.GapGroup != null))
                 _context.Project.Logger?.Information(
-                    "Chosen: {Coverage} with a coverage gap, {Mutation} with only a mutation gap.",
-                    chosen.Count(x => x.Gaps?.Coverage == true),
-                    chosen.Count(x => x.Gaps is { Coverage: not true, Mutation: true }));
+                    "Chosen: {Coverage} with a coverage gap, {Mutation} with only a mutation gap, {Untested} without a test.",
+                    chosen.Count(x => x.GapGroup != GapGroup.Untested && x.Gaps?.Coverage == true),
+                    chosen.Count(x => x.GapGroup != GapGroup.Untested && x.Gaps is { Coverage: not true, Mutation: true }),
+                    chosen.Count(x => x.GapGroup == GapGroup.Untested));
             return chosen;
         }
 
         var left = new Dictionary<GapGroup, int>
         {
             [GapGroup.Coverage] = config.CandidateGaps.CoverageMethods ?? 0,
-            [GapGroup.Mutation] = config.CandidateGaps.MutationMethods ?? 0
+            [GapGroup.Mutation] = config.CandidateGaps.MutationMethods ?? 0,
+            [GapGroup.Untested] = config.CandidateGaps.UntestedMethods ?? 0
         };
         var taken = ordered.Where(x => x.GapGroup is { } group && left[group]-- > 0).Take(limit).ToList();
         foreach (var (group, asked) in new[]
                  {
                      (GapGroup.Coverage, config.CandidateGaps.CoverageMethods),
-                     (GapGroup.Mutation, config.CandidateGaps.MutationMethods)
+                     (GapGroup.Mutation, config.CandidateGaps.MutationMethods),
+                     (GapGroup.Untested, config.CandidateGaps.UntestedMethods)
                  })
         {
             if (asked == null) continue;
@@ -238,9 +262,9 @@ public class MethodSelectionService : IMethodSelectionService
         ],
         Notes =
         [
-            "The first `CandidateLimit` methods are taken. With `CandidateGaps.CoverageMethods` and `MutationMethods`, the " +
-            "first ones of each [group](#gap) are taken instead, as many as these say. A group that is too small isn't " +
-            "filled up with methods of the other one, and the log says how many are missing.",
+            "The first `CandidateLimit` methods are taken. With `CandidateGaps.CoverageMethods`, `MutationMethods` and " +
+            "`UntestedMethods`, the first ones of each [group](#gap) are taken instead, as many as these say. A group that is " +
+            "too small isn't filled up with methods of another one, and the log says how many are missing.",
             "A run that uses a saved list of methods (`CandidateCohort.Mode` is `Reuse`) takes the methods of that " +
             "list, in its order. If one of them can't be chosen, the run stops and says why.",
             "Only what the repository's own tests showed counts for the order, never what an attempt measured or wrote."
@@ -567,6 +591,17 @@ public class MethodSelectionService : IMethodSelectionService
             testMemberId,
             callers,
             cancellationToken);
+        var firstTestProblem = string.Empty;
+        if (testContext == null && testMemberId == null && !CanUseBootstrapStateFor(project.FilePath))
+        {
+            var places = callers.Places ??= await FirstTestPlaces.LoadAsync(
+                _dbContext, baselineRecordedBefore, cancellationToken);
+            var place = places.Find(project.Id, project.FilePath, sourceObject.Signature, out firstTestProblem);
+            if (place != null)
+                testContext = await BuildFirstTestContextAsync(
+                    places, place, sourceFile, sourceObject, project, cancellationToken);
+        }
+
         var testSignals = await GetReachableTestSignalCountAsync(memberId, callers, cancellationToken);
         var undetectedMutants = await GetUndetectedMutantsAsync(
             memberId,
@@ -665,6 +700,7 @@ public class MethodSelectionService : IMethodSelectionService
             ConstructorSignatures = constructorSignatures,
             ContextEvidenceKind = testContext?.EvidenceKind ?? "None",
             ContextEvidenceSummary = testContext?.EvidenceSummary ?? "No test context selected.",
+            FirstTestProblem = firstTestProblem,
             Testability = testability,
             AccessPathSummary = accessPathSummary
         };
@@ -1038,7 +1074,8 @@ public class MethodSelectionService : IMethodSelectionService
             "A link is only possible when the call goes through an interface or a virtual method, and the code " +
             "doesn't say which of several classes it reaches.",
             "`MaxIndirectInvocationDepth` limits how many methods of production code can be in between.",
-            "A method without such a test has no example, and an experiment doesn't take it."
+            "A method without such a test has no example. An experiment takes it only when it is " +
+            "[untested](#untested-method) and the config asks for that."
         ],
         Recorded = "`candidate_inventory.context_evidence_kind`, `candidate_inventory.trace_json`")]
     private async Task<TestContextCandidate?> FindBestTestContextAsync(
@@ -1214,6 +1251,73 @@ public class MethodSelectionService : IMethodSelectionService
         };
     }
 
+    /// <summary>
+    /// The context for the first test of a method. A test of the same project shows the style, and isn't linked to the method.
+    /// </summary>
+    private async Task<TestContextCandidate> BuildFirstTestContextAsync(
+        FirstTestPlaces places,
+        FirstTestPlace place,
+        FileModel sourceFile,
+        ObjectModel sourceObject,
+        CSharpProjectModel sourceProject,
+        CancellationToken cancellationToken)
+    {
+        var row = await (
+                from testMember in _dbContext.Members.AsNoTracking()
+                join testObject in _dbContext.Objects.AsNoTracking() on testMember.ObjectEntityId equals testObject.Id
+                join testFile in _dbContext.Files.AsNoTracking() on testObject.FileId equals testFile.Id
+                join testProject in _dbContext.CSharpProjects.AsNoTracking() on testFile.CSharpProjectId equals testProject.Id
+                where testMember.Id == place.ExampleTestMemberId
+                select new { testMember, testObject, testFile, testProject })
+            .FirstAsync(cancellationToken);
+        var example = await BuildTestContextAsync(
+            new TestContextEvidenceRow(
+                row.testMember, row.testObject, row.testFile, row.testProject, "None",
+                place.IsInTestClass
+                    ? "No test of this method is known. Its first one goes into the class that tests other methods of its type."
+                    : "No test of this method is known. Its first one gets a file of its own.",
+                null, []),
+            sourceObject.Name,
+            cancellationToken);
+        example = example with
+        {
+            ExampleTestMemberId = null,
+            ExampleTestMethodName = null,
+            ExampleTestMemberLocation = null,
+            ExampleTest = $"No test of this method is known. This test of the same project shows the style:\n\n{example.ExampleTest}"
+        };
+        if (place.IsInTestClass) return example;
+
+        var testNamespace = string.Join('.', (sourceObject.Namespace.Length > 0
+                ? $"{sourceObject.Namespace}.Tests"
+                : Path.GetFileNameWithoutExtension(example.Project.FilePath))
+            .Split('.').Select(ToIdentifier));
+        var name = ToIdentifier(sourceObject.Name);
+        var (path, className) = places.FindFreeName(
+            example.Project.Id,
+            FindFallbackTestFilePath(sourceFile.FilePath, name, sourceProject.FilePath, example.Project.FilePath),
+            testNamespace,
+            $"{name}Tests");
+        var text = CreateFallbackTestClass(testNamespace, className, example.TestFramework, example.Dependencies);
+        return example with
+        {
+            TestClass = new ObjectModel(
+                [], [], new Models.Code.Location(0, 0, 0, 0), @namespace: testNamespace, name: className, kind: "class",
+                fullString: text, isTestObject: true, testFramework: example.TestFramework),
+            TestFile = new FileModel(example.TestFile.UsingStatements, example.Project.Id, path),
+            // An earlier method of the same run can have put its test there already.
+            TestFileContents = await TryReadFileAsync(path, cancellationToken) ?? text,
+            SupportContext = null,
+            SupportBindings = []
+        };
+    }
+
+    private static string ToIdentifier(string text)
+    {
+        var name = new string(text.Select(x => char.IsLetterOrDigit(x) || x == '_' ? x : '_').ToArray());
+        return name.Length == 0 || char.IsDigit(name[0]) ? $"_{name}" : name;
+    }
+
     private static async Task<string?> TryReadFileAsync(string path, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
@@ -1365,7 +1469,8 @@ public class MethodSelectionService : IMethodSelectionService
 }}";
     }
 
-    private static string CreateFallbackTestClass(string testNamespace, string testClassName, string framework)
+    private static string CreateFallbackTestClass(
+        string testNamespace, string testClassName, string framework, string? dependencies = null)
     {
         var classAttribute = framework switch
         {
@@ -1375,7 +1480,7 @@ public class MethodSelectionService : IMethodSelectionService
         };
 
         return $@"
-{GetDefaultDependencies(framework)}
+{(string.IsNullOrWhiteSpace(dependencies) ? GetDefaultDependencies(framework) : dependencies)}
 
 namespace {testNamespace};
 
@@ -1830,7 +1935,7 @@ public class {testClassName}
         int undetectedMutantCount)
     {
         var statuses = new List<TestEvidenceStatus>();
-        if (testContext != null)
+        if (testContext?.ExampleTestMemberId != null)
         {
             statuses.Add(testContext.EvidenceKind == nameof(ExampleKind.Direct)
                 ? TestEvidenceStatus.DirectlyMappedToTest
@@ -1910,6 +2015,9 @@ public class {testClassName}
     private sealed class BaselineCallers
     {
         public Callers? Known { get; set; }
+
+        /// <summary>Loaded when a method turns out to have no test.</summary>
+        public FirstTestPlaces? Places { get; set; }
     }
 
     /// <summary>How the example of a method was found. The better one comes first.</summary>

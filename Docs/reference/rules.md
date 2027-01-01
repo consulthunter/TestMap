@@ -11,7 +11,7 @@ which writes it again.
 
 - **Finding tests:** [test](#test), [test-projects](#test-projects), [found-tests](#found-tests), [result-method](#result-method)
 - **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [what-to-test](#what-to-test), [coverage-tool](#coverage-tool), [what-to-mutate](#what-to-mutate), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [project-framework](#project-framework), [what-to-mutate-for-a-method](#what-to-mutate-for-a-method), [time-limit](#time-limit), [collection](#collection), [machine](#machine)
-- **Choosing methods:** [candidate-method](#candidate-method), [gap](#gap), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test)
+- **Choosing methods:** [candidate-method](#candidate-method), [gap](#gap), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test), [untested-method](#untested-method), [first-test](#first-test)
 - **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [passed](#passed), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test), [repair](#repair)
 - **[Tasks](#tasks):** [add-tests](#add-tests)
 - [Known failure messages](#known-failure-messages)
@@ -404,7 +404,7 @@ Saved in: `candidate_inventory`, one row for each method that was looked at. Dec
 1. A **coverage gap**, when its measured line coverage is between `MinCoverageThreshold` and `MaxCoverageThreshold` (0% to 99% by default). With several measurements in the range, the newest one counts.
 2. A **mutation gap**, when a test reached one of its mutants and every test still passed, so that the mutant survived. Its line coverage doesn't matter for this one.
 3. Without a gap that `CandidateGaps.Kinds` asks for (`both` by default, `coverage` or `mutation`), the method can't be chosen.
-4. With a coverage gap that was asked for, it counts in the group `Coverage`, also when it has both gaps. Otherwise it counts in the group `Mutation`.
+4. With a coverage gap that was asked for, it counts in the group `Coverage`, also when it has both gaps. Otherwise it counts in the group `Mutation`. An [untested method](#untested-method) counts in neither, and has a group of its own.
 
 - A mutant that no test reached is no mutation gap. Its line isn't covered, so it shows in the coverage.
 - What wasn't measured is no gap, and the reason says that it wasn't. The mutants of a method weren't measured when none of them was killed, survived, timed out or was left unreached.
@@ -416,12 +416,13 @@ Saved in: `candidate_inventory`: `has_coverage_gap`, `has_mutation_gap` (both em
 
 **Can an experiment choose this method?**
 
-1. No, without a [gap](#gap) that the config asks for.
-2. No, when no existing test was found for it.
-3. No, when the repository's own tests haven't been run yet.
-4. No, when the existing test isn't in the results of that run.
-5. No, when the existing test didn't pass there.
-6. Otherwise yes.
+1. For an [untested method](#untested-method): yes, when the config asks for such methods (`CandidateGaps.UntestedMethods`), the repository's own tests have been run, and there is [a place for its first test](#first-test).
+2. No, without a [gap](#gap) that the config asks for.
+3. No, when no existing test was found for it.
+4. No, when the repository's own tests haven't been run yet.
+5. No, when the existing test isn't in the results of that run.
+6. No, when the existing test didn't pass there.
+7. Otherwise yes.
 
 - The newest run of the repository's own tests counts, never one that measured an attempt. A test with several cases, such as a theory, passed only when every case passed.
 
@@ -434,7 +435,7 @@ Saved in: `candidate_inventory.is_experiment_eligible`, with the reason in `inel
 1. **Random** (`CandidateCohort.Randomize`, on by default): an order made from the seed and the method's own name, so the same commit always gives the same methods, and a higher limit keeps the ones that were already chosen.
 2. **Otherwise** by the kind of link to their [example](#example-test): `Direct`, `Helper`, `Indirect`, `Possible`, then methods without one. Within each, the order of `CandidateSelectionStrategy` holds.
 
-- The first `CandidateLimit` methods are taken. With `CandidateGaps.CoverageMethods` and `MutationMethods`, the first ones of each [group](#gap) are taken instead, as many as these say. A group that is too small isn't filled up with methods of the other one, and the log says how many are missing.
+- The first `CandidateLimit` methods are taken. With `CandidateGaps.CoverageMethods`, `MutationMethods` and `UntestedMethods`, the first ones of each [group](#gap) are taken instead, as many as these say. A group that is too small isn't filled up with methods of another one, and the log says how many are missing.
 - A run that uses a saved list of methods (`CandidateCohort.Mode` is `Reuse`) takes the methods of that list, in its order. If one of them can't be chosen, the run stops and says why.
 - Only what the repository's own tests showed counts for the order, never what an attempt measured or wrote.
 
@@ -452,9 +453,39 @@ Saved in: `candidate_methods`. Decided by: `MethodSelectionService.OrderCandidat
 - Only tests of the repository count, never one that an attempt wrote.
 - A link is only possible when the call goes through an interface or a virtual method, and the code doesn't say which of several classes it reaches.
 - `MaxIndirectInvocationDepth` limits how many methods of production code can be in between.
-- A method without such a test has no example, and an experiment doesn't take it.
+- A method without such a test has no example. An experiment takes it only when it is [untested](#untested-method) and the config asks for that.
 
 Saved in: `candidate_inventory.context_evidence_kind`, `candidate_inventory.trace_json`. Decided by: `MethodSelectionService.FindBestTestContextAsync`.
+
+### untested-method
+
+**Which methods count as untested?**
+
+1. Not one that a test is linked to: it has an [example](#example-test).
+2. Not one that a test ran: its line coverage is above 0%, or a test reached one of its mutants. It has a test, and only the link to it wasn't found.
+3. Otherwise it is untested, and counts in the group `Untested`. Its line coverage was measured as 0%, or it wasn't measured and none of its mutants was reached.
+
+- `CandidateGaps.UntestedMethods` says how many to take. Without it an experiment takes none, and the reason says so. `CandidateGaps.Kinds` and the coverage thresholds don't limit this group.
+- A first test gains more easily than one that adds to others, so results of this group are never averaged with the others.
+- A method that wasn't measured at all isn't looked at: [candidate-method](#candidate-method).
+- Whether a test can call the method isn't checked. A private one can only be tested through a method that calls it.
+
+Saved in: `candidate_inventory.gap_group`, and `ineligibility_reason` for a method that tests run without a link. Decided by: `SelectionRules.IsUntested`.
+
+### first-test
+
+**Where does the first test of a method go?**
+
+1. Only a test project that refers to the method's project can hold it, also when it does so through other projects, and only one with a test that passed in the run of the repository's own tests. Without one there is no place.
+2. **The project:** first one that already tests other methods of the same type, then the one with the fewest projects in between, then one whose name begins with the name of the method's project, then the first by path.
+3. **The file:** the class there that has the most tests for the type, when there is one. Otherwise a new file, in the folder that matches the one of the method's file, named after that file: `Order.cs` gives `OrderTests.cs`. A number is added when the repository already has a file or a class of that name.
+4. **The example for the style** is a test of that class or else of that project, the first by the compiler's id. The prompt says that it isn't a test of the method.
+
+- Models and agents get the same place. An agent can choose another one, and its tests count all the same.
+- A new file starts with the `using` lines of the example's file and an empty class. It is gone after the attempt.
+- `generate-tests` uses this rule too, for every method without an [example](#example-test).
+
+Saved in: `candidate_inventory.ineligibility_reason`, when there is no place. Decided by: `FirstTestPlaces.Find`.
 
 ## Results
 
@@ -623,10 +654,10 @@ row of the results, always as `task`.
 
 ### add-tests
 
-**Write a test for a method that its existing tests don't check completely.**
+**Write a test for a method that its existing tests don't check completely, or the first test of one that has none.**
 
 - **Works on:** a method.
-- **Can be chosen:** A method that [candidate-method](#candidate-method) looks at, that has a [gap](#gap), and that [eligible-method](#eligible-method) lets through.
+- **Can be chosen:** A method that [candidate-method](#candidate-method) looks at, that has a [gap](#gap) or, when the config asks for it, is [untested](#untested-method), and that [eligible-method](#eligible-method) lets through.
 - **An attempt may change:** Tests: new ones, or more in an existing test class. A model's answer can only add. An agent is told not to remove tests or change unrelated production code, and nothing stops it: the results count the production files it changed.
 - **It succeeded when:** Every test passes, and coverage or the mutation score got better: [outcome](#outcome) in an experiment, and [acceptance](#acceptance) in `generate-tests`.
 - **Settings for choosing that it uses:** `CandidateSelectionStrategy`, `MinCoverageThreshold`, `MaxCoverageThreshold`, `CandidateGaps`.
@@ -659,8 +690,8 @@ Each group has a version, which goes up when one of its rules decides differentl
 |---|---|
 | Finding tests | `tests-4` |
 | Environment | `environment-10` |
-| Choosing methods | `selection-6` |
+| Choosing methods | `selection-7` |
 | Results | `outcome-5` |
 | The code analysis | `analysis-1` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |
-| The task [add-tests](#add-tests) | `add-tests-2` |
+| The task [add-tests](#add-tests) | `add-tests-3` |

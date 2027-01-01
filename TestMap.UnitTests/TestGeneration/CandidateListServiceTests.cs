@@ -96,6 +96,7 @@ public sealed class CandidateListServiceTests : IDisposable
     [InlineData("strategy", "CandidateSelectionStrategy is 'Existing' in the list and 'MetricDrivenImprovement' in this run")]
     [InlineData("gaps", "CandidateGaps.Kinds is 'Both' in the list and 'Coverage' in this run")]
     [InlineData("numbers", "CandidateGaps.CoverageMethods is not set in the list and 2 in this run")]
+    [InlineData("untested", "CandidateGaps.UntestedMethods is not set in the list and 2 in this run")]
     [InlineData("provider", null)]
     public async Task ReadAsync_NamesTheSettingThatDiffers(string changed, string? expected)
     {
@@ -109,12 +110,31 @@ public sealed class CandidateListServiceTests : IDisposable
         if (changed == "strategy") config.CandidateSelectionStrategy = TargetSelectionStrategy.MetricDrivenImprovement;
         if (changed == "gaps") config.CandidateGaps.Kinds = GapKinds.Coverage;
         if (changed == "numbers") config.CandidateGaps = new GapSelectionConfig { CoverageMethods = 2, MutationMethods = 1 };
+        if (changed == "untested") config.CandidateGaps.UntestedMethods = 2;
         if (changed == "provider") config.IncludeProviders = ["Anthropic"];
 
         var read = () => Service(db).ReadAsync(config, Repository, Commit);
 
         if (expected == null) await read();
         else Assert.Contains(expected, (await Assert.ThrowsAsync<InvalidOperationException>(read)).Message);
+    }
+
+    /// <summary>A method without a test can be in a list only when it was chosen as one.</summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData(GapGroup.Untested, null)]
+    [InlineData(GapGroup.Coverage, "has no link to a test")]
+    public async Task CreateAsync_MethodWithoutATest_NeedsTheGroupForIt(GapGroup group, string? expected)
+    {
+        await using var connection = new SqliteConnection(TestDatabase.WithoutParents);
+        await using var db = await CreateDbAsync(connection, "/work/one", memberId: 10);
+        var method = Method(10);
+        (method.ExistingTestMemberId, method.GapGroup) = (null, group);
+
+        var create = () => Service(db).CreateAsync(Config(CandidateCohortMode.Create), Repository, Commit, [method], RunName);
+
+        if (expected == null) Assert.Equal("Untested", Assert.Single((await create()).List.Candidates).Group);
+        else Assert.Contains(expected, (await Assert.ThrowsAsync<InvalidOperationException>(create)).Message);
     }
 
     /// <summary>An experiment whose config names no list has one too, and goes on only with that and the same settings.</summary>
