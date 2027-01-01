@@ -117,6 +117,8 @@ public sealed class UntestedMethodTests
         Assert.Equal("tests/Source.Tests/Source.Tests.csproj", context.TestProjectPath);
         Assert.Equal(("xUnit", "net10.0"), (context.TestFramework, context.TargetBuildFramework));
         Assert.Contains("using Shouldly;", context.TestFileContents);
+        // With two frameworks, "Assert" would mean both.
+        Assert.DoesNotContain("UnitTesting", context.TestFileContents + context.TestDependencies);
         Assert.Contains($"public class {className}", context.TestFileContents);
         Assert.StartsWith("No test of this method is known.", context.ExampleTest);
     }
@@ -145,7 +147,8 @@ public sealed class UntestedMethodTests
             db.CSharpSolutions.Add(new CSharpSolutionEntity { Id = 1, FilePath = "repo.sln" });
             db.CSharpProjects.AddRange(Project(1, Source, false), Project(2, "tests/Source.Tests/Source.Tests.csproj", true));
             db.Files.AddRange(
-                File(1, 1, "src/Source/Order.cs"), File(2, 2, "tests/Source.Tests/OrderChecks.cs", "using Xunit;", "using Shouldly;"),
+                File(1, 1, "src/Source/Order.cs"), File(2, 2, "tests/Source.Tests/OrderChecks.cs", "using Xunit;", "using Shouldly;",
+                    "using Microsoft.VisualStudio.TestTools.UnitTesting;"),
                 File(3, 1, "src/Source/Refunds/Refund.cs"),
                 File(4, 2, what == "taken file" ? "tests/Source.Tests/Refunds/REFUNDTESTS.cs" : "tests/Source.Tests/Other.cs"));
             db.Objects.AddRange(

@@ -1298,9 +1298,15 @@ public class MethodSelectionService : IMethodSelectionService
             FindFallbackTestFilePath(sourceFile.FilePath, name, sourceProject.FilePath, example.Project.FilePath),
             testNamespace,
             $"{name}Tests");
-        var text = CreateFallbackTestClass(testNamespace, className, example.TestFramework, example.Dependencies);
+        // The file of the example can use a second framework, and then "Assert" would mean both.
+        var others = new[] { "xUnit", "NUnit", "MSTest", "TUnit" }.Except([example.TestFramework]).Select(UsingOf).ToList();
+        var usings = string.Join(
+            Environment.NewLine,
+            (example.Dependencies ?? string.Empty).Split(Environment.NewLine).Where(x => !others.Contains(x)));
+        var text = CreateFallbackTestClass(testNamespace, className, example.TestFramework, usings);
         return example with
         {
+            Dependencies = usings,
             TestClass = new ObjectModel(
                 [], [], new Models.Code.Location(0, 0, 0, 0), @namespace: testNamespace, name: className, kind: "class",
                 fullString: text, isTestObject: true, testFramework: example.TestFramework),
