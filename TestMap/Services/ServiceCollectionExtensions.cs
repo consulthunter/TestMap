@@ -172,7 +172,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<TargetPathResolver>();
         services.AddScoped<ITargetSourceReader, TargetSourceReader>();
         services.AddScoped<RepositoryUrlService>();
-        services.AddScoped<IRevisionWorkspaceLock, RevisionWorkspaceLock>();
+        services.AddScoped<IRevisionWorkspaceLock>(provider =>
+            new RevisionWorkspaceLock(CommandOf(provider.GetRequiredService<IConfigurationService>().RunMode)));
+        services.AddScoped<ICheckoutHold, CheckoutHold>();
         services.AddScoped<IRepositoryMaterializationService, RepositoryMaterializationService>();
         services.AddScoped<IRepoOperations, RepoOperations.RepoOperations>();
         services.AddScoped<IStaticAnalysisWorkspace, StaticAnalysisWorkspace>();
@@ -324,6 +326,17 @@ public static class ServiceCollectionExtensions
         });
 
         return services;
+    }
+
+    private static string CommandOf(Models.Configuration.RunMode mode)
+    {
+        return mode switch
+        {
+            Models.Configuration.RunMode.CollectTests => "collect-tests",
+            Models.Configuration.RunMode.GenerateTests => "generate-tests",
+            Models.Configuration.RunMode.Experiment => "experiment",
+            _ => "TestMap"
+        };
     }
 
     /// <summary>

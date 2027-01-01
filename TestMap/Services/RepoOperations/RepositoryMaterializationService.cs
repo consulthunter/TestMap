@@ -19,7 +19,9 @@ public sealed class RepositoryMaterializationService(
     {
         var target = context.RepositoryTarget ?? throw new InvalidOperationException("Pinned materialization requires a repository target.");
         var current = context.MaterializedRevision ?? throw new InvalidOperationException("Pinned materialization requires initialized revision paths and provenance.");
-        await using var handle = await workspaceLock.AcquireAsync(current.Paths.WorkspacePath, cancellationToken);
+        await using var handle = context.HoldsCheckout
+            ? null
+            : await workspaceLock.AcquireAsync(current.Paths.WorkspacePath, cancellationToken);
         try
         {
             await Task.Run(() => MaterializeWorkspaceAsync(target, current.Paths.WorkspacePath, cancellationToken), cancellationToken);

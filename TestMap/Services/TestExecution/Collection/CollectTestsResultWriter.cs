@@ -1,5 +1,5 @@
+using System.Text;
 using Microsoft.EntityFrameworkCore;
-using System.Collections.Concurrent;
 using TestMap.App;
 using TestMap.Models.Code;
 using TestMap.Models.Configuration;
@@ -9,6 +9,7 @@ using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Rules;
+using TestMap.Services.Targets;
 using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.Services.TestExecution.Collection;
@@ -17,9 +18,6 @@ public class CollectTestsResultWriter
 {
     internal const string CsvHeader =
         "URL,Owner,Repo,Restores,Builds,TestsRun,TestsPass,HasCoverage,HasMutationScore,HasCandidateMethods,CandidateCount,ExperimentEligibleCandidateCount,DockerContext,DockerOs,ExecutionSupport,UnsupportedProjectCount,UnsupportedProjects,BaselineRunId,FailureCategory,FailureSummary,CoverageStatus,CoverageReason,CoveragePolicyVersion,RawCoverageObjectCount,MappedCoverageObjectCount,RawCoverageMemberCount,MappedCoverageMemberCount,MutationStatus,MutationReason,Environment";
-
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> CsvLocks =
-        new(StringComparer.OrdinalIgnoreCase);
 
     private readonly ProjectContext _context;
     private readonly TestMapDbContext _dbContext;
@@ -113,22 +111,38 @@ public class CollectTestsResultWriter
         await WriteCsvRowAsync(result, cancellationToken);
     }
 
-    public static async Task InitializeReportAsync(
+    /// <summary>
+    /// Starts the report anew, unless another run still adds to it. That run's rows then stay, and this run's go below them.
+    /// </summary>
+    /// <returns>Says that this run adds to the report, until it is disposed.</returns>
+    public static async Task<IAsyncDisposable> InitializeReportAsync(
         TestMapConfig config,
         ProjectContext context,
         CancellationToken cancellationToken = default)
     {
         var csvPath = ResolveCsvPath(config, context);
-        Directory.CreateDirectory(Path.GetDirectoryName(csvPath)!);
-        var gate = CsvLocks.GetOrAdd(csvPath, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync(cancellationToken);
-        try
+        await using var held = await SharedFile.LockAsync(csvPath, cancellationToken);
+        var usersPath = csvPath + ".in-use";
+        var alone = SharedFile.TryHold(usersPath);
+        if (alone != null)
         {
             await File.WriteAllTextAsync(csvPath, CsvHeader + Environment.NewLine, cancellationToken);
+            await alone.DisposeAsync();
         }
-        finally
+
+        // Shared with the other runs that add to the report, and closed by the system when this one ends in any way.
+        return new ReportUse(csvPath, usersPath, new FileStream(
+            usersPath, FileMode.OpenOrCreate, FileAccess.Read, FileShare.Read));
+    }
+
+    private sealed class ReportUse(string csvPath, string usersPath, FileStream use) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
         {
-            gate.Release();
+            await using var held = await SharedFile.LockAsync(csvPath);
+            await use.DisposeAsync();
+            // The last one takes the file with it.
+            SharedFile.TryHold(usersPath)?.Dispose();
         }
     }
 
@@ -207,28 +221,18 @@ public class CollectTestsResultWriter
     private async Task WriteCsvRowAsync(ProjectValidationResult result, CancellationToken cancellationToken)
     {
         var csvPath = ResolveCsvPath(_config, _context);
-        Directory.CreateDirectory(Path.GetDirectoryName(csvPath)!);
-        var gate = CsvLocks.GetOrAdd(csvPath, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync(cancellationToken);
-        try
-        {
-            var fileExists = File.Exists(csvPath);
-            await using var writer = new StreamWriter(csvPath, true);
+        var row =
+            $"{Escape(result.Url)},{Escape(result.Owner)},{Escape(result.Repo)},{result.Restores},{result.Builds},{result.TestsRun},{result.TestsPass},{result.HasCoverage},{result.HasMutationScore},{result.HasCandidateMethods},{result.CandidateCount},{result.ExperimentEligibleCandidateCount},{Escape(result.DockerContext)},{Escape(result.DockerOs)},{Escape(result.ExecutionSupport)},{result.UnsupportedProjectCount},{Escape(result.UnsupportedProjects)},{Escape(result.BaselineRunId)},{Escape(result.FailureCategory)},{Escape(result.FailureSummary)},{Escape(result.CoverageStatus)},{Escape(result.CoverageReason)},{Escape(result.CoveragePolicyVersion)},{result.RawCoverageObjectCount},{result.MappedCoverageObjectCount},{result.RawCoverageMemberCount},{result.MappedCoverageMemberCount},{Escape(result.MutationStatus)},{Escape(result.MutationReason)},{Escape(result.Environment)}";
+        await AppendLineAsync(csvPath, row, cancellationToken);
+    }
 
-            if (!fileExists)
-                await writer.WriteLineAsync(
-                    CsvHeader.AsMemory(),
-                    cancellationToken);
-
-            await writer.WriteLineAsync(
-                $"{Escape(result.Url)},{Escape(result.Owner)},{Escape(result.Repo)},{result.Restores},{result.Builds},{result.TestsRun},{result.TestsPass},{result.HasCoverage},{result.HasMutationScore},{result.HasCandidateMethods},{result.CandidateCount},{result.ExperimentEligibleCandidateCount},{Escape(result.DockerContext)},{Escape(result.DockerOs)},{Escape(result.ExecutionSupport)},{result.UnsupportedProjectCount},{Escape(result.UnsupportedProjects)},{Escape(result.BaselineRunId)},{Escape(result.FailureCategory)},{Escape(result.FailureSummary)},{Escape(result.CoverageStatus)},{Escape(result.CoverageReason)},{Escape(result.CoveragePolicyVersion)},{result.RawCoverageObjectCount},{result.MappedCoverageObjectCount},{result.RawCoverageMemberCount},{result.MappedCoverageMemberCount},{Escape(result.MutationStatus)},{Escape(result.MutationReason)},{Escape(result.Environment)}"
-                    .AsMemory(),
-                cancellationToken);
-        }
-        finally
-        {
-            gate.Release();
-        }
+    internal static async Task AppendLineAsync(string csvPath, string row, CancellationToken cancellationToken = default)
+    {
+        await using var held = await SharedFile.LockAsync(csvPath, cancellationToken);
+        await using var stream = new FileStream(csvPath, FileMode.Append, FileAccess.Write, FileShare.Read);
+        var text = row + Environment.NewLine;
+        if (stream.Length == 0) text = CsvHeader + Environment.NewLine + text;
+        await stream.WriteAsync(new UTF8Encoding(false).GetBytes(text), cancellationToken);
     }
 
     internal static string ResolveCsvPath(TestMapConfig config, ProjectContext context)

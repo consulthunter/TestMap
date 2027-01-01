@@ -19,11 +19,6 @@ public sealed class SavedImageList(string path)
     private const int SchemaVersion = 1;
     private const string Header = "# The saved images of this machine, and what was collected in them. TestMap writes it: see \"Saved images\" in Docs/SETUP.md.\n";
 
-    private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
-
-    /// <summary>For one reading or writing, which another one holds up only for a moment.</summary>
-    private static readonly TimeSpan ShortWait = TimeSpan.FromSeconds(5);
-
     private static readonly ISerializer Serializer = new SerializerBuilder()
         .WithNamingConvention(UnderscoredNamingConvention.Instance)
         .DisableAliases()
@@ -49,15 +44,8 @@ public sealed class SavedImageList(string path)
     public async Task<IReadOnlyList<SavedImage>> ReadAsync()
     {
         if (!File.Exists(Path)) return [];
-        var yaml = await RetryAsync(ShortWait, async () =>
-        {
-            // Whoever replaces the file meanwhile shouldn't fail because of this.
-            await using var file = new FileStream(
-                Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(file, Encoding.UTF8);
-            return await reader.ReadToEndAsync();
-        });
-        return Read(yaml);
+        using var reader = new StreamReader(new MemoryStream(await SharedFile.ReadAsync(Path)), Encoding.UTF8);
+        return Read(await reader.ReadToEndAsync());
     }
 
     /// <summary>
@@ -176,39 +164,8 @@ public sealed class SavedImageList(string path)
     /// <summary>Several repositories, and several runs of TestMap, can write at the same time.</summary>
     private async Task ChangeAsync(Func<IReadOnlyList<SavedImage>, IEnumerable<SavedImage>> change)
     {
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-        await using var held = await LockAsync();
-        var changed = Write(change(await ReadAsync()));
-        // On Windows, a file that someone is reading can't be replaced at that moment.
-        await RetryAsync(ShortWait, async () =>
-        {
-            await new AtomicFilePublisher().PublishAsync(Path, Encoding.UTF8.GetBytes(changed));
-            return true;
-        });
-    }
-
-    private Task<FileStream> LockAsync()
-    {
-        // The system lets go of it when the process ends, however it ends. The file stays: were it deleted, two could
-        // hold a file of this name at once.
-        return RetryAsync(LongestWait, () => Task.FromResult(
-            new FileStream(Path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)));
-    }
-
-    private static async Task<T> RetryAsync<T>(TimeSpan longest, Func<Task<T>> attempt)
-    {
-        var deadline = DateTimeOffset.UtcNow + longest;
-        while (true)
-        {
-            try
-            {
-                return await attempt();
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && DateTimeOffset.UtcNow < deadline)
-            {
-                await Task.Delay(50);
-            }
-        }
+        await using var held = await SharedFile.LockAsync(Path);
+        await SharedFile.PublishAsync(Path, Encoding.UTF8.GetBytes(Write(change(await ReadAsync()))));
     }
 
     /// <summary>

@@ -24,6 +24,9 @@ public class ProjectContext
         : null;
     public TestBootstrapRuntimeState? TestBootstrapState { get; set; }
 
+    /// <summary>Whether this run has its checkout for itself until it ends, so that no step has to take it again.</summary>
+    public bool HoldsCheckout { get; set; }
+
     /// <summary>Whether the database already holds the analysis of the repository's code, so that no step does it again.</summary>
     public bool IsAnalyzed { get; set; }
 

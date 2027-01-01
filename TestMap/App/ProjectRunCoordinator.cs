@@ -59,10 +59,9 @@ public class ProjectRunCoordinator
             throw new InvalidOperationException("No projects were loaded from the configured target source.");
         }
 
-        if (_runMode == RunMode.CollectTests)
-            await CollectTestsResultWriter.InitializeReportAsync(
-                _config,
-                new ProjectContext(_projects[0]));
+        await using var report = _runMode == RunMode.CollectTests
+            ? await CollectTestsResultWriter.InitializeReportAsync(_config, new ProjectContext(_projects[0]))
+            : null;
 
         TargetExecutionReportWriter? executionReport = null;
         if (ConfigurationService.TargetManifest is not null &&
@@ -108,11 +107,11 @@ public class ProjectRunCoordinator
 
         try
         {
-            var results = await Task.WhenAll(tasks);
-            var failedProjects = results.Count(succeeded => !succeeded);
-            if (failedProjects > 0)
+            var failures = (await Task.WhenAll(tasks)).OfType<string>().ToList();
+            if (failures.Count > 0)
                 throw new InvalidOperationException(
-                    $"{failedProjects} of {_projects.Count} project pipelines failed. See the target execution report and project logs for details.");
+                    $"{failures.Count} of {_projects.Count} project pipelines failed. See the target execution report and project logs for details." +
+                    string.Concat(failures.Select(failure => $"{Environment.NewLine}- {failure}")));
             _logger.Information("Pipeline runner finished processing {ProjectCount} projects", _projects.Count);
         }
         catch (Exception exception)
@@ -126,16 +125,19 @@ public class ProjectRunCoordinator
         }
     }
 
-    private async Task<bool> RunProjectAsync(ProjectModel project, TargetExecutionReportWriter? executionReport)
+    /// <returns>Why the repository failed, or null when it did not.</returns>
+    private async Task<string?> RunProjectAsync(ProjectModel project, TargetExecutionReportWriter? executionReport)
     {
         project.EnsureProjectLogDir();
 
         var context = new ProjectContext(project);
         using var provider = BuildProjectServiceProvider(context);
         var workspacePrepared = false;
+        IAsyncDisposable? checkout = null;
 
         try
         {
+            checkout = await provider.GetRequiredService<ICheckoutHold>().HoldAsync();
             if (project.RepositoryTarget is not null)
             {
                 await provider.GetRequiredService<IRepoOperations>().PrepareRepositoryAsync();
@@ -171,7 +173,7 @@ public class ProjectRunCoordinator
                     TargetExecutionStatus.Completed,
                     context.VerifiedBaseCommit,
                     "Target pipeline completed.");
-            return true;
+            return null;
         }
         catch (RepositoryMaterializationException exception) when (project.RepositoryTarget is not null)
         {
@@ -186,13 +188,16 @@ public class ProjectRunCoordinator
             await executionReport!.UpdateAsync(
                 project.RepositoryTarget.TargetId, status, null, "Target materialization failed.",
                 "materialization", exception.Status.ToString());
+            var reason = exception.Status == MaterializationStatus.WorkspaceBusy
+                ? exception.Message
+                : exception.InnerException?.Message ?? exception.Message;
             // The status alone does not say why: log the underlying git/IO failure as well.
             project.Logger?.Error(
                 exception.InnerException ?? exception,
                 "Pinned target materialization failed with status {Status}: {Reason}",
                 exception.Status,
-                exception.InnerException?.Message ?? exception.Message);
-            return false;
+                reason);
+            return $"{project.Owner}/{project.RepoName}: {reason}";
         }
         catch (Exception exception) when (project.RepositoryTarget is not null)
         {
@@ -200,12 +205,19 @@ public class ProjectRunCoordinator
                 project.RepositoryTarget.TargetId, TargetExecutionStatus.PipelineFailed,
                 context.VerifiedBaseCommit, "Target pipeline failed.", "pipeline", exception.GetType().Name);
             project.Logger?.Error("Pinned target pipeline failed: {FailureKind}.", exception.GetType().Name);
-            return false;
+            return $"{project.Owner}/{project.RepoName}: the pipeline failed ({exception.GetType().Name}).";
         }
         finally
         {
-            if (_runMode == RunMode.CollectTests && workspacePrepared)
-                await provider.GetRequiredService<IRepoOperations>().DeleteRepoAsync();
+            try
+            {
+                if (_runMode == RunMode.CollectTests && workspacePrepared)
+                    await provider.GetRequiredService<IRepoOperations>().DeleteRepoAsync();
+            }
+            finally
+            {
+                if (checkout is not null) await checkout.DisposeAsync();
+            }
         }
     }
 
