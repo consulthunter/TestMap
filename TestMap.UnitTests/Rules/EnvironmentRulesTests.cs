@@ -223,7 +223,9 @@ public sealed class EnvironmentRulesTests : IDisposable
     {
         var images = Directory.GetFiles(Path.Combine(RepositoryRoot.Path, "TestMap", "Docker"), "Dockerfile",
                 SearchOption.AllDirectories)
-            .Where(x => File.ReadAllText(x).Contains("FROM mcr.microsoft.com/dotnet/"))
+            .Where(x => File.ReadAllText(x).Contains("FROM mcr.microsoft.com/dotnet/") &&
+                        // Nothing runs in the image with the agents itself.
+                        !File.ReadAllText(x).Contains("FROM scratch"))
             .ToList();
 
         Assert.Equal(3, images.Count);
