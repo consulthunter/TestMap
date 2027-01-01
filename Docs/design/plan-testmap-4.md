@@ -1,6 +1,6 @@
 # Plan: TestMap 4
 
-Status: live plan · last checked 2026-12-31 at 8748ab6 · left: in step 4 the rest of the images, and steps 5 to 8
+Status: live plan · last checked 2027-01-01 at 8bf96c8 · left: in step 4 the rest of the images, and steps 5 to 8
 
 Approved on December 27, 2026. The steps are the sub-issues of
 [#35](https://github.com/consulthunter/testmap/issues/35), which says how far each one is. This page has the
@@ -430,7 +430,8 @@ suggestion is to give them processors of their own that mutation testing never u
 ### One way to measure a patch, and then two projects ([#27](https://github.com/consulthunter/testmap/issues/27))
 
 **Today** a model's attempt and an agent's attempt are run, saved and written to the results by separate code. That is how
-they came to differ in what counts as passed ([#86](https://github.com/consulthunter/testmap/issues/86)).
+they came to differ in what counts as passed ([#86](https://github.com/consulthunter/testmap/issues/86)), which is
+[one rule](../reference/rules.md#passed) now.
 
 1. **First, one function measures every patch,** after #99 and #100. It doesn't know who wrote it.
 2. **Then the generator and the experiments become projects of their own,** in this repository, because they change
@@ -438,7 +439,8 @@ they came to differ in what counts as passed ([#86](https://github.com/consulthu
    sorts and saves.
 
 **Repairs see only what the build and the tests say,** as an agent does. Showing them coverage and the mutation score is a
-setting, for generating tests outside a comparison. Today they stop when the score got better.
+setting, for generating tests outside a comparison. Today they stop when the score got better, and a repair after a pass
+without a gain is told so ([#87](https://github.com/consulthunter/testmap/issues/87)).
 
 ### Agents in the repository's own image ([#59](https://github.com/consulthunter/testmap/issues/59))
 

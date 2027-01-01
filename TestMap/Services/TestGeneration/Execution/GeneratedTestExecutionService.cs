@@ -110,7 +110,11 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
                     baselineTestRunId,
                     null,
                     cancellationToken);
-                baseline = new BaselineMeasurement(baselineTestRunId, shared.CoverageBefore, shared.MutationScoreBefore);
+                baseline = new BaselineMeasurement(
+                    baselineTestRunId,
+                    shared.CoverageBefore,
+                    shared.MutationScoreBefore,
+                    await _metricComparisonService.GetTestOutcomesAsync(baselineTestRunId, cancellationToken));
             }
             else
             {
@@ -150,7 +154,8 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
                 baseline = new BaselineMeasurement(
                     baselineRunId,
                     ResolveScopedMethodCoverage(baselineRun),
-                    baselineRun.MutationScore);
+                    baselineRun.MutationScore,
+                    baselineRun.Results.Select(x => new TestOutcome(x.TestName, x.Outcome)).ToList());
             }
 
             var actionResult = await _applicationService.ApplyAsync(
@@ -326,14 +331,13 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
                 : AttemptMetrics.FromRuns(baseline, buildResult);
 
             return CreateExecutionResult(
-                context,
                 generatedTest,
                 testMethodName,
                 actionResult,
                 buildResult,
                 roslynValidation,
                 metrics,
-                baseline.TestRunId,
+                baseline,
                 generatedTestMemberId,
                 assertions);
         }
@@ -356,22 +360,21 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
         }
     }
 
-    private GeneratedTestExecutionResult CreateExecutionResult(
-        CandidateMethodContext context,
+    internal static GeneratedTestExecutionResult CreateExecutionResult(
         string generatedTest,
         string testMethodName,
         GeneratedTestApplicationResult actionResult,
         TestRunModel buildResult,
         RoslynGeneratedTestValidationResult roslynValidation,
         AttemptMetrics metrics,
-        int? baselineTestRunId,
+        BaselineMeasurement baseline,
         int? generatedTestMemberId,
         TestAssertions? assertions)
     {
         var compilationSucceeded = DidCompilationSucceed(buildResult);
-        var failedTests = buildResult.Results.Where(x => x.Outcome != "Passed").ToList();
+        var passing = OutcomeRules.Passed(buildResult, baseline.Outcomes);
         var testsExecuted = buildResult.Results.Count > 0;
-        var allTestsPassed = compilationSucceeded && testsExecuted && failedTests.Count == 0;
+        var allTestsPassed = compilationSucceeded && passing.Passed;
 
         var result = new GeneratedTestExecutionResult
         {
@@ -388,7 +391,7 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
             CompilationSucceeded = compilationSucceeded,
             TestsExecuted = testsExecuted,
             AllTestsPassed = allTestsPassed,
-            FailedTestCount = failedTests.Count,
+            FailedTestCount = passing.Failed.Count,
             BaselineCoverage = metrics.CoverageBefore,
             CoverageAfter = metrics.CoverageAfter,
             CoverageImprovement = metrics.CoverageDelta,
@@ -404,7 +407,7 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
             RoslynDiagnosticsAfter = roslynValidation.After.Diagnostics,
             NewRoslynDiagnostics = roslynValidation.NewDiagnostics,
             TestRun = buildResult,
-            BaselineTestRunId = baselineTestRunId,
+            BaselineTestRunId = baseline.TestRunId,
             GeneratedTestMemberId = generatedTestMemberId,
             Assertions = assertions,
             FailureKind = TestFailureKind.None
@@ -420,7 +423,8 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
                 buildResult.FailureAnalysis?.Category ?? "build_failed",
                 buildResult.FailureAnalysis?.Summary ?? "Build failed before test execution.");
 
-        if (buildResult.FailureAnalysis != null && !testsExecuted)
+        // A part of the tests didn't run, and the ones that did can't make up for it.
+        if (buildResult.FailureAnalysis != null && passing.Failed.Count == 0)
             return result.WithFailure(
                 MapFailureKind(buildResult.FailureAnalysis),
                 null,
@@ -430,11 +434,19 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
                 buildResult.FailureAnalysis.Category,
                 buildResult.FailureAnalysis.Summary);
 
+        if (passing.Failed.Count == 0 && passing.NewlySkipped.Count > 0)
+        {
+            var names = string.Join(", ", passing.NewlySkipped.Select(x => x.TestName).Distinct());
+            var skipped = $"Skipped, and not skipped before the attempt: {names}. Every test has to run.";
+            return result.WithFailure(
+                TestFailureKind.Runtime, null, skipped, null, "test", "test_skipped", skipped);
+        }
+
         if (!allTestsPassed)
         {
-            var errors = string.Join(
-                Environment.NewLine,
-                failedTests.Select(x => x.ErrorMessage).Where(x => !string.IsNullOrWhiteSpace(x)));
+            var errors = passing.Failed.Count == 0
+                ? "No test ran."
+                : string.Join(Environment.NewLine, passing.Failed.Select(DescribeFailure).Distinct());
 
             return result.WithFailure(
                 TestFailureKind.Runtime,
@@ -443,10 +455,17 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
                 errors,
                 "test",
                 "test_failed",
-                $"{failedTests.Count} generated test assertion or execution failure(s).");
+                $"{passing.Failed.Count} generated test assertion or execution failure(s).");
         }
 
         return result;
+    }
+
+    private static string DescribeFailure(TestResultModel test)
+    {
+        return string.IsNullOrWhiteSpace(test.ErrorMessage)
+            ? $"{test.TestName} ended with the outcome {test.Outcome}, without a message."
+            : test.ErrorMessage;
     }
 
     internal static double? ResolveGeneratedTestExecutionTimeMs(
@@ -497,9 +516,11 @@ public sealed class GeneratedTestExecutionService : IGeneratedTestExecutionServi
             comparison.MutationScoreDelta);
     }
 
-    private sealed record BaselineMeasurement(int? TestRunId, double? Coverage, double? MutationScore);
+    /// <param name="Outcomes">How its tests ended. Null when that isn't known.</param>
+    internal sealed record BaselineMeasurement(
+        int? TestRunId, double? Coverage, double? MutationScore, IReadOnlyList<TestOutcome>? Outcomes);
 
-    private sealed record AttemptMetrics(
+    internal sealed record AttemptMetrics(
         double? CoverageBefore,
         double? CoverageAfter,
         double? CoverageDelta,

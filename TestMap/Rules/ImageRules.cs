@@ -238,7 +238,7 @@ public static partial class ImageRules
         });
     }
 
-    [Rule(RuleGroup.Outcome, 7, CheckId, "Is a repository's own image kept?",
+    [Rule(RuleGroup.Outcome, 8, CheckId, "Is a repository's own image kept?",
         Steps =
         [
             "The tests run three times, each time in a new container without a network.",
@@ -316,7 +316,7 @@ public static partial class ImageRules
             changed);
     }
 
-    [Rule(RuleGroup.Outcome, 8, FlakyId, "Which of a repository's own tests are flaky?",
+    [Rule(RuleGroup.Outcome, 9, FlakyId, "Which of a repository's own tests are flaky?",
         Steps =
         [
             "**Flaky**, when a test passes in one of the three check runs of the image and fails in another.",

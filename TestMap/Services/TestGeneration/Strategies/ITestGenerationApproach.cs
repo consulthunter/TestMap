@@ -1,5 +1,6 @@
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.Testing.Generation;
+using TestMap.Models.Experiment;
 using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.Services.TestGeneration.Strategies;
@@ -28,20 +29,19 @@ public sealed class TestRepairApproachContext
 {
     public required CandidateMethodContext MethodContext { get; init; }
     public required string GeneratedTest { get; init; }
+    public required RepairReason Reason { get; init; }
     public required string ErrorLogs { get; init; }
     public string? StructuredErrors { get; init; }
     public string? PriorConversationTranscript { get; init; }
     /// <summary>
-    /// Compact one-line-per-attempt summary of every prior failure in this repair chain.
+    /// Compact one-line-per-attempt summary of the attempts in this repair chain before the last one.
     /// Included in the repair prompt so the model knows which approaches have already been
     /// tried and should not be repeated. Built by the orchestration layer from the
     /// <see cref="GenerationAttempt"/> history; null when not applicable (e.g. first repair).
     /// </summary>
     public string? PriorAttemptsSummary { get; init; }
     /// <summary>
-    /// The test file content after patch application, if a Basic Extension patch was applied
-    /// before the build failed. When set, used in place of <see cref="CandidateMethodContext.TestFileContents"/>
-    /// for the repair prompt so the model sees the actual integrated state that failed to compile.
+    /// The test file content after patch application. The prompt shows it only when the build failed.
     /// </summary>
     public string? ModifiedTestFileContents { get; init; }
     public required AiProvider Provider { get; init; }

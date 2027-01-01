@@ -2276,14 +2276,15 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 return attempt;
             }
 
-            // Build a compact failure history from all prior attempts so the model
+            // Build a compact history from all prior attempts so the model
             // knows which approaches have already been tried and should not be repeated.
             var priorAttemptsSummary = BuildPriorAttemptsSummary(allPriorAttempts);
 
             var repairRequest = CreateRepairRequest(
                 context,
                 previousAttempt.TestExecution.GeneratedTestCode,
-                previousAttempt.TestExecution.ErrorLogs ?? "Test failed",
+                RepairReasonOf(previousAttempt.TestExecution),
+                DescribePrevious(previousAttempt.TestExecution, matrixItem.MetricsPath),
                 previousAttempt.TestExecution.StructuredErrors,
                 priorAttemptsSummary,
                 matrixItem,
@@ -2391,16 +2392,16 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     }
 
     /// <summary>
-    /// Builds a concise one-line-per-attempt summary of every failure in the repair chain
-    /// that occurred <em>before</em> the immediately previous attempt (whose full context is
+    /// Builds a concise one-line-per-attempt summary of the repair chain
+    /// <em>before</em> the immediately previous attempt (whose full context is
     /// already in the repair prompt via <c>GeneratedTest</c> and <c>ErrorLogs</c>).
     /// Returns an empty string when there is nothing genuinely new to show (i.e. the first
     /// repair, where the only prior attempt is already fully covered by the prompt).
     /// </summary>
-    private static string BuildPriorAttemptsSummary(IReadOnlyList<GenerationAttempt> priorAttempts)
+    internal static string BuildPriorAttemptsSummary(IReadOnlyList<GenerationAttempt> priorAttempts)
     {
         // Exclude the most recent attempt: its patch is already in GeneratedTest and its
-        // failure is already in ErrorLogs / StructuredErrors / ModifiedTestFileContents.
+        // outcome is already in ErrorLogs / StructuredErrors / ModifiedTestFileContents.
         // Only attempts before it are genuinely new context for the model.
         var earlierAttempts = priorAttempts.Count > 1
             ? priorAttempts.Take(priorAttempts.Count - 1).ToList()
@@ -2409,7 +2410,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         if (earlierAttempts.Count == 0)
             return string.Empty;
 
-        var sb = new StringBuilder("Earlier attempt context (each failed before the current attempt above):");
+        var sb = new StringBuilder("Earlier attempts, before the one above:");
         foreach (var attempt in earlierAttempts)
         {
             var label = attempt.IsRepairAttempt
@@ -2418,8 +2419,10 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
 
             // Application failures surface via PatchApplicationOutcome (e.g. DuplicateTestMethod);
             // build/runtime/assertion failures surface via FailureKind on the test execution.
-            var outcomeDetail = !string.IsNullOrWhiteSpace(attempt.PatchApplicationOutcome) &&
-                                !attempt.PatchApplicationOutcome.Equals("Success", StringComparison.OrdinalIgnoreCase)
+            var outcomeDetail = attempt.TestExecution is { TestPassed: true }
+                ? "passed, but tested nothing new"
+                : !string.IsNullOrWhiteSpace(attempt.PatchApplicationOutcome) &&
+                  !attempt.PatchApplicationOutcome.Equals("Success", StringComparison.OrdinalIgnoreCase)
                 ? $"application failure ({attempt.PatchApplicationOutcome})"
                 : attempt.TestExecution?.FailureKind switch
                 {
@@ -2439,6 +2442,26 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         return sb.ToString();
     }
 
+    internal static RepairReason RepairReasonOf(ExperimentTestExecution execution)
+    {
+        return RepairReasons.Of(
+            execution.TestPassed, execution.CompilationSuccess, execution.FailureKind, execution.FailureStage);
+    }
+
+    internal static string DescribePrevious(ExperimentTestExecution execution, MetricsDrivenPath? path)
+    {
+        if (RepairReasonOf(execution) == RepairReason.PassedWithoutGain)
+            return RepairInstructions.Unimproved(
+                path,
+                execution.CoverageBefore,
+                execution.CoverageAfter,
+                execution.BaselineMutationScore,
+                execution.MutationScoreAfter);
+
+        return new[] { execution.ErrorLogs, execution.FailureSummary }
+            .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? "No message was recorded.";
+    }
+
     /// <summary>Returns the first non-blank error line truncated to 120 characters.</summary>
     private static string FirstRepairErrorLine(string? errorLogs)
     {
@@ -2452,6 +2475,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     private TestRepairRequest CreateRepairRequest(
         CandidateMethodContext context,
         string generatedTest,
+        RepairReason reason,
         string errorLogs,
         string? structuredErrors,
         string? priorAttemptsSummary,
@@ -2466,6 +2490,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         {
             MethodContext = context,
             GeneratedTest = generatedTest,
+            Reason = reason,
             ErrorLogs = errorLogs,
             StructuredErrors = structuredErrors,
             PriorConversationTranscript = null,
@@ -2640,6 +2665,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             ConstructorSignatures = request.ConstructorSignatures,
             AccessPathSummary = request.AccessPathSummary,
             UseStructuredPatchOutput = request.UseStructuredPatchOutput,
+            Reason = request.Reason,
             ErrorLogs = request.ErrorLogs,
             StructuredErrors = request.StructuredErrors,
             PriorConversationTranscript = request.PriorConversationTranscript,

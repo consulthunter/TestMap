@@ -27,7 +27,6 @@ public class GenerateTestService : IGenerateTestService
 {
     private readonly ProjectContext _context;
     private readonly TestMapConfig _config;
-    private readonly BuildTestService _buildTestService;
     private readonly ITestGenerationPipelineService _pipelineService;
     private readonly ITestBootstrapService _testBootstrapService;
     private readonly IMethodSelectionService _methodSelectionService;
@@ -45,7 +44,6 @@ public class GenerateTestService : IGenerateTestService
     public GenerateTestService(
         ProjectContext context,
         TestMapConfig config,
-        BuildTestService buildTestService,
         ITestGenerationPipelineService pipelineService,
         ITestBootstrapService testBootstrapService,
         IMethodSelectionService methodSelectionService,
@@ -58,7 +56,6 @@ public class GenerateTestService : IGenerateTestService
     {
         _context = context;
         _config = config;
-        _buildTestService = buildTestService;
         _pipelineService = pipelineService;
         _testBootstrapService = testBootstrapService;
         _methodSelectionService = methodSelectionService;
@@ -166,6 +163,7 @@ public class GenerateTestService : IGenerateTestService
         string? candidateTest = null;
         string? resultHistory = null;
         string? modifiedTestFileContents = null;
+        GeneratedTestExecutionResult? previous = null;
         var generationConfig = _config.TestingConfig.GenerationConfig;
         var attempts = GenerationBudgetPlanner.Plan(budgetMode);
 
@@ -197,12 +195,17 @@ public class GenerateTestService : IGenerateTestService
             }
             else
             {
+                var reason = previous == null
+                    ? RepairReason.NotApplied
+                    : RepairReasons.Of(
+                        previous.AllTestsPassed, previous.CompilationSucceeded, previous.FailureKind, previous.FailureStage);
                 var repairRequest = generationApproach.CreateRepairRequest(new TestRepairApproachContext
                 {
                     MethodContext = methodContext,
                     GeneratedTest = candidateTest ?? string.Empty,
-                    ErrorLogs = await ReadLatestErrorLogsAsync(cancellationToken),
-                    StructuredErrors = await ReadLatestStructuredErrorsAsync(cancellationToken),
+                    Reason = reason,
+                    ErrorLogs = DescribePrevious(reason, previous, generationConfig),
+                    StructuredErrors = previous?.StructuredErrors,
                     PriorConversationTranscript = resultHistory,
                     ModifiedTestFileContents = modifiedTestFileContents,
                     Provider = provider,
@@ -225,6 +228,7 @@ public class GenerateTestService : IGenerateTestService
             }
 
             candidateTest = result.GeneratedTest;
+            previous = null;
             resultHistory = result.ConversationTranscript;
             var testMethodName = result.TestMethodName ?? Utilities.Utilities.ExtractTestMethodName(candidateTest);
 
@@ -248,6 +252,8 @@ public class GenerateTestService : IGenerateTestService
                 testMethodName,
                 task.MayChange.Executor,
                 cancellationToken: cancellationToken);
+
+            previous = executionResult;
 
             if (!executionResult.ApplicationSucceeded || !File.Exists(method.TestFilePath))
             {
@@ -404,18 +410,25 @@ public class GenerateTestService : IGenerateTestService
         return await File.ReadAllTextAsync(executionResult.AppliedFilePath, cancellationToken);
     }
 
-    private async Task<string> ReadLatestErrorLogsAsync(CancellationToken cancellationToken)
+    private static string DescribePrevious(
+        RepairReason reason,
+        GeneratedTestExecutionResult? previous,
+        Models.Configuration.Testing.Generation.GenerationConfig config)
     {
-        if (!string.IsNullOrWhiteSpace(_buildTestService.LatestLogPath) &&
-            File.Exists(_buildTestService.LatestLogPath))
-            return await File.ReadAllTextAsync(_buildTestService.LatestLogPath, cancellationToken);
+        if (previous == null) return "The answer held no test with a method name that could be read.";
 
-        return "No error logs available";
-    }
+        if (reason == RepairReason.PassedWithoutGain)
+            return RepairInstructions.Unimproved(
+                config.Strategy == Models.Configuration.Testing.Generation.TestGenerationApproach.Naive
+                    ? null
+                    : config.MetricsPath,
+                previous.BaselineCoverage,
+                previous.CoverageAfter,
+                previous.BaselineMutationScore,
+                previous.MutationScoreAfter);
 
-    private Task<string?> ReadLatestStructuredErrorsAsync(CancellationToken cancellationToken)
-    {
-        return Task.FromResult(_buildTestService.LatestStructuredErrors);
+        return new[] { previous.ErrorLogs, previous.FailureSummary }
+            .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? "No message was recorded.";
     }
 
     private static CandidateMethodInfo ToCandidateMethodInfo(CandidateMethodContext context)
@@ -512,6 +525,7 @@ public class GenerateTestService : IGenerateTestService
             ConstructorSignatures = request.ConstructorSignatures,
             AccessPathSummary = request.AccessPathSummary,
             UseStructuredPatchOutput = request.UseStructuredPatchOutput,
+            Reason = request.Reason,
             ErrorLogs = request.ErrorLogs,
             StructuredErrors = request.StructuredErrors,
             PriorConversationTranscript = request.PriorConversationTranscript,
