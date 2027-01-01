@@ -12,6 +12,9 @@ updates:
   - package-ecosystem: "nuget"
     directories:
       - "/TestMap"
+      - "/TestMap.Core"
+      - "/TestMap.Generation"
+      - "/TestMap.Experiments"
       - "/TestMap.UnitTests"
       - "/TestMap.IntegrationTests"
       - "/TestMap.EndToEndTests"
