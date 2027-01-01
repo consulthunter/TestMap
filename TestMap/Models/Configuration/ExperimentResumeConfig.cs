@@ -4,7 +4,6 @@ public sealed class ExperimentResumeConfig
 {
     public bool Enabled { get; set; } = true;
     public string? ResumeRunId { get; set; }
-    public int RunningAttemptTimeoutMinutes { get; set; } = 60;
 
     /// <summary>
     /// Whether a resumed run re-executes matrix items whose earlier attempt ended Failed (a tool

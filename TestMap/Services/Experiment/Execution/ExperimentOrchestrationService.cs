@@ -754,7 +754,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             candidateMethod,
             matrixItem,
             cancellationToken);
-        var resumeDecision = _resumeService.Evaluate(workItem, _activeExperimentConfig!.Resume, DateTime.UtcNow);
+        var resumeDecision = _resumeService.Evaluate(workItem, _activeExperimentConfig!.Resume);
         workItem = resumeDecision.WorkItem;
         if (resumeDecision.Reason.Length > 0)
             _context.Project.Logger?.Information("  {VariantId}: {Reason}", matrixItem.VariantId, resumeDecision.Reason);
@@ -970,7 +970,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                     budgetMode,
                     cancellationToken);
 
-                var resumeDecision = _resumeService.Evaluate(workItem, _activeExperimentConfig!.Resume, DateTime.UtcNow);
+                var resumeDecision = _resumeService.Evaluate(workItem, _activeExperimentConfig!.Resume);
                 workItem = resumeDecision.WorkItem;
 
                 if (!resumeDecision.ShouldExecute)

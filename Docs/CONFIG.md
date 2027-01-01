@@ -202,7 +202,7 @@ Core fields:
 - `Resume`: re-running a configuration skips matrix items already `Completed` in the same resume
   group. `ResumeRunId` names the group explicitly; a run with no `ExperimentSeriesId` used its
   `experiment_runs.id` (usually `"1"`), so set `ResumeRunId` to that value to resume it.
-  `RunningAttemptTimeoutMinutes` (default 60) resets items left `Running` by an interrupted run.
+  An item that an interrupted run had started begins again, also right after the interruption.
   `RetryFailed` (default `true`) re-executes items that ended `Failed`; set it to `false` to keep
   recorded failures (timeouts, crashes) as outcomes and run only the remaining work.
   A resumed run keeps the candidates its group's first run chose, in the same order, instead of
