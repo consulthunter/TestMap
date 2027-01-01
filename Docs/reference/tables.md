@@ -20,7 +20,7 @@ with `TESTMAP_UPDATE_DOCS=1`, which writes it again.
 | `results/` | the result files of the experiments, and `project-validation.csv` ([what their numbers mean](../components/measurements.md)) |
 | `files/` | the folders of the agents' attempts, and the logs of the runs that measured an attempt |
 
-It takes every `analysis.db` in the output folder of the config. Nothing is changed there. While a run is going, or
+It takes every `analysis.db` in the output folder of the config. Nothing is changed there. While an experiment is going, or
 after it was stopped, the command refuses. With `--unfinished` it exports what is there so far.
 
 ## How to read it
