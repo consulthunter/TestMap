@@ -59,6 +59,9 @@ dotnet run --project .\TestMap\TestMap.csproj -- generate-tests --config .\TestM
 
 This uses `TestingConfig.GenerationConfig`.
 
+The checkout stays as it was. The tests that were kept are in a branch of it, `testmap/generation/<time>`, and in a patch file
+of the same name in the output folder of the repository. `git apply` adds them to your own checkout.
+
 Recommended default:
 
 - `Executor`: `basic-extension`

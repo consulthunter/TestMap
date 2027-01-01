@@ -254,8 +254,8 @@ Saved in: `environment_records`. Decided by: `PlanRules.MutationTargets`.
 
 **Which image do the tests run in?**
 
-1. **`collect-tests` and `experiment` on Linux:** an image of the repository's own, for this commit. It holds the .NET versions below, the packages, the source and the compiled output. Its containers have no folder of the host, and no network while tests run.
-2. **Everything else:** the shared image with every SDK, and the checkout as a folder that the container can write to. That is every run on Windows, and every run of `generate-tests`.
+1. **On Linux:** an image of the repository's own, for this commit. It holds the .NET versions below, the packages, the source and the compiled output. Its containers have no folder of the host, and no network while tests run.
+2. **On Windows:** the shared image with every SDK, and the checkout as a folder that the container can write to. `generate-tests` uses it too for a repository without a test project.
 
 - When its own image can't be built or doesn't pass its check, the repository fails with the phase and the reason. TestMap never takes the shared image instead.
 - The image is saved and used again. Its name ends in a fingerprint of the recipe, so another .NET image or another recipe gives another name. When only an image with another fingerprint is there, the repository fails with `image_changed`, unless the setting `RebuildChanged` allows a new one.
@@ -541,7 +541,7 @@ Saved in: `attempts`: the scores before and after, whose difference is the chang
 - Each step can be switched off in the config, under `GenerationConfig.Acceptance`. All are on by default.
 - An experiment keeps no test. There the [outcome](#outcome) counts.
 
-Saved in: the log. A test that is kept is committed in the working copy. Decided by: `OutcomeRules.RejectionReason`.
+Saved in: the log. A test that is kept is committed to a branch of its own in the working copy. Decided by: `OutcomeRules.RejectionReason`.
 
 ### image-check
 

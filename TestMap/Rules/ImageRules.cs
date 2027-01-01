@@ -82,11 +82,11 @@ public static partial class ImageRules
     [Rule(RuleGroup.Environment, 11, ImageId, "Which image do the tests run in?",
         Steps =
         [
-            "**`collect-tests` and `experiment` on Linux:** an image of the repository's own, for this commit. It holds the " +
+            "**On Linux:** an image of the repository's own, for this commit. It holds the " +
             ".NET versions below, the packages, the source and the compiled output. Its containers have no folder of the " +
             "host, and no network while tests run.",
-            "**Everything else:** the shared image with every SDK, and the checkout as a folder that the container can " +
-            "write to. That is every run on Windows, and every run of `generate-tests`."
+            "**On Windows:** the shared image with every SDK, and the checkout as a folder that the container can " +
+            "write to. `generate-tests` uses it too for a repository without a test project."
         ],
         Notes =
         [

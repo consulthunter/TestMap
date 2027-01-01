@@ -1,6 +1,6 @@
 # Plan: TestMap 4
 
-Status: live plan · last checked 2027-01-01 at 8bf96c8 · left: in step 4 the rest of the images, and steps 5 to 8
+Status: live plan · last checked 2027-01-01 at 6087a9a · left: in step 4 the rest of the images, and steps 5 to 8
 
 Approved on December 27, 2026. The steps are the sub-issues of
 [#35](https://github.com/consulthunter/testmap/issues/35), which says how far each one is. This page has the
@@ -229,8 +229,7 @@ anything is built on it.
 
 **Built** (#48): [saved images](../SETUP.md#saved-images). A second run on the same commit builds nothing.
 
-**Built** (#49): [experiments from a saved image](../SETUP.md#experiments-from-a-saved-image). `generate-tests` still
-uses the shared image, and so does everything on Windows.
+**Built** (#49): [experiments from a saved image](../SETUP.md#experiments-from-a-saved-image). Everything on Windows still uses the shared image.
 
 Tried on December 29, 2026, on Linux, with the example repository and a stand-in for the model that always answers. An
 experiment was killed during the mutation run of an attempt. The next start built nothing, repeated no baseline, and was at
@@ -402,12 +401,15 @@ Pausing gets cheap only with step 4, since a restart repeats the collection unti
 
 ### Files that two runs share ([#109](https://github.com/consulthunter/testmap/issues/109))
 
-Before #101. Since #49, attempts work on a copy in the image, and four gaps are left:
+**Built.** Since #49, attempts work on a copy in the image, and four gaps were left:
 
-- the lock of a checkout is held only while it is cloned, and not for the whole run,
-- two processes can write to one result file, so each repository gets its own and they are joined at the end,
-- the manifest is written over in place, where a crash leaves half a file,
-- `generate-tests` still changes the checkout.
+- **A run has its checkout and its database for itself until it ends,** with every command. The lock used to be held only while the repository was
+  cloned. A second run stops and names the first. The system lets go of the lock when a process ends, so a crash blocks nobody.
+- **Each repository writes its results to files of its own,** and they are joined when it has ended. Rows of a run that was stopped
+  are joined by the next one. Reports that get one row for each repository are written by one run at a time.
+- **The manifest is replaced in one step,** so a crash can't leave half a file.
+- **`generate-tests` works in the repository's own image,** and its checkout is unchanged afterwards. The tests are in a branch and in a
+  patch file. Only a repository without a test project still uses the shared image, because its own is built around tests.
 
 ### Repositories side by side, mutation testing alone ([#101](https://github.com/consulthunter/testmap/issues/101))
 

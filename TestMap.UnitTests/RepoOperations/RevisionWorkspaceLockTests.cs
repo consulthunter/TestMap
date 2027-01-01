@@ -41,14 +41,25 @@ public sealed class RevisionWorkspaceLockTests
     {
         var root = Path.Combine(Path.GetTempPath(), "testmap-lock-" + Guid.NewGuid().ToString("N"));
         var workspace = Path.Combine(root, "owner", "repo", "commit");
-        var context = new ProjectContext(new ProjectModel(directoryPath: workspace, tempDirPath: root));
+        var database = Path.Combine(root, "output", "analysis.db");
+        var context = new ProjectContext(
+            new ProjectModel(directoryPath: workspace, tempDirPath: root, databasePath: database));
         await using (await new CheckoutHold(context, new RevisionWorkspaceLock("experiment")).HoldAsync())
         {
             Assert.True(context.HoldsCheckout);
-            var second = new CheckoutHold(
-                new ProjectContext(new ProjectModel(directoryPath: workspace, tempDirPath: root)), new RevisionWorkspaceLock());
-            var problem = await Assert.ThrowsAsync<RepositoryMaterializationException>(() => second.HoldAsync());
-            Assert.Contains("in use by experiment", problem.Message);
+            foreach (var second in new[]
+                     {
+                         new ProjectModel(directoryPath: workspace, tempDirPath: root),
+                         // Another checkout of the same repository, with the first one's output folder.
+                         new ProjectModel(directoryPath: workspace + "2", tempDirPath: root, databasePath: database)
+                     })
+            {
+                var problem = await Assert.ThrowsAsync<RepositoryMaterializationException>(
+                    () => new CheckoutHold(new ProjectContext(second), new RevisionWorkspaceLock()).HoldAsync());
+                Assert.Contains("in use by experiment", problem.Message);
+            }
+
+            Assert.False(File.Exists(workspace + "2.lock"));
         }
 
         Assert.False(context.HoldsCheckout);

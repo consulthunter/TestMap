@@ -114,16 +114,18 @@ public class CollectTestsResultWriter
     /// <summary>
     /// Starts the report anew, unless another run still adds to it. That run's rows then stay, and this run's go below them.
     /// </summary>
+    /// <param name="startsAnew">False for a run that only adds to what is there.</param>
     /// <returns>Says that this run adds to the report, until it is disposed.</returns>
     public static async Task<IAsyncDisposable> InitializeReportAsync(
         TestMapConfig config,
         ProjectContext context,
+        bool startsAnew = true,
         CancellationToken cancellationToken = default)
     {
         var csvPath = ResolveCsvPath(config, context);
         await using var held = await SharedFile.LockAsync(csvPath, cancellationToken);
         var usersPath = csvPath + ".in-use";
-        var alone = SharedFile.TryHold(usersPath);
+        var alone = startsAnew ? SharedFile.TryHold(usersPath) : null;
         if (alone != null)
         {
             await File.WriteAllTextAsync(csvPath, CsvHeader + Environment.NewLine, cancellationToken);

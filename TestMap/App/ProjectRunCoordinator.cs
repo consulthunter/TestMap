@@ -59,18 +59,29 @@ public class ProjectRunCoordinator
             throw new InvalidOperationException("No projects were loaded from the configured target source.");
         }
 
-        await using var report = _runMode == RunMode.CollectTests
-            ? await CollectTestsResultWriter.InitializeReportAsync(_config, new ProjectContext(_projects[0]))
+        // An experiment adds its repositories to the report, and only collect-tests starts a new one.
+        await using var report = _runMode is RunMode.CollectTests or RunMode.Experiment
+            ? await CollectTestsResultWriter.InitializeReportAsync(
+                _config, new ProjectContext(_projects[0]), _runMode == RunMode.CollectTests)
             : null;
 
+        FileStream? reportInUse = null;
         TargetExecutionReportWriter? executionReport = null;
         if (ConfigurationService.TargetManifest is not null &&
             ConfigurationService.TargetManifestSha256 is not null &&
             ConfigurationService.TargetExecutionReportPath is not null)
         {
             executionReport = new TargetExecutionReportWriter(new AtomicFilePublisher());
+            // Another run with the same targets keeps its report, and this one gets another name.
+            var reportPath = ConfigurationService.TargetExecutionReportPath;
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(reportPath))!);
+            reportInUse = SharedFile.TryHold(reportPath + ".in-use");
+            if (reportInUse == null)
+                reportPath = Path.ChangeExtension(
+                    reportPath,
+                    string.Create(CultureInfo.InvariantCulture, $"{ConfigurationService.RunStartedAtUtc:HH-mm-ss}-{Environment.ProcessId}.csv"));
             await executionReport.InitializeAsync(
-                ConfigurationService.TargetExecutionReportPath,
+                reportPath,
                 ConfigurationService.TargetManifest,
                 ConfigurationService.TargetManifestSha256);
         }
@@ -121,6 +132,7 @@ public class ProjectRunCoordinator
         }
         finally
         {
+            reportInUse?.Dispose();
             (_logger as IDisposable)?.Dispose();
         }
     }

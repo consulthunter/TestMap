@@ -185,8 +185,8 @@ public class GenerateTestService : IGenerateTestService
                 "[Attempt {Attempt}/{AttemptCount}] Generating test for {MethodName} using {BudgetMode}",
                 attempt.AttemptNumber,
                 attempts.Count,
-                budgetMode,
-                method.MethodName);
+                method.MethodName,
+                budgetMode);
 
             TestGenerationResult result;
 

@@ -85,7 +85,8 @@ record, database, and target-execution report rather than encoded into the log d
 
 `project-validation.csv` is the aggregate validation file for the configured target list. It is
 not stored under any individual repository or commit directory. `collect-tests` replaces this file
-at the start of an invocation so rows from different target-list runs are not mixed. Its last column,
+at the start of an invocation so rows from different target-list runs are not mixed. When another run
+still adds to it, the file stays, and both runs add their rows. Its last column,
 `Environment`, says which system, SDK, framework and command the tests got, each with its source
 ([rules](reference/rules.md#environment)).
 
@@ -114,7 +115,7 @@ deterministically, validates it, and asks for another attempt when it failed or 
 
 ### Which Tests `generate-tests` Keeps
 
-`Acceptance` says what a generated test has to show before `generate-tests` commits it
+`Acceptance` says what a generated test has to show before `generate-tests` commits it to the branch of the run
 ([the rule](reference/rules.md#acceptance)). By default it has to compile, run and pass, and either coverage or the mutation
 score has to get better. `RequireCoverageImprovement` changes the last part: `true` wants coverage itself to get better, so a
 test that only kills mutants is thrown away, and `false` keeps any test that passes. Configs from before `outcome-3` often
@@ -214,7 +215,9 @@ Core fields:
   with [stops before its first attempt](SETUP.md#experiments-from-a-saved-image). So does one with another `Task`, or
   with a TestMap in which that task has changed.
 - `CandidateCohort`: saves the chosen methods as a list in a file, or uses such a list.
-- `OutputPath`: CSV path or output directory.
+- `OutputPath`: CSV path or output directory. While a repository runs, its rows are in a folder of its own beside the
+  results file, `<results file>.parts`. They are added to the results file when it has ended, so several runs can share
+  one. What a stopped run left there is added by the next experiment that ends.
 - `Evaluation.TestMap.Enabled`: built-in LLM lane.
 - `Evaluation.Tools.Enabled`: Docker agent-tool lanes.
 - `Tools`: per-tool configuration.

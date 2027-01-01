@@ -5,12 +5,12 @@ namespace TestMap.Services.RepoOperations;
 
 public interface IRevisionWorkspaceLock
 {
-    /// <summary>Takes a checkout, or stops with the name of the run that has it.</summary>
+    /// <summary>Takes a folder, or stops with the name of the run that has it.</summary>
     Task<IAsyncDisposable> AcquireAsync(string workspacePath, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
-/// Keeps two runs out of one checkout, through a file beside it that the first one keeps open. The operating system closes the
+/// Keeps two runs out of one folder, through a file beside it that the first one keeps open. The operating system closes the
 /// file when a process ends for any reason, so what a crashed run leaves behind stops nobody.
 /// </summary>
 /// <param name="usedBy">What the second run reads about the first, such as the command.</param>
@@ -43,8 +43,8 @@ public sealed class RevisionWorkspaceLock(string usedBy = "TestMap") : IRevision
                 if (File.Exists(path))
                     throw new RepositoryMaterializationException(
                         MaterializationStatus.WorkspaceBusy,
-                        $"The checkout '{workspacePath}' is in use by {await ReadOwnerAsync(ownerPath)}. Wait until that " +
-                        "run has ended, or set another TempDirPath.",
+                        $"The folder '{workspacePath}' is in use by {await ReadOwnerAsync(ownerPath)}. Wait until that " +
+                        "run has ended, or set another TempDirPath and OutputDirPath.",
                         exception);
                 if (attempt == 3) throw;
             }
