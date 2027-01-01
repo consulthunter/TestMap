@@ -21,6 +21,7 @@ using TestMap.Services.StaticAnalysis.Assertions;
 using TestMap.Services.StaticAnalysis.Enrichment;
 using TestMap.Services.TestExecution;
 using TestMap.Services.TestExecution.Images;
+using TestMap.Services.TestExecution.Machine;
 using TestMap.Services.TestExecution.Collection;
 using TestMap.Services.TestGeneration;
 using TestMap.Services.Tasks;
@@ -83,6 +84,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IGenerationValidationService, GenerationValidationService>();
         services.AddScoped<IRoslynGeneratedTestValidationService, RoslynGeneratedTestValidationService>();
         services.AddSingleton(TaskCatalog.BuiltIn);
+        services.AddSingleton(MachineGate.Shared);
+        services.AddScoped<MachineService>();
         services.AddScoped<ITestGenerationPipelineService, TestGenerationPipelineService>();
         services.AddScoped<ITestGenerationApproach, NaiveGenerationApproach>();
         services.AddScoped<ITestGenerationApproach, MetricsDrivenGenerationApproach>();

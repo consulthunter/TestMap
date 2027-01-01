@@ -7,14 +7,14 @@ public class DockerConfig
     public string WindowsNetwork { get; set; } = "";
 
     /// <summary>
-    /// Parallel Stryker test sessions per validation container. Multiplies with
-    /// <see cref="RuntimeConfig.MaxConcurrency"/>, since every project runs its own
-    /// container. 0 or less passes no flag, so Stryker picks its own default
-    /// (half the CPUs the container sees).
+    /// Parallel Stryker test sessions. Only one mutation run goes on at a time over all repositories. 0 or less passes no flag,
+    /// so Stryker picks its own default (half the CPUs the container sees).
     /// </summary>
     public int StrykerConcurrency { get; set; } = 3;
 
     public StepLimitConfig Limits { get; set; } = new();
+
+    public MachineConfig Machine { get; set; } = new();
 
     public DockerImageRegistry Images { get; set; } = new();
 

@@ -8,6 +8,7 @@ using System.Xml;
 using Serilog.Events;
 using TestMap.App;
 using TestMap.Rules;
+using TestMap.Services.TestExecution.Machine;
 using TestMap.Services.TestExecution.Plan;
 
 namespace TestMap.Services.TestExecution.Images;
@@ -67,7 +68,7 @@ public sealed record PreparedImage(string Id, bool IsSaved, string Tools);
 /// Finds a repository's saved image, or builds one, checks it by running the tests three times without a network, and
 /// saves it only if every run finds the same tests. See <see cref="ImageRules"/> for the decisions.
 /// </summary>
-public sealed partial class RepositoryImageService(ProjectContext context, IDockerCli docker)
+public sealed partial class RepositoryImageService(ProjectContext context, IDockerCli docker, MachineService machine)
 {
     private const long BytesPerGb = 1_000_000_000;
 
@@ -424,7 +425,9 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
     {
         await docker.EnsureDockerContextReadyAsync(request.DockerContext);
         await RemoveLeftoverContainersAsync(request);
-        return await ImageContainer.StartAsync(context, docker, request, image, part, changes, testProject);
+        var work = part == PlanSteps.Mutation ? MachineWork.Mutation : MachineWork.Build;
+        var lease = await machine.EnterAsync(request.DockerContext, work, request.RunId, part);
+        return await ImageContainer.StartAsync(context, docker, request, image, part, lease, changes, testProject);
     }
 
     /// <summary>
@@ -452,6 +455,8 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
         {
             await File.WriteAllTextAsync(
                 Path.Combine(folder.FullName, "Dockerfile"), layer.Dockerfile(under, request.ToolsImage));
+            await using var lease = await machine.EnterAsync(
+                request.DockerContext, MachineWork.Build, request.RunId, $"image-{layer.Name}");
             var result = await docker.RunDockerAsync(
             [
                 "--context", request.DockerContext, "build", "--progress", "plain", "--network", "none",
@@ -549,7 +554,9 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
         arguments.Add(folder);
 
         context.Project.Logger?.Information("Building the image of the repository, phase {Phase}.", phase);
-        var result = await docker.RunDockerAsync(arguments);
+        ProcessExecutionResult result;
+        await using (await machine.EnterAsync(request.DockerContext, MachineWork.Build, request.RunId, $"image-{stage}"))
+            result = await docker.RunDockerAsync(arguments);
         await request.LogAsync($"Image build, phase {phase}", result);
         if (result.ExitCode == 0) return;
 
@@ -605,7 +612,7 @@ public sealed partial class RepositoryImageService(ProjectContext context, IDock
             context.Project.Logger?.Information(
                 "Running the tests in the image: run {Number} of {Count}.", number, count);
             TestsRun run;
-            await using (var container = await ImageContainer.StartAsync(context, docker, request, image, $"check-{number}"))
+            await using (var container = await StartAsync(request, image, $"check-{number}", null, null))
             {
                 run = await TestsRun.RunAsync(request.Prepared, container.RunAsync);
                 await container.CollectAsync(PlanWriter.CoverageFolder, archive =>

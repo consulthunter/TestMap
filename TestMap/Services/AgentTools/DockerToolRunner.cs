@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using TestMap.Services.TestExecution.Machine;
 using TestMap.Models.AgentTools;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Runtime;
@@ -18,6 +19,7 @@ public sealed class DockerToolRunner : IAgentToolRunner
     private readonly ProcessRunner _runProcess;
     private readonly TimeSpan _removalPollInterval;
     private readonly TimeSpan _removalTimeout;
+    private readonly MachineService? _machine;
 
     internal delegate Task<ProcessExecutionResult> ProcessRunner(
         string fileName,
@@ -28,8 +30,9 @@ public sealed class DockerToolRunner : IAgentToolRunner
 
     public DockerToolRunner(
         RuntimeConfig runtimeConfig,
-        IAgentToolEnvironmentResolver envResolver)
-        : this(runtimeConfig, RunProcessAsync, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(60))
+        IAgentToolEnvironmentResolver envResolver,
+        MachineService machine)
+        : this(runtimeConfig, RunProcessAsync, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(60), machine)
     {
     }
 
@@ -37,8 +40,10 @@ public sealed class DockerToolRunner : IAgentToolRunner
         RuntimeConfig runtimeConfig,
         ProcessRunner runProcess,
         TimeSpan removalPollInterval,
-        TimeSpan removalTimeout)
+        TimeSpan removalTimeout,
+        MachineService? machine = null)
     {
+        _machine = machine;
         _runtimeConfig = runtimeConfig;
         _runProcess = runProcess;
         _removalPollInterval = removalPollInterval;
@@ -176,7 +181,13 @@ public sealed class DockerToolRunner : IAgentToolRunner
 
         var container = CreateContainerIdentity(request);
         var containerName = container.Name;
-        var args = BuildDockerRunArguments(request, imageName, container);
+
+        // Its time limit starts when its turn does.
+        await using var lease = _machine == null
+            ? null
+            : await _machine.EnterAsync(
+                new DockerRuntimePathMapper().ResolveContext(_runtimeConfig.Docker.DefaultContext, false), MachineWork.Agent, containerName, request.ToolConfig.Id, cancellationToken);
+        var args = BuildDockerRunArguments(request, imageName, container, lease?.Arguments);
 
         ProcessExecutionResult result;
         try
@@ -213,12 +224,14 @@ public sealed class DockerToolRunner : IAgentToolRunner
     internal static List<string> BuildDockerRunArguments(
         ToolRunRequest request,
         string imageName,
-        DockerContainerIdentity? container = null)
+        DockerContainerIdentity? container = null,
+        IReadOnlyList<string>? limits = null)
     {
         List<string> args =
         [
             "run",
             "--rm",
+            .. limits ?? [],
             "--add-host",
             "host.docker.internal:host-gateway",
             .. (container ?? CreateContainerIdentity(request)).RunArguments,
