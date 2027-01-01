@@ -14,8 +14,9 @@ public sealed class SetupServiceTests : IDisposable
         CreateDockerfile(basePath, "Docker", "validation", "linux", "Dockerfile");
         CreateDockerfile(basePath, "Docker", "validation", "windows", "Dockerfile");
         CreateDockerfile(basePath, "Docker", "agentic-tools", "testmap-dotnet-agent-base", "Dockerfile");
-        CreateDockerfile(basePath, "Docker", "agentic-tools", "codex", "Dockerfile");
-        CreateFile(basePath, "Docker", "agentic-tools", "codex", "run-codex.sh");
+        CreateDockerfile(basePath, "Docker", "agentic-tools", "agents", "Dockerfile");
+        CreateDockerfile(basePath, "Docker", "agentic-tools", "aider", "Dockerfile");
+        CreateFile(basePath, "Docker", "agentic-tools", "aider", "run-aider.sh");
         CreateDockerfile(basePath, "Docker", "agentic-tools", "openhands", "Dockerfile");
         CreateFile(basePath, "Docker", "agentic-tools", "openhands", "run-openhands.sh");
         CreateDockerfile(basePath, "Docker", "agentic-tools", "common", "Dockerfile");
@@ -33,9 +34,13 @@ public sealed class SetupServiceTests : IDisposable
             x.Arguments.Contains("-t testmap4/dotnet-agent-base:0.1", StringComparison.Ordinal) &&
             x.Arguments.Contains(Path.Combine("Docker", "agentic-tools"), StringComparison.Ordinal));
         Assert.Contains(executor.Commands, x =>
-            x.Arguments.Contains("-t testmap4/agent-codex:latest", StringComparison.Ordinal));
+            x.Arguments.Contains("-t testmap4/agent-aider:latest", StringComparison.Ordinal));
         Assert.Contains(executor.Commands, x =>
             x.Arguments.Contains("-t testmap4/agent-openhands:latest", StringComparison.Ordinal));
+        Assert.Contains(executor.Commands, x =>
+            x.Arguments.Contains("-t testmap4/agents:latest", StringComparison.Ordinal));
+        Assert.DoesNotContain(executor.Commands, x =>
+            x.Arguments.Contains("-t testmap4/agent-agents:latest", StringComparison.Ordinal));
         Assert.DoesNotContain(executor.Commands, x =>
             x.Arguments.Contains("-t testmap4/agent-common:latest", StringComparison.Ordinal));
     }
@@ -51,8 +56,9 @@ public sealed class SetupServiceTests : IDisposable
         var basePath = CreateTemporaryDirectory();
         CreateDockerfile(basePath, "Docker", "validation", "linux", "Dockerfile");
         CreateDockerfile(basePath, "Docker", "agentic-tools", "testmap-dotnet-agent-base", "Dockerfile");
-        CreateDockerfile(basePath, "Docker", "agentic-tools", "codex", "Dockerfile");
-        CreateFile(basePath, "Docker", "agentic-tools", "codex", "run-codex.sh");
+        CreateDockerfile(basePath, "Docker", "agentic-tools", "agents", "Dockerfile");
+        CreateDockerfile(basePath, "Docker", "agentic-tools", "aider", "Dockerfile");
+        CreateFile(basePath, "Docker", "agentic-tools", "aider", "run-aider.sh");
         var executor = new FakeSetupProcessExecutor();
 
         new SetupService(basePath, new StringWriter(), new StringWriter(), executor).BuildAllImages();
@@ -93,7 +99,8 @@ public sealed class SetupServiceTests : IDisposable
         var basePath = CreateTemporaryDirectory();
         CreateDockerfile(basePath, "Docker", "validation", "linux", "Dockerfile");
         CreateDockerfile(basePath, "Docker", "agentic-tools", "testmap-dotnet-agent-base", "Dockerfile");
-        CreateDockerfile(basePath, "Docker", "agentic-tools", "codex", "Dockerfile");
+        CreateDockerfile(basePath, "Docker", "agentic-tools", "agents", "Dockerfile");
+        CreateDockerfile(basePath, "Docker", "agentic-tools", "aider", "Dockerfile");
 
         var service = new SetupService(basePath, new StringWriter(), new StringWriter(), new FakeSetupProcessExecutor());
 

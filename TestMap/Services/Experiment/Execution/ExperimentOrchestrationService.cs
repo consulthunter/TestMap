@@ -946,7 +946,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             _context,
             _config,
             _taskCardWriter,
-            _activeTask);
+            _activeTask,
+            _buildTestService.ImageForAgents);
 
         foreach (var skipped in availabilityPlan.SkippedTools)
         {

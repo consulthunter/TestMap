@@ -107,7 +107,7 @@ public sealed class DockerNamesTests
     {
         var agentTools = Path.Combine(FindApplicationRoot(), "Docker", "agentic-tools");
         var dockerfiles = Directory.GetFiles(agentTools, "Dockerfile", SearchOption.AllDirectories)
-            .Where(path => !path.Contains("testmap-dotnet-agent-base", StringComparison.Ordinal))
+            .Where(path => Path.GetFileName(Path.GetDirectoryName(path)) is not ("testmap-dotnet-agent-base" or "agents"))
             .ToList();
 
         Assert.NotEmpty(dockerfiles);

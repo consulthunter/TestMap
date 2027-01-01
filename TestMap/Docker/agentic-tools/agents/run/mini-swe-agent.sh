@@ -3,7 +3,7 @@
 
 set -euo pipefail
 
-source /runner/common/agent-runner-lib.sh
+source /opt/testmap-agents/run/agent-runner-lib.sh
 
 require_file /attempt/prompt.md
 
@@ -24,7 +24,7 @@ write_metadata_start
 capture_git_before
 record_version "mini-swe-agent" "mini --version || mini --help"
 
-cd /workspace
+cd "$WORKSPACE"
 
 ALLOW_ARGS=()
 case "${MINI_ALLOW_MODE:-yolo}" in
@@ -95,7 +95,7 @@ MINI_CONFIG=${MINI_CONFIG:-}
 MINI_INCLUDE_DEFAULT_CONFIG=${MINI_INCLUDE_DEFAULT_CONFIG:-true}
 MINI_PROVIDER=${MINI_PROVIDER:-}
 MINI_API_BASE=${MINI_API_BASE:-}
-WORKSPACE=/workspace
+WORKSPACE=${WORKSPACE}
 ATTEMPT=/attempt
 EOF
 

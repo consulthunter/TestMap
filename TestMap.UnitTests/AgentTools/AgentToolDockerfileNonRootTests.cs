@@ -20,11 +20,8 @@ public sealed class AgentToolDockerfileNonRootTests
     [Theory]
     [Trait("Category", "Unit")]
     [InlineData("aider")]
-    [InlineData("claude")]
-    [InlineData("codex")]
     [InlineData("copilot")]
     [InlineData("gemini")]
-    [InlineData("mini-swe-agent")]
     [InlineData("openhands")]
     public void ToolDockerfile_RunsEntrypointAsNonRootAgentUser(string toolName)
     {
@@ -89,7 +86,7 @@ public sealed class AgentToolDockerfileNonRootTests
 
         // Every whole-tree diff is scoped; the per-file --no-index append is not, by design.
         var treeDiffs = Regex
-            .Matches(runner, @"git -C /workspace diff [^\r\n]*")
+            .Matches(runner, @"git -C ""\$WORKSPACE"" diff [^\r\n]*")
             .Select(x => x.Value)
             .Where(x => !x.Contains("--no-index"))
             .ToList();
@@ -157,7 +154,7 @@ public sealed class AgentToolDockerfileNonRootTests
     public void MiniSweAgentRunner_GeneratesCustomEndpointModelConfig()
     {
         var dockerRoot = ResolveAgentToolsRoot();
-        var runner = File.ReadAllText(Path.Combine(dockerRoot, "mini-swe-agent", "run-mini.sh"));
+        var runner = File.ReadAllText(Path.Combine(dockerRoot, "agents", "run", "mini-swe-agent.sh"));
 
         Assert.Contains("MINI_API_BASE", runner);
         Assert.Contains("MINI_PROVIDER", runner);
@@ -179,6 +176,31 @@ public sealed class AgentToolDockerfileNonRootTests
         Assert.Contains("export TMPDIR=\"${OPENHANDS_TMPDIR:-/workspace/.testmap/tmp}\"", runner);
         Assert.Contains("mkdir -p \"$TMPDIR\"", runner);
         Assert.Contains("TMPDIR=${TMPDIR}", runner);
+    }
+
+    /// <summary>TestMap starts an agent by its name, and asks the image which ones it has.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void AgentsImage_NamesTheAgentsThatItHasAScriptFor()
+    {
+        var agents = Path.Combine(ResolveAgentToolsRoot(), "agents");
+
+        var named = Regex.Match(
+            File.ReadAllText(Path.Combine(agents, "Dockerfile")), $"LABEL {RepositoryAgentRunner.AgentsLabel}=\"([^\"]+)\"").Groups[1].Value;
+
+        Assert.Equal(
+            Directory.GetFiles(Path.Combine(agents, "run"), "*.sh").Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal),
+            named.Split(' ').Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>The repository isn't at the same place in its own image as in the other agents' containers.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void AgentsInTheRepositorysImage_TakeTheFolderFromTestMap()
+    {
+        var run = Path.Combine(ResolveAgentToolsRoot(), "agents", "run");
+
+        Assert.All(Directory.GetFiles(run, "*.sh"), path => Assert.DoesNotContain("/workspace", File.ReadAllText(path)));
     }
 
     private static string ResolveAgentToolsRoot()

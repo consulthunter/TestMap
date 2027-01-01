@@ -30,6 +30,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
     private readonly TestMapConfig? _config;
     private readonly TaskCardWriter? _taskCardWriter;
     private readonly ITaskDefinition _task = TaskCatalog.BuiltIn.Get(TaskNames.AddTests);
+    private readonly AgentImage? _repositoryImage;
 
     public AgentToolEvaluationLane(
         IAgentToolRunner runner,
@@ -51,7 +52,8 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         ProjectContext projectContext,
         TestMapConfig config,
         TaskCardWriter taskCardWriter,
-        ITaskDefinition task)
+        ITaskDefinition task,
+        AgentImage? repositoryImage = null)
         : this(
             runner,
             envResolver,
@@ -64,6 +66,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         _config = config;
         _taskCardWriter = taskCardWriter;
         _task = task;
+        _repositoryImage = repositoryImage;
     }
 
     public string LaneId => "agent-tools";
@@ -111,7 +114,8 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         attempt.Id = await _attemptRepo.InsertAsync(attempt, cancellationToken);
         attempt.WorkspacePath = ResolveWorkspacePath();
         attempt.ArtifactPath = ResolveArtifactPath(attempt);
-        var taskCardContent = CreateTaskCardContent(context, _task, attempt.WorkspacePath);
+        var taskCardContent = CreateTaskCardContent(
+            context, _task, attempt.WorkspacePath, await _runner.FindWorkspaceFolderAsync(tool, cancellationToken));
 
         if (_taskCardWriter != null && !string.IsNullOrWhiteSpace(attempt.WorkspacePath))
             await _taskCardWriter.WriteAsync(
@@ -126,7 +130,8 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
             ToolConfig = tool,
             WorkspacePath = attempt.WorkspacePath,
             ArtifactPath = attempt.ArtifactPath,
-            ResolvedEnvironment = environment.NormalizedVars
+            ResolvedEnvironment = environment.NormalizedVars,
+            RepositoryImage = _repositoryImage
         };
 
         try
@@ -145,7 +150,13 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
             attempt.CompletedAt = DateTime.UtcNow;
             attempt.EstimatedPromptTokens = EstimatePromptTokens(taskCardContent.Prompt);
             attempt.ReportedModel = ExtractObservedModel(attempt.ArtifactPath, tool.Family) ?? string.Empty;
-            var usage = ExtractUsage(attempt.ArtifactPath, tool.Family);
+            // What the agent itself reports is only used for an agent whose calls nobody counted.
+            var usage = result.ModelAnswers == null
+                ? ExtractUsage(attempt.ArtifactPath, tool.Family)
+                : result.Usage is { } counted
+                    ? new ToolUsageSummary(
+                        ClampToInt(counted.Input), ClampToInt(counted.Output), TokenUsageVocabulary.ModelAnswers)
+                    : null;
             if (usage != null)
             {
                 attempt.UsageSource = usage.Source;
@@ -176,6 +187,10 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
                     GitStatusAfter = collected.GitStatusAfter
                 };
                 ApplyCollection(attempt, collection);
+                if (collected.LeftOut.Count > 0)
+                    _projectContext?.Project.Logger?.Warning(
+                        "Changes of the agent {ToolId} were left out, because they can't go into the checkout: {Paths}",
+                        tool.Id, string.Join(", ", collected.LeftOut));
                 attempt.RunStatus = result.ExitCode == 0
                     ? collection.ChangedFiles.Count == 0
                         ? ToolRunStatus.CompletedNoChange
@@ -248,7 +263,8 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
     private static TaskCardContent CreateTaskCardContent(
         ExperimentEvaluationWorkItemContext context,
         ITaskDefinition task,
-        string? workspacePath = null)
+        string workspacePath,
+        string workspaceFolder)
     {
         var methodContext = context.MethodContext;
         var method = context.Candidate;
@@ -278,7 +294,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         return new TaskCardContent
         {
             Card = card,
-            Prompt = BuildPrompt(task, methodContext, method, workspacePath),
+            Prompt = BuildPrompt(task, methodContext, method, workspacePath, workspaceFolder),
             EvidenceSummary = BuildEvidenceSummary(methodContext)
         };
     }
@@ -1351,7 +1367,8 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         ITaskDefinition task,
         TestMap.Services.TestGeneration.TargetSelection.CandidateMethodContext? context,
         CandidateMethod method,
-        string? workspacePath = null)
+        string workspacePath,
+        string workspaceFolder)
     {
         var targetName = context?.Method.MethodName ?? method.MethodName;
         var signature = context?.MethodSignature ?? method.Signature;
@@ -1373,10 +1390,10 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
             return builder.ToString();
 
         builder.AppendLine($"Containing class: {context.ContainingClass}");
-        builder.AppendLine($"Source file: {ToContainerWorkspacePath(context.SourceFilePath, workspacePath)}");
-        builder.AppendLine($"Source project: {ToContainerWorkspacePath(context.SourceProjectPath, workspacePath)}");
-        builder.AppendLine($"Test project: {ToContainerWorkspacePath(context.TestProjectPath, workspacePath)}");
-        builder.AppendLine($"Test file: {ToContainerWorkspacePath(context.TestFilePath, workspacePath)}");
+        builder.AppendLine($"Source file: {ToContainerPath(context.SourceFilePath, workspacePath, workspaceFolder)}");
+        builder.AppendLine($"Source project: {ToContainerPath(context.SourceProjectPath, workspacePath, workspaceFolder)}");
+        builder.AppendLine($"Test project: {ToContainerPath(context.TestProjectPath, workspacePath, workspaceFolder)}");
+        builder.AppendLine($"Test file: {ToContainerPath(context.TestFilePath, workspacePath, workspaceFolder)}");
         builder.AppendLine($"Test framework: {(context.TestFramework.Length > 0 ? context.TestFramework : "unknown, see the existing tests")}");
         builder.AppendLine();
         builder.AppendLine("Constructors:");
@@ -1397,7 +1414,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
         return builder.ToString();
     }
 
-    private static string ToContainerWorkspacePath(string? path, string? workspacePath)
+    private static string ToContainerPath(string? path, string workspacePath, string workspaceFolder)
     {
         if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(workspacePath))
             return path ?? string.Empty;
@@ -1410,7 +1427,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
             : StringComparison.Ordinal;
 
         if (string.Equals(fullPath, fullWorkspace, comparison))
-            return "/workspace";
+            return workspaceFolder;
 
         var workspacePrefix = fullWorkspace + Path.DirectorySeparatorChar;
         if (!fullPath.StartsWith(workspacePrefix, comparison))
@@ -1420,7 +1437,7 @@ public sealed class AgentToolEvaluationLane : IExperimentEvaluationLane
             .Replace(Path.DirectorySeparatorChar, '/')
             .Replace(Path.AltDirectorySeparatorChar, '/');
 
-        return $"/workspace/{relative}";
+        return $"{workspaceFolder}/{relative}";
     }
 
     private static string BuildEvidenceSummary(

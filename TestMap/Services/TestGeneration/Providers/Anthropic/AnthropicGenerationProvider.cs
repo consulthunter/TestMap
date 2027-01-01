@@ -2,6 +2,7 @@ using Anthropic;
 using Anthropic.Models.Messages;
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.AiProviders.Anthropic;
+using TestMap.Services.ModelCalls;
 using TestMap.Services.TestGeneration.Providers.Abstractions;
 
 namespace TestMap.Services.TestGeneration.Providers.Anthropic;
@@ -50,8 +51,8 @@ public class AnthropicGenerationProvider : IAiGenerationProvider
         if (_client == null || _clientApiKey != config.ApiKey)
         {
             _client = string.IsNullOrWhiteSpace(config.ApiKey)
-                ? new AnthropicClient()
-                : new AnthropicClient { ApiKey = config.ApiKey };
+                ? new AnthropicClient { HttpClient = CreateHttpClient() }
+                : new AnthropicClient { HttpClient = CreateHttpClient(), ApiKey = config.ApiKey };
             _clientApiKey = config.ApiKey;
         }
 
@@ -81,6 +82,12 @@ public class AnthropicGenerationProvider : IAiGenerationProvider
                 $"Anthropic declined the request (category: {response.StopDetails?.Category?.ToString() ?? "unspecified"}).");
 
         return string.Concat(response.Content.Select(block => block.Value).OfType<TextBlock>().Select(block => block.Text));
+    }
+
+    /// <summary>The SDK has a time limit of its own.</summary>
+    private static HttpClient CreateHttpClient()
+    {
+        return new HttpClient(new UsageHandler()) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
     public IReadOnlyList<string> GetTokenizableInputSegments(string prompt) =>

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using TestMap.Services.TestExecution.Machine;
@@ -5,11 +6,14 @@ using TestMap.Models.AgentTools;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Runtime;
 using TestMap.Services.TestExecution;
+using TestMap.Services.TestExecution.Images;
 
 namespace TestMap.Services.AgentTools;
 
 /// <summary>
-/// Production Docker-based runner for agentic tool experiments.
+/// Runs agents in Docker. One that the image with the agents has runs in the repository's own image, which
+/// <see cref="RepositoryAgentRunner"/> does. Another one still has an image of its own, with its own .NET, and works in the
+/// checkout on the host.
 /// </summary>
 public sealed class DockerToolRunner : IAgentToolRunner
 {
@@ -20,6 +24,8 @@ public sealed class DockerToolRunner : IAgentToolRunner
     private readonly TimeSpan _removalPollInterval;
     private readonly TimeSpan _removalTimeout;
     private readonly MachineService? _machine;
+    private readonly RepositoryAgentRunner? _inRepositoryImage;
+    private readonly ConcurrentDictionary<string, IReadOnlyList<string>> _agentsOfImages = new(StringComparer.Ordinal);
 
     internal delegate Task<ProcessExecutionResult> ProcessRunner(
         string fileName,
@@ -30,9 +36,9 @@ public sealed class DockerToolRunner : IAgentToolRunner
 
     public DockerToolRunner(
         RuntimeConfig runtimeConfig,
-        IAgentToolEnvironmentResolver envResolver,
-        MachineService machine)
-        : this(runtimeConfig, RunProcessAsync, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(60), machine)
+        MachineService machine,
+        RepositoryAgentRunner inRepositoryImage)
+        : this(runtimeConfig, RunProcessAsync, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(60), machine, inRepositoryImage)
     {
     }
 
@@ -41,8 +47,10 @@ public sealed class DockerToolRunner : IAgentToolRunner
         ProcessRunner runProcess,
         TimeSpan removalPollInterval,
         TimeSpan removalTimeout,
-        MachineService? machine = null)
+        MachineService? machine = null,
+        RepositoryAgentRunner? inRepositoryImage = null)
     {
+        _inRepositoryImage = inRepositoryImage;
         _machine = machine;
         _runtimeConfig = runtimeConfig;
         _runProcess = runProcess;
@@ -94,6 +102,8 @@ public sealed class DockerToolRunner : IAgentToolRunner
         ToolRunRequest request,
         CancellationToken cancellationToken)
     {
+        // An agent in the repository's image changed a copy. One in the checkout left no such files.
+        var leftOut = AgentChanges.Apply(request.ArtifactPath, request.WorkspacePath);
         var patchPath = Path.Combine(request.ArtifactPath, "patch.diff");
         var changedFilesPath = Path.Combine(request.ArtifactPath, "changed-files.txt");
         var beforePath = Path.Combine(request.ArtifactPath, "git-before.txt");
@@ -102,11 +112,14 @@ public sealed class DockerToolRunner : IAgentToolRunner
         var changedFiles = File.Exists(changedFilesPath)
             ? AgentToolChangedPathFilter.Filter(File.ReadAllLines(changedFilesPath))
             : [];
+        if (Directory.Exists(Path.Combine(request.WorkspacePath, ".git")))
+            AgentChanges.KeepIgnored(request.WorkspacePath, changedFiles);
 
         return Task.FromResult(new ToolRunCollectionResult
         {
             PatchDiff = File.Exists(patchPath) ? File.ReadAllText(patchPath) : string.Empty,
             ChangedFiles = changedFiles,
+            LeftOut = leftOut,
             GitStatusBefore = File.Exists(beforePath) ? File.ReadAllText(beforePath) : string.Empty,
             GitStatusAfter = File.Exists(afterPath) ? File.ReadAllText(afterPath) : string.Empty
         });
@@ -125,6 +138,32 @@ public sealed class DockerToolRunner : IAgentToolRunner
                 $"No Docker image registered for agent tool key '{key}'. " +
                 $"Available keys: {string.Join(", ", _runtimeConfig.Docker.Images.AgentTools.Keys)}");
         return imageName;
+    }
+
+    public async Task<string> FindWorkspaceFolderAsync(ExperimentToolConfig tool, CancellationToken cancellationToken)
+    {
+        return await RunsInRepositoryImageAsync(tool, cancellationToken) ? RepositoryImageRecipe.ProjectDirectory : "/workspace";
+    }
+
+    /// <summary>Whether its image is the one with the agents, which says so itself.</summary>
+    private async Task<bool> RunsInRepositoryImageAsync(ExperimentToolConfig tool, CancellationToken cancellationToken)
+    {
+        var image = ResolveImageName(tool);
+        if (!_agentsOfImages.TryGetValue(image, out var agents))
+        {
+            var result = await _runProcess(
+                "docker",
+                BuildDockerPrefix(
+                [
+                    "image", "inspect", "--format", $"{{{{index .Config.Labels \"{RepositoryAgentRunner.AgentsLabel}\"}}}}", image
+                ]),
+                null, ContainerCommandTimeout, cancellationToken);
+            if (result.ExitCode != 0) return false;
+            agents = _agentsOfImages[image] = result.StdOut.Split(
+                ' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        }
+
+        return agents.Contains(tool.Family, StringComparer.Ordinal);
     }
 
     private async Task<ToolAvailabilityResult> CheckAvailabilityCoreAsync(
@@ -182,6 +221,13 @@ public sealed class DockerToolRunner : IAgentToolRunner
         var container = CreateContainerIdentity(request);
         var containerName = container.Name;
 
+        if (_inRepositoryImage != null && await RunsInRepositoryImageAsync(request.ToolConfig, cancellationToken))
+            return await _inRepositoryImage.RunAsync(
+                request,
+                request.RepositoryImage ?? throw new InvalidOperationException(
+                    $"The agent {request.ToolConfig.Family} runs in the repository's own image, and this repository has none."),
+                imageName, timeout, cancellationToken);
+
         // Its time limit starts when its turn does.
         await using var lease = _machine == null
             ? null
@@ -209,7 +255,7 @@ public sealed class DockerToolRunner : IAgentToolRunner
             ? result.StdErr + await StopContainerAsync(containerName) + Environment.NewLine
             : result.StdErr;
 
-        var versionPath = Path.Combine(request.ArtifactPath, $"{request.ToolConfig.Id}-version.txt");
+        var versionPath = Path.Combine(request.ArtifactPath, $"{request.ToolConfig.Family}-version.txt");
         return new ToolRunResult
         {
             ExitCode = result.TimedOut ? 124 : result.ExitCode,

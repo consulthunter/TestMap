@@ -3,6 +3,10 @@
 
 set -euo pipefail
 
+# Where the repository is: in the repository's own image it is where the image was built, and otherwise
+# the checkout of the host is mounted at /workspace.
+WORKSPACE="${TESTMAP_WORKSPACE:-/workspace}"
+
 require_file() {
   local path="$1"
   if [ ! -f "$path" ]; then
@@ -18,7 +22,7 @@ record_version() {
 }
 
 configure_git_workspace() {
-  git config --global --add safe.directory /workspace >/dev/null 2>&1 || true
+  git config --global --add safe.directory "$WORKSPACE" >/dev/null 2>&1 || true
 }
 
 # Scaffolding written into the workspace by TestMap (.testmap) and by the agent CLIs
@@ -42,8 +46,16 @@ SCAFFOLDING_PATHSPECS=(
   ':(exclude).swe-agent'
 )
 
+# New source files that the repository's .gitignore covers. Git leaves them out, and then an agent that wrote its
+# test there seems to have done nothing. What a build writes isn't an edit.
+list_ignored_sources() {
+  git -C "$WORKSPACE" ls-files -z --others --ignored --exclude-standard -- '*.cs' \
+    ':(exclude,glob)**/bin/**' ':(exclude,glob)**/obj/**' ':(exclude,glob)**/TestResults/**' \
+    "${SCAFFOLDING_PATHSPECS[@]:1}" 2>/dev/null || true
+}
+
 list_untracked_files() {
-  git -C /workspace ls-files --others --exclude-standard -- "${SCAFFOLDING_PATHSPECS[@]}" || true
+  git -C "$WORKSPACE" ls-files --others --exclude-standard -- "${SCAFFOLDING_PATHSPECS[@]}" || true
 }
 
 # Writes the whole working tree (tracked edits plus non-ignored untracked files) as a tree
@@ -52,9 +64,11 @@ snapshot_workspace_tree() {
   local index_file
   index_file="$(mktemp /tmp/testmap-snapshot-index.XXXXXX)" || return 1
   rm -f "$index_file"
-  if GIT_INDEX_FILE="$index_file" git -C /workspace read-tree HEAD >/dev/null 2>&1 \
-    && GIT_INDEX_FILE="$index_file" git -C /workspace add -A -- "${SCAFFOLDING_PATHSPECS[@]}" >/dev/null 2>&1; then
-    GIT_INDEX_FILE="$index_file" git -C /workspace write-tree
+  if GIT_INDEX_FILE="$index_file" git -C "$WORKSPACE" read-tree HEAD >/dev/null 2>&1 \
+    && GIT_INDEX_FILE="$index_file" git -C "$WORKSPACE" add -A -- "${SCAFFOLDING_PATHSPECS[@]}" >/dev/null 2>&1; then
+    list_ignored_sources | GIT_INDEX_FILE="$index_file" git -C "$WORKSPACE" --literal-pathspecs \
+      add -f --pathspec-from-file=- --pathspec-file-nul >/dev/null 2>&1 || true
+    GIT_INDEX_FILE="$index_file" git -C "$WORKSPACE" write-tree
     local status=$?
     rm -f "$index_file"
     return $status
@@ -65,12 +79,21 @@ snapshot_workspace_tree() {
 
 capture_git_before() {
   configure_git_workspace
-  git -C /workspace rev-parse HEAD > /attempt/base-commit.txt || true
-  git -C /workspace status --short > /attempt/git-before.txt || true
+  git -C "$WORKSPACE" rev-parse HEAD > /attempt/base-commit.txt || true
+  git -C "$WORKSPACE" status --short > /attempt/git-before.txt || true
   # The tool's change is measured against this snapshot rather than HEAD, so anything that
   # already differed from HEAD before the tool ran (line-ending conversion, leftovers) is
   # never attributed to the attempt. git-before.txt keeps the pre-existing state visible.
   snapshot_workspace_tree > /attempt/base-tree.txt 2>/dev/null || rm -f /attempt/base-tree.txt
+}
+
+# What TestMap puts into the checkout on the host, when the agent didn't work there: the files that are new or
+# changed, and the names of those that are gone. A name can have any character but a zero byte.
+capture_changes() {
+  git -C "$WORKSPACE" diff --name-only --no-renames -z --diff-filter=d "$1" "$2" -- "${SCAFFOLDING_PATHSPECS[@]}" \
+    | tar -C "$WORKSPACE" --null --verbatim-files-from --no-recursion -cf /attempt/changes.tar -T -
+  git -C "$WORKSPACE" diff --name-only --no-renames -z --diff-filter=D "$1" "$2" -- "${SCAFFOLDING_PATHSPECS[@]}" \
+    > /attempt/deleted-files.txt
 }
 
 capture_git_after() {
@@ -85,53 +108,56 @@ capture_git_after() {
   if [ -s /attempt/base-commit.txt ]; then
     base_commit="$(tr -d '[:space:]' < /attempt/base-commit.txt)"
   fi
-  if [ -z "$base_commit" ] || ! git -C /workspace cat-file -e "${base_commit}^{commit}" 2>/dev/null; then
+  if [ -z "$base_commit" ] || ! git -C "$WORKSPACE" cat-file -e "${base_commit}^{commit}" 2>/dev/null; then
     base_commit=""
   fi
 
-  git -C /workspace status --short > /attempt/git-after.txt || true
-  git -C /workspace rev-parse HEAD > /attempt/head-commit.txt 2>/dev/null || true
+  git -C "$WORKSPACE" status --short > /attempt/git-after.txt || true
+  git -C "$WORKSPACE" rev-parse HEAD > /attempt/head-commit.txt 2>/dev/null || true
 
   local base_tree="" after_tree=""
   if [ -s /attempt/base-tree.txt ]; then
     base_tree="$(tr -d '[:space:]' < /attempt/base-tree.txt)"
   fi
-  if [ -n "$base_tree" ] && git -C /workspace cat-file -e "${base_tree}^{tree}" 2>/dev/null; then
+  if [ -n "$base_tree" ] && git -C "$WORKSPACE" cat-file -e "${base_tree}^{tree}" 2>/dev/null; then
     after_tree="$(snapshot_workspace_tree 2>/dev/null)" || after_tree=""
   fi
   if [ -n "$after_tree" ]; then
     # Tree-to-tree diff: covers committed, staged, unstaged and new untracked files alike.
-    git -C /workspace diff --binary "$base_tree" "$after_tree" -- "${SCAFFOLDING_PATHSPECS[@]}" \
+    git -C "$WORKSPACE" diff --binary "$base_tree" "$after_tree" -- "${SCAFFOLDING_PATHSPECS[@]}" \
       > /attempt/patch.diff || true
-    git -C /workspace diff --name-only "$base_tree" "$after_tree" -- "${SCAFFOLDING_PATHSPECS[@]}" \
+    git -C "$WORKSPACE" diff --name-only "$base_tree" "$after_tree" -- "${SCAFFOLDING_PATHSPECS[@]}" \
       | awk 'NF' | sort -u > /attempt/changed-files.txt || true
+    if [ -n "${TESTMAP_WORKSPACE:-}" ]; then
+      capture_changes "$base_tree" "$after_tree"
+    fi
     return 0
   fi
 
   # Fallback when no snapshot could be taken: diff against the base commit.
   if [ -n "$base_commit" ]; then
-    git -C /workspace diff --binary "$base_commit" -- "${SCAFFOLDING_PATHSPECS[@]}" \
+    git -C "$WORKSPACE" diff --binary "$base_commit" -- "${SCAFFOLDING_PATHSPECS[@]}" \
       > /attempt/patch.diff || true
   else
-    git -C /workspace diff --binary HEAD -- "${SCAFFOLDING_PATHSPECS[@]}" > /attempt/patch.diff \
-      || git -C /workspace diff --binary -- "${SCAFFOLDING_PATHSPECS[@]}" > /attempt/patch.diff \
+    git -C "$WORKSPACE" diff --binary HEAD -- "${SCAFFOLDING_PATHSPECS[@]}" > /attempt/patch.diff \
+      || git -C "$WORKSPACE" diff --binary -- "${SCAFFOLDING_PATHSPECS[@]}" > /attempt/patch.diff \
       || true
   fi
 
   {
     if [ -n "$base_commit" ]; then
-      git -C /workspace diff --name-only "$base_commit" -- "${SCAFFOLDING_PATHSPECS[@]}" || true
+      git -C "$WORKSPACE" diff --name-only "$base_commit" -- "${SCAFFOLDING_PATHSPECS[@]}" || true
     else
-      git -C /workspace diff --name-only HEAD -- "${SCAFFOLDING_PATHSPECS[@]}" \
-        || git -C /workspace diff --name-only -- "${SCAFFOLDING_PATHSPECS[@]}" || true
+      git -C "$WORKSPACE" diff --name-only HEAD -- "${SCAFFOLDING_PATHSPECS[@]}" \
+        || git -C "$WORKSPACE" diff --name-only -- "${SCAFFOLDING_PATHSPECS[@]}" || true
     fi
     list_untracked_files
   } | awk 'NF' | sort -u > /attempt/changed-files.txt
 
   while IFS= read -r file_path; do
     [ -n "$file_path" ] || continue
-    [ -f "/workspace/$file_path" ] || continue
-    git -C /workspace diff --binary --no-index -- /dev/null "$file_path" >> /attempt/patch.diff 2>/dev/null || true
+    [ -f "$WORKSPACE/$file_path" ] || continue
+    git -C "$WORKSPACE" diff --binary --no-index -- /dev/null "$file_path" >> /attempt/patch.diff 2>/dev/null || true
   done < <(list_untracked_files)
 }
 

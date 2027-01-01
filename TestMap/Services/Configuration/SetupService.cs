@@ -8,7 +8,13 @@ public class SetupService
 {
     public const string ValidationImageName = DockerNames.ImagePrefix + "validation-sdk-all:latest";
     public const string AgentToolImagePrefix = DockerNames.ImagePrefix + "agent-";
+
+    /// <summary>The agents that run in a repository's own image, all in one.</summary>
+    public const string AgentsImageName = DockerNames.ImagePrefix + "agents:latest";
+
     public const string AgentBaseImageName = DockerNames.ImagePrefix + "dotnet-agent-base:0.1";
+
+    private const string AgentsDirectory = "agents";
 
     private readonly string _basePath;
     private readonly string _parentDir;
@@ -224,6 +230,10 @@ public class SetupService
             return;
         }
 
+        _output.WriteLine("=== Building the Image with the Agents ===");
+        BuildForContext(
+            "desktop-linux", Path.Combine(agenticToolsRoot, AgentsDirectory, "Dockerfile"), AgentsImageName, agenticToolsRoot);
+
         _output.WriteLine("=== Building Agentic Tool Base Image ===");
 
         var baseDockerfile = Path.Combine(agenticToolsRoot, "testmap-dotnet-agent-base", "Dockerfile");
@@ -240,6 +250,7 @@ public class SetupService
         {
             var toolName = Path.GetFileName(toolDirectory);
             if (toolName.Equals("common", StringComparison.OrdinalIgnoreCase) ||
+                toolName.Equals(AgentsDirectory, StringComparison.OrdinalIgnoreCase) ||
                 toolName.Equals("testmap-dotnet-agent-base", StringComparison.OrdinalIgnoreCase))
             {
                 continue;

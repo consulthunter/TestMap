@@ -119,6 +119,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddAgentToolServices(this IServiceCollection services)
     {
         services.AddScoped<IAgentToolEnvironmentResolver, AgentToolEnvironmentResolver>();
+        services.AddScoped<RepositoryAgentRunner>();
         services.AddScoped<DockerToolRunner>();
         services.AddScoped<ToolAttemptRepository>();
         services.AddScoped<TaskCardWriter>();

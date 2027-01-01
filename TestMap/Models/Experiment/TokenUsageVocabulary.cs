@@ -14,6 +14,9 @@ public static class TokenUsageVocabulary
     public const string PolicyV1 = "token-accounting-v1";
     public const string Cl100kLocalEstimate = "cl100k-local-estimate";
 
+    /// <summary>The model server said it in its answers, and TestMap added it up.</summary>
+    public const string ModelAnswers = "model-answers";
+
     public static bool IsComplete(string? status) =>
         string.Equals(status, CompleteReported, StringComparison.Ordinal) ||
         string.Equals(status, CompleteEstimated, StringComparison.Ordinal);
