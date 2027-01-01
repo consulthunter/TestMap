@@ -444,9 +444,9 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
     /// <summary>The attempts that are done were asked for something else, or judged in another way.</summary>
     [Theory]
     [Trait("Category", "Unit")]
-    [InlineData("add-tests", "outcome-1 add-tests-2", CommitHash, null)]
+    [InlineData("add-tests", "outcome-1 add-tests-3", CommitHash, null)]
     [InlineData("other-task", "outcome-1 other-task-1", CommitHash, "the task 'other-task', and the config now has 'add-tests'")]
-    [InlineData("add-tests", "outcome-1 add-tests-1", CommitHash, "it is now version 2")]
+    [InlineData("add-tests", "outcome-1 add-tests-1", CommitHash, "it is now version 3")]
     [InlineData("other-task", "outcome-1 other-task-1", "1111111111111111111111111111111111111111", null)]
     public async Task RequireSameTaskAsync_StopsAnExperimentThatWasStartedWithAnotherTask(
         string startedWith, string rules, string commit, string? expected)

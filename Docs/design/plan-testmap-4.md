@@ -1,6 +1,6 @@
 # Plan: TestMap 4
 
-Status: live plan · last checked 2027-01-01 at 5af78fb · left: in step 4 the rest of the images, most of step 5, the rest of step 6, and steps 7 and 8
+Status: live plan · last checked 2027-01-01 at 6aaf450 · left: in step 4 the rest of the images, most of step 5, the rest of step 6, and steps 7 and 8
 
 Approved on December 27, 2026. The steps are the sub-issues of
 [#35](https://github.com/consulthunter/testmap/issues/35), which says how far each one is. This page has the
@@ -542,7 +542,9 @@ patch. Each task has its own rule for success, because a number that goes up fit
 | show a known bug | an issue and the code before its fix | a test fails before the fix and passes with it | [#147](https://github.com/consulthunter/testmap/issues/147) |
 
 - **Methods without tests** start with those that have a test project. Gains from nothing are easier, so they are never mixed
-  with the others in a result.
+  with the others in a result. Built: [which ones count](../reference/rules.md#untested-method) and
+  [where the first test goes](../reference/rules.md#first-test). A method that tests run without a known link to one of them
+  isn't one of these, and is counted by itself. A repository without a test project comes later.
 - **Redundant tests** are first found without a model ([#144](https://github.com/consulthunter/testmap/issues/144)), from the tests that
   reached and killed each mutant. Coverage alone isn't enough: in [a study of 18 Java
   projects](https://mir.cs.illinois.edu/gyori/pubs/fse14reduction.pdf), making suites smaller by statement coverage lost up to

@@ -11,7 +11,7 @@ public static class RuleVersions
 {
     public const string Tests = "tests-4";
     public const string Environment = "environment-10";
-    public const string Selection = "selection-6";
+    public const string Selection = "selection-7";
     public const string Outcome = "outcome-5";
 
     /// <summary>

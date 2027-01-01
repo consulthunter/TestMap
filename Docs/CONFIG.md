@@ -288,8 +288,13 @@ is covered. [The rule](reference/rules.md#gap) has the details.
 - `CoverageMethods` and `MutationMethods`: how many methods to take of each group. **A method with both gaps counts once, in
   the coverage group.** The mutation group has the methods with only a mutation gap. A group that has fewer isn't filled up
   with methods of the other one, and the log says how many are missing.
-- **A study should set both numbers.** Without them, `CandidateLimit` methods are drawn from all together, and coverage gaps
+- **A study should set both of these numbers.** Without them, `CandidateLimit` methods are drawn from all together, and coverage gaps
   can crowd out the methods with only a mutation gap. The log says how many of each were chosen.
+- `UntestedMethods`: how many methods to take that **no test reaches yet**. Without it an experiment takes none. They are a
+  [group of their own](reference/rules.md#untested-method), and `Kinds` doesn't limit it. With only this number, an
+  experiment is about nothing else. The first test goes into the class that tests other methods of the same type, or
+  [into a new file](reference/rules.md#first-test), and the prompt says that the method has no test. Never average this
+  group with the others: a first test gains more easily than one that adds to others.
 - The seed is `CandidateCohort.RandomSeed`. The same commit and seed give the same methods in each group, and a larger
   number keeps the ones that a smaller one chose.
 

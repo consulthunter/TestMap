@@ -156,7 +156,9 @@ public class CollectTestsResultWriter
         return new ExperimentConfig
         {
             Task = experimentConfig.Task,
-            CandidateLimit = generationConfig.TargetSelection.CandidateLimit,
+            CandidateLimit = experimentConfig.CandidateGaps.HasNumbers
+                ? experimentConfig.CandidateGaps.Total
+                : generationConfig.TargetSelection.CandidateLimit,
             MinCoverageThreshold = experimentConfig.MinCoverageThreshold,
             MaxCoverageThreshold = experimentConfig.MaxCoverageThreshold,
             CandidateGaps = experimentConfig.CandidateGaps,

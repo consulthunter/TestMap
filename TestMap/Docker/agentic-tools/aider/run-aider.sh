@@ -67,6 +67,13 @@ prompt_test_file() {
 
 FILE_ARGS=()
 TEST_FILE="$(prompt_test_file)"
+NEW_FILE=""
+if [ -n "$TEST_FILE" ] && [ ! -e "/workspace/$TEST_FILE" ] \
+   && tr -d '\r' < /attempt/prompt.md | grep -cxF "The test file doesn't exist yet. Create it." > /dev/null; then
+  NEW_FILE="/workspace/$TEST_FILE"
+  mkdir -p "$(dirname "$NEW_FILE")"
+  : > "$NEW_FILE"
+fi
 if [ -n "$TEST_FILE" ] && [ -f "/workspace/$TEST_FILE" ]; then
   FILE_ARGS+=(--file "$TEST_FILE")
 fi
@@ -108,6 +115,11 @@ aider \
 EXIT_CODE=$?
 
 set -e
+
+# An empty file isn't something that the agent wrote.
+if [ -n "$NEW_FILE" ] && [ -f "$NEW_FILE" ] && [ ! -s "$NEW_FILE" ]; then
+  rm "$NEW_FILE"
+fi
 
 capture_git_after
 write_metadata_end "$EXIT_CODE"

@@ -90,7 +90,14 @@ public sealed record CandidateSearch(ExperimentConfig Config, TestMapDbContext D
 /// <summary>What the repository's own tests showed about a candidate.</summary>
 /// <param name="BaselineRunId">The run that showed it. Empty when they haven't been run.</param>
 /// <param name="ExistingTestOutcome">How its existing test ended there. Empty when it isn't in the results.</param>
-public sealed record CandidateFacts(CandidateMethod Candidate, string BaselineRunId, string ExistingTestOutcome)
+/// <param name="Gaps">What the config asks for.</param>
+/// <param name="FirstTestProblem">For a method without a test, why there is no place for one. Empty when there is.</param>
+public sealed record CandidateFacts(
+    CandidateMethod Candidate,
+    string BaselineRunId,
+    string ExistingTestOutcome,
+    GapSelectionConfig Gaps,
+    string FirstTestProblem = "")
 {
     public bool HasExistingTest => Candidate.ExistingTestMemberId.HasValue;
 }

@@ -75,7 +75,7 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
         if (methods.Count == 0)
             throw new InvalidOperationException(
                 $"The list '{name}' can't be saved, because nothing was chosen.");
-        if (methods.FirstOrDefault(x => !x.ExistingTestMemberId.HasValue) is { } without)
+        if (methods.FirstOrDefault(x => !x.ExistingTestMemberId.HasValue && x.GapGroup != GapGroup.Untested) is { } without)
             throw new InvalidOperationException(
                 $"The list '{name}' can't have '{without.MethodName}', because it has no link to a test. " +
                 "An experiment needs one to compare with.");
@@ -183,6 +183,7 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
             .. Difference("CandidateGaps.Kinds", list.Gaps ?? "none", asked.Gaps ?? "none"),
             .. Difference("CandidateGaps.CoverageMethods", list.CoverageMethods, asked.CoverageMethods),
             .. Difference("CandidateGaps.MutationMethods", list.MutationMethods, asked.MutationMethods),
+            .. Difference("CandidateGaps.UntestedMethods", list.UntestedMethods, asked.UntestedMethods),
             .. Difference<int>("CandidateLimit", list.CandidateLimit, asked.CandidateLimit),
             .. Difference<double>("MinCoverageThreshold", list.MinCoverage, asked.MinCoverage),
             .. Difference<double>("MaxCoverageThreshold", list.MaxCoverage, asked.MaxCoverage)
@@ -231,6 +232,7 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
             Gaps = gaps?.Kinds.ToString(),
             CoverageMethods = gaps?.CoverageMethods,
             MutationMethods = gaps?.MutationMethods,
+            UntestedMethods = gaps?.UntestedMethods,
             RandomSeed = config.CandidateCohort.Randomize ? config.CandidateCohort.RandomSeed : null,
             Rules = RuleVersions.Selection
         };

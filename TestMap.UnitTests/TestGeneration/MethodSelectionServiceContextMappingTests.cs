@@ -765,7 +765,7 @@ public sealed class MethodSelectionServiceContextMappingTests
         Assert.Empty(selected);
         var inventoryItem = await db.CandidateInventory.SingleAsync();
         Assert.False(inventoryItem.IsExperimentEligible);
-        Assert.Contains("No paired existing test", inventoryItem.IneligibilityReason);
+        Assert.Contains("CandidateGaps.UntestedMethods", inventoryItem.IneligibilityReason);
     }
 
     /// <summary>
@@ -846,7 +846,7 @@ public sealed class MethodSelectionServiceContextMappingTests
             ]));
 
         Assert.Contains("4 of the 5 candidate(s)", error.Message);
-        Assert.Contains("Target in src/Source/TargetService.cs: No paired existing test", error.Message);
+        Assert.Contains("Target in src/Source/TargetService.cs: No test reaches it, and the config", error.Message);
         Assert.Contains("Gone in src/Source/TargetService.cs: it isn't in the code", error.Message);
         Assert.Contains("Unmeasured in src/Source/TargetService.cs: neither its coverage nor its mutants were measured", error.Message);
         Assert.Contains("DirectTarget in src/Other.cs: it is in another file", error.Message);

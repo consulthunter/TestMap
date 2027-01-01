@@ -809,7 +809,7 @@ Instruction:
         return $@"Given this method:
 {request.MethodBody}
 
-And this example test from the same test class:
+{(request.HasExistingTest ? "And this example test from the same test class:" : "About its tests:")}
 {request.ExampleTest}
 
 Full test file for local context:
@@ -1020,7 +1020,7 @@ Constructors:
 Selected access path:
 {request.AccessPathSummary}
 
-Use this example test from the same class for style and framework conventions:
+{(request.HasExistingTest ? "Use this example test from the same class for style and framework conventions:" : "For style and framework conventions:")}
 {request.ExampleTest}
 
 The generated test will be inserted into this test class:
@@ -1681,6 +1681,9 @@ Rules:
         public required string MethodSignature { get; init; }
         public required string ContainingClass { get; init; }
         public required string ExampleTest { get; init; }
+
+        /// <summary>Whether the example is a test of the method. Otherwise it says what it is itself.</summary>
+        public required bool HasExistingTest { get; init; }
         public required string TestClass { get; init; }
         public required string TestFileContents { get; init; }
         public required string TestSupportContext { get; init; }
@@ -1703,6 +1706,7 @@ Rules:
                 MethodSignature = request.MethodSignature,
                 ContainingClass = request.ContainingClass,
                 ExampleTest = request.ExampleTest,
+                HasExistingTest = request.ExistingTestFilePath != null,
                 TestClass = request.TestClass,
                 TestFileContents = request.TestFileContents,
                 TestSupportContext = request.TestSupportContext,

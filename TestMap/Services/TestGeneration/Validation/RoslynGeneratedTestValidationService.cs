@@ -114,6 +114,12 @@ public sealed class RoslynGeneratedTestValidationService : IRoslynGeneratedTestV
                 Path.GetFullPath(context.TestFilePath),
                 StringComparison.OrdinalIgnoreCase));
 
+        // The first test of a method can get a file of its own, which the project on disk doesn't have before the attempt.
+        if (document == null && project != null && context.TestLocation == null)
+            document = project.AddDocument(
+                Path.GetFileName(context.TestFilePath), SourceText.From(context.TestFileContents),
+                filePath: Path.GetFullPath(context.TestFilePath));
+
         return new TestDocumentLoadResult(document, null);
     }
 
