@@ -10,6 +10,8 @@ require_file /attempt/prompt.md
 mkdir -p /attempt
 
 export MSWEA_CONFIGURED="${MSWEA_CONFIGURED:-true}"
+# It would ask a website for prices three times, and wait in between. Nothing but the model can be reached.
+export LITELLM_LOCAL_MODEL_COST_MAP=True
 
 # Optional:
 #   MINI_ALLOW_MODE=yolo | none
@@ -22,7 +24,7 @@ export MSWEA_CONFIGURED="${MSWEA_CONFIGURED:-true}"
 
 write_metadata_start
 capture_git_before
-record_version "mini-swe-agent" "mini --version || mini --help"
+record_version "mini-swe-agent" "mini --help 2>&1 | head -n 1"
 
 cd "$WORKSPACE"
 

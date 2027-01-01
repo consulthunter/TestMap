@@ -203,6 +203,19 @@ public sealed class AgentToolDockerfileNonRootTests
         Assert.All(Directory.GetFiles(run, "*.sh"), path => Assert.DoesNotContain("/workspace", File.ReadAllText(path)));
     }
 
+    /// <summary>
+    /// A search of the web runs on the model's server, which has a network when the container has none. It could find the
+    /// project's later commits.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Unit")]
+    [InlineData("claude.sh", "--disallowed-tools \"WebSearch,WebFetch\"")]
+    [InlineData("codex.sh", "-c web_search=\"disabled\"")]
+    public void AgentsInTheRepositorysImage_CannotHaveTheModelsServerSearch(string script, string setting)
+    {
+        Assert.Contains(setting, File.ReadAllText(Path.Combine(ResolveAgentToolsRoot(), "agents", "run", script)));
+    }
+
     private static string ResolveAgentToolsRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

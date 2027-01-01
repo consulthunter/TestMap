@@ -303,7 +303,8 @@ container, read-only. No image is built for a repository and an agent together.
   go into the checkout afterwards, where they are measured like the patch of a model. A new test in a folder that
   `.gitignore` covers counts too.
 - **No way out except the model.** The calls go through a small second container to TestMap, which passes them on to the one
-  server of the config. No website can be reached. The packages are in the image already, and a new one is restored later, when
+  server of the config. No website can be reached. Searching the web is switched off in Claude Code and Codex too, because the
+  model's server would do it for them. The packages are in the image already, and a new one is restored later, when
   the attempt is measured.
 - **No key.** TestMap adds it on the way, so the agent can't read it. TestMap counts the
   [tokens](components/measurements.md#tokens) there too.

@@ -20,6 +20,8 @@ mkdir -p "$CODEX_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME"
 
 # A provider of its own, and not OpenAI's with another address: Codex talks to that one in ways that TestMap's proxy
 # doesn't pass on. The key in the variable isn't a real one.
+#
+# No web search either: the model's own server would do it, and could find the project's later commits.
 
 set +e
 cd "$WORKSPACE"
@@ -37,6 +39,7 @@ codex exec - \
   -c model_providers.testmap.wire_api="responses" \
   -m "${CODEX_MODEL:-gpt-5.3-codex}" \
   -c approval_policy="never" \
+  -c web_search="disabled" \
   -c model_reasoning_effort="${CODEX_REASONING_EFFORT:-high}" \
   -c model_reasoning_summary="${CODEX_REASONING_SUMMARY:-auto}" \
   -c sandbox_workspace_write.network_access="${CODEX_NETWORK_ACCESS:-true}" \

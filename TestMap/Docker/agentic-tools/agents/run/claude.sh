@@ -21,7 +21,7 @@ if [ -n "${CLAUDE_MODEL:-}" ]; then
 fi
 
 {
-  echo "claude -p <prompt.md> ${CLAUDE_ARGS[*]} --permission-mode ${CLAUDE_PERMISSION_MODE:-dontAsk} --output-format stream-json --max-turns ${CLAUDE_MAX_TURNS:-40} --verbose"
+  echo "claude -p <prompt.md> ${CLAUDE_ARGS[*]} --permission-mode ${CLAUDE_PERMISSION_MODE:-dontAsk} --output-format stream-json --max-turns ${CLAUDE_MAX_TURNS:-40} --disallowed-tools WebSearch,WebFetch --verbose"
 } > /attempt/command.txt
 
 cat > /attempt/runner-env.txt <<EOF
@@ -37,8 +37,10 @@ EOF
 set +e
 cd "$WORKSPACE"
 
+# The model's own server would search the web for it, and could find the project's later commits.
 CLAUDE_RUN_ARGS=(
   "${CLAUDE_ARGS[@]}"
+  --disallowed-tools "WebSearch,WebFetch"
   --permission-mode "${CLAUDE_PERMISSION_MODE:-dontAsk}"
   --output-format stream-json
   --max-turns "${CLAUDE_MAX_TURNS:-40}"

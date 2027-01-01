@@ -450,8 +450,8 @@ outside a comparison, and `generate-tests` has it on by itself.
 
 ### Agents in the repository's own image ([#59](https://github.com/consulthunter/testmap/issues/59))
 
-**Written for Claude Code, Codex and mini-swe-agent, and tried with stand-ins for them.** The image with the real ones hasn't been
-built yet, and no model was asked. Docker Desktop on Windows wasn't tried either. Aider, Copilot, Gemini and OpenHands still have
+**Built for Claude Code, Codex and mini-swe-agent.** All three were tried on small repositories with .NET 8 and .NET 10, with a
+stand-in for the model's server. No real model was asked yet, and Docker Desktop on Windows wasn't tried. Aider, Copilot, Gemini and OpenHands still have
 images with their own .NET and work in the checkout on the host, so they can test in another environment than the one they are
 judged in.
 
@@ -459,7 +459,7 @@ judged in.
   image. No agent needs an image for each repository.
 - **Only a patch comes out,** and it is measured like any other. New source files in a folder that git ignores are part of it
   ([#65](https://github.com/consulthunter/testmap/issues/65)).
-- **No network except the model,** through a proxy on the host. It holds the keys and counts the tokens of models and
+- **No network except the model,** through a proxy on the host, and no search of the web by the model's server. It holds the keys and counts the tokens of models and
   agents in the same way.
 - **No commits after the pinned one.** The checkout has the whole history, and the container gets a copy that ends there.
 - The other agents follow one at a time, when a study needs them.
