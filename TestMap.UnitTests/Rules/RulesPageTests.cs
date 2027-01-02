@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using TestMap.Experiments.Rules;
 using TestMap.Models.Experiment;
+using TestMap.Services.StaticAnalysis.Enrichment;
 
 namespace TestMap.UnitTests.Rules;
 
@@ -22,6 +23,17 @@ public sealed class RulesPageTests
         var saved = File.Exists(path) ? File.ReadAllText(path).Replace("\r\n", "\n") : string.Empty;
         Assert.True(saved == page,
             "Docs/reference/rules.md is out of date. Run the unit tests with TESTMAP_UPDATE_DOCS=1 to write it again.");
+    }
+
+    /// <summary>What XNoseNext looks at stands on the page about measurements too, and in the prompts.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Smells_ArePartOfThePageAboutMeasurements()
+    {
+        var page = File.ReadAllText(Path.Combine(RepositoryRoot.Path, "Docs", "components", "measurements.md"));
+
+        Assert.All(TestSmellKinds.OfATest, x => Assert.Contains($"| `{x.Key}` | {x.Value} |", page));
+        Assert.Contains($"`{TestSmellKinds.OfAClass}`", page);
     }
 
     [Fact]

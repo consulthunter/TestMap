@@ -242,7 +242,7 @@ The labels haven't been compared with labels by hand yet. Do that for about 100 
 
 ## Test smells
 
-[XNoseNext](https://github.com/consulthunter/xnose-next) finds them, and `test_smells` has each once for a test or a class.
+The library XNoseNext finds them, and `test_smells` has each once for a test or a class.
 What it looks at isn't always what the name of a smell says, so here it is:
 
 | Smell | The test has it when |

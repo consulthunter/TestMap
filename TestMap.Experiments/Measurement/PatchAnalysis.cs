@@ -19,6 +19,10 @@ public sealed record PatchCode(
     IReadOnlySet<int> Seen,
     IReadOnlyList<FoundSmell> Smells)
 {
+    /// <summary>The added tests, without those that only got other parameters: <see cref="Changed"/> has them.</summary>
+    public IReadOnlyList<PatchTest> OnlyAdded { get; } =
+        Added.Where(x => Changed.All(y => y.Now.MemberId != x.MemberId)).ToList();
+
     public static PatchCode Unknown { get; } = new([], [], new HashSet<int>(), []);
 }
 

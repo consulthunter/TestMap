@@ -38,7 +38,7 @@ public sealed class PatchMeasurementService(
         {
             // First, so that a patch that doesn't compile has its tests on record too.
             var code = await analysis.AnalyzeAsync(patch.Candidate.TestProjectPath, patch.Origin, cancellationToken);
-            tests = patch.Change == null ? code.Added : [.. code.Changed.Select(x => x.Now), .. code.Added];
+            tests = patch.Change == null ? code.Added : [.. code.Changed.Select(x => x.Now), .. code.OnlyAdded];
 
             var build = await buildTest.ValidateBuildAsync(patch.Candidate.TestProjectPath, cancellationToken);
             compiled = build.IsSuccess;

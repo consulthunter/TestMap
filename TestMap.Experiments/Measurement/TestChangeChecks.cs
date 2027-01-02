@@ -51,7 +51,7 @@ public sealed class TestChangeChecks(ProjectContext context, TestMapDbContext da
             return [Unknown(TestChangeRules.SmellGone, gone), Unknown(TestChangeRules.NoNewSmell, gone)];
         }
 
-        var now = code.Changed.Select(x => x.Now.MemberId).Concat(code.Added.Select(x => x.MemberId)).Append(targetId).ToHashSet();
+        var now = code.Changed.Select(x => x.Now.MemberId).Concat(code.OnlyAdded.Select(x => x.MemberId)).Append(targetId).ToHashSet();
         var rows = await (
                 from test in database.Members.AsNoTracking()
                 join type in database.Objects.AsNoTracking() on test.ObjectEntityId equals type.Id
@@ -75,7 +75,7 @@ public sealed class TestChangeChecks(ProjectContext context, TestMapDbContext da
                 .ToListAsync(cancellationToken))
             .ToLookup(x => x.Test, x => x.SmellId);
 
-        var ownTests = code.Added.Select(x => (Id: x.MemberId, x.Name))
+        var ownTests = code.OnlyAdded.Select(x => (Id: x.MemberId, x.Name))
             .Prepend((Id: targetId, Name: rows.Single(x => x.test.Id == targetId).test.Name))
             .ToList();
         var left = ownTests
@@ -122,7 +122,7 @@ public sealed class TestChangeChecks(ProjectContext context, TestMapDbContext da
     private async Task<AttemptCheck> CheckAssertionsAsync(
         int testId, int? target, PatchCode code, CancellationToken cancellationToken)
     {
-        var now = code.Added.Select(x => x.MemberId).ToHashSet();
+        var now = code.OnlyAdded.Select(x => x.MemberId).ToHashSet();
         if (target is { } id) now.Add(id);
         var counted = await database.TestAssertionStrengths.AsNoTracking()
             .Where(x => x.MemberId == testId || (x.MemberId != null && EF.Parameter(now).Contains(x.MemberId.Value)))
