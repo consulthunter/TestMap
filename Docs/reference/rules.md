@@ -97,7 +97,7 @@ Saved in: `test_results.method_id`. Decided by: `TestMemberIndex.Resolve`.
 
 - Being redundant belongs to a set. Each of two equal tests is redundant by itself, and only one of them can go.
 - A test that is flaky or didn't pass takes the place of no other.
-- Of a mutant in code that runs once for all tests (static), only the tests that killed it count. Stryker can't tell who ran it.
+- Of a mutant in code that runs once for all tests (static), only the tests that killed it count. Stryker can't tell who ran it, and one that made the tests run too long doesn't count.
 - A mutant counts once for each report that it is in, so that no report of the repository loses one.
 - It says nothing about code without mutants, and nothing about what a test tells its reader. A line that only this test covers and that has no mutant isn't noticed.
 - About two in a hundred killing tests are missing from Stryker's lists by accident. So a test that is needed for a single mutant may not be.
