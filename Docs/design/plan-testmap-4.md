@@ -550,7 +550,7 @@ patch. Each task has its own rule for success, because a number that goes up fit
   [where the first test goes](../reference/rules.md#first-test). A method that tests run without a known link to one of them
   isn't one of these, and is counted by itself. A repository without a test project comes later.
 - **Redundant tests** are first found without a model ([#144](https://github.com/consulthunter/testmap/issues/144)), from the tests that
-  reached and killed each mutant. Coverage alone isn't enough: in [a study of 18 Java
+  reached and killed each mutant. Built: [`testmap redundant-tests`](../components/measurements.md#redundant-tests). Coverage alone isn't enough: in [a study of 18 Java
   projects](https://mir.cs.illinois.edu/gyori/pubs/fse14reduction.pdf), making suites smaller by statement coverage lost up to
   20.5 % of the killed mutants. Being redundant belongs to a set: of two equal tests, only one can go.
 - **Test smells** need the guard in the table. [A study with Python and Java](https://arxiv.org/pdf/2506.07594) saw models add

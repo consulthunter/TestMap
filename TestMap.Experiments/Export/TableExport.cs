@@ -40,7 +40,7 @@ public static class TableExport
                 $"The results in '{request.ResultsPath}' aren't complete: a run is still going, or was stopped. Let it end, or " +
                 "start it again. With --unfinished, what is there so far is exported.");
 
-        var databases = await FindDatabasesAsync(request.OutputFolder, cancellationToken);
+        var databases = await StudyDatabase.FindAllAsync(request.OutputFolder, cancellationToken);
 
         // Written beside the target and moved when it is whole, so that a folder with the name is never half an export.
         var folder = $"{target}.{Guid.NewGuid():N}.tmp";
@@ -63,47 +63,15 @@ public static class TableExport
         }
     }
 
-    private sealed record Database(string Path, string Owner, string Name, string Commit)
-    {
-        public string Repository => $"{Owner}/{Name}@{Commit}";
-    }
-
     private static bool HasUnjoinedResults(string resultsPath)
     {
         var folder = ExperimentResultsWriter.ResolvePartsFolder(resultsPath);
         return Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*.csv", SearchOption.AllDirectories).Any();
     }
 
-    private static async Task<List<Database>> FindDatabasesAsync(string outputFolder, CancellationToken cancellationToken)
-    {
-        var paths = Directory.Exists(outputFolder)
-            ? Directory.EnumerateFiles(outputFolder, "analysis.db", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToList()
-            : [];
-        if (paths.Count == 0) throw new InvalidOperationException($"There is no analysis.db in '{outputFolder}'.");
-
-        var databases = new List<Database>();
-        foreach (var path in paths)
-        {
-            await TestMapDatabaseInitializer.RequireLayoutAsync(path, cancellationToken);
-            await using var connection = await OpenAsync(path, cancellationToken);
-            await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT owner, repo_name, last_analyzed_commit FROM projects LIMIT 1";
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            if (!await reader.ReadAsync(cancellationToken)) continue;
-
-            var database = new Database(path, Cell(reader, 0), Cell(reader, 1), Cell(reader, 2));
-            if (databases.FirstOrDefault(x => x.Repository == database.Repository) is { } other)
-                throw new InvalidOperationException(
-                    $"Two databases are of {database.Repository}: '{other.Path}' and '{path}'. Move one of them away.");
-            databases.Add(database);
-        }
-
-        return databases;
-    }
-
     /// <returns>The number of rows of each table.</returns>
     private static async Task<Dictionary<string, long>> WriteTablesAsync(
-        string folder, List<Database> databases, CopiedFiles files, CancellationToken cancellationToken)
+        string folder, IReadOnlyList<StudyDatabase> databases, CopiedFiles files, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(Path.Combine(folder, "tables"));
         var rows = new Dictionary<string, long>();
@@ -115,14 +83,14 @@ public static class TableExport
             var count = 0L;
             foreach (var database in databases)
             {
-                await using var connection = await OpenAsync(database.Path, cancellationToken);
+                await using var connection = await database.OpenAsync(cancellationToken);
                 await using var command = connection.CreateCommand();
                 command.CommandText =
                     $"SELECT {string.Join(", ", table.Columns.Select(x => $"{x.From ?? $"\"{x.Name}\""} AS \"{x.Name}\""))} " +
                     $"FROM \"{table.Name}\" ORDER BY id";
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 var cells = new string[table.Columns.Count + 1];
-                cells[0] = Escape(database.Repository);
+                cells[0] = CsvRecords.Escape(database.Repository);
                 while (await reader.ReadAsync(cancellationToken))
                 {
                     for (var index = 0; index < table.Columns.Count; index++)
@@ -131,7 +99,7 @@ public static class TableExport
                         if (table.Columns[index].IsFile)
                             cell = files.Copy(
                                 cell, $"files/{database.Owner}/{database.Name}/{database.Commit}/{table.Name}/{Cell(reader, 0)}");
-                        cells[index + 1] = Escape(cell);
+                        cells[index + 1] = CsvRecords.Escape(cell);
                     }
 
                     await writer.WriteLineAsync(string.Join(',', cells));
@@ -182,12 +150,12 @@ public static class TableExport
             if (fields.Count <= column || files.Find(fields[column]) is not { } exported) return record;
 
             fields[column] = exported;
-            return string.Join(',', fields.Select(Escape)) + "\n";
+            return string.Join(',', fields.Select(CsvRecords.Escape)) + "\n";
         }));
     }
 
     private static async Task WriteIndexAsync(
-        string folder, List<Database> databases, Dictionary<string, long> rows, Dictionary<string, string> results,
+        string folder, IReadOnlyList<StudyDatabase> databases, Dictionary<string, long> rows, Dictionary<string, string> results,
         bool unfinished, CancellationToken cancellationToken)
     {
         var index = new
@@ -230,22 +198,12 @@ public static class TableExport
         return Convert.ToHexStringLower(SHA256.HashData(stream));
     }
 
-    private static async Task<SqliteConnection> OpenAsync(string path, CancellationToken cancellationToken)
-    {
-        var connection = TestMapDatabaseInitializer.ReadOnlyConnection(path);
-        await connection.OpenAsync(cancellationToken);
-        return connection;
-    }
-
     private static string Cell(SqliteDataReader reader, int index) => reader.GetValue(index) switch
     {
         DBNull => string.Empty,
         IFormattable number => number.ToString(null, CultureInfo.InvariantCulture),
         var other => other.ToString() ?? string.Empty
     };
-
-    private static string Escape(string value) =>
-        value.AsSpan().IndexOfAny(",\"\r\n") < 0 ? value : $"\"{value.Replace("\"", "\"\"")}\"";
 
     /// <summary>The logs and folders that are copied into the export.</summary>
     private sealed class CopiedFiles(string folder)

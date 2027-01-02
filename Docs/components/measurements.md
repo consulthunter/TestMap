@@ -140,6 +140,31 @@ tests notice and the tests before didn't.
   redundant because of a single mutant.
 - **A line without a mutant** says nothing about its tests: `mutant_tests` can't tell which of them reached it.
 
+### Redundant tests
+
+`testmap redundant-tests --config <the study's config> --output <a new file>` lists the tests that do nothing to the mutants that
+the others don't do. It reads the databases of a study, runs nothing, and changes nothing. The rule is
+[redundant-test](../reference/rules.md#redundant-test).
+
+| Column | |
+|---|---|
+| `repository`, `attempt_id` | the repository, and for a generated test its attempt: `id` in the table `attempts`. Empty for a test of the repository |
+| `member_id`, `test`, `file` | the test: `id` in the table `members`, its name with its class, and its file |
+| `verdict`, `reason` | `needed`, `possibly-redundant` or `not-judged`, and for the last one why |
+| `can_go` | whether it is in the set that can go together. Empty for a generated test |
+| `replaced_by`, `replaced_by_ids` | tests that together do to the mutants what this one does. When it can go, none of them does |
+| `mutants_killed`, `mutants_run` | how many mutants it kills and runs, once for each report |
+| `only_it_kills`, `only_it_runs` | how many of those no other test kills or runs |
+
+- **Which run:** for the repository's tests the newest baseline, and for a generated test the run that measured its attempt. That
+  one has only the mutants of the target method, or of its file, and so does the answer.
+- **It is a question and not an answer.** The mutants can't tell what a test tells its reader, nor that it covers a line
+  without a mutant. Take the tests out and run the others before you believe it.
+- **Coverage alone isn't enough to decide it.** In [a study of 18 Java
+  projects](https://mir.cs.illinois.edu/gyori/pubs/fse14reduction.pdf), suites made smaller by statement coverage lost up to
+  20.5 % of the killed mutants.
+- **Many tests without a verdict** usually come from mutants that made the tests run too long. Stryker names no test for them.
+
 ## Flaky tests
 
 Which of a repository's own tests passed in one of the three check runs of its image and failed in another. The rule is

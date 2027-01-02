@@ -9,7 +9,7 @@ which writes it again.
 
 ## Contents
 
-- **Finding tests:** [test](#test), [test-projects](#test-projects), [found-tests](#found-tests), [result-method](#result-method)
+- **Finding tests:** [test](#test), [test-projects](#test-projects), [found-tests](#found-tests), [result-method](#result-method), [redundant-test](#redundant-test)
 - **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [what-to-test](#what-to-test), [coverage-tool](#coverage-tool), [what-to-mutate](#what-to-mutate), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [project-framework](#project-framework), [what-to-mutate-for-a-method](#what-to-mutate-for-a-method), [time-limit](#time-limit), [collection](#collection), [machine](#machine)
 - **Choosing methods:** [candidate-method](#candidate-method), [gap](#gap), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test), [untested-method](#untested-method), [first-test](#first-test), [smell-candidate](#smell-candidate)
 - **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [passed](#passed), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test), [repair](#repair), [smell-outcome](#smell-outcome)
@@ -83,6 +83,28 @@ Saved in: `test_detection_differences`, one row for each such test with its reas
 - A method can only be chosen when the test that covers it has a result ([eligible-method](#eligible-method)).
 
 Saved in: `test_results.method_id`. Decided by: `TestMemberIndex.Resolve`.
+
+### redundant-test
+
+**Which tests add nothing to the others?**
+
+1. Not judged: the test is [flaky](#flaky-test), or didn't pass in the baseline.
+2. **Needed:** it is the only one that kills a mutant, or the only one that runs it.
+3. Not judged: it runs no mutant that was tested.
+4. Not judged: it runs a mutant whose list of tests isn't whole. Stryker doesn't say which test found a mutant that made the tests run too long, and a test that isn't found in the code can't be named.
+5. **Possibly redundant:** every mutant that it kills is also killed by another test, and every mutant that it runs is also run by another one.
+6. **The set that can go together:** the possibly redundant tests are looked at in a fixed order, and each one goes when the rule still holds without those that went before it. First those that kill the fewest mutants, then those that run the fewest, then the last one by name.
+
+- Being redundant belongs to a set. Each of two equal tests is redundant by itself, and only one of them can go.
+- A test that is flaky or didn't pass takes the place of no other.
+- Of a mutant in code that runs once for all tests (static), only the tests that killed it count. Stryker can't tell who ran it, and one that made the tests run too long doesn't count.
+- A mutant counts once for each report that it is in, so that no report of the repository loses one.
+- It says nothing about code without mutants, and nothing about what a test tells its reader. A line that only this test covers and that has no mutant isn't noticed.
+- About two in a hundred killing tests are missing from Stryker's lists by accident. So a test that is needed for a single mutant may not be.
+- Without a saved image of the repository nobody knows which tests are flaky, and the command says so.
+- The same is asked about a generated test: needed means that it does something that no test of the repository did, and possibly redundant that it repeats them. An attempt has only the mutants of its target method, or of its file.
+
+Saved in: the file that [`redundant-tests`](../components/measurements.md#redundant-tests) writes. Decided by: `RedundantTestRule.Judge`.
 
 ## Environment
 

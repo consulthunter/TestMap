@@ -1,4 +1,5 @@
 using TestMap.App;
+using TestMap.Models.Configuration.Runtime;
 
 namespace TestMap.Services.TestExecution.Images;
 
@@ -13,11 +14,17 @@ public sealed class KnownFlakyTests(IReadOnlyCollection<string> names, bool wasL
     public bool WasLookedFor { get; } = wasLookedFor;
 
     /// <summary>Those of the image of this commit that was saved last.</summary>
-    public static async Task<KnownFlakyTests> LoadAsync(ProjectContext context)
+    public static Task<KnownFlakyTests> LoadAsync(ProjectContext context)
     {
-        var repository = $"{context.Project.Owner}/{context.Project.RepoName}";
-        var commit = context.VerifiedBaseCommit ?? context.Project.Commit ?? string.Empty;
-        var images = await SavedImageList.For(context.Project.Config.RuntimeConfig.FilePaths).ReadAsync();
+        return LoadAsync(
+            context.Project.Config.RuntimeConfig.FilePaths, $"{context.Project.Owner}/{context.Project.RepoName}",
+            context.VerifiedBaseCommit ?? context.Project.Commit ?? string.Empty);
+    }
+
+    /// <param name="repository">With its owner: <c>owner/name</c>.</param>
+    public static async Task<KnownFlakyTests> LoadAsync(FilePathConfig paths, string repository, string commit)
+    {
+        var images = await SavedImageList.For(paths).ReadAsync();
         var image = images
             .Where(x => x.Repository.Equals(repository, StringComparison.OrdinalIgnoreCase) &&
                         x.Commit.Equals(commit, StringComparison.OrdinalIgnoreCase) && x.CheckRuns > 0)
