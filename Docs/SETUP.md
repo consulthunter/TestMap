@@ -406,6 +406,12 @@ To calculate with a finished study, write it as [plain tables](reference/tables.
 dotnet run --project .\TestMap\TestMap.csproj -- export tables --config <config> --output <a new folder>
 ```
 
+To list the repository's tests that add nothing to the others ([what it says](components/measurements.md#redundant-tests)):
+
+```powershell
+dotnet run --project .\TestMap\TestMap.csproj -- redundant-tests --config <config> --output <a new CSV file>
+```
+
 ## Pinned Target Setup
 
 1. Create a manifest from a fixed source file or one GitHub repository URL.

@@ -2,7 +2,7 @@ using System.Text;
 
 namespace TestMap.Experiments.Reporting;
 
-/// <summary>Splits the text of a CSV file into its records. A record can be longer than a line, because a quoted field can have line breaks.</summary>
+/// <summary>Splits the text of a CSV file into its records, and writes a field of one. A record can be longer than a line, because a quoted field can have line breaks.</summary>
 internal static class CsvRecords
 {
     /// <summary>
@@ -54,4 +54,8 @@ internal static class CsvRecords
         fields.Add(field.ToString());
         return fields;
     }
+
+    /// <summary>The value as one field, in quotes when it needs them.</summary>
+    public static string Escape(string value) =>
+        value.AsSpan().IndexOfAny(",\"\r\n") < 0 ? value : $"\"{value.Replace("\"", "\"\"")}\"";
 }
