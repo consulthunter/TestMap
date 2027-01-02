@@ -1,8 +1,6 @@
-using System.Text.Json;
 using TestMap.Generation.Editing;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
-using TestMap.Models.Generation;
 
 namespace TestMap.Generation.Execution;
 
@@ -14,7 +12,7 @@ namespace TestMap.Generation.Execution;
 /// <list type="number">
 ///   <item>Verify the test file exists (precondition), or make it for the first test of a method.</item>
 ///   <item>Verify the test class name is set (precondition).</item>
-///   <item>Try to parse the generated response as a <see cref="BasicExtensionPatch"/> JSON object.</item>
+///   <item>Try to parse the generated response as a <see cref="TestMap.Models.Generation.BasicExtensionPatch"/> JSON object.</item>
 ///   <item>If parsing succeeds: apply the patch via <see cref="IBasicExtensionPatchApplicationService"/>.</item>
 ///   <item>If parsing fails: fall back to the legacy method-only append path and log a warning.</item>
 /// </list>
@@ -80,7 +78,7 @@ public sealed class BasicExtensionTestActionExecutor : ITestActionExecutor
             };
 
         // Try the structured patch path first.
-        var patch = TryParsePatch(generatedTest);
+        var patch = PatchReader.TryRead(generatedTest);
         if (patch != null)
         {
             var patchResult = _patchApplier.Apply(context, patch);
@@ -110,53 +108,5 @@ public sealed class BasicExtensionTestActionExecutor : ITestActionExecutor
                 ? null
                 : appendResult.ErrorMessage ?? $"Failed to append generated test to {context.TestFilePath}."
         };
-    }
-
-    /// <summary>
-    /// Tries to parse <paramref name="response"/> as a <see cref="BasicExtensionPatch"/> JSON object.
-    /// Strips markdown code fences before parsing.
-    /// Returns null if the response is not valid JSON, does not match the schema,
-    /// or does not contain a non-empty <see cref="BasicExtensionPatch.TestMethod"/>.
-    /// </summary>
-    private static BasicExtensionPatch? TryParsePatch(string response)
-    {
-        var json = ExtractJsonBlock(response);
-        if (string.IsNullOrWhiteSpace(json)) return null;
-
-        try
-        {
-            var patch = JsonSerializer.Deserialize<BasicExtensionPatch>(
-                json,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            return string.IsNullOrWhiteSpace(patch?.TestMethod) ? null : patch;
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// Extracts the JSON object from a response that may be wrapped in markdown code fences.
-    /// </summary>
-    private static string ExtractJsonBlock(string response)
-    {
-        if (string.IsNullOrWhiteSpace(response)) return string.Empty;
-
-        var trimmed = response.Trim();
-
-        if (trimmed.StartsWith("```", StringComparison.Ordinal))
-        {
-            var parts = trimmed.Split("```", StringSplitOptions.RemoveEmptyEntries);
-            var candidate = parts.FirstOrDefault(x => x.Contains('{'));
-            if (candidate != null)
-                return candidate
-                    .Replace("json", string.Empty, StringComparison.OrdinalIgnoreCase)
-                    .Trim();
-        }
-
-        var start = trimmed.IndexOf('{');
-        var end = trimmed.LastIndexOf('}');
-        return start >= 0 && end > start ? trimmed[start..(end + 1)] : string.Empty;
     }
 }

@@ -44,6 +44,7 @@ internal static class ToolAttemptMeasurement
     public static void Take(this ToolAttempt attempt, PatchMeasurement measured, GeneratedTestClassification outcome)
     {
         attempt.PostAttemptTestRunId = measured.TestRunId;
+        attempt.Checks = measured.Checks;
         attempt.Compiled = measured.Compiled;
         attempt.TestsRan = measured.TestsRan;
         attempt.FailureKind = measured.FailureKind;
@@ -71,19 +72,19 @@ internal static class ToolAttemptMeasurement
         attempt.ObservedOutcome = Enum.Parse<ToolObservedOutcome>(outcome.ToString());
     }
 
-    private static bool IsTestFile(string path)
+    internal static bool IsTestFile(string path)
     {
         var normalized = path.Replace('\\', '/');
         return normalized.Contains("test", StringComparison.OrdinalIgnoreCase) &&
                normalized.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsProductionFile(string path)
+    internal static bool IsProductionFile(string path)
     {
         return path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !IsTestFile(path);
     }
 
-    private static bool IsProjectFile(string path)
+    internal static bool IsProjectFile(string path)
     {
         return path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) ||
                path.EndsWith(".sln", StringComparison.OrdinalIgnoreCase) ||

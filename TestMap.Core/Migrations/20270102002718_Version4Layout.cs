@@ -317,6 +317,24 @@ namespace TestMap.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "attempt_checks",
+                columns: table => new
+                {
+                    id = table.Column<int>(type: "INTEGER", nullable: false)
+                        .Annotation("Sqlite:Autoincrement", true),
+                    attempt_id = table.Column<int>(type: "INTEGER", nullable: false),
+                    name = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
+                    held = table.Column<bool>(type: "INTEGER", nullable: true),
+                    before_value = table.Column<double>(type: "REAL", nullable: true),
+                    after_value = table.Column<double>(type: "REAL", nullable: true),
+                    detail = table.Column<string>(type: "TEXT", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_attempt_checks", x => x.id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "attempt_steps",
                 columns: table => new
                 {
@@ -1266,6 +1284,12 @@ namespace TestMap.Migrations
                 });
 
             migrationBuilder.CreateIndex(
+                name: "IX_attempt_checks_attempt_id_name",
+                table: "attempt_checks",
+                columns: new[] { "attempt_id", "name" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_attempt_steps_attempt_id",
                 table: "attempt_steps",
                 column: "attempt_id");
@@ -1793,6 +1817,14 @@ namespace TestMap.Migrations
                 column: "smell_id");
 
             migrationBuilder.AddForeignKey(
+                name: "FK_attempt_checks_attempts_attempt_id",
+                table: "attempt_checks",
+                column: "attempt_id",
+                principalTable: "attempts",
+                principalColumn: "id",
+                onDelete: ReferentialAction.Cascade);
+
+            migrationBuilder.AddForeignKey(
                 name: "FK_attempt_steps_attempts_attempt_id",
                 table: "attempt_steps",
                 column: "attempt_id",
@@ -1855,6 +1887,9 @@ namespace TestMap.Migrations
             migrationBuilder.DropForeignKey(
                 name: "FK_objects_attempts_origin_attempt_id",
                 table: "objects");
+
+            migrationBuilder.DropTable(
+                name: "attempt_checks");
 
             migrationBuilder.DropTable(
                 name: "attempt_steps");

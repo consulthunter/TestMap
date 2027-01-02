@@ -554,7 +554,9 @@ patch. Each task has its own rule for success, because a number that goes up fit
   projects](https://mir.cs.illinois.edu/gyori/pubs/fse14reduction.pdf), making suites smaller by statement coverage lost up to
   20.5 % of the killed mutants. Being redundant belongs to a set: of two equal tests, only one can go.
 - **Test smells** need the guard in the table. [A study with Python and Java](https://arxiv.org/pdf/2506.07594) saw models add
-  other smells, and often lose coverage.
+  other smells, and often lose coverage. Built: [which tests can be chosen](../reference/rules.md#smell-candidate) and
+  [when a smell counts as removed](../reference/rules.md#smell-outcome). Each condition has a row in `attempt_checks`. Which
+  smells to start with is open: a config has to name them, after counting them in the repositories and looking at some by hand.
 - **Known bugs** ([#146](https://github.com/consulthunter/testmap/issues/146)) come from
   [SWE-Sharp-Bench](https://arxiv.org/html/2511.02352v3): 150 tasks from 17 C# repositories, where agents write the fix. Here
   they write the test. [Multi-SWT-Bench](https://arxiv.org/pdf/2609.34752) does that for eight languages without C#. A bug

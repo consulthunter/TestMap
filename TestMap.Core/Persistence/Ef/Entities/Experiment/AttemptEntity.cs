@@ -96,4 +96,5 @@ public class AttemptEntity
     public virtual CandidateMethodEntity? CandidateMethod { get; set; }
     public virtual ICollection<AttemptStepEntity> Steps { get; set; } = new List<AttemptStepEntity>();
     public virtual ICollection<AttemptTestEntity> Tests { get; set; } = new List<AttemptTestEntity>();
+    public virtual ICollection<AttemptCheckEntity> Checks { get; set; } = new List<AttemptCheckEntity>();
 }

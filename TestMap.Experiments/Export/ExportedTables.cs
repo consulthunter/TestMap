@@ -545,6 +545,17 @@ public static class ExportedTables
             new("test_name", "Its name."),
             new("member_id", "The test, in `members`. Empty when it didn't compile."),
             new("source_test_mapping_id", "The link to the method that the attempt is about. Empty when it doesn't reach it.")
+        ]),
+
+        new("attempt_checks", "A condition that a task had for an attempt besides passing tests ([removing a smell](rules.md#smell-outcome)).",
+        [
+            Key,
+            new("attempt_id", "The attempt."),
+            new("name", "Which condition."),
+            new("held", "Whether it held. Empty when that isn't known."),
+            new("before_value", "The number that it is about, before the attempt. Empty without one, like the next."),
+            new("after_value", "The same with the attempt."),
+            new("detail", "What was lost or is new, or why it isn't known.")
         ])
     ];
 

@@ -132,6 +132,7 @@ public static class RulesPage
             CandidateSetting.CoverageThreshold =>
                 [nameof(ExperimentConfig.MinCoverageThreshold), nameof(ExperimentConfig.MaxCoverageThreshold)],
             CandidateSetting.Gaps => [nameof(ExperimentConfig.CandidateGaps)],
+            CandidateSetting.Smells => [nameof(ExperimentConfig.CandidateSmells)],
             _ => throw new ArgumentOutOfRangeException(nameof(setting), setting, null)
         };
     }

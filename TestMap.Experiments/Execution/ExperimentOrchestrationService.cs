@@ -803,6 +803,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         ICheckoutWatch checkout,
         CancellationToken cancellationToken)
     {
+        var change = await DescribeChangeAsync(candidateMethod, cancellationToken);
         var trial = new ModelTrial(
             _patchMeasurement,
             _metricComparison,
@@ -814,6 +815,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             experimentRunId,
             baselineTestRunId,
             RepairsSeeScores,
+            change,
             attempt => CreateAttempt(candidateMethod, workItem, methodContext, matrixItem, attempt.Number));
         var writer = _models.Create(new ModelPatchOptions
         {
@@ -832,7 +834,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         });
         try
         {
-            await writer.WriteAsync(TaskFor(candidateMethod, methodContext), trial, cancellationToken);
+            await writer.WriteAsync(TaskFor(candidateMethod, methodContext, change), trial, cancellationToken);
         }
         finally
         {
@@ -842,9 +844,14 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         return trial.Attempts;
     }
 
-    private PatchTask TaskFor(CandidateMethod candidateMethod, CandidateMethodContext methodContext)
+    private PatchTask TaskFor(CandidateMethod candidateMethod, CandidateMethodContext methodContext, TestChange? change)
     {
-        return new PatchTask(_activeTask.Name, methodContext, candidateMethod, _activeTask.MayChange);
+        return new PatchTask(_activeTask.Name, methodContext, candidateMethod, _activeTask.MayChange, change?.Asked);
+    }
+
+    private Task<TestChange?> DescribeChangeAsync(CandidateMethod candidateMethod, CancellationToken cancellationToken)
+    {
+        return _activeTask.DescribeChangeAsync(_activeExperimentConfig!, _dbContext, candidateMethod, cancellationToken);
     }
 
     private ICheckoutWatch WatchCheckout(int? experimentRunId, string? lane = null)
@@ -969,6 +976,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                     cancellationToken);
         }
 
+        var change = await DescribeChangeAsync(candidateMethod, cancellationToken);
         foreach (var tool in tools)
         {
             foreach (var budgetMode in budgetModes)
@@ -1004,6 +1012,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                         checkout,
                         _activeTask,
                         methodContext,
+                        change,
                         attempt => CreateToolAttempt(
                             experimentRun, workItem, candidateMethod, tool, targetedBaseline.TestRunId, attempt.Number),
                         FindLogFolder,
@@ -1023,7 +1032,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                         });
                     try
                     {
-                        await writer.WriteAsync(TaskFor(candidateMethod, methodContext), trial, cancellationToken);
+                        await writer.WriteAsync(TaskFor(candidateMethod, methodContext, change), trial, cancellationToken);
                     }
                     finally
                     {
@@ -1208,6 +1217,21 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         return candidateWorkItem;
     }
 
+    /// <summary>
+    /// What the attempt worked on, for the results. They have the id of the method and not of the test, and two tests can be
+    /// measured with one method. Empty for a method.
+    /// </summary>
+    private async Task<string> GetSubjectNameAsync(CandidateMethod candidate, CancellationToken cancellationToken)
+    {
+        if (candidate.SubjectKind != SubjectKind.Test) return candidate.SubjectName ?? string.Empty;
+
+        var signature = await _dbContext.Members.AsNoTracking()
+            .Where(x => x.Id == candidate.ExistingTestMemberId)
+            .Select(x => x.Signature)
+            .SingleAsync(cancellationToken);
+        return signature.StartsWith("M:", StringComparison.Ordinal) ? signature["M:".Length..] : signature;
+    }
+
     private async Task<ExperimentResultFileRow> CreateResultFileRowAsync(
         ExperimentRun experimentRun,
         CandidateMethod candidateMethod,
@@ -1221,6 +1245,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         var generatedTestCompiled = execution?.CompilationSuccess ?? false;
         var generatedTestExecuted = generatedTestCompiled && (execution?.TestsExecuted ?? false);
         var generatedTestPassed = generatedTestCompiled && generatedTestExecuted && (execution?.TestPassed ?? false);
+        var subjectName = await GetSubjectNameAsync(candidateMethod, cancellationToken);
         var sourceMetrics = await QueryMemberCodeMetricsAsync(candidateMethod.MemberId, cancellationToken);
         var baselineMetrics = await GetBaselineMemberCodeMetricsAsync(candidateMethod.ExistingTestMemberId, cancellationToken);
         var generatedMetrics = await QueryMemberCodeMetricsAsync(generatedTestMemberId, cancellationToken);
@@ -1272,7 +1297,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             RunDate = DateTime.UtcNow,
             Task = experimentRun.Task,
             SubjectKind = candidateMethod.SubjectKind,
-            SubjectName = candidateMethod.SubjectName ?? string.Empty,
+            SubjectName = subjectName,
             CoverageGap = candidateMethod.Gaps?.Coverage,
             MutationGap = candidateMethod.Gaps?.Mutation,
             GapGroup = candidateMethod.GapGroup,
@@ -1337,6 +1362,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             MutationScoreDelta = execution?.MutationScoreImprovement,
             MutantKilled = null,
             OutcomeClassification = outcomeClassification,
+            TaskChecks = AttemptCheck.Summarize(attempt.Checks),
             TaskSucceeded = execution?.Classification == TestClassification.ValidatedEvidencePositive,
             ValidatedSuccess = impact.ValidatedSuccess,
             ValidatedEvidencePositive = impact.ValidatedEvidencePositive,
@@ -1411,6 +1437,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         int attemptNumber,
         CancellationToken cancellationToken)
     {
+        var subjectName = await GetSubjectNameAsync(candidateMethod, cancellationToken);
         var sourceMetrics = await QueryMemberCodeMetricsAsync(candidateMethod.MemberId, cancellationToken);
         var baselineMetrics = await GetBaselineMemberCodeMetricsAsync(candidateMethod.ExistingTestMemberId, cancellationToken);
         var baselineTestSmells = await GetBaselineTestSmellsAsync(
@@ -1520,7 +1547,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 RunDate = DateTime.UtcNow,
                 Task = experimentRun.Task,
                 SubjectKind = candidateMethod.SubjectKind,
-                SubjectName = candidateMethod.SubjectName ?? string.Empty,
+                SubjectName = subjectName,
                 CoverageGap = candidateMethod.Gaps?.Coverage,
                 MutationGap = candidateMethod.Gaps?.Mutation,
                 GapGroup = candidateMethod.GapGroup,
@@ -1580,6 +1607,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 MutationScoreDelta = attempt.MutationScoreDelta,
                 MutantKilled = null,
                 OutcomeClassification = attempt.ObservedOutcome.ToString(),
+                TaskChecks = AttemptCheck.Summarize(attempt.Checks),
                 TaskSucceeded = attempt.ObservedOutcome == ToolObservedOutcome.ValidatedEvidencePositive,
                 ValidatedSuccess = impact.ValidatedSuccess,
                 ValidatedEvidencePositive = impact.ValidatedEvidencePositive,
@@ -1619,7 +1647,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 ValidationDurationSeconds = attempt.ValidationDurationSeconds,
                 TotalAttemptDurationSeconds = attempt.TotalAttemptDurationSeconds,
                 GeneratedTestExecutionTimeMs = executionTimeMs,
-                PromptVersion = AgentTaskCard.Version,
+                PromptVersion = AgentTaskCard.VersionFor(_activeTask.MayChange),
                 GenerationAttemptId = 0,
                 TestExecutionId = null,
                 GeneratedTestMemberId = memberId,

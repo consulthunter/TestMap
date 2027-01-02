@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Services.Configuration;
 
@@ -23,6 +24,14 @@ public sealed class AgentTaskCard
     /// <summary>What the prompts of agents look like. It goes up when they change.</summary>
     public const string Version = "agent-tool-task-card-v3";
 
+    /// <summary>The same for a task that has a test changed, whose prompt has the test and what is wrong with it.</summary>
+    public const string ChangeVersion = "agent-tool-change-card-v1";
+
+    public static string VersionFor(TaskChanges changes)
+    {
+        return changes.Executor == TestActionExecutorMode.ReplaceTest ? ChangeVersion : Version;
+    }
+
     public TaskCard Card { get; init; } = new();
     public string Prompt { get; init; } = string.Empty;
     public string EvidenceSummary { get; init; } = string.Empty;
@@ -39,7 +48,7 @@ public sealed class AgentTaskCard
                 Task = task.Name,
                 TargetMemberName = context.Method.MethodName,
                 TargetMemberSignature = context.MethodSignature,
-                TargetMemberWeakness = context.CoverageGapSummary,
+                TargetMemberWeakness = task.ToChange?.Problem ?? context.CoverageGapSummary,
                 AccessStrategy = context.AccessPathSummary,
                 MappedTests = new[] { context.Method.ExistingTestMethodName, context.TestLocation?.TestFilePath }
                     .Where(x => !string.IsNullOrWhiteSpace(x))
@@ -95,17 +104,27 @@ public sealed class AgentTaskCard
         builder.AppendLine("Constructors:");
         builder.AppendLine(context.ConstructorSignatures);
         builder.AppendLine();
-        builder.AppendLine("Coverage gap:");
-        builder.AppendLine(context.CoverageGapSummary);
-        builder.AppendLine();
-        builder.AppendLine("Mutation summary:");
-        builder.AppendLine(context.MutationSummary);
-        builder.AppendLine();
+        if (task.ToChange is { } test)
+        {
+            builder.AppendLine("What is wrong with the target test:");
+            builder.AppendLine(test.Problem);
+            builder.AppendLine();
+        }
+        else
+        {
+            builder.AppendLine("Coverage gap:");
+            builder.AppendLine(context.CoverageGapSummary);
+            builder.AppendLine();
+            builder.AppendLine("Mutation summary:");
+            builder.AppendLine(context.MutationSummary);
+            builder.AppendLine();
+        }
+
         builder.AppendLine("Relevant test support context:");
         builder.AppendLine(context.TestSupportContext);
         builder.AppendLine();
-        builder.AppendLine("Example or mapped test:");
-        builder.AppendLine(context.ExampleTest);
+        builder.AppendLine(task.ToChange == null ? "Example or mapped test:" : "The target test:");
+        builder.AppendLine(task.ToChange?.Code ?? context.ExampleTest);
 
         return builder.ToString();
     }

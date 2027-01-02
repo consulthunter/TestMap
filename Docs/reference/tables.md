@@ -46,7 +46,7 @@ This is version 1.
 
 ## Tables
 
-[projects](#projects), [csharp_projects](#csharp_projects), [files](#files), [objects](#objects), [members](#members), [code_metrics](#code_metrics), [source_test_mappings](#source_test_mappings), [source_test_mapping_trace_steps](#source_test_mapping_trace_steps), [test_smells](#test_smells), [test_assertion_strengths](#test_assertion_strengths), [test_runs](#test_runs), [test_results](#test_results), [coverage_reports](#coverage_reports), [object_coverages](#object_coverages), [member_coverages](#member_coverages), [coverage_gaps](#coverage_gaps), [mutation_testing_reports](#mutation_testing_reports), [mutants](#mutants), [mutant_results](#mutant_results), [experiment_runs](#experiment_runs), [candidate_inventory](#candidate_inventory), [candidate_methods](#candidate_methods), [candidate_baselines](#candidate_baselines), [experiment_matrix_work_items](#experiment_matrix_work_items), [attempts](#attempts), [attempt_steps](#attempt_steps), [attempt_tests](#attempt_tests)
+[projects](#projects), [csharp_projects](#csharp_projects), [files](#files), [objects](#objects), [members](#members), [code_metrics](#code_metrics), [source_test_mappings](#source_test_mappings), [source_test_mapping_trace_steps](#source_test_mapping_trace_steps), [test_smells](#test_smells), [test_assertion_strengths](#test_assertion_strengths), [test_runs](#test_runs), [test_results](#test_results), [coverage_reports](#coverage_reports), [object_coverages](#object_coverages), [member_coverages](#member_coverages), [coverage_gaps](#coverage_gaps), [mutation_testing_reports](#mutation_testing_reports), [mutants](#mutants), [mutant_results](#mutant_results), [experiment_runs](#experiment_runs), [candidate_inventory](#candidate_inventory), [candidate_methods](#candidate_methods), [candidate_baselines](#candidate_baselines), [experiment_matrix_work_items](#experiment_matrix_work_items), [attempts](#attempts), [attempt_steps](#attempt_steps), [attempt_tests](#attempt_tests), [attempt_checks](#attempt_checks)
 
 ### projects
 
@@ -589,6 +589,20 @@ A test that an attempt added or changed.
 | `test_name` | text, always known | Its name. |
 | `member_id` | integer | The test, in `members`. Empty when it didn't compile. |
 | `source_test_mapping_id` | integer | The link to the method that the attempt is about. Empty when it doesn't reach it. |
+
+### attempt_checks
+
+A condition that a task had for an attempt besides passing tests ([removing a smell](rules.md#smell-outcome)).
+
+| Column | Type | What it says |
+|---|---|---|
+| `id` | integer, always known | The row's number. |
+| `attempt_id` | integer, always known | The attempt. |
+| `name` | text, always known | Which condition. |
+| `held` | yes or no | Whether it held. Empty when that isn't known. |
+| `before_value` | real | The number that it is about, before the attempt. Empty without one, like the next. |
+| `after_value` | real | The same with the attempt. |
+| `detail` | text, always known | What was lost or is new, or why it isn't known. |
 
 ## What isn't exported
 

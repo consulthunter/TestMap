@@ -155,7 +155,7 @@ public sealed class TrialTests
     {
         return new AgentTrial(
             new PassingMeasurement(), new ToolAttemptRepository(database.Context), checkout ?? new UnwatchedCheckout(),
-            new AddTestsTask(), TestCandidate.In(Path.GetTempPath()),
+            new AddTestsTask(), TestCandidate.In(Path.GetTempPath()), null,
             attempt => new ToolAttempt
             {
                 ExperimentRunId = database.RunId, CandidateMethodId = database.CandidateId, AttemptNumber = attempt.Number,
@@ -173,7 +173,7 @@ public sealed class TrialTests
             Trial = new ModelTrial(
                 Measurement, new Before(), new GenerationAttemptRepository(database.Context),
                 new AssertionStrengthAnalyzer(AssertionPatternCatalog.ForProject(new ProjectModel())), Checkout,
-                new AddTestsTask(), TestCandidate.In(Path.GetTempPath()), database.RunId, 44, showScores,
+                new AddTestsTask(), TestCandidate.In(Path.GetTempPath()), database.RunId, 44, showScores, null,
                 attempt => new GenerationAttempt
                 {
                     CandidateMethodId = database.CandidateId, AttemptNumber = attempt.Number, StartedAt = DateTime.UtcNow

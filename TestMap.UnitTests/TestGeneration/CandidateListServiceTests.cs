@@ -97,6 +97,7 @@ public sealed class CandidateListServiceTests : IDisposable
     [InlineData("gaps", "CandidateGaps.Kinds is 'Both' in the list and 'Coverage' in this run")]
     [InlineData("numbers", "CandidateGaps.CoverageMethods is not set in the list and 2 in this run")]
     [InlineData("untested", "CandidateGaps.UntestedMethods is not set in the list and 2 in this run")]
+    [InlineData("smells", "CandidateSmells is 'none' in the list and 'eager-test, sleepy-test' in this run")]
     [InlineData("provider", null)]
     public async Task ReadAsync_NamesTheSettingThatDiffers(string changed, string? expected)
     {
@@ -111,6 +112,7 @@ public sealed class CandidateListServiceTests : IDisposable
         if (changed == "gaps") config.CandidateGaps.Kinds = GapKinds.Coverage;
         if (changed == "numbers") config.CandidateGaps = new GapSelectionConfig { CoverageMethods = 2, MutationMethods = 1 };
         if (changed == "untested") config.CandidateGaps.UntestedMethods = 2;
+        if (changed == "smells") config.CandidateSmells = ["sleepy-test", "Eager-Test"];
         if (changed == "provider") config.IncludeProviders = ["Anthropic"];
 
         var read = () => Service(db).ReadAsync(config, Repository, Commit);

@@ -3,5 +3,8 @@ namespace TestMap.Models.Configuration.Testing.Generation;
 public enum TestActionExecutorMode
 {
     BasicExtension,
-    ActionAware
+    ActionAware,
+
+    /// <summary>The answer takes the place of a test that is there.</summary>
+    ReplaceTest
 }

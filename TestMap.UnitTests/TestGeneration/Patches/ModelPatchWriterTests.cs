@@ -102,6 +102,45 @@ public sealed class ModelPatchWriterTests : IDisposable
         Assert.Contains("50 % before, 50 % with the test", prompts[1]);
     }
 
+    /// <summary>A test that is there gets prompts of its own: what is wrong with it, and no gap to close.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public async Task ATestToChange_IsShownWithItsProblem_AndReplaced()
+    {
+        const string smelly = "[Fact]\n    public void Smelly() { if (true) return; }";
+        void Write() => File.WriteAllText(TestFile, $"namespace App.Tests;\npublic class ProgramTests\n{{\n    {smelly}\n}}\n");
+        Directory.CreateDirectory(Path.GetDirectoryName(TestFile)!);
+        Write();
+        var unmet = Passes with { Scores = new PatchScores(0.5, 0.5, 40, 40, false, ["mutants-kept: no (2 before, 1 after)"]) };
+        var inTheFile = new List<string>();
+        var trial = new RecordingTrial(DoesNotBuild, unmet, Passes with { Scores = new PatchScores(0.5, 0.5, 40, 40, true, []) })
+        {
+            Look = _ =>
+            {
+                inTheFile.Add(File.ReadAllText(TestFile));
+                Write();
+            }
+        };
+
+        var prompts = await WriteAsync(
+            trial, GenerationBudgetMode.PassAt1RepairAt5, [Answer("Smelly"), Answer("Other"), Answer("Smelly"), Answer("Smelly")],
+            toChange: new TestToChange("Smelly", smelly, "- The test smell 'conditional-test': an if."));
+
+        Assert.Equal(3, trial.Patches.Count);
+        Assert.Equal(["Success", "RenamedTest", "Success"], trial.Patches.Cast<ModelPatch>().Select(x => x.ApplicationOutcome));
+        Assert.Equal("namespace App.Tests;\npublic class ProgramTests\n{\n    [Fact]\n    public void Smelly() { }\n}\n", inTheFile[0]);
+        Assert.All(prompts, x =>
+        {
+            Assert.Contains("The test smell 'conditional-test'", x);
+            Assert.Contains("Do not change production code", x);
+            Assert.Contains(smelly, x);
+            Assert.DoesNotContain("Cover line 1.", x);
+        });
+        Assert.Contains("CS0103: no Foo here", prompts[1]);
+        Assert.Contains("- mutants-kept: no (2 before, 1 after)", prompts[2]);
+        Assert.Equal("test-change-v1", Assert.Single(((ModelPatch)trial.Patches[0]).Answer!.Steps).PromptVersion);
+    }
+
     [Fact]
     [Trait("Category", "Unit")]
     public async Task WhenOneIsEnough_NoOtherIsAskedFor()
@@ -223,7 +262,8 @@ public sealed class ModelPatchWriterTests : IDisposable
 
     /// <returns>What the model was asked.</returns>
     private async Task<List<string>> WriteAsync(
-        IPatchTrial<ModelPatch> trial, GenerationBudgetMode budget, IEnumerable<string> answers, Compiler? compiler = null)
+        IPatchTrial<ModelPatch> trial, GenerationBudgetMode budget, IEnumerable<string> answers, Compiler? compiler = null,
+        TestToChange? toChange = null)
     {
         var config = new TestMapConfig { AiProviderConfig = TestCandidate.Providers() };
         var context = new ProjectContext(new ProjectModel(config: config));
@@ -232,21 +272,24 @@ public sealed class ModelPatchWriterTests : IDisposable
         var writers = new ModelPatchWriterFactory(
             context,
             new TestGenerationPipelineService(context, config, [server]),
-            [new MetricsDrivenGenerationApproach()],
+            [new MetricsDrivenGenerationApproach(), new NaiveGenerationApproach()],
             new GeneratedTestApplicationService(
-                [new BasicExtensionTestActionExecutor(editor, new BasicExtensionPatchApplicationService())]),
+                [new BasicExtensionTestActionExecutor(editor, new BasicExtensionPatchApplicationService()), new ReplaceTestActionExecutor()]),
             compiler ?? new Compiler());
         var candidate = TestCandidate.In(_folder.FullName);
 
         await writers.Create(new ModelPatchOptions
         {
             Provider = AiProvider.OpenAi,
-            Approach = TestGenerationApproach.MetricsDriven,
-            MetricsPath = MetricsDrivenPath.CoverageAndMutation,
+            Approach = toChange == null ? TestGenerationApproach.MetricsDriven : TestGenerationApproach.Naive,
+            MetricsPath = toChange == null ? MetricsDrivenPath.CoverageAndMutation : null,
             Budget = budget,
             Steps = new GenerationStepConfig { EnableSpeculativePlanning = false }
         }).WriteAsync(
-            new PatchTask(TaskNames.AddTests, candidate, candidate.Method, new AddTestsTask().MayChange), trial);
+            new PatchTask(
+                TaskNames.AddTests, candidate, candidate.Method,
+                toChange == null ? new AddTestsTask().MayChange : new RemoveSmellTask().MayChange, toChange),
+            trial);
         return server.Prompts;
     }
 

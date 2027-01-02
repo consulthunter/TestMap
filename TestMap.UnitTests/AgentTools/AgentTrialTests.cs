@@ -50,6 +50,7 @@ public sealed class AgentTrialTests
                 new UnwatchedCheckout(),
                 task,
                 candidate,
+                null,
                 attempt => new ToolAttempt
                 {
                     ExperimentRunId = runId, MatrixWorkItemId = workItemId, CandidateMethodId = candidateId,

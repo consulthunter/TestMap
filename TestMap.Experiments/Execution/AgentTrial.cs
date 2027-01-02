@@ -13,6 +13,7 @@ using TestMap.Persistence.Ef.Repositories.AgentTools;
 namespace TestMap.Experiments.Execution;
 
 /// <summary>Measures the patches of an agent in an experiment, and saves each as an attempt.</summary>
+/// <param name="change">The test that the task has changed. Null when it only adds tests.</param>
 /// <param name="describe">Starts the record of an attempt, with the agent and the candidate that it is for.</param>
 /// <param name="findLogFolder">Where the log of an attempt goes.</param>
 /// <param name="publish">Called with each attempt that is saved, when the checkout is clean again.</param>
@@ -22,6 +23,7 @@ internal sealed class AgentTrial(
     ICheckoutWatch checkout,
     ITaskDefinition task,
     CandidateMethodContext candidate,
+    TestChange? change,
     Func<PatchAttempt, ToolAttempt> describe,
     Func<ToolAttempt, string> findLogFolder,
     Func<ToolAttempt, CancellationToken, Task> publish,
@@ -73,7 +75,7 @@ internal sealed class AgentTrial(
                 AnySucceeded |= patch.RunProblem == null;
                 measured = patch.Problem is { } problem
                     ? PatchMeasurement.Of(problem)
-                    : await MeasureAsync(attempt, cancellationToken);
+                    : await MeasureAsync(attempt, patch.ChangedFiles, cancellationToken);
             }
         }
         finally
@@ -90,7 +92,8 @@ internal sealed class AgentTrial(
         return measured.ToFeedback(false);
     }
 
-    private async Task<PatchMeasurement> MeasureAsync(ToolAttempt attempt, CancellationToken cancellationToken)
+    private async Task<PatchMeasurement> MeasureAsync(
+        ToolAttempt attempt, IReadOnlyList<string> changedFiles, CancellationToken cancellationToken)
     {
         var stopwatch = checkout.StartStopwatch();
         try
@@ -101,10 +104,13 @@ internal sealed class AgentTrial(
                     Candidate = candidate,
                     Origin = MemberAnalysisOrigin.ToolAttempt(attempt.Id),
                     BaselineTestRunId = attempt.TargetedBaselineId,
-                    ExperimentRunId = attempt.ExperimentRunId
+                    ExperimentRunId = attempt.ExperimentRunId,
+                    Change = change,
+                    ChangedFiles = changedFiles
                 },
                 cancellationToken);
             attempt.Take(measured, task.Judge(measured.Evidence).Outcome);
+            await repository.AddChecksAsync(attempt.Id, measured.Checks, cancellationToken);
             await repository.AddTestsAsync(
                 attempt, measured.Tests.Select(x => x.MemberId).ToList(), cancellationToken);
             return measured;

@@ -211,6 +211,7 @@ Core fields:
 - `ContextModes`: conversation history modes.
 - `CandidateLimit`: number of candidate methods. With numbers in `CandidateGaps` it is their sum, whatever it says.
 - `CandidateGaps`: [which gaps a method needs, and how many methods to take of each group](#gaps).
+- `CandidateSmells`: [which test smells to remove](#removing-a-test-smell), for the task `remove-smell`.
 - `MinCoverageThreshold` and `MaxCoverageThreshold` (0 and 0.99): the line coverage that counts as a coverage gap. They
   don't limit mutation gaps.
 - `ExperimentSeriesId`: groups separately invoked runs into one logical experiment and becomes the
@@ -251,6 +252,7 @@ defaults, and acceptance policy.
 | Task | Works on | In |
 |---|---|---|
 | `add-tests` | a method that its tests don't check completely | experiments, `generate-tests` |
+| `remove-smell` | a test with a [test smell](components/measurements.md#test-smells) | experiments |
 
 The [page of rules](reference/rules.md#tasks) says what each one can choose, what an attempt may change, and when it
 succeeded. A config can't change any of that. To compare other rules, make another task: write a class in
@@ -264,6 +266,34 @@ TestMap stops before it runs anything, and says what to change, when
 
 Version 3 had the setting `Objective`, with the one value `test-suite-expansion`, which is now the task `add-tests`.
 TestMap doesn't read `Objective` any more.
+
+### Removing a test smell
+
+```json
+{
+  "ExperimentConfig": {
+    "Task": "remove-smell",
+    "CandidateSmells": ["conditional-test", "sleepy-test"],
+    "Approaches": ["naive"],
+    "CandidateLimit": 20
+  }
+}
+```
+
+- `CandidateSmells`: which smells a test is chosen for, by the names in [this table](components/measurements.md#test-smells).
+  **There is no default.** Count the smells in your repositories first, look at some tests by hand, and then choose the ones
+  that are worth removing.
+- `Approaches` has to be `naive`, since the prompt has no coverage gaps and no mutants to offer.
+- `CandidateLimit` counts tests. `CandidateCohort` works as for methods.
+- A model's answer takes the place of the test and may add helper methods and further tests. The rest of the file stays as
+  it is. An agent can change anything, and is told not to.
+- An attempt succeeds when [seven conditions](reference/rules.md#smell-outcome) hold and every test passes. Each is saved by
+  itself in the table `attempt_checks`. The result files have all of them in `task_checks`, such as
+  `smell-gone=yes;no-new-smell=yes;tests-kept=yes;assertions-kept=yes;only-test-class=yes;lines-kept=yes;mutants-kept=no`.
+- With `ShowScoresInRepairs` true, a repair is also told which of them don't hold. Without it, a chain ends with the first
+  attempt whose tests pass.
+- `coverage_delta` and `mutation_score_delta` are there as for every task. A good attempt leaves them at 0, so the columns
+  from `validated_success` on say nothing about this task: use `task_succeeded`.
 
 ### Gaps
 

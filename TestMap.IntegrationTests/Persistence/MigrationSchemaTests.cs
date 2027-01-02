@@ -170,7 +170,7 @@ public sealed class MigrationSchemaTests
             await db.Database.MigrateAsync();
 
             var tables = await GetTableNamesAsync(db);
-            Assert.Equal(["attempt_steps", "attempt_tests", "attempts"],
+            Assert.Equal(["attempt_checks", "attempt_steps", "attempt_tests", "attempts"],
                 tables.Where(x => x.Contains("attempt") || x.StartsWith("generat")).Order());
 
             var columns = await GetColumnNamesAsync(db, "attempts");

@@ -331,7 +331,8 @@ public static partial class ImageRules
             "Three runs miss a test that fails rarely, so a paper should say \"flaky in three runs\".",
             "The list belongs to its three runs, not to the image. Checking the same image again can give another list.",
             "The runs have no network. A test that needs one fails each time, and isn't flaky here.",
-            "Nothing is decided by it yet: a flaky test still counts in the baseline as the first run found it."
+            "The task `remove-smell` leaves out a flaky test. Nothing else is decided by it: the test still counts in the " +
+            "baseline as the first run found it."
         ],
         Recorded = "`flakyTests` in `image/<run>/image-check.json`; `flaky` in `images.yaml` beside the targets")]
     public static IReadOnlyList<FlakyTest> Flaky(IReadOnlyList<IReadOnlyCollection<FoundTest>> runs)

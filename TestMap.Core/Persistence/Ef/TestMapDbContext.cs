@@ -61,6 +61,7 @@ public class TestMapDbContext : DbContext
     public DbSet<AttemptEntity> Attempts => Set<AttemptEntity>();
     public DbSet<AttemptStepEntity> AttemptSteps => Set<AttemptStepEntity>();
     public DbSet<AttemptTestEntity> AttemptTests => Set<AttemptTestEntity>();
+    public DbSet<AttemptCheckEntity> AttemptChecks => Set<AttemptCheckEntity>();
     public DbSet<EnvironmentRecordEntity> EnvironmentRecords => Set<EnvironmentRecordEntity>();
     public DbSet<CandidateBaselineEntity> CandidateBaselines => Set<CandidateBaselineEntity>();
 

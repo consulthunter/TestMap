@@ -28,7 +28,7 @@ internal static class CandidateMethodFactory
         };
     }
 
-    private static string ExtractMethodSignature(string sourceCode, string methodName)
+    public static string ExtractMethodSignature(string sourceCode, string methodName)
     {
         var index = sourceCode.IndexOf(methodName, StringComparison.Ordinal);
         if (index < 0) return methodName;

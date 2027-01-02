@@ -21,16 +21,27 @@ public sealed record PatchToMeasure
     public required int? BaselineTestRunId { get; init; }
 
     public int? ExperimentRunId { get; init; }
+
+    /// <summary>The test that the patch should change, and what for. Null for a task that only adds tests.</summary>
+    public TestChange? Change { get; init; }
+
+    /// <summary>
+    /// The changed and deleted files, as paths in the checkout. Empty for a model, whose answer only goes into the test file.
+    /// </summary>
+    public IReadOnlyList<string> ChangedFiles { get; init; } = [];
 }
 
-/// <summary>A test that the patch added.</summary>
+/// <summary>A test that the patch added, or one that it changed.</summary>
 /// <param name="Assertions">Null when the analysis found none to count.</param>
 public sealed record PatchTest(int MemberId, string Name, TestAssertions? Assertions);
 
 /// <summary>What one function found out about a patch. Both lanes save this, and write it to the results.</summary>
 public sealed record PatchMeasurement
 {
-    /// <summary>The tests that are new in the checkout, also when they don't compile or don't pass.</summary>
+    /// <summary>
+    /// The tests that are new in the checkout, also when they don't compile or don't pass. For a task that has a test changed,
+    /// the changed ones are among them.
+    /// </summary>
     public IReadOnlyList<PatchTest> Tests { get; init; } = [];
 
     /// <summary>Null when TestMap or Docker failed before the build ended.</summary>
@@ -42,6 +53,9 @@ public sealed record PatchMeasurement
     public bool Passed { get; init; }
 
     public AttemptMetricComparison Metrics { get; init; } = AttemptMetricComparison.NotMeasured;
+
+    /// <summary>What the change of a test had to keep and what it had to do. Empty for a task that only adds tests.</summary>
+    public IReadOnlyList<AttemptCheck> Checks { get; init; } = [];
     public TestFailureKind FailureKind { get; init; } = TestFailureKind.None;
     public string? FailureStage { get; init; }
     public string? FailureCategory { get; init; }
@@ -70,7 +84,8 @@ public sealed record PatchMeasurement
                 MutationScoreChange = Metrics.MutationScoreDelta,
                 CoverageImproved = impact.CoverageImproved,
                 MutationScoreImproved = impact.MutationImproved,
-                Measured = impact.ImpactEvaluable
+                Measured = impact.ImpactEvaluable,
+                Checks = Checks
             };
         }
     }
@@ -106,7 +121,10 @@ public sealed record PatchMeasurement
                     Metrics.CoverageAfter,
                     Metrics.MutationScoreBefore,
                     Metrics.MutationScoreAfter,
-                    Evidence.CoverageImproved || Evidence.MutationScoreImproved)
+                    Checks.Count > 0
+                        ? Checks.All(x => x.Held != false)
+                        : Evidence.CoverageImproved || Evidence.MutationScoreImproved,
+                    Checks.Count > 0 ? Checks.Where(x => x.Held == false).Select(x => x.ToString()).ToList() : null)
                 : null
         };
     }

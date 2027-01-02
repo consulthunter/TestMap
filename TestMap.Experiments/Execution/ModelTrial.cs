@@ -16,6 +16,7 @@ namespace TestMap.Experiments.Execution;
 /// <summary>Measures the patches of a model in an experiment, and keeps what is known about each as an attempt.</summary>
 /// <param name="describe">Starts the record of an attempt, with the model and the settings that it is made with.</param>
 /// <param name="showScores">Whether repairs are told coverage and the mutation score.</param>
+/// <param name="change">The test that the task has changed. Null when it only adds tests.</param>
 internal sealed class ModelTrial(
     IPatchMeasurementService measurement,
     IAttemptMetricComparisonService comparison,
@@ -27,6 +28,7 @@ internal sealed class ModelTrial(
     int? experimentRunId,
     int? baselineTestRunId,
     bool showScores,
+    TestChange? change,
     Func<PatchAttempt, GenerationAttempt> describe) : IPatchTrial<ModelPatch>
 {
     private readonly List<GenerationAttempt> _attempts = [];
@@ -72,6 +74,7 @@ internal sealed class ModelTrial(
             {
                 var measuring = checkout.StartStopwatch();
                 measured = await MeasureAsync(patch, attempt, cancellationToken);
+                attempt.Checks = measured.Checks;
                 attempt.TestExecution = Describe(patch, measured);
                 measuring.Stop();
                 attempt.ValidationDurationSeconds = (patch.ApplyingTime + measuring.Elapsed).TotalSeconds;
@@ -115,7 +118,8 @@ internal sealed class ModelTrial(
                 Candidate = candidate,
                 Origin = MemberAnalysisOrigin.LlmAttempt(attempt.Id > 0 ? attempt.Id : null),
                 BaselineTestRunId = baselineTestRunId,
-                ExperimentRunId = experimentRunId
+                ExperimentRunId = experimentRunId,
+                Change = change
             },
             cancellationToken);
         return measured.Metrics.ImpactStatus == AttemptMetricComparison.NotMeasured.ImpactStatus

@@ -131,6 +131,31 @@ public sealed class AgentPatchWriterTests : IDisposable
         Assert.Empty(trial.Events);
     }
 
+    /// <summary>It is told what is wrong with the test, and nothing about gaps, which aren't its task.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void ATestToChange_IsInThePrompt_WithItsProblem()
+    {
+        var task = new RemoveSmellTask();
+        var candidate = TestCandidate.In(
+            _folder.FullName,
+            new CandidateMethod { SubjectKind = SubjectKind.Test, MethodName = "Start", ExistingTestMethodName = "Smelly" });
+        var patch = new PatchTask(
+            task.Name, candidate, candidate.Method, task.MayChange,
+            new TestToChange("Smelly", "[Fact] public void Smelly() { }", "- The test smell 'empty-test'."));
+
+        var card = AgentTaskCard.Create(patch, _folder.FullName, "/repository");
+
+        Assert.Contains("Target test: Smelly", card.Prompt);
+        Assert.Contains("What is wrong with the target test:\n- The test smell 'empty-test'.", card.Prompt.ReplaceLineEndings("\n"));
+        Assert.Contains("The target test:\n[Fact] public void Smelly() { }", card.Prompt.ReplaceLineEndings("\n"));
+        Assert.DoesNotContain("Coverage gap", card.Prompt);
+        Assert.DoesNotContain("Mutation summary", card.Prompt);
+        Assert.Equal("- The test smell 'empty-test'.", card.Card.TargetMemberWeakness);
+        Assert.Equal("agent-tool-change-card-v1", AgentTaskCard.VersionFor(task.MayChange));
+        Assert.Equal(AgentTaskCard.Version, AgentTaskCard.VersionFor(new AddTestsTask().MayChange));
+    }
+
     public void Dispose()
     {
         _folder.Delete(true);

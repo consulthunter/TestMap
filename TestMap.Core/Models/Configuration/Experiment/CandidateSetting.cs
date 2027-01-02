@@ -10,7 +10,10 @@ public enum CandidateSetting
     CoverageThreshold,
 
     /// <summary><c>CandidateGaps</c>.</summary>
-    Gaps
+    Gaps,
+
+    /// <summary><c>CandidateSmells</c>.</summary>
+    Smells
 }
 
 /// <param name="Name">The setting as it stands in the config.</param>

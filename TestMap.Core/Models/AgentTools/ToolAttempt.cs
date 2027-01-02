@@ -70,4 +70,7 @@ public sealed class ToolAttempt
     public int ProjectFilesChanged { get; set; }
     public int DeletedFilesCount { get; set; }
     public string Notes { get; set; } = string.Empty;
+
+    /// <summary>The conditions that the task has besides passing tests. Empty when it has none, or nothing was measured.</summary>
+    public IReadOnlyList<AttemptCheck> Checks { get; set; } = [];
 }

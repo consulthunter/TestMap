@@ -75,6 +75,25 @@ public sealed class CollectTestsResultWriterTests
         }
     }
 
+    /// <summary>A setting that the report leaves out would make it count candidates that the experiment doesn't have.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void CreateSelectionConfiguration_HasWhatTheExperimentChoosesBy()
+    {
+        var experiment = new ExperimentConfig
+        {
+            Task = TaskNames.RemoveSmell, CandidateSmells = ["eager-test"], MinCoverageThreshold = 0.1, MaxCoverageThreshold = 0.8,
+            CandidateGaps = new GapSelectionConfig { Kinds = GapKinds.Coverage }
+        };
+
+        var selection = CollectTestsResultWriter.CreateSelectionConfiguration(new TestMapConfig { ExperimentConfig = experiment });
+
+        Assert.Equal(experiment.Task, selection.Task);
+        Assert.Equal(experiment.CandidateSmells, selection.CandidateSmells);
+        Assert.Equal(experiment.CandidateGaps, selection.CandidateGaps);
+        Assert.Equal((0.1, 0.8), (selection.MinCoverageThreshold, selection.MaxCoverageThreshold));
+    }
+
     [Theory]
     [InlineData("CollectionFailed", false, 0, 0, false)]
     [InlineData("ParsedNoData", false, 0, 0, false)]

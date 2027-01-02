@@ -50,7 +50,7 @@ def test_normalize_attempts_coerces_split_tokens_and_computes_effective_componen
 def _llm_row(**kwargs) -> dict:
     """Minimal LLM attempt row matching pilot CSV structure."""
     defaults = {
-        "results_schema_version": "5.4",
+        "results_schema_version": "5.5",
         "row_kind": "attempt",
         "experiment_run_uid": "run-1",
         "experiment_run_id": "1",
@@ -93,7 +93,7 @@ def _llm_row(**kwargs) -> dict:
 def _agentic_row(**kwargs) -> dict:
     """Minimal agentic generated-test row matching pilot CSV structure."""
     defaults = {
-        "results_schema_version": "5.4",
+        "results_schema_version": "5.5",
         "row_kind": "attempt",
         "experiment_run_uid": "run-1",
         "experiment_run_id": "1",
@@ -235,6 +235,13 @@ class TestKeyConstruction:
         row2 = pd.Series({"repository_identity": "o/r", "resolved_commit": "c", "target_id": "target-a",
                            "source_member_id": "2"})
         assert make_candidate_key(row1) != make_candidate_key(row2)
+
+    def test_candidate_key_tells_two_tests_of_one_method_apart(self):
+        method = {"repository_identity": "o/r", "resolved_commit": "c", "target_id": "target-a", "source_member_id": "1"}
+        keys = {make_candidate_key(pd.Series({**method, "subject_name": name})) for name in ("T.One", "T.Two")}
+        assert len(keys) == 2
+        plain = make_candidate_key(pd.Series(method))
+        assert all(make_candidate_key(pd.Series({**method, "subject_name": empty})) == plain for empty in ("", float("nan")))
 
     def test_candidate_key_differs_by_repo_name(self):
         row1 = pd.Series({"repository_identity": "o/r1", "resolved_commit": "c", "target_id": "target-a",

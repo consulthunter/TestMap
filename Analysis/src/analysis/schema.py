@@ -26,7 +26,7 @@ TOKEN_USAGE_STATUSES = frozenset({
 # Result file version, and the count and strength of assertions
 # ---------------------------------------------------------------------------
 
-RESULTS_SCHEMA_VERSION = "5.4"
+RESULTS_SCHEMA_VERSION = "5.5"
 
 # Rules that decide what counts as an assertion and which label it gets. Labels
 # made with different rules can't be compared.
@@ -112,6 +112,7 @@ SHARED_ATTEMPT_FIELDS: list[str] = [
     # Outcomes — outcome_classification is the authoritative label; validated_success is derived
     "outcome_classification",
     "task_succeeded",
+    "task_checks",
     "validated_success",
     "validated_evidence_positive",
     "validated_low_impact",

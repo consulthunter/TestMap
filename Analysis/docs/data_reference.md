@@ -7,23 +7,22 @@ Column and semantics reference for the datasets in `data/`. For the operational 
 ## Lanes and grain
 
 - `lane`: `llm` (direct LLM generation) or `agentic` (external tool).
-- Result schema 5.4 writes separate attempt, generated-test, and test-result CSVs with pinned target,
+- Result schema 5.5 writes separate attempt, generated-test, and test-result CSVs with pinned target,
   revision, manifest, and workspace-integrity provenance. Agentic attempts
   remain one row at attempt grain even when one tool invocation creates several tests.
 - `attempt_id` is a deterministic SHA-256 key over repository, experiment series/run, lane, stable
   work-item key, and attempt number. Local `generation_attempt_id` and `tool_attempt_id` values are
   retained for database joins but are not globally unique.
 - `task` — what was asked for, such as `add-tests` ([the tasks](../../Docs/reference/rules.md#tasks)). `subject_kind` is
-  what it works on: `Method`, `Test`, `TestGroup` or `Bug`, and `subject_name` the name of a group or a bug. Rows of two
-  tasks answer two questions, so don't pool them. `candidate_key` below names the method, which is enough as long as the
-  only task works on methods.
+  what it works on: `Method`, `Test`, `TestGroup` or `Bug`, and `subject_name` the name of a test, a group or a bug, and empty for
+  a method. Rows of two tasks answer two questions, so don't pool them.
 - `coverage_gap` and `mutation_gap` — what the method's own tests left open when it was chosen
   ([the rule](../../Docs/reference/rules.md#gap)). Empty means that it wasn't measured. `gap_group` (`Coverage` or
   `Mutation`) counts each method once: one with both gaps is in `Coverage`. Split by `gap_group` to compare the two groups of
   a study, and by both columns to see the methods with both gaps. When the numbers of a study differ between the groups,
   a pooled mean leans to the larger one.
-- `candidate_key` = `repository_identity|resolved_commit|target_id|source_member_id`
-  (lane-independent). `repository_key` = `repository_identity|resolved_commit`, where
+- `candidate_key` = `repository_identity|resolved_commit|target_id|source_member_id`, and `|subject_name` for a task
+  that doesn't work on a method: two tests can be measured with one method (lane-independent). `repository_key` = `repository_identity|resolved_commit`, where
   `repository_identity` is the canonical `owner/repo`.
 - Chains group by candidate, lane, producer, budget arm, and available run/work-item identity:
   `experiment_run_uid` (legacy fallback `experiment_run_id`) and `resume_stable_key`

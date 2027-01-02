@@ -208,7 +208,7 @@ public sealed class PatchMeasurementServiceTests
         var context = new ProjectContext(new ProjectModel());
         // The project isn't among the analyzed ones, so the analysis does nothing.
         var analysis = new PatchAnalysis(context, null!, null!, null!, null!, null!);
-        return new PatchMeasurementService(context, buildTest, analysis, new FixedComparison());
+        return new PatchMeasurementService(context, buildTest, analysis, new FixedComparison(), new TestChangeChecks(context, null!));
     }
 
     private static PatchToMeasure Patch(MemberAnalysisOrigin origin)

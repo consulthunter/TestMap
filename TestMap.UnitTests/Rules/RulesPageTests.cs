@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using TestMap.Experiments.Rules;
 using TestMap.Models.Experiment;
+using TestMap.Services.StaticAnalysis.Enrichment;
 
 namespace TestMap.UnitTests.Rules;
 
@@ -24,11 +25,22 @@ public sealed class RulesPageTests
             "Docs/reference/rules.md is out of date. Run the unit tests with TESTMAP_UPDATE_DOCS=1 to write it again.");
     }
 
+    /// <summary>What XNoseNext looks at stands on the page about measurements too, and in the prompts.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Smells_ArePartOfThePageAboutMeasurements()
+    {
+        var page = File.ReadAllText(Path.Combine(RepositoryRoot.Path, "Docs", "components", "measurements.md"));
+
+        Assert.All(TestSmellKinds.OfATest, x => Assert.Contains($"| `{x.Key}` | {x.Value} |", page));
+        Assert.Contains($"`{TestSmellKinds.OfAClass}`", page);
+    }
+
     [Fact]
     [Trait("Category", "Unit")]
     public void Catalog_EveryRuleIsComplete()
     {
-        Assert.Equal(40, RuleCatalog.All.Count);
+        Assert.Equal(42, RuleCatalog.All.Count);
         Assert.Equal(RuleCatalog.All.Count, RuleCatalog.All.Select(x => x.Rule.Id).Distinct().Count());
         Assert.All(RuleCatalog.All.GroupBy(x => x.Rule.Group), group =>
             Assert.Equal(Enumerable.Range(1, group.Count()), group.Select(x => x.Rule.Order)));

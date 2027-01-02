@@ -160,7 +160,7 @@ public sealed partial class CollectTestsEndToEndTests
 
             var added = await provider.GetRequiredService<PatchAnalysis>().AnalyzeAsync(
                 Path.Combine(project.DirectoryPath!, "tests", "A.Tests.csproj"), MemberAnalysisOrigin.ToolAttempt(attempt.Id));
-            Assert.Equal("New", Assert.Single(added).Name);
+            Assert.Equal("New", Assert.Single(added.Added).Name);
             Assert.Contains("New", (await db.Members.Where(x => x.OriginAttemptId == attempt.Id).ToListAsync()).Select(x => x.Name));
         }
         finally

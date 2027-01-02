@@ -20,7 +20,7 @@ internal static class TestCandidate
     }
 
     /// <summary>A method with a test class in a folder. The class isn't written.</summary>
-    public static CandidateMethodContext In(string folder, CandidateMethod? method = null)
+    public static CandidateMethodContext In(string folder, CandidateMethod? method = null, int? line = null)
     {
         method ??= new CandidateMethod { MethodName = "Start", Signature = "void Start(TextReader reader)" };
         var source = Path.Combine(folder, "src", "Program.cs");
@@ -34,6 +34,7 @@ internal static class TestCandidate
             TestFilePath = Path.Combine(folder, "tests", "ProgramTests.cs"),
             SourceFilePath = source,
             SourceLocation = new CandidateSourceLocation { SourceFilePath = source, StartLine = 1, EndLine = 10 },
+            TestLocation = line == null ? null : new CandidateTestLocation { StartLine = line },
             SourceProjectPath = Path.Combine(folder, "src", "App.csproj"),
             TestProjectPath = Path.Combine(folder, "tests", "App.Tests.csproj"),
             TargetBuildFramework = "net10.0",

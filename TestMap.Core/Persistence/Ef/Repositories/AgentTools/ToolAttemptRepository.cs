@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TestMap.Models.AgentTools;
+using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Mapping.Experiment;
 using TestMap.Persistence.Ef.Repositories.Experiment;
@@ -48,6 +49,13 @@ public class ToolAttemptRepository
     public async Task AddStepsAsync(int attemptId, IReadOnlyList<ToolStep> steps, CancellationToken ct = default)
     {
         _context.AttemptSteps.AddRange(steps.Select((step, index) => step.ToEntity(attemptId, index + 1)));
+        await _context.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Saves the conditions of the task, each by itself.</summary>
+    public async Task AddChecksAsync(int attemptId, IReadOnlyList<AttemptCheck> checks, CancellationToken ct = default)
+    {
+        _context.AttemptChecks.AddRange(checks.Select(x => x.ToEntity(attemptId)));
         await _context.SaveChangesAsync(ct);
     }
 

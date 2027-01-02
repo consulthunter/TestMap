@@ -34,6 +34,9 @@ public sealed class CandidateListSelection
     /// <summary>How many methods to take that no test reaches. Empty when they weren't asked for.</summary>
     public int? UntestedMethods { get; set; }
 
+    /// <summary>The test smells that tests were chosen for. Empty when the task isn't about smells.</summary>
+    public string? Smells { get; set; }
+
     /// <summary>The seed of the random order. Empty when the order wasn't random.</summary>
     public int? RandomSeed { get; set; }
 
