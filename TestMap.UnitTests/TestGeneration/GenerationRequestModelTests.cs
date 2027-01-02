@@ -1,8 +1,7 @@
+using TestMap.Generation.Prompts;
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
-using TestMap.Services.TestGeneration;
-using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.UnitTests.TestGeneration;
 
@@ -19,7 +18,6 @@ public sealed class GenerationRequestModelTests
         Assert.Equal(GenerationContextMode.ChainedHistory, request.ContextMode);
         Assert.NotNull(request.Steps);
         Assert.True(request.Steps.EnableScenario);
-        Assert.Null(request.ExperimentVariantId);
     }
 
     [Fact]
@@ -47,7 +45,6 @@ public sealed class GenerationRequestModelTests
         Assert.Equal(GenerationContextMode.ChainedHistory, request.ContextMode);
         Assert.NotNull(request.Steps);
         Assert.True(request.Steps.EnableFinalTest);
-        Assert.Null(request.ExperimentVariantId);
     }
 
     [Fact]

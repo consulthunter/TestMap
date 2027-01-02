@@ -1,9 +1,9 @@
-using TestMap.Models.Configuration.AiProviders;
+using TestMap.Experiments.Reporting;
 using TestMap.Models.Configuration;
+using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Models.Testing;
-using TestMap.Services.Experiment.Reporting;
 
 namespace TestMap.UnitTests.TestGeneration;
 

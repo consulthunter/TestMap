@@ -1,7 +1,7 @@
 using System.Text.Json;
+using TestMap.Experiments.Tasks;
 using TestMap.Models.Configuration;
 using TestMap.Services.Configuration;
-using TestMap.Services.Tasks;
 
 namespace TestMap.UnitTests.Tasks;
 

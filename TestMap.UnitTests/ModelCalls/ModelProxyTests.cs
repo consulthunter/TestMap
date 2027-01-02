@@ -2,7 +2,7 @@ using System.IO.Pipelines;
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using TestMap.Services.ModelCalls;
+using TestMap.Generation.ModelCalls;
 
 namespace TestMap.UnitTests.ModelCalls;
 

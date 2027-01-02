@@ -1,4 +1,8 @@
 using TestMap.App;
+using TestMap.Experiments.Execution;
+using TestMap.Experiments.Measurement;
+using TestMap.Experiments.Rules;
+using TestMap.Experiments.Tasks;
 using TestMap.Models;
 using TestMap.Models.AgentTools;
 using TestMap.Models.Code;
@@ -7,9 +11,6 @@ using TestMap.Models.Results;
 using TestMap.Models.Testing;
 using TestMap.Persistence.Ef.Mapping.Experiment;
 using TestMap.Rules;
-using TestMap.Services.Experiment.Execution;
-using TestMap.Services.Measurement;
-using TestMap.Services.Tasks;
 using TestMap.Services.TestExecution;
 
 namespace TestMap.UnitTests.Measurement;
@@ -116,6 +117,38 @@ public sealed class PatchMeasurementServiceTests
         Assert.Contains("Docker is gone", measured.FailureSummary);
     }
 
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void TheTimeOfATest_IsThatOfAllItsCases()
+    {
+        var run = new TestRunModel
+        {
+            Results =
+            [
+                new TestResultModel { TestName = "DemoTests.New(x: 1)", Duration = TimeSpan.FromMilliseconds(3.5) },
+                new TestResultModel { TestName = "DemoTests.New(x: 2)", Duration = TimeSpan.FromMilliseconds(4.25) },
+                new TestResultModel { TestName = "DemoTests.Renew", Duration = TimeSpan.FromMilliseconds(100) }
+            ]
+        };
+        var measured = new PatchMeasurement { Compiled = true, Run = run };
+
+        Assert.Equal(7.75, measured.TimeOf("New"));
+        Assert.Null(measured.TimeOf("Other"));
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void ARunThatDidNotFindTheMethodInItsCoverage_IsStillABaseline()
+    {
+        var run = new GeneratedTestRunModel
+        {
+            MethodCoverage = null, MethodCoverageStatus = "TargetTypeNotFound",
+            Results = [new TestResultModel { TestName = "DemoTests.Existing", Outcome = "Passed" }]
+        };
+
+        Assert.True(PatchMeasurementService.IsUsableBaseline(run));
+    }
+
     /// <summary>The reason for having one function. Only where the rows are saved may differ.</summary>
     [Theory]
     [Trait("Category", "Unit")]
@@ -136,7 +169,7 @@ public sealed class PatchMeasurementServiceTests
         var expected = new GenerationAttempt
         {
             CompletedAt = DateTime.UtcNow,
-            TestExecution = ExperimentOrchestrationService.ToTestExecution(
+            TestExecution = ModelTrial.ToTestExecution(
                 byModel, AddTests.Judge(byModel.Evidence).Outcome)
         }.ToEntity();
 

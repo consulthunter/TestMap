@@ -359,7 +359,7 @@ docker run --rm testmap4/validation-sdk-all:latest dotnet --list-sdks
 
 To move to a newer version, change it in `TestMap/Docker/validation/linux`, in `validation/windows` and,
 for .NET, in `agentic-tools/testmap-dotnet-agent-base`, and run `setup`. For .NET, also change `KnownSdks` in
-`TestMap/Rules/ImageRules.cs` and `BaseImage` in `RepositoryImageRecipe.cs`. The unit tests check that all of
+`TestMap.Core/Rules/ImageRules.cs` and `BaseImage` in `RepositoryImageRecipe.cs`. The unit tests check that all of
 them agree. Saved images stay, and only the layer with that tool is built again. Do it between studies, never during one:
 another Stryker makes other mutants, so the next `experiment` collects the repository again, and one that is going on stops.
 

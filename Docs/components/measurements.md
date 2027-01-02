@@ -202,7 +202,7 @@ bills. In `TestGenerationPipelineService`:
 
 ### Agents with an image of their own
 
-Read from what the tool leaves behind, in `AgentToolEvaluationLane`:
+Read from what the tool leaves behind, in `AgentUsageReader`:
 
 | Tool | From | Input | Output |
 |---|---|---|---|

@@ -565,7 +565,7 @@ Saved in: `attempts.passed` and `attempts.outcome`. The results themselves are i
 - The rule [passed](#passed) says when every test passes. Both judge models and agents the same way.
 - This is the rule of the task `add-tests`. Another [task](#tasks) has its own, with the same labels: there "evidence positive" means that the attempt did what that task asks for.
 
-Saved in: `attempts.outcome`. Decided by: `OutcomeRules.Outcome`.
+Saved in: `attempts.outcome`. Decided by: `AttemptRules.Outcome`.
 
 ### impact
 
@@ -592,7 +592,7 @@ Saved in: `attempts`: the scores before and after, whose difference is the chang
 - Each step can be switched off in the config, under `GenerationConfig.Acceptance`. All are on by default.
 - An experiment keeps no test. There the [outcome](#outcome) counts.
 
-Saved in: the log. A test that is kept is committed to a branch of its own in the working copy. Decided by: `OutcomeRules.RejectionReason`.
+Saved in: the log. A test that is kept is committed to a branch of its own in the working copy. Decided by: `AttemptRules.RejectionReason`.
 
 ### image-check
 
@@ -646,8 +646,8 @@ Saved in: `showScoresInRepairs` in `experiment_matrix_work_items.effective_profi
 ## Tasks
 
 A task is what models and agents are asked to do. It says what it works on, what makes one of those eligible,
-what an attempt may change, and when it succeeded. Each is defined once, in `Services/Tasks`, and a config only
-[picks it by its name](../CONFIG.md#tasks). So success means the same in every study, and for models and agents.
+what an attempt may change, and when it succeeded. Each is defined once, in `TestMap.Experiments/Tasks`,
+and a config only [picks it by its name](../CONFIG.md#tasks). So success means the same in every study, and for models and agents.
 
 The name is saved with each experiment, each item of it, each thing that was looked at, each saved list and each
 row of the results, always as `task`.

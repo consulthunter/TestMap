@@ -1,11 +1,10 @@
+using TestMap.Generation.Agents;
 using TestMap.Models.AgentTools;
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.AiProviders.Custom;
 using TestMap.Models.Configuration.AiProviders.OpenAI;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Testing.Generation;
-using TestMap.Services.AgentTools;
-using TestMap.Services.Experiment.Evaluation.AgentTools;
 
 namespace TestMap.UnitTests.AgentTools;
 
@@ -207,8 +206,8 @@ public sealed class AgentToolFamilyResolutionTests
                 {"name":"gen_ai.client.token.usage","data":{"dataPoints":[{"sum":1200,"attributes":[{"key":"gen_ai.token.type","value":{"stringValue":"input"}}]},{"sum":340,"attributes":[{"key":"gen_ai.token.type","value":{"stringValue":"output"}}]}]}}
                 """);
 
-            var usage = AgentToolEvaluationLane.ExtractUsage(artifacts.FullName, tool.Family);
-            var model = AgentToolEvaluationLane.ExtractObservedModel(artifacts.FullName, tool.Family);
+            var usage = AgentUsageReader.Read(artifacts.FullName, tool.Family);
+            var model = AgentUsageReader.ReadModel(artifacts.FullName, tool.Family);
 
             Assert.NotNull(usage);
             Assert.Equal(1200, usage.InputTokens);

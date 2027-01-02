@@ -1,10 +1,11 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
+using TestMap.Experiments.Selection;
+using TestMap.Generation;
+using TestMap.Generation.Validation;
 using TestMap.Models.Experiment;
 using TestMap.Services.StaticAnalysis;
-using TestMap.Services.TestGeneration.TargetSelection;
-using TestMap.Services.TestGeneration.Validation;
 
 namespace TestMap.UnitTests.TestGeneration;
 

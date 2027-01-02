@@ -1,7 +1,7 @@
+using TestMap.Generation.Agents;
 using TestMap.Models.AgentTools;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Runtime;
-using TestMap.Services.AgentTools;
 
 namespace TestMap.UnitTests.AgentTools;
 
@@ -112,7 +112,8 @@ public sealed class DockerToolRunnerContainerLifecycleTests : IDisposable
         return new ToolRunRequest
         {
             ToolConfig = new ExperimentToolConfig { Id = "aider-custom-glm", ImageKey = "aider" },
-            Attempt = new ToolAttempt { Id = attemptId, TimeoutSeconds = 1 },
+            AttemptId = attemptId == 0 ? "" : $"{attemptId}",
+            TimeoutSeconds = 1,
             WorkspacePath = _workspace.FullName,
             ArtifactPath = _artifacts.FullName
         };

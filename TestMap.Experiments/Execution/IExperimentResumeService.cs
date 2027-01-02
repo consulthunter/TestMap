@@ -1,0 +1,28 @@
+using TestMap.Models.Configuration;
+using TestMap.Models.Experiment;
+
+namespace TestMap.Experiments.Execution;
+
+public interface IExperimentResumeService
+{
+    string BuildStableKey(
+        string resumeGroupId,
+        string repositoryIdentity,
+        string commitHash,
+        string task,
+        CandidateMethod candidateMethod,
+        GenerationExperimentMatrixItem matrixItem);
+
+    ExperimentMatrixWorkItem CreateWorkItem(
+        int experimentRunId,
+        string resumeGroupId,
+        string repositoryIdentity,
+        string commitHash,
+        string task,
+        CandidateMethod candidateMethod,
+        GenerationExperimentMatrixItem matrixItem);
+
+    ExperimentResumeDecision Evaluate(
+        ExperimentMatrixWorkItem workItem,
+        ExperimentResumeConfig config);
+}

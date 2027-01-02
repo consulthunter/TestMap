@@ -1,12 +1,12 @@
 using System.Formats.Tar;
 using System.Text;
 using TestMap.App;
+using TestMap.Generation.Agents;
 using TestMap.Models;
 using TestMap.Models.AgentTools;
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Runtime;
-using TestMap.Services.AgentTools;
 using TestMap.Services.TestExecution;
 using TestMap.Services.TestExecution.Images;
 using TestMap.Services.TestExecution.Machine;
@@ -178,7 +178,8 @@ public sealed class RepositoryAgentRunnerTests : IDisposable
     {
         return new ToolRunRequest
         {
-            Attempt = new ToolAttempt { Id = 7, TimeoutSeconds = seconds },
+            AttemptId = "7",
+            TimeoutSeconds = seconds,
             ToolConfig = new ExperimentToolConfig { Id = $"{tool}-small", ImageKey = tool },
             WorkspacePath = _repository.Directory,
             ArtifactPath = _attempt,

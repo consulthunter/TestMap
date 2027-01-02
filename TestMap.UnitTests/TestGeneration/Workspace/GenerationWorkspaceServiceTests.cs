@@ -1,9 +1,9 @@
 using LibGit2Sharp;
 using TestMap.App;
+using TestMap.Experiments.Workspace;
 using TestMap.Models;
 using TestMap.Models.Configuration;
 using TestMap.Services.RepoOperations;
-using TestMap.Services.TestGeneration.Workspace;
 
 namespace TestMap.UnitTests.TestGeneration.Workspace;
 

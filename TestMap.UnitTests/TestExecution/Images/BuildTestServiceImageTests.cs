@@ -8,10 +8,8 @@ using TestMap.Models.Configuration;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Repositories;
 using TestMap.Rules;
-using TestMap.Services;
 using TestMap.Services.Configuration;
 using TestMap.Services.TestExecution;
-using TestMap.Services.TestExecution.Collection;
 using TestMap.Services.TestExecution.Images;
 
 namespace TestMap.UnitTests.TestExecution.Images;

@@ -1,5 +1,6 @@
+using TestMap.Generation.Agents;
 using System.Text.RegularExpressions;
-using TestMap.Services.AgentTools;
+using TestMap.Services.TestExecution.Images;
 
 namespace TestMap.UnitTests.AgentTools;
 

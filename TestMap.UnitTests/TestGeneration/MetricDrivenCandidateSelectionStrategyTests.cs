@@ -1,5 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using TestMap.Experiments.Selection;
+using TestMap.Experiments.Selection.Strategies;
 using TestMap.Models.Code;
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Testing.Generation;
@@ -8,8 +10,6 @@ using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Coverage;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
-using TestMap.Services.TestGeneration.TargetSelection;
-using TestMap.Services.TestGeneration.TargetSelection.Strategies;
 
 namespace TestMap.UnitTests.TestGeneration;
 

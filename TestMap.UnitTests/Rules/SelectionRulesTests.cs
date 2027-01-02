@@ -1,7 +1,7 @@
+using TestMap.Experiments.Rules;
+using TestMap.Experiments.Selection;
 using TestMap.Models.Configuration;
 using TestMap.Models.Experiment;
-using TestMap.Rules;
-using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.UnitTests.Rules;
 

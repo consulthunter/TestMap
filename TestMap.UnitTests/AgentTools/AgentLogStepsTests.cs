@@ -1,5 +1,5 @@
+using TestMap.Generation.Agents;
 using TestMap.Models.AgentTools;
-using TestMap.Services.AgentTools;
 
 namespace TestMap.UnitTests.AgentTools;
 

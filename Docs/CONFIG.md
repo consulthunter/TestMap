@@ -253,8 +253,8 @@ defaults, and acceptance policy.
 | `add-tests` | a method that its tests don't check completely | experiments, `generate-tests` |
 
 The [page of rules](reference/rules.md#tasks) says what each one can choose, what an attempt may change, and when it
-succeeded. A config can't change any of that. To compare other rules, make another task: write a class in `Services/Tasks`
-and add it to `TaskCatalog.BuiltIn`.
+succeeded. A config can't change any of that. To compare other rules, make another task: write a class in
+`TestMap.Experiments/Tasks` and add it to `TaskCatalog.BuiltIn`.
 
 TestMap stops before it runs anything, and says what to change, when
 

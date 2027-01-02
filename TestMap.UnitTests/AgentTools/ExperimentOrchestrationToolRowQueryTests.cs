@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using TestMap.Experiments.Execution;
 using TestMap.Models;
 using TestMap.Models.Configuration;
 using TestMap.Persistence.Ef;
@@ -9,7 +10,6 @@ using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Entities.MutationTesting;
 using TestMap.Persistence.Ef.Entities.Testing;
 using TestMap.Persistence.Ef.Repositories.Testing;
-using TestMap.Services.Experiment.Execution;
 
 namespace TestMap.UnitTests.AgentTools;
 
@@ -521,15 +521,12 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
             context: new TestMap.App.ProjectContext(new ProjectModel()),
             config: new TestMapConfig(),
             methodSelection: null!,
-            pipeline: null!,
             experimentRunRepo: null!,
             workItemRepo: null!,
             candidateMethodRepo: null!,
             candidateLists: null!,
             attemptRepo: null!,
-            generatedTestExecutionService: null!,
             matrixGenerator: null!,
-            budgetExecutor: null!,
             buildTestService: null!,
             resumeService: null!,
             resultsWriter: null!,
@@ -538,10 +535,10 @@ public sealed class ExperimentOrchestrationToolRowQueryTests
             dockerToolRunner: null!,
             agentToolEnvironmentResolver: null!,
             toolAttemptRepo: null!,
-            taskCardWriter: null!,
             targetedBaselineService: null!,
             patchMeasurement: null!,
-            generationApproaches: [],
+            metricComparison: null!,
+            models: null!,
             workspace: null!,
             workspaceIntegrity: null!,
             assertionStrengthRepository: new TestAssertionStrengthRepository(db));

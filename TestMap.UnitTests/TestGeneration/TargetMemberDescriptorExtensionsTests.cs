@@ -1,5 +1,6 @@
+using TestMap.Experiments.Selection;
+using TestMap.Generation;
 using TestMap.Models.Experiment;
-using TestMap.Services.TestGeneration.TargetSelection;
 
 namespace TestMap.UnitTests.TestGeneration;
 

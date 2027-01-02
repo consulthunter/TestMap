@@ -1,4 +1,5 @@
-using TestMap.Services.Experiment.Reporting;
+
+using TestMap.Experiments.Reporting;
 
 namespace TestMap.UnitTests.Experiment;
 

@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using TestMap.Experiments.Execution;
+using TestMap.Experiments.Tasks;
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Testing.Generation;
@@ -8,8 +10,6 @@ using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Paths;
-using TestMap.Services.Experiment.Execution;
-using TestMap.Services.Tasks;
 using TestMap.UnitTests.Tasks;
 
 namespace TestMap.UnitTests.TestGeneration;

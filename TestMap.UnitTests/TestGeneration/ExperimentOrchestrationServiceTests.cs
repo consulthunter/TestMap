@@ -1,24 +1,26 @@
+using System.Security.Cryptography;
+using System.Text;
 using LibGit2Sharp;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using System.Security.Cryptography;
-using System.Text;
 using TestMap.App;
+using TestMap.Experiments.Execution;
+using TestMap.Experiments.Selection;
+using TestMap.Experiments.Tasks;
+using TestMap.Experiments.Workspace;
+using TestMap.Generation;
 using TestMap.Models;
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Experiment;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
+using TestMap.Models.Targets;
 using TestMap.Persistence.Ef;
 using TestMap.Persistence.Ef.Entities.Code;
 using TestMap.Persistence.Ef.Entities.Experiment;
 using TestMap.Persistence.Ef.Repositories.Experiment;
-using TestMap.Services.AgentTools;
-using TestMap.Services.Experiment.Execution;
-using TestMap.Services.Tasks;
-using TestMap.Services.TestGeneration.TargetSelection;
-using TestMap.Services.TestGeneration.Workspace;
-using TestMap.Models.Targets;
+using TestMap.Services.RepoOperations;
+using TestMap.Services.StaticAnalysis;
 
 namespace TestMap.UnitTests.TestGeneration;
 
@@ -71,53 +73,6 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
         Assert.Null(repair.ChainCumulativeInputTokens);
         Assert.Equal(25, repair.ChainCumulativeOutputTokens);
         Assert.Null(repair.ChainCumulativeTokensUsed);
-    }
-
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task CaptureModifiedFileAsync_AppliedPatch_StoresExactSnapshotAndHash()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), $"testmap-snapshot-{Guid.NewGuid():N}");
-        _directoriesToDelete.Add(directory);
-        Directory.CreateDirectory(directory);
-        var filePath = Path.Combine(directory, "WidgetTests.cs");
-        var contents = "public class WidgetTests\r\n{\r\n    // exact snapshot\r\n}\r\n";
-        await File.WriteAllTextAsync(filePath, contents);
-        var attempt = new GenerationAttempt
-        {
-            TestExecution = new TestMap.Models.Experiment.TestExecution
-            {
-                PatchApplicationOutcome = "Success"
-            }
-        };
-
-        await ExperimentOrchestrationService.CaptureModifiedFileAsync(attempt, filePath);
-
-        Assert.Equal(Path.GetFullPath(filePath), attempt.ModifiedFilePath);
-        Assert.Equal(contents, attempt.ModifiedFileContents);
-    }
-
-    [Fact]
-    [Trait("Category", "Unit")]
-    public async Task CaptureModifiedFileAsync_FailedPatch_DoesNotStoreOriginalFile()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), $"testmap-snapshot-{Guid.NewGuid():N}");
-        _directoriesToDelete.Add(directory);
-        Directory.CreateDirectory(directory);
-        var filePath = Path.Combine(directory, "WidgetTests.cs");
-        await File.WriteAllTextAsync(filePath, "original");
-        var attempt = new GenerationAttempt
-        {
-            TestExecution = new TestMap.Models.Experiment.TestExecution
-            {
-                PatchApplicationOutcome = "MalformedTestMethod"
-            }
-        };
-
-        await ExperimentOrchestrationService.CaptureModifiedFileAsync(attempt, filePath);
-
-        Assert.Null(attempt.ModifiedFilePath);
-        Assert.Null(attempt.ModifiedFileContents);
     }
 
     [Fact]
@@ -584,15 +539,12 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             context,
             new TestMapConfig(),
             methodSelection: null!,
-            pipeline: null!,
             experimentRunRepo: experimentRunRepository!,
             workItemRepo: workItemRepository!,
             candidateMethodRepo: candidateMethodRepository!,
             candidateLists: candidateLists!,
             attemptRepo: null!,
-            generatedTestExecutionService: null!,
             matrixGenerator: null!,
-            budgetExecutor: null!,
             buildTestService: null!,
             resumeService: null!,
             resultsWriter: null!,
@@ -601,10 +553,10 @@ public sealed class ExperimentOrchestrationServiceTests : IDisposable
             dockerToolRunner: null!,
             agentToolEnvironmentResolver: null!,
             toolAttemptRepo: null!,
-            taskCardWriter: null!,
             targetedBaselineService,
             patchMeasurement: null!,
-            generationApproaches: [],
+            metricComparison: null!,
+            models: null!,
             new RollbackWorkspaceService(context),
             new AlwaysCleanWorkspaceIntegrityService(),
             assertionStrengthRepository: null!,

@@ -9,9 +9,12 @@ and `Docs/components/measurements.md` before changing measurement code.
 ## Layout
 
 ```text
-TestMap/                      application: services, EF Core persistence, migrations, Docker images
+TestMap/                      application: the commands and their steps, Docker images
 TestMap/Config/               experiment configs (eval-config.json is the full evaluation)
 TestMap/Data/                 pinned YAML target manifests (evaluation.yaml, pilot.yaml, example.yaml)
+TestMap.Core/                 code analysis, test runs, images, EF Core persistence, migrations
+TestMap.Generation/           the generator: a task goes in, and a patch of a model or an agent comes out
+TestMap.Experiments/          the harness: choosing, measuring, sorting, saving and reporting
 TestMap.UnitTests/            unit tests (in-memory SQLite, in-memory Roslyn workspaces)
 TestMap.IntegrationTests/     database layout, git materialization, real MSBuild workspace
 TestMap.EndToEndTests/        command-level tests
@@ -39,6 +42,9 @@ terminal, not from an IDE.
 
 ## Invariants
 
+- **The generator knows nothing of the experiments or the database.** `TestMap.Experiments` uses `TestMap.Generation`, never
+  the other way round, and a patch is judged the same whether a model or an agent wrote it. What a writer may see comes back
+  to it as `PatchFeedback`. A unit test checks the borders of the projects.
 - **A type is `(file, signature)`,** and a signature is the compiler's id. A name alone doesn't tell `Result` from `Result<T>`.
 - **Baseline evidence is never rewritten by an attempt.** Members are versioned by
   `(object, signature, origin_kind, origin_attempt_id)`: unchanged members reuse the `Baseline` row,

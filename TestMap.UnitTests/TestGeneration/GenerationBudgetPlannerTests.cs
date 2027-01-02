@@ -1,5 +1,5 @@
+using TestMap.Generation.Prompts;
 using TestMap.Models.Configuration.Testing.Generation;
-using TestMap.Services.TestGeneration;
 
 namespace TestMap.UnitTests.TestGeneration;
 
