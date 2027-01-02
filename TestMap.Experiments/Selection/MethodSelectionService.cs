@@ -62,14 +62,15 @@ public class MethodSelectionService : IMethodSelectionService
         CancellationToken cancellationToken = default)
     {
         var task = _tasks.Get(config.Task);
+        var flaky = task.WorksOn == SubjectKind.Method ? KnownFlakyTests.None : await LoadFlakyTestsAsync();
         var candidates = await task.FindCandidatesAsync(
-            new CandidateSearch(config, _dbContext, _candidateMethodSelector), cancellationToken);
+            new CandidateSearch(config, _dbContext, _candidateMethodSelector, flaky), cancellationToken);
         var latestBaseline = await LoadLatestBaselineTestOutcomesAsync(cancellationToken);
         var inventory = new List<CandidateInventoryItem>();
         var enrichedCandidates = new List<EnrichedCandidateSelection>();
         var leftOut = new List<EnrichedCandidateSelection>();
         var callers = new BaselineCallers();
-        var flakyTests = task.WorksOn == SubjectKind.Test ? await FindFlakyTestsAsync(candidates, cancellationToken) : [];
+        var flakyTests = await FindFlakyTestsAsync(flaky, candidates, cancellationToken);
 
         for (var index = 0; index < candidates.Count; index++)
         {
@@ -84,7 +85,7 @@ public class MethodSelectionService : IMethodSelectionService
             var context = await GetMethodContextAsync(
                 candidate.MemberId,
                 null,
-                candidate.SubjectKind == SubjectKind.Test ? candidate.ExistingTestMemberId : null,
+                candidate.SubjectKind == SubjectKind.Method ? null : candidate.ExistingTestMemberId,
                 callers,
                 cancellationToken);
             if (context == null) continue;
@@ -145,14 +146,20 @@ public class MethodSelectionService : IMethodSelectionService
         return chosen;
     }
 
-    /// <summary>Which of the tests the check runs of the repository's image found to be flaky.</summary>
-    private async Task<HashSet<int>> FindFlakyTestsAsync(
-        IReadOnlyList<CandidateMethod> candidates, CancellationToken cancellationToken)
+    private async Task<KnownFlakyTests> LoadFlakyTestsAsync()
     {
         var flaky = await KnownFlakyTests.LoadAsync(_context);
         if (!flaky.WasLookedFor)
             _context.Project.Logger?.Warning(
                 "Nobody knows which tests are flaky, because the repository has no saved image with check runs.");
+        return flaky;
+    }
+
+    /// <summary>Which of the tests the check runs of the repository's image found to be flaky.</summary>
+    private async Task<HashSet<int>> FindFlakyTestsAsync(
+        KnownFlakyTests flaky, IReadOnlyList<CandidateMethod> candidates, CancellationToken cancellationToken)
+    {
+        if (flaky.IsEmpty) return [];
         var ids = candidates.Select(x => x.ExistingTestMemberId).OfType<int>().Distinct().ToList();
         var names = await (
                 from test in _dbContext.Members.AsNoTracking()

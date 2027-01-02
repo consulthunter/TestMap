@@ -27,9 +27,17 @@ public sealed class AgentTaskCard
     /// <summary>The same for a task that has a test changed, whose prompt has the test and what is wrong with it.</summary>
     public const string ChangeVersion = "agent-tool-change-card-v1";
 
+    /// <summary>The same for a task about a group of tests.</summary>
+    public const string GroupVersion = "agent-tool-group-card-v1";
+
     public static string VersionFor(TaskChanges changes)
     {
-        return changes.Executor == TestActionExecutorMode.ReplaceTest ? ChangeVersion : Version;
+        return changes.Executor switch
+        {
+            TestActionExecutorMode.ReplaceTest => ChangeVersion,
+            TestActionExecutorMode.ReplaceTestGroup => GroupVersion,
+            _ => Version
+        };
     }
 
     public TaskCard Card { get; init; } = new();
@@ -88,7 +96,7 @@ public sealed class AgentTaskCard
         if (chosen.SubjectKind == SubjectKind.Test)
             builder.AppendLine($"Target test: {chosen.ExistingTestMethodName}");
         else if (chosen.SubjectName != null)
-            builder.AppendLine($"Target: {chosen.SubjectName}");
+            builder.AppendLine($"Target{(chosen.SubjectKind == SubjectKind.TestGroup ? " tests" : string.Empty)}: {chosen.SubjectName}");
         builder.AppendLine($"Target method: {context.Method.MethodName}");
         builder.AppendLine($"Signature: {context.MethodSignature}");
         builder.AppendLine($"Containing class: {context.ContainingClass}");
@@ -106,7 +114,9 @@ public sealed class AgentTaskCard
         builder.AppendLine();
         if (task.ToChange is { } test)
         {
-            builder.AppendLine("What is wrong with the target test:");
+            builder.AppendLine(test.Group == null
+                ? "What is wrong with the target test:"
+                : "What mutation testing found out about the target tests:");
             builder.AppendLine(test.Problem);
             builder.AppendLine();
         }
@@ -123,7 +133,12 @@ public sealed class AgentTaskCard
         builder.AppendLine("Relevant test support context:");
         builder.AppendLine(context.TestSupportContext);
         builder.AppendLine();
-        builder.AppendLine(task.ToChange == null ? "Example or mapped test:" : "The target test:");
+        builder.AppendLine(task.ToChange switch
+        {
+            null => "Example or mapped test:",
+            { Group: null } => "The target test:",
+            _ => "The target tests:"
+        });
         builder.AppendLine(task.ToChange?.Code ?? context.ExampleTest);
 
         return builder.ToString();

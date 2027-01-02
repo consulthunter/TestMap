@@ -21,6 +21,7 @@ using TestMap.Persistence.Ef.Repositories.AgentTools;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Services.StaticAnalysis.Assertions;
 using TestMap.Services.TestExecution;
+using TestMap.Services.TestExecution.Images;
 using TestMap.UnitTests.StaticAnalysis;
 using TestMap.UnitTests.TestGeneration.Patches;
 
@@ -121,8 +122,8 @@ public sealed class RemoveSmellTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _repository = await AnalyzedRepository.CreateAsync(Production, Tests);
-        _candidate = Assert.Single(await _task.FindCandidatesAsync(new CandidateSearch(_config, _repository.Db, null!)));
-        _change = (await _task.DescribeChangeAsync(_config, _repository.Db, _candidate))!;
+        _candidate = Assert.Single(await _task.FindCandidatesAsync(new CandidateSearch(_config, _repository.Db, null!, KnownFlakyTests.None)));
+        _change = (await _task.DescribeChangeAsync(_config, _repository.Db, KnownFlakyTests.None, _candidate))!;
 
         var db = _repository.Db;
         var run = new ExperimentRunEntity { Task = _task.Name };

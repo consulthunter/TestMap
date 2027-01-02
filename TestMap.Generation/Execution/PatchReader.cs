@@ -1,4 +1,5 @@
 using System.Text.Json;
+using TestMap.Generation.Editing;
 using TestMap.Models.Generation;
 
 namespace TestMap.Generation.Execution;
@@ -11,11 +12,22 @@ internal static class PatchReader
     /// <returns>Null when the answer holds no such JSON, or no test in it.</returns>
     public static BasicExtensionPatch? TryRead(string answer)
     {
-        // The JSON can have a fence or a sentence around it, and the sentence can have braces too.
-        return answer.Split("```").Prepend(answer).Select(TryParse).FirstOrDefault(x => x != null);
+        return TryRead<BasicExtensionPatch>(answer, x => !string.IsNullOrWhiteSpace(x.TestMethod));
     }
 
-    private static BasicExtensionPatch? TryParse(string text)
+    /// <returns>Null when the answer holds no such JSON, or doesn't say which tests take the place of the group.</returns>
+    public static TestGroupPatch? TryReadGroup(string answer)
+    {
+        return TryRead<TestGroupPatch>(answer, x => x.Tests != null);
+    }
+
+    private static T? TryRead<T>(string answer, Func<T, bool> isWhole) where T : class
+    {
+        // The JSON can have a fence or a sentence around it, and the sentence can have braces too.
+        return answer.Split("```").Prepend(answer).Select(x => TryParse(x, isWhole)).FirstOrDefault(x => x != null);
+    }
+
+    private static T? TryParse<T>(string text, Func<T, bool> isWhole) where T : class
     {
         var start = text.IndexOf('{');
         var end = text.LastIndexOf('}');
@@ -23,8 +35,8 @@ internal static class PatchReader
 
         try
         {
-            var patch = JsonSerializer.Deserialize<BasicExtensionPatch>(text[start..(end + 1)], Options);
-            return string.IsNullOrWhiteSpace(patch?.TestMethod) ? null : patch;
+            var patch = JsonSerializer.Deserialize<T>(text[start..(end + 1)], Options);
+            return patch != null && isWhole(patch) ? patch : null;
         }
         catch (JsonException)
         {

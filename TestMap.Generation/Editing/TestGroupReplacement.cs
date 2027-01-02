@@ -7,7 +7,8 @@ using TestMap.Services.StaticAnalysis;
 namespace TestMap.Generation.Editing;
 
 /// <summary>What a model answers when a group of tests should become smaller.</summary>
-/// <param name="Tests">The tests that take the place of the whole group. One that isn't here any more is taken out.</param>
+/// <param name="Tests">The tests that take the place of the whole group. One that isn't here any more is taken out. Null when the
+/// answer doesn't say.</param>
 public sealed record TestGroupPatch(
     IReadOnlyList<string>? UsingsToAdd = null,
     IReadOnlyList<string>? HelperMethodsToAdd = null,
@@ -20,7 +21,26 @@ public sealed record TestGroupPatch(
 /// </summary>
 internal static class TestGroupReplacement
 {
+    /// <summary>The name of the first test of an answer, or null when it has none.</summary>
+    public static string? FirstNameOf(TestGroupPatch? patch)
+    {
+        return patch?.Tests?.Select(x => (TestReplacement.Parse(x) as MethodDeclarationSyntax)?.Identifier.Text).FirstOrDefault(x => x != null);
+    }
+
+    /// <summary>Takes out the tests of the group that the others make redundant, and leaves the rest as it is.</summary>
+    public static ReplacedTest Remove(CandidateMethodContext context, IReadOnlyList<GroupedTest> group)
+    {
+        return Write(context, group, null);
+    }
+
     public static ReplacedTest Apply(CandidateMethodContext context, IReadOnlyList<GroupedTest> group, TestGroupPatch patch)
+    {
+        return patch.Tests == null
+            ? new ReplacedTest("MalformedTestMethod", "The answer has no list tests, with the tests that take the place of the group.")
+            : Write(context, group, patch);
+    }
+
+    private static ReplacedTest Write(CandidateMethodContext context, IReadOnlyList<GroupedTest> group, TestGroupPatch? patch)
     {
         if (!File.Exists(context.TestFilePath))
             return new ReplacedTest("TestFileMissing", $"The test file '{context.TestFilePath}' isn't there.");
@@ -37,12 +57,17 @@ internal static class TestGroupReplacement
         if (old.Count < group.Count)
             return new ReplacedTest("TargetTestMissing", $"Not every test of the group is in '{context.TestClassName}'.");
 
-        if (patch.Tests is not { Count: > 0 })
-            return new ReplacedTest("MalformedTestMethod", "tests is empty. It has to have the tests that take the place of the group.");
+        var newLine = text.Contains("\r\n") ? "\r\n" : "\n";
+        if (patch == null)
+        {
+            var edits = Find(type, group.Where(x => x.CanGo).ToList()).Select(x => Remove(x, text)).ToList();
+            File.WriteAllText(context.TestFilePath, Apply(text, edits), TestReplacement.EncodingOf(bytes, reader));
+            return new ReplacedTest(TestReplacement.Success, null);
+        }
 
         var others = type.Members.Except(old).SelectMany(TestReplacement.NamesOf).ToHashSet(StringComparer.Ordinal);
         List<MethodDeclarationSyntax> tests = [];
-        foreach (var code in patch.Tests)
+        foreach (var code in patch.Tests!)
         {
             if (TestReplacement.Parse(code) is not MethodDeclarationSyntax test)
                 return new ReplacedTest("MalformedTestMethod", "An entry of tests isn't one C# method.");
@@ -67,11 +92,7 @@ internal static class TestGroupReplacement
         var usings = TestReplacement.UsingsToAdd(root, patch.UsingsToAdd ?? []);
         if (usings == null) return TestReplacement.MalformedUsing;
 
-        var newLine = text.Contains("\r\n") ? "\r\n" : "\n";
-        var edits = Plan(old, tests, helpers, text, newLine);
-        var result = edits
-            .OrderByDescending(x => x.Start)
-            .Aggregate(text, (code, edit) => code[..edit.Start] + edit.Text + code[edit.End..]);
+        var result = Apply(text, Plan(old, tests, helpers, text, newLine));
         File.WriteAllText(
             context.TestFilePath, TestReplacement.WithUsings(result, root, usings, newLine), TestReplacement.EncodingOf(bytes, reader));
         return new ReplacedTest(TestReplacement.Success, null, usings.Count);
@@ -95,6 +116,20 @@ internal static class TestGroupReplacement
     }
 
     private sealed record Edit(int Start, int End, string Text);
+
+    private static string Apply(string text, IEnumerable<Edit> edits)
+    {
+        // From the end, so that the places of the others stay. Two tests that go can both have the empty line between them.
+        var result = text;
+        var next = text.Length;
+        foreach (var edit in edits.OrderByDescending(x => x.Start))
+        {
+            result = result[..edit.Start] + edit.Text + result[Math.Min(edit.End, next)..];
+            next = edit.Start;
+        }
+
+        return result;
+    }
 
     private static List<Edit> Plan(
         List<MethodDeclarationSyntax> old, List<MethodDeclarationSyntax> tests, List<MemberDeclarationSyntax> helpers, string text,

@@ -158,7 +158,8 @@ public sealed class ModelPatchWriter(
                     applied.ErrorMessage, applied.ErrorMessage)
             };
 
-        if (!HasTest(applied.AppliedFilePath, testMethodName))
+        // A group can also have no test left, and then there is no name to look for.
+        if (task.ToChange?.Group == null && !HasTest(applied.AppliedFilePath, testMethodName))
         {
             var missing = $"Generated test application reported success, but method '{testMethodName}' " +
                           $"was not found in '{applied.AppliedFilePath}'.";

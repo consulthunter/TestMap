@@ -4,6 +4,7 @@ using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
+using TestMap.Services.TestExecution.Images;
 
 namespace TestMap.Experiments.Tasks;
 
@@ -31,7 +32,7 @@ public interface ITaskDefinition
 
     /// <summary>
     /// What it chooses. The database has a place for each kind, but an experiment measures a method, so for now it can only
-    /// work on a method or on a test of one.
+    /// work on a method, or on one or several tests of it.
     /// </summary>
     SubjectKind WorksOn { get; }
 
@@ -59,12 +60,12 @@ public interface ITaskDefinition
     string IneligibilityReason(CandidateFacts candidate);
 
     /// <summary>
-    /// For a task that has an existing test changed: which one it is, and what is wrong with it. Each patch is then checked for
+    /// For a task that has existing tests changed: which ones they are, and what is wrong with them. Each patch is then checked for
     /// the conditions in <see cref="Measurement.TestChangeChecks"/>.
     /// </summary>
     /// <returns>Null for a task that only adds tests.</returns>
     Task<TestChange?> DescribeChangeAsync(
-        ExperimentConfig config, TestMapDbContext database, CandidateMethod candidate,
+        ExperimentConfig config, TestMapDbContext database, KnownFlakyTests flaky, CandidateMethod candidate,
         CancellationToken cancellationToken = default)
     {
         return Task.FromResult<TestChange?>(null);
@@ -85,14 +86,16 @@ public sealed record TaskDescription(string Summary, string Candidates, string C
 
 /// <summary>What a task needs to look for candidates.</summary>
 /// <param name="Methods">Finds methods of production code by what their tests leave open.</param>
-public sealed record CandidateSearch(ExperimentConfig Config, TestMapDbContext Database, CandidateMethodSelector Methods);
+/// <param name="Flaky">The tests that are known to be flaky. Only loaded for a task that works on tests.</param>
+public sealed record CandidateSearch(
+    ExperimentConfig Config, TestMapDbContext Database, CandidateMethodSelector Methods, KnownFlakyTests Flaky);
 
 /// <summary>What the repository's own tests showed about a candidate.</summary>
 /// <param name="BaselineRunId">The run that showed it. Empty when they haven't been run.</param>
 /// <param name="ExistingTestOutcome">How its existing test ended there. Empty when it isn't in the results.</param>
 /// <param name="Gaps">What the config asks for.</param>
 /// <param name="FirstTestProblem">For a method without a test, why there is no place for one. Empty when there is.</param>
-/// <param name="ExistingTestIsFlaky">Only known when the task works on a test.</param>
+/// <param name="ExistingTestIsFlaky">Only known when the task works on tests.</param>
 public sealed record CandidateFacts(
     CandidateMethod Candidate,
     string BaselineRunId,

@@ -11,7 +11,11 @@ namespace TestMap.Services.TestExecution.Images;
 /// <param name="wasLookedFor">False when nobody ran the tests three times, as in the shared image. Then none is known.</param>
 public sealed class KnownFlakyTests(IReadOnlyCollection<string> names, bool wasLookedFor)
 {
+    public static KnownFlakyTests None { get; } = new([], false);
+
     public bool WasLookedFor { get; } = wasLookedFor;
+
+    public bool IsEmpty => names.Count == 0;
 
     /// <summary>Those of the image of this commit that was saved last.</summary>
     public static Task<KnownFlakyTests> LoadAsync(ProjectContext context)

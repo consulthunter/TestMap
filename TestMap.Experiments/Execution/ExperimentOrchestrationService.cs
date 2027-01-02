@@ -25,6 +25,7 @@ using TestMap.Persistence.Ef.Repositories.AgentTools;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Persistence.Ef.Repositories.Testing;
 using TestMap.Rules;
+using TestMap.Services.TestExecution.Images;
 using TestMap.Services.Configuration;
 using TestMap.Services.RepoOperations;
 using TestMap.Services.StaticAnalysis;
@@ -66,6 +67,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     private readonly TaskCatalog _tasks;
     private ExperimentConfig? _activeExperimentConfig;
     private ITaskDefinition _activeTask;
+    private readonly Dictionary<int, TestChange?> _changes = [];
+    private KnownFlakyTests? _flakyTests;
     private int? _activeExperimentRunId;
 
     // Baseline test smells and metrics as they stood at the pinned commit, keyed by test member
@@ -323,7 +326,8 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 var matrixApproaches = matrix.Items.Select(x => x.Approach).Distinct().ToList();
                 if (config.Evaluation.TestMap.Enabled &&
                     matrixApproaches.Count > 0 &&
-                    matrixApproaches.All(x => _models.GetApproach(x).ShouldSkipGeneration(methodContext)))
+                    matrixApproaches.All(x =>
+                        x != TestGenerationApproach.Deletion && _models.GetApproach(x).ShouldSkipGeneration(methodContext)))
                 {
                     _context.Project.Logger?.Information(
                         "Skipping method {MethodName} because every matrix generation approach marked it as skip.",
@@ -456,7 +460,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             var context = await _methodSelection.GetMethodContextAsync(
                 candidateMethod.MemberId,
                 baselineRecordedBefore,
-                candidateMethod.SubjectKind == SubjectKind.Test ? candidateMethod.ExistingTestMemberId : null,
+                candidateMethod.SubjectKind == SubjectKind.Method ? null : candidateMethod.ExistingTestMemberId,
                 cancellationToken);
 
             if (context != null)
@@ -849,9 +853,15 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         return new PatchTask(_activeTask.Name, methodContext, candidateMethod, _activeTask.MayChange, change?.Asked);
     }
 
-    private Task<TestChange?> DescribeChangeAsync(CandidateMethod candidateMethod, CancellationToken cancellationToken)
+    /// <summary>Asked once for each candidate, because a group of tests is looked up in all mutants of the baseline.</summary>
+    private async Task<TestChange?> DescribeChangeAsync(CandidateMethod candidateMethod, CancellationToken cancellationToken)
     {
-        return _activeTask.DescribeChangeAsync(_activeExperimentConfig!, _dbContext, candidateMethod, cancellationToken);
+        if (_activeTask.WorksOn == SubjectKind.Method) return null;
+        if (_changes.TryGetValue(candidateMethod.Id, out var known)) return known;
+
+        _flakyTests ??= await KnownFlakyTests.LoadAsync(_context);
+        return _changes[candidateMethod.Id] = await _activeTask.DescribeChangeAsync(
+            _activeExperimentConfig!, _dbContext, _flakyTests, candidateMethod, cancellationToken);
     }
 
     private ICheckoutWatch WatchCheckout(int? experimentRunId, string? lane = null)
@@ -2040,6 +2050,9 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
     /// </summary>
     private List<GenerationLlmArm> GetLlmArmsToTest(ExperimentConfig config)
     {
+        // Only a model needs one.
+        if (config.Approaches.All(x => x == TestGenerationApproach.Deletion)) return [];
+
         if (config.LlmArms.Count == 0)
             return GetProvidersToTest(config)
                 .Select(x => GenerationLlmArm.ForProvider(x, ResolveModelName(x)))
@@ -2092,7 +2105,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
 
     private AiProvider ParseConfiguredProvider(string providerName)
     {
-        if (!Enum.TryParse<AiProvider>(providerName, true, out var provider))
+        if (!Enum.TryParse<AiProvider>(providerName, true, out var provider) || provider == AiProvider.None)
             throw new InvalidOperationException($"Unknown AI provider '{providerName}'.");
 
         var providerConfig = _config.AiProviderConfig.GetProviderConfig(provider);

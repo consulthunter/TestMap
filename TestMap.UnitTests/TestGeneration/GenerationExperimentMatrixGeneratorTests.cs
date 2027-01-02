@@ -8,6 +8,31 @@ namespace TestMap.UnitTests.TestGeneration;
 
 public sealed class GenerationExperimentMatrixGeneratorTests
 {
+    /// <summary>Nobody is asked, so a second model or a second budget would only give the same attempt again.</summary>
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void TheDeletion_IsOneAttemptForAllSettings()
+    {
+        var generator = new GenerationExperimentMatrixGenerator(new TestMapConfig(), new StepAblationVariantGenerator());
+        var config = new ExperimentConfig
+        {
+            Task = TaskNames.ReduceTests,
+            Approaches = [TestGenerationApproach.Naive, TestGenerationApproach.Deletion],
+            BudgetModes = [GenerationBudgetMode.PassAt1, GenerationBudgetMode.PassAt5],
+            ContextModes = [GenerationContextMode.NoHistory]
+        };
+
+        var items = generator.Generate(config, [AiProvider.OpenAi, AiProvider.Anthropic]).Items;
+
+        Assert.Equal(5, items.Count);
+        var deletion = Assert.Single(items, x => x.Approach == TestGenerationApproach.Deletion);
+        Assert.Equal(
+            ("deletion", AiProvider.None, "deletion", GenerationBudgetMode.PassAt1),
+            (deletion.VariantId, deletion.Provider, deletion.ModelName, deletion.BudgetMode));
+        config.Approaches = [TestGenerationApproach.Deletion];
+        Assert.Single(generator.Generate(config, Array.Empty<GenerationLlmArm>()).Items);
+    }
+
     [Fact]
     [Trait("Category", "Unit")]
     public void Generate_ExpandsApproachMetricsHistoryBudgetAndStepVariants()

@@ -57,5 +57,5 @@ public sealed class GenerationExperimentMatrixItem
     public required GenerationBudgetMode BudgetMode { get; init; }
     public required GenerationStepConfig Steps { get; init; }
     public required double Temperature { get; init; }
-    public GenerationProfile? EffectiveProfile { get; init; }
+    public GenerationProfile? EffectiveProfile { get; set; }
 }

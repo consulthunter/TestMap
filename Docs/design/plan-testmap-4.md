@@ -553,6 +553,9 @@ patch. Each task has its own rule for success, because a number that goes up fit
   reached and killed each mutant. Built: [`testmap redundant-tests`](../components/measurements.md#redundant-tests). Coverage alone isn't enough: in [a study of 18 Java
   projects](https://mir.cs.illinois.edu/gyori/pubs/fse14reduction.pdf), making suites smaller by statement coverage lost up to
   20.5 % of the killed mutants. Being redundant belongs to a set: of two equal tests, only one can go.
+  Then they are removed or merged ([#145](https://github.com/consulthunter/testmap/issues/145)). Built: the task
+  [`reduce-tests`](../CONFIG.md#making-groups-of-tests-smaller), for models, agents, and a deletion without a model to compare them
+  with, and [when a group is smaller without a loss](../reference/rules.md#group-outcome).
 - **Test smells** need the guard in the table. [A study with Python and Java](https://arxiv.org/pdf/2506.07594) saw models add
   other smells, and often lose coverage. Built: [which tests can be chosen](../reference/rules.md#smell-candidate) and
   [when a smell counts as removed](../reference/rules.md#smell-outcome). Each condition has a row in `attempt_checks`. Which

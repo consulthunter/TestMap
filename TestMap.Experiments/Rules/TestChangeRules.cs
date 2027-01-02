@@ -81,15 +81,21 @@ public static class TestChangeRules
         Recorded = "`attempts.outcome`, and `attempt_checks` with a row for each condition")]
     public static TaskVerdict Outcome(AttemptEvidence attempt)
     {
+        return Judge(attempt, SmellGone, "The smell is gone", "the smell is still there");
+    }
+
+    /// <param name="goal">The condition that says whether the attempt did what it was for.</param>
+    internal static TaskVerdict Judge(AttemptEvidence attempt, string goal, string reached, string missed)
+    {
         if (!attempt.Compiled)
             return new(GeneratedTestClassification.ValidationFailed, "The code didn't compile.");
         if (!attempt.TestsRan)
             return new(GeneratedTestClassification.ValidationFailed, "No test ran.");
 
         if (!attempt.AllTestsPassed)
-            return attempt.Checks.Any(x => x is { Name: SmellGone, Held: true })
-                ? new(GeneratedTestClassification.FailedEvidencePositive, "The smell is gone, but not every test passes.")
-                : new(GeneratedTestClassification.ValidationFailed, "Not every test passes, and the smell is still there.");
+            return attempt.Checks.Any(x => x.Name == goal && x.Held == true)
+                ? new(GeneratedTestClassification.FailedEvidencePositive, $"{reached}, but not every test passes.")
+                : new(GeneratedTestClassification.ValidationFailed, $"Not every test passes, and {missed}.");
 
         var broken = attempt.Checks.Where(x => x.Held == false).Select(x => x.Name).ToList();
         if (broken.Count > 0)
@@ -102,6 +108,6 @@ public static class TestChangeRules
                 $"Every test passes, but this isn't known: {(unknown.Count > 0 ? string.Join(", ", unknown) : "any condition")}.");
 
         return new(GeneratedTestClassification.ValidatedEvidencePositive,
-            "The smell is gone, every test passes, and nothing was lost.");
+            $"{reached}, every test passes, and nothing was lost.");
     }
 }

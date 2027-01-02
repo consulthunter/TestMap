@@ -94,6 +94,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITestActionExecutor, BasicExtensionTestActionExecutor>();
         services.AddScoped<ITestActionExecutor, ActionAwareTestActionExecutor>();
         services.AddScoped<ITestActionExecutor, ReplaceTestActionExecutor>();
+        services.AddScoped<ITestActionExecutor, ReplaceTestGroupActionExecutor>();
         services.AddScoped<IGeneratedTestApplicationService, GeneratedTestApplicationService>();
         services.AddScoped<RollbackWorkspaceService>();
         services.AddScoped<IWorkspaceIntegrityService, WorkspaceIntegrityService>();

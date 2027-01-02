@@ -253,6 +253,7 @@ defaults, and acceptance policy.
 |---|---|---|
 | `add-tests` | a method that its tests don't check completely | experiments, `generate-tests` |
 | `remove-smell` | a test with a [test smell](components/measurements.md#test-smells) | experiments |
+| `reduce-tests` | a group of tests, of which some add [nothing to the others](components/measurements.md#redundant-tests) | experiments |
 
 The [page of rules](reference/rules.md#tasks) says what each one can choose, what an attempt may change, and when it
 succeeded. A config can't change any of that. To compare other rules, make another task: write a class in
@@ -294,6 +295,36 @@ TestMap doesn't read `Objective` any more.
   attempt whose tests pass.
 - `coverage_delta` and `mutation_score_delta` are there as for every task. A good attempt leaves them at 0, so the columns
   from `validated_success` on say nothing about this task: use `task_succeeded`.
+
+### Making groups of tests smaller
+
+```json
+{
+  "ExperimentConfig": {
+    "Task": "reduce-tests",
+    "Approaches": ["naive", "deletion"],
+    "CandidateLimit": 20
+  }
+}
+```
+
+- The task needs no setting of its own. [`testmap redundant-tests`](components/measurements.md#redundant-tests) shows beforehand
+  which tests of a repository can go. Those, and the tests that take their place, [make up the
+  groups](reference/rules.md#test-group), and `CandidateLimit` counts groups.
+- `Approaches`: `naive` asks a model. `deletion` asks nobody: it takes out the tests that can go and keeps the others as they
+  are. It runs once for each group, whatever arms, budgets and context modes the config has, and is what the models and agents
+  are to be compared with. In the results its `provider` is `None` and its `model` is `deletion`. A config with `deletion` alone
+  needs no model.
+- A model's answer takes the place of the whole group, as one test or several, and may add helper methods. The rest of the file
+  stays as it is. An agent can change anything, and is told not to.
+- An attempt succeeds when [five conditions](reference/rules.md#group-outcome) hold and every test passes. They are saved as for
+  [smells](#removing-a-test-smell), and three numbers beside them that decide nothing, such as
+  `group-smaller=yes;other-tests-kept=yes;test-cases=3->3;running-time-ms=12->9;test-file-lines=40->31;only-test-class=yes;lines-kept=yes;mutants-kept=yes`.
+  Three tests that become one with three cases are fewer methods and not fewer cases, so look at both.
+- `generated_test_method_name` and the columns about that test are those of the first test in the answer. `attempt_tests` has all
+  of them.
+- Use `task_succeeded`, as for smells. Without a saved image of the repository nobody knows which tests are flaky, and the log
+  says so.
 
 ### Gaps
 

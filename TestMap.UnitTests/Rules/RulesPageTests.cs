@@ -40,7 +40,7 @@ public sealed class RulesPageTests
     [Trait("Category", "Unit")]
     public void Catalog_EveryRuleIsComplete()
     {
-        Assert.Equal(42, RuleCatalog.All.Count);
+        Assert.Equal(44, RuleCatalog.All.Count);
         Assert.Equal(RuleCatalog.All.Count, RuleCatalog.All.Select(x => x.Rule.Id).Distinct().Count());
         Assert.All(RuleCatalog.All.GroupBy(x => x.Rule.Group), group =>
             Assert.Equal(Enumerable.Range(1, group.Count()), group.Select(x => x.Rule.Order)));

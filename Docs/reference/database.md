@@ -146,7 +146,7 @@ mutant that lies in no known method.
 | `attempts` | an [attempt](#attempts) of a model or an agent | resuming, `Analysis/` |
 | `attempt_steps` | a step of it: a prompt and its answer, or what an agent did | `Analysis/` |
 | `attempt_tests` | a test that it added or changed, with its method and the link to the method under test | results, `Analysis/` |
-| `attempt_checks` | a [condition](rules.md#smell-outcome) that the task had for the attempt besides passing tests, with whether it `held` and the numbers before and after. `add-tests` has none | results, `Analysis/` |
+| `attempt_checks` | a [condition](rules.md#smell-outcome) that the task had for the attempt besides passing tests, with whether it `held` and the numbers before and after. `reduce-tests` also saves numbers that no condition is about: they have no `held` and no `detail`. `add-tests` has none | results, `Analysis/` |
 
 ## Selections
 
@@ -167,8 +167,8 @@ leave open, and are empty when it wasn't measured. `gap_group` is the group that
 empty when it has no gap that was asked for. Such a method has its row too, with the reason. `gap_reason` has both gaps in
 words.
 
-`add-tests` works on methods and `remove-smell` on tests. The other two kinds have a place already, so that a new task doesn't
-make older databases unreadable.
+`add-tests` works on methods, `remove-smell` on tests, and `reduce-tests` on groups of tests. Bugs have a place already, so that a
+new task doesn't make older databases unreadable.
 
 `candidate_methods` holds the choice and nothing else. A resumed run chooses nothing itself: it points to the rows of the
 run it goes on with. The reasons of one method in every experiment:

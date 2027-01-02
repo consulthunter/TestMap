@@ -373,6 +373,8 @@ TOOL_BACKBONE_SUFFIX = re.compile(
     r"-(custom-[a-z0-9.]+|openai|anthropic|gemini|glm|kimi|gpt|claude)$", re.IGNORECASE
 )
 LLM_TOOL_FAMILY = "llm (direct)"
+# What TestMap writes as the model when it took redundant tests out itself and asked none.
+DELETION = "deletion"
 
 
 def compute_tool_family(df: pd.DataFrame) -> pd.Series:
@@ -382,7 +384,8 @@ def compute_tool_family(df: pd.DataFrame) -> pd.Series:
     running on different backbones; the backbone itself is the ``model`` column, which
     both lanes carry. Splitting the two lets tool and model effects be seen separately
     (and their interaction seen at all); ``producer`` keeps them fused.
-    Native single-model tools (``codex``, ``claude``, ``gemini``) are their own family.
+    Native single-model tools (``codex``, ``claude``, ``gemini``) are their own family, and so
+    is the deletion of redundant tests, which asks no model.
     """
     lane = df.get("lane", pd.Series("", index=df.index))
     tool = (df["tool_id"].astype("object") if "tool_id" in df.columns
@@ -390,7 +393,9 @@ def compute_tool_family(df: pd.DataFrame) -> pd.Series:
     family = tool.map(
         lambda value: TOOL_BACKBONE_SUFFIX.sub("", str(value)) if pd.notna(value) and str(value).strip() else pd.NA
     )
-    return family.where(lane.eq(LANE_AGENTIC) & family.notna(), LLM_TOOL_FAMILY)
+    family = family.where(lane.eq(LANE_AGENTIC) & family.notna(), LLM_TOOL_FAMILY)
+    model = df.get("model", pd.Series(pd.NA, index=df.index, dtype="object"))
+    return family.mask(~lane.eq(LANE_AGENTIC) & model.eq(DELETION).fillna(False), DELETION)
 
 
 # Provider prefixes, deployment/version suffixes and reasoning-effort suffixes that name

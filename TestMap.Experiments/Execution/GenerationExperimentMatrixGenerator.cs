@@ -7,6 +7,9 @@ namespace TestMap.Experiments.Execution;
 
 public sealed class GenerationExperimentMatrixGenerator : IGenerationExperimentMatrixGenerator
 {
+    /// <summary>What the results have in place of a model when TestMap took the tests out itself.</summary>
+    public const string DeletionId = "deletion";
+
     private readonly TestMapConfig _testMapConfig;
     private readonly IStepAblationVariantGenerator _stepAblationVariantGenerator;
     private readonly TaskCatalog? _tasks;
@@ -47,7 +50,7 @@ public sealed class GenerationExperimentMatrixGenerator : IGenerationExperimentM
         var items = new List<GenerationExperimentMatrixItem>();
 
         foreach (var arm in arms)
-        foreach (var approach in approaches)
+        foreach (var approach in approaches.Where(x => x != TestGenerationApproach.Deletion))
         foreach (var metricsPath in GetMetricsPaths(config, approach))
         foreach (var contextMode in contextModes)
         foreach (var budgetMode in budgetModes)
@@ -69,7 +72,7 @@ public sealed class GenerationExperimentMatrixGenerator : IGenerationExperimentM
                 budgetMode,
                 steps.VariantId);
 
-            items.Add(new GenerationExperimentMatrixItem
+            items.Add(WithProfile(config, new GenerationExperimentMatrixItem
             {
                 VariantId = variantId,
                 ArmId = arm.Id,
@@ -81,32 +84,36 @@ public sealed class GenerationExperimentMatrixGenerator : IGenerationExperimentM
                 ContextMode = contextMode,
                 BudgetMode = budgetMode,
                 Steps = steps,
-                Temperature = config.Temperature,
-                EffectiveProfile = GenerationProfileResolver.ResolveEffectiveProfile(
-                    _testMapConfig.TestingConfig.GenerationConfig,
-                    config,
-                    new GenerationExperimentMatrixItem
-                    {
-                        VariantId = variantId,
-                        ArmId = arm.Id,
-                        Provider = arm.Provider,
-                        ModelName = modelName,
-                        Endpoint = arm.Endpoint,
-                        Approach = approach,
-                        MetricsPath = metricsPath,
-                        ContextMode = contextMode,
-                        BudgetMode = budgetMode,
-                        Steps = steps,
-                        Temperature = config.Temperature
-                    },
-                    _tasks)
-            });
+                Temperature = config.Temperature
+            }));
         }
+
+        // Nobody is asked, so none of the other settings makes a difference.
+        if (approaches.Contains(TestGenerationApproach.Deletion))
+            items.Add(WithProfile(config, new GenerationExperimentMatrixItem
+            {
+                VariantId = DeletionId,
+                ArmId = DeletionId,
+                Provider = AiProvider.None,
+                ModelName = DeletionId,
+                Approach = TestGenerationApproach.Deletion,
+                ContextMode = GenerationContextMode.NoHistory,
+                BudgetMode = GenerationBudgetMode.PassAt1,
+                Steps = stepVariants.Variants[0],
+                Temperature = 0
+            }));
 
         return new GenerationExperimentMatrix
         {
             Items = items
         };
+    }
+
+    private GenerationExperimentMatrixItem WithProfile(ExperimentConfig config, GenerationExperimentMatrixItem item)
+    {
+        item.EffectiveProfile = GenerationProfileResolver.ResolveEffectiveProfile(
+            _testMapConfig.TestingConfig.GenerationConfig, config, item, _tasks);
+        return item;
     }
 
     private string ResolveModelName(AiProvider provider)

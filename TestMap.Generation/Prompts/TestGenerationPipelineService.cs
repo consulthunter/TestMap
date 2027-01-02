@@ -1,3 +1,5 @@
+using TestMap.Generation.Execution;
+using TestMap.Generation.Editing;
 using System.Diagnostics;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -305,15 +307,17 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
     {
         var step = await ExecuteStepAsync(
             stepType, prompt, provider, temperature, stepErrorRetries, stepRetryDelayMs, cancellationToken);
-        step = step with { PromptVersion = TestChangePrompts.Version };
+        step = step with { PromptVersion = TestChangePrompts.VersionFor(change) };
         if (!step.Success) return CreateFailureResult([step], overallStopwatch, step.ErrorMessage);
 
         overallStopwatch.Stop();
+        var code = ExtractCodeBlock(step.Response);
         return new TestGenerationResult
         {
             Success = true,
-            GeneratedTest = ExtractCodeBlock(step.Response),
-            TestMethodName = change.Test.Name,
+            GeneratedTest = code,
+            TestMethodName = (change.Test.Group == null ? null : TestGroupReplacement.FirstNameOf(PatchReader.TryReadGroup(code))) ??
+                             change.Test.Name,
             Steps = [step],
             TotalDurationSeconds = overallStopwatch.Elapsed.TotalSeconds
         };

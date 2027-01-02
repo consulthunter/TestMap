@@ -8,6 +8,7 @@ using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
 using TestMap.Services.StaticAnalysis.Enrichment;
+using TestMap.Services.TestExecution.Images;
 
 namespace TestMap.Experiments.Tasks;
 
@@ -57,42 +58,21 @@ public sealed class RemoveSmellTask : ITaskDefinition
             .Distinct()
             .ToListAsync(cancellationToken);
         var ids = tests.Select(x => x.Id).ToList();
-        var links = (await (
-                    from link in search.Database.SourceTestMappings.AsNoTracking()
-                    join method in search.Database.Members.AsNoTracking() on link.SourceMemberId equals method.Id
-                    where EF.Parameter(ids).Contains(link.TestMemberId) && !method.IsTestMember &&
-                          method.OriginKind == MemberOrigin.Baseline
-                    select new { Link = link, Method = method })
-                .ToListAsync(cancellationToken))
-            .ToLookup(x => x.Link.TestMemberId);
+        var methods = await LinkedMethods.LoadAsync(search.Database, ids, cancellationToken);
 
         return tests
             .OrderBy(x => x.Signature, StringComparer.Ordinal)
             .ThenBy(x => x.Id)
             .Select(test =>
             {
-                var method = links[test.Id]
-                    .OrderBy(x => x.Link.LinkKind)
-                    .ThenBy(x => x.Link.PathLength)
-                    .ThenByDescending(x => x.Link.MutantsReached ?? 0)
-                    .ThenBy(x => x.Method.Signature, StringComparer.Ordinal)
-                    .FirstOrDefault()?.Method;
-                return new CandidateMethod
-                {
-                    SubjectKind = SubjectKind.Test,
-                    ExistingTestMemberId = test.Id,
-                    ExistingTestMethodName = test.Name,
-                    MemberId = method?.Id ?? 0,
-                    MethodName = method?.Name ?? string.Empty,
-                    Signature = method == null
-                        ? string.Empty
-                        : CandidateMethodFactory.ExtractMethodSignature(method.FullString, method.Name),
-                    SourceCode = method?.FullString ?? string.Empty,
-                    SelectionTime = DateTime.UtcNow,
-                    LeftOutBecause = method == null
-                        ? TestChangeRules.IneligibilityReason(false, string.Empty, string.Empty, false)
-                        : null
-                };
+                var method = methods.Find(test.Id);
+                var candidate = LinkedMethods.Describe(method);
+                candidate.SubjectKind = SubjectKind.Test;
+                candidate.ExistingTestMemberId = test.Id;
+                candidate.ExistingTestMethodName = test.Name;
+                if (method == null)
+                    candidate.LeftOutBecause = TestChangeRules.IneligibilityReason(false, string.Empty, string.Empty, false);
+                return candidate;
             })
             .ToList();
     }
@@ -105,7 +85,7 @@ public sealed class RemoveSmellTask : ITaskDefinition
     }
 
     public async Task<TestChange?> DescribeChangeAsync(
-        ExperimentConfig config, TestMapDbContext database, CandidateMethod candidate,
+        ExperimentConfig config, TestMapDbContext database, KnownFlakyTests flaky, CandidateMethod candidate,
         CancellationToken cancellationToken = default)
     {
         var chosen = Chosen(config);

@@ -14,20 +14,32 @@ internal static class TestChangePrompts
     /// <summary>What these prompts look like. It goes up when they change.</summary>
     public const string Version = "test-change-v1";
 
+    /// <summary>The same for those about a group of tests.</summary>
+    public const string GroupVersion = "test-group-v1";
+
+    public static string VersionFor(TestChangeRequest change)
+    {
+        return change.Test.Group == null ? Version : GroupVersion;
+    }
+
     public static string First(TestChangeRequest change, TestGenerationRequest request)
     {
+        var isGroup = change.Test.Group != null;
+        var opening = isGroup
+            ? $"Make a group of existing {NameOf(request.TestFramework)} tests smaller. Your answer takes the place of the whole group in the test file."
+            : $"Change one existing {NameOf(request.TestFramework)} test. Your answer takes its place in the test file.";
         return $$"""
-            Change one existing {{NameOf(request.TestFramework)}} test. Your answer takes its place in the test file.
+            {{opening}}
 
             Task: {{change.Instruction}}
 
-            The test, {{change.Test.Name}}:
+            {{(isGroup ? "The tests of the group" : $"The test, {change.Test.Name}")}}:
             {{change.Test.Code}}
 
-            What is wrong with it:
+            {{(isGroup ? AboutTheGroup : "What is wrong with it")}}:
             {{change.Test.Problem}}
 
-            A method that it tests:
+            A method that {{(isGroup ? "they test" : "it tests")}}:
             {{request.MethodBody}}
 
             The whole test file:
@@ -51,7 +63,9 @@ internal static class TestChangePrompts
                 "Build errors"),
             RepairReason.Failed => (
                 "Your last answer compiled, and then a test did not pass.",
-                "Correct the test, so that it passes and still checks all that the original checks.",
+                change.Test.Group == null
+                    ? "Correct the test, so that it passes and still checks all that the original checks."
+                    : "Correct it, so that every test passes and they still check all that the original ones check.",
                 "Test run output"),
             RepairReason.PassedWithoutGain => (
                 "With your last answer every test passes, but it does not do yet what the task asks for.",
@@ -59,6 +73,7 @@ internal static class TestChangePrompts
                 "What does not hold"),
             _ => throw new ArgumentOutOfRangeException(nameof(request), request.Reason, null)
         };
+        var isGroup = change.Test.Group != null;
         var notBuilt = request.Reason == RepairReason.NotBuilt;
         return $$"""
             {{whatHappened}} {{whatToDo}}
@@ -66,13 +81,13 @@ internal static class TestChangePrompts
 
             Task: {{change.Instruction}}
 
-            The original test, {{change.Test.Name}}:
+            {{(isGroup ? "The original tests of the group" : $"The original test, {change.Test.Name}")}}:
             {{change.Test.Code}}
 
-            What is wrong with it:
+            {{(isGroup ? AboutTheGroup : "What is wrong with it")}}:
             {{change.Test.Problem}}
 
-            A method that it tests:
+            A method that {{(isGroup ? "they test" : "it tests")}}:
             {{request.MethodBody}}
 
             The original test file:
@@ -88,7 +103,37 @@ internal static class TestChangePrompts
             """;
     }
 
+    private const string AboutTheGroup = "What mutation testing found out about them";
+
     private static string Format(TestChangeRequest change)
+    {
+        return change.Test.Group == null ? FormatOfOne(change) : FormatOfGroup(change);
+    }
+
+    private static string FormatOfGroup(TestChangeRequest change)
+    {
+        return $$"""
+            Rules:
+            {{string.Join('\n', change.Constraints.Select(x => $"- {x}"))}}
+
+            Return one JSON object, wrapped in ```json fences, and nothing else:
+
+            {
+              "usingsToAdd": ["Fully.Qualified.Namespace"],
+              "helperMethodsToAdd": ["private static ReturnType HelperName(...) { ... }"],
+              "tests": ["[TestAttribute]\npublic void TestName() { ... }"],
+              "integrationRationale": "One sentence that says what you changed and why."
+            }
+
+            - tests: every test of the group as it should be, each complete and with its attributes. Repeat one that stays as it
+              is. One that you leave out is removed from the test file.
+            - helperMethodsToAdd: members that the test class doesn't have yet, each complete. Tests don't go here.
+            - usingsToAdd: namespaces that the file doesn't have yet, without "using" and the semicolon. Leave it empty when
+              none is needed.
+            """;
+    }
+
+    private static string FormatOfOne(TestChangeRequest change)
     {
         return $$"""
             Rules:

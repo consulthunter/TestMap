@@ -1,6 +1,7 @@
 using TestMap.App;
 using TestMap.Experiments.Execution;
 using TestMap.Experiments.Reporting;
+using TestMap.Models.Configuration.Testing.Generation;
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.AiProviders;
 using TestMap.Models.Configuration.AiProviders.Google;
@@ -47,12 +48,13 @@ public class RunExperimentStep : IPipelineStep
             .Select(x => x.Provider)
             .ToHashSet();
 
+        var asksNoModel = experimentConfig.Approaches.All(x => x == TestGenerationApproach.Deletion);
         if (experimentConfig.LlmArms.Count > 0)
             ValidateLlmArmProviders(experimentConfig);
         else if (experimentConfig.IncludeProviders.Count > 0)
             foreach (var providerName in experimentConfig.IncludeProviders)
             {
-                if (!Enum.TryParse<AiProvider>(providerName, true, out var provider))
+                if (!Enum.TryParse<AiProvider>(providerName, true, out var provider) || provider == AiProvider.None)
                     throw new InvalidOperationException($"Unknown experiment provider '{providerName}'.");
 
                 if (!usableProviders.Contains(provider))
@@ -66,13 +68,14 @@ public class RunExperimentStep : IPipelineStep
                         $"Experiment provider '{provider}' is not configured for use. {detail}");
                 }
             }
-        else if (usableProviders.Count == 0)
+        else if (usableProviders.Count == 0 && !asksNoModel)
             throw new InvalidOperationException(
                 "ExperimentConfig requires at least one usable provider in AiProviderConfig.ProviderConfigs.");
 
         if (!string.IsNullOrWhiteSpace(experimentConfig.PreferredProvider))
         {
-            if (!Enum.TryParse<AiProvider>(experimentConfig.PreferredProvider, true, out var preferredProvider))
+            if (!Enum.TryParse<AiProvider>(experimentConfig.PreferredProvider, true, out var preferredProvider) ||
+                preferredProvider == AiProvider.None)
                 throw new InvalidOperationException(
                     $"Unknown preferred provider '{experimentConfig.PreferredProvider}'.");
 

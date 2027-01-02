@@ -150,7 +150,7 @@ internal sealed class ModelTrial(
         result.MemberId = test?.MemberId;
         // The assertions of a test that couldn't be read as part of its project come from its text.
         result.Assertions = test?.Assertions ??
-                            (assertions.AnalyzeText(patch.TestCode!, name) is { } counts
+                            (patch.TestCode is { } code && assertions.AnalyzeText(code, name) is { } counts
                                 ? new TestAssertions(counts, AssertionBasis.Text)
                                 : null);
         result.PatchApplicationOutcome = patch.ApplicationOutcome;
@@ -165,15 +165,15 @@ internal sealed class ModelTrial(
         attempt.PatchApplicationOutcome = patch.ApplicationOutcome;
         attempt.ModifiedFilePath = patch.FilePath;
         attempt.ModifiedFileContents = patch.FileContents;
+        attempt.UsageStatus = patch.Tokens.Status;
+        attempt.UsageSource = patch.Tokens.Source;
+        attempt.UsagePolicyVersion = patch.Tokens.PolicyVersion;
         if (patch.Answer is not { } answer) return;
 
         attempt.GenerationSteps = answer.Steps.Select(ToStep).ToList();
         attempt.InputTokens = patch.Tokens.Input;
         attempt.OutputTokens = patch.Tokens.Output;
         attempt.TotalTokensUsed = answer.TotalTokens;
-        attempt.UsageStatus = patch.Tokens.Status;
-        attempt.UsageSource = patch.Tokens.Source;
-        attempt.UsagePolicyVersion = patch.Tokens.PolicyVersion;
     }
 
     /// <summary>What was measured, as the attempt of a model keeps it.</summary>

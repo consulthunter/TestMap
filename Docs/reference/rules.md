@@ -11,9 +11,9 @@ which writes it again.
 
 - **Finding tests:** [test](#test), [test-projects](#test-projects), [found-tests](#found-tests), [result-method](#result-method), [redundant-test](#redundant-test)
 - **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [what-to-test](#what-to-test), [coverage-tool](#coverage-tool), [what-to-mutate](#what-to-mutate), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [project-framework](#project-framework), [what-to-mutate-for-a-method](#what-to-mutate-for-a-method), [time-limit](#time-limit), [collection](#collection), [machine](#machine)
-- **Choosing methods:** [candidate-method](#candidate-method), [gap](#gap), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test), [untested-method](#untested-method), [first-test](#first-test), [smell-candidate](#smell-candidate)
-- **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [passed](#passed), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test), [repair](#repair), [smell-outcome](#smell-outcome)
-- **[Tasks](#tasks):** [add-tests](#add-tests), [remove-smell](#remove-smell)
+- **Choosing methods:** [candidate-method](#candidate-method), [gap](#gap), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test), [untested-method](#untested-method), [first-test](#first-test), [smell-candidate](#smell-candidate), [test-group](#test-group)
+- **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [passed](#passed), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test), [repair](#repair), [smell-outcome](#smell-outcome), [group-outcome](#group-outcome)
+- **[Tasks](#tasks):** [add-tests](#add-tests), [remove-smell](#remove-smell), [reduce-tests](#reduce-tests)
 - [Known failure messages](#known-failure-messages)
 - [Versions](#versions)
 
@@ -524,6 +524,22 @@ Saved in: `candidate_inventory.ineligibility_reason`, when there is no place. De
 
 Saved in: `candidate_inventory`. Decided by: `TestChangeRules.IneligibilityReason`.
 
+### test-group
+
+**Which tests are a group that can become smaller?**
+
+1. **It starts from the set that can go together** ([redundant tests](#redundant-test)) in the newest baseline.
+2. **With each such test** come the tests of its class that take its place.
+3. **Two that share a test** are one group, and so on, until no two groups share one.
+4. **It is linked to a method** of production code. The one counts that most of its tests are linked to, and then the same as for a [smell](#smell-candidate). The attempt is measured with the project of that method.
+
+- A test of another class that takes a place isn't in the group. It has to stay as it is, so it goes on taking it.
+- A group can have one test alone, when all that take its place are in other classes. Then removing it is the only way.
+- Flaky tests, and those that didn't pass in the baseline, are in no group.
+- The name of a group is its class and its tests. A saved list finds it again by that, so another commit, in which the group has other tests, doesn't have it.
+
+Saved in: `candidate_inventory`, and its tests in `candidate_tests`. Decided by: `TestGroupRules.Group`.
+
 ## Results
 
 These read the log and the measurements of a run.
@@ -661,7 +677,7 @@ Saved in: `image/<run>/image-check.json` in the output folder; `images.yaml` bes
 - Three runs miss a test that fails rarely, so a paper should say "flaky in three runs".
 - The list belongs to its three runs, not to the image. Checking the same image again can give another list.
 - The runs have no network. A test that needs one fails each time, and isn't flaky here.
-- The task `remove-smell` leaves out a flaky test. Nothing else is decided by it: the test still counts in the baseline as the first run found it.
+- The tasks `remove-smell` and `reduce-tests` leave out a flaky test, and [redundant tests](#redundant-test) aren't judged by it. Nothing else is decided by it: the test still counts in the baseline as the first run found it.
 
 Saved in: `flakyTests` in `image/<run>/image-check.json`; `flaky` in `images.yaml` beside the targets. Decided by: `ImageRules.Flaky`.
 
@@ -707,6 +723,29 @@ Saved in: `showScoresInRepairs` in `experiment_matrix_work_items.effective_profi
 
 Saved in: `attempts.outcome`, and `attempt_checks` with a row for each condition. Decided by: `TestChangeRules.Outcome`.
 
+### group-outcome
+
+**When is a group of tests smaller without a loss?**
+
+1. `ValidationFailed`: the code didn't compile, or no test ran.
+2. `FailedEvidencePositive`: not every test [passes](#passed), and the group is smaller.
+3. `ValidationFailed`: not every test passes, and the group isn't smaller.
+4. `ValidatedLowImpact`: every test passes, and at least one of the conditions below doesn't hold.
+5. `ValidatedImpactUnknown`: every test passes, no condition is broken, and at least one couldn't be looked at.
+6. `ValidatedEvidencePositive`: every test passes, and all conditions hold.
+7. **`group-smaller`:** the tests of the group that are still there and all new tests are together fewer test methods than the group had.
+8. **`other-tests-kept`:** every other test of the project is still there, with the same code.
+9. **`only-test-class`:** no code or project file but that of the group changed.
+10. **`lines-kept`:** every line of production code that the tests ran before is still run.
+11. **`mutants-kept`:** every mutant that was killed before, or that made the tests run too long, still is.
+
+- Three tests that become one with three cases are fewer methods and not fewer cases. So three numbers are saved beside the conditions, and decide nothing: `test-cases` of the group, `test-file-lines` (without empty lines), and `running-time-ms` of the group, which differs between two runs of the same code.
+- An attempt without tests in place of the group can succeed, when every test of it can go.
+- What a test told its reader isn't measured, and neither is code without mutants: a check that no mutant notices can go unseen.
+- What is said about lines, mutants and flaky tests under [smell-outcome](#smell-outcome) is true here too.
+
+Saved in: `attempts.outcome`, and `attempt_checks` with a row for each condition and number. Decided by: `TestGroupRules.Outcome`.
+
 ## Tasks
 
 A task is what models and agents are asked to do. It says what it works on, what makes one of those eligible,
@@ -742,6 +781,19 @@ Decided by: `AddTestsTask`.
 
 Decided by: `RemoveSmellTask`.
 
+### reduce-tests
+
+**Make a group of tests smaller, some of which add nothing to the others, by removing, merging or parameterizing them.**
+
+- **Works on:** a group of tests.
+- **Can be chosen:** A group of tests of one class that [test-group](#test-group) makes of the [redundant tests](#redundant-test).
+- **An attempt may change:** The tests of the group, and helper methods of their class. A model's answer takes the place of the whole group. An agent is told to leave everything else alone, and `other-tests-kept` and `only-test-class` say whether it did. The approach `Deletion` asks no model: it takes out the tests that can go, once for each group, for comparison.
+- **It succeeded when:** Every test passes, the group has fewer tests, no other test changed, and no covered line or killed mutant is lost: [group-outcome](#group-outcome).
+- **Settings for choosing that it uses:** .
+- **In:** experiments only.
+
+Decided by: `ReduceTestsTask`.
+
 ## Known failure messages
 
 Read from top to bottom. The first row with a message in the log wins, in any letter case.
@@ -773,3 +825,4 @@ Each group has a version, which goes up when one of its rules decides differentl
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |
 | The task [add-tests](#add-tests) | `add-tests-3` |
 | The task [remove-smell](#remove-smell) | `remove-smell-1` |
+| The task [reduce-tests](#reduce-tests) | `reduce-tests-1` |

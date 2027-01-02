@@ -27,6 +27,12 @@ def test_tool_family_keeps_single_model_tools_and_labels_the_llm_lane():
     assert list(compute_tool_family(df)) == ["codex", "claude", "gemini", "llm (direct)"]
 
 
+
+def test_deletion_without_a_model_is_its_own_family():
+    df = pd.DataFrame({"lane": ["llm", "llm"], "model": ["gpt", "deletion"], "tool_id": ["", ""]})
+    assert list(compute_tool_family(df)) == ["llm (direct)", "deletion"]
+
+
 def test_model_family_aligns_the_lanes_on_one_backbone():
     # The LLM arm and the tool ran the same backbone under different names.
     df = _attempts([

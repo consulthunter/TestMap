@@ -159,7 +159,9 @@ the others don't do. It reads the databases of a study, runs nothing, and change
 - **Which run:** for the repository's tests the newest baseline, and for a generated test the run that measured its attempt. That
   one has only the mutants of the target method, or of its file, and so does the answer.
 - **It is a question and not an answer.** The mutants can't tell what a test tells its reader, nor that it covers a line
-  without a mutant. Take the tests out and run the others before you believe it.
+  without a mutant. Take the tests out and run the others before you believe it. The task
+  [`reduce-tests`](../CONFIG.md#making-groups-of-tests-smaller) does that with its approach `deletion`, and compares it with models
+  and agents that merge the tests.
 - **Coverage alone isn't enough to decide it.** In [a study of 18 Java
   projects](https://mir.cs.illinois.edu/gyori/pubs/fse14reduction.pdf), suites made smaller by statement coverage lost up to
   20.5 % of the killed mutants.

@@ -7,7 +7,7 @@ namespace TestMap.Experiments.Tasks;
 /// <summary>The tasks that a config can pick, by name.</summary>
 public sealed class TaskCatalog(params IReadOnlyList<ITaskDefinition> tasks)
 {
-    public static TaskCatalog BuiltIn { get; } = new(new AddTestsTask(), new RemoveSmellTask());
+    public static TaskCatalog BuiltIn { get; } = new(new AddTestsTask(), new RemoveSmellTask(), new ReduceTestsTask());
 
     public IReadOnlyList<ITaskDefinition> All { get; } = tasks;
 

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TestMap.App;
 using TestMap.Experiments.Rules;
+using TestMap.Experiments.Tasks;
 using TestMap.Models.Code;
 using TestMap.Models.Experiment;
 using TestMap.Persistence.Ef;
@@ -9,7 +10,7 @@ using TestMap.Services.StaticAnalysis.Enrichment;
 namespace TestMap.Experiments.Measurement;
 
 /// <summary>
-/// Looks at what the change of an existing test did and what it kept, one condition at a time. Nothing here says what an attempt
+/// Looks at what the change of existing tests did and what it kept, one condition at a time. Nothing here says what an attempt
 /// is worth: that is up to the task.
 /// </summary>
 public sealed class TestChangeChecks(ProjectContext context, TestMapDbContext database)
@@ -24,10 +25,22 @@ public sealed class TestChangeChecks(ProjectContext context, TestMapDbContext da
     {
         if (patch.Change is not { } change) return [];
 
+        List<AttemptCheck> checks = change.Group is { } group
+            ? await CheckGroupAsync(patch, group, code, testRunId, cancellationToken)
+            : await CheckTestAsync(patch, change, code, cancellationToken);
+        checks.Add(CheckFiles(patch));
+        checks.Add(await CheckLinesAsync(patch.BaselineTestRunId, testRunId, cancellationToken));
+        checks.Add(await CheckMutantsAsync(patch.BaselineTestRunId, testRunId, cancellationToken));
+        return checks;
+    }
+
+    private async Task<List<AttemptCheck>> CheckTestAsync(
+        PatchToMeasure patch, TestChange change, PatchCode code, CancellationToken cancellationToken)
+    {
         var changed = code.Changed.FirstOrDefault(x => x.BaselineMemberId == change.TestMemberId)?.Now.MemberId;
         // One that the patch left alone is there under its old number.
         var target = changed ?? (code.Seen.Contains(change.TestMemberId) ? change.TestMemberId : (int?)null);
-        List<AttemptCheck> checks = code.Seen.Count == 0
+        return code.Seen.Count == 0
             ? [.. new[] { TestChangeRules.SmellGone, TestChangeRules.NoNewSmell, TestChangeRules.TestsKept, TestChangeRules.AssertionsKept }
                 .Select(x => Unknown(x, "The code with the patch couldn't be read."))]
             :
@@ -36,10 +49,73 @@ public sealed class TestChangeChecks(ProjectContext context, TestMapDbContext da
                 await CheckTestsAsync(patch.Candidate.TestProjectPath, change.TestMemberId, code, cancellationToken),
                 await CheckAssertionsAsync(change.TestMemberId, target, code, cancellationToken)
             ];
-        checks.Add(CheckFiles(patch));
-        checks.Add(await CheckLinesAsync(patch.BaselineTestRunId, testRunId, cancellationToken));
-        checks.Add(await CheckMutantsAsync(patch.BaselineTestRunId, testRunId, cancellationToken));
+    }
+
+    private async Task<List<AttemptCheck>> CheckGroupAsync(
+        PatchToMeasure patch, IReadOnlyList<int> group, PatchCode code, int? testRunId, CancellationToken cancellationToken)
+    {
+        if (code.Seen.Count == 0)
+            return [.. new[] { TestGroupRules.GroupSmaller, TestGroupRules.OtherTestsKept }
+                .Select(x => Unknown(x, "The code with the patch couldn't be read."))];
+
+        var changed = code.Changed.ToLookup(x => x.BaselineMemberId, x => x.Now.MemberId);
+        var left = group.Where(x => code.Seen.Contains(x) || changed[x].Any()).ToList();
+        var after = left.Count + code.OnlyAdded.Count;
+        List<AttemptCheck> checks =
+        [
+            new(TestGroupRules.GroupSmaller, after < group.Count, group.Count, after,
+                after < group.Count ? string.Empty : "There are as many test methods as before, or more."),
+            await CheckOtherTestsAsync(patch.Candidate.TestProjectPath, group, code, cancellationToken)
+        ];
+
+        // The results of a test that the patch changed can be linked to its old row or to its new one.
+        var now = left.Concat(left.SelectMany(x => changed[x])).Concat(code.OnlyAdded.Select(x => x.MemberId)).ToHashSet();
+        if (await FindCasesAsync(patch.BaselineTestRunId, group.ToHashSet(), cancellationToken) is { } casesBefore &&
+            await FindCasesAsync(testRunId, now, cancellationToken) is { } casesAfter)
+        {
+            checks.Add(new AttemptCheck(TestGroupRules.TestCases, null, casesBefore.Count, casesAfter.Count));
+            checks.Add(new AttemptCheck(
+                TestGroupRules.RunningTime, null, Math.Round(casesBefore.Time.TotalMilliseconds, 2),
+                Math.Round(casesAfter.Time.TotalMilliseconds, 2)));
+        }
+
+        if (File.Exists(patch.Candidate.TestFilePath))
+            checks.Add(new AttemptCheck(
+                TestGroupRules.TestFileLines, null, CountLines(patch.Candidate.TestFileContents),
+                CountLines(await File.ReadAllTextAsync(patch.Candidate.TestFilePath, cancellationToken))));
         return checks;
+    }
+
+    private static int CountLines(string code)
+    {
+        return code.Split('\n').Count(x => !string.IsNullOrWhiteSpace(x));
+    }
+
+    /// <returns>How many results the run has for these tests, and how long they took. Null without a run.</returns>
+    private async Task<(int Count, TimeSpan Time)?> FindCasesAsync(
+        int? testRunId, IReadOnlySet<int> tests, CancellationToken cancellationToken)
+    {
+        if (testRunId == null) return null;
+        var times = await database.TestResults.AsNoTracking()
+            .Where(x => x.TestRunId == testRunId && x.MethodId != null && EF.Parameter(tests).Contains(x.MethodId.Value))
+            .Select(x => x.Duration)
+            .ToListAsync(cancellationToken);
+        return (times.Count, times.Aggregate(TimeSpan.Zero, (sum, x) => sum + x));
+    }
+
+    private async Task<AttemptCheck> CheckOtherTestsAsync(
+        string testProjectPath, IReadOnlyList<int> group, PatchCode code, CancellationToken cancellationToken)
+    {
+        var others = (await FindTestsAsync(testProjectPath, cancellationToken)).Where(x => !group.Contains(x.Id)).ToList();
+        var changed = code.Changed.Select(x => x.BaselineMemberId).ToHashSet();
+        var notThere = others.Where(x => !code.Seen.Contains(x.Id)).ToLookup(x => changed.Contains(x.Id), x => x.Name);
+        return new AttemptCheck(
+            TestGroupRules.OtherTestsKept, notThere.Count == 0, others.Count, others.Count - notThere.Sum(x => x.Count()),
+            string.Join(' ', new[]
+            {
+                notThere[false].Any() ? $"Gone: {Name(notThere[false])}." : string.Empty,
+                notThere[true].Any() ? $"Changed: {Name(notThere[true])}." : string.Empty
+            }.Where(x => x.Length > 0)));
     }
 
     private async Task<AttemptCheck[]> CheckSmellsAsync(
@@ -101,6 +177,19 @@ public sealed class TestChangeChecks(ProjectContext context, TestMapDbContext da
     private async Task<AttemptCheck> CheckTestsAsync(
         string testProjectPath, int testId, PatchCode code, CancellationToken cancellationToken)
     {
+        var tests = await FindTestsAsync(testProjectPath, cancellationToken);
+        var changed = code.Changed.Select(x => x.BaselineMemberId).ToHashSet();
+        var gone = tests.Where(x => !code.Seen.Contains(x.Id) && !changed.Contains(x.Id))
+            .OrderByDescending(x => x.Id == testId)
+            .ToList();
+        return new AttemptCheck(
+            TestChangeRules.TestsKept, gone.Count == 0, tests.Count, tests.Count - gone.Count,
+            gone.Count == 0 ? string.Empty : $"Gone: {Name(gone.Select(x => x.Name))}.");
+    }
+
+    /// <summary>The tests that the repository has in this project.</summary>
+    private async Task<IReadOnlyList<(int Id, string Name)>> FindTestsAsync(string testProjectPath, CancellationToken cancellationToken)
+    {
         var projectId = await FindProjectIdAsync(testProjectPath, cancellationToken);
         var tests = await (
                 from test in database.Members.AsNoTracking()
@@ -110,13 +199,7 @@ public sealed class TestChangeChecks(ProjectContext context, TestMapDbContext da
                       test.OriginKind == MemberOrigin.Baseline
                 select new { test.Id, test.Name })
             .ToListAsync(cancellationToken);
-        var changed = code.Changed.Select(x => x.BaselineMemberId).ToHashSet();
-        var gone = tests.Where(x => !code.Seen.Contains(x.Id) && !changed.Contains(x.Id))
-            .OrderByDescending(x => x.Id == testId)
-            .ToList();
-        return new AttemptCheck(
-            TestChangeRules.TestsKept, gone.Count == 0, tests.Count, tests.Count - gone.Count,
-            gone.Count == 0 ? string.Empty : $"Gone: {Name(gone.Select(x => x.Name))}.");
+        return tests.Select(x => (x.Id, x.Name)).ToList();
     }
 
     private async Task<AttemptCheck> CheckAssertionsAsync(
