@@ -51,7 +51,7 @@ public class CollectTestsResultWriter
 
     public async Task WriteAsync(CancellationToken cancellationToken = default)
     {
-        var selectionConfig = CreateSelectionConfiguration();
+        var selectionConfig = CreateSelectionConfiguration(_config);
         await _methodSelectionService.SelectCandidateMethodsAsync(selectionConfig, cancellationToken: cancellationToken);
         var candidateCount = await _candidateInventoryRepository.CountAsync(null, cancellationToken);
         var eligibleCandidateCount = await _candidateInventoryRepository.CountEligibleAsync(null, cancellationToken);
@@ -152,10 +152,11 @@ public class CollectTestsResultWriter
         }
     }
 
-    private ExperimentConfig CreateSelectionConfiguration()
+    /// <summary>What the report counts candidates with: the ones that an experiment with this config could choose from.</summary>
+    internal static ExperimentConfig CreateSelectionConfiguration(TestMapConfig config)
     {
-        var generationConfig = _config.TestingConfig.GenerationConfig;
-        var experimentConfig = _config.ExperimentConfig;
+        var generationConfig = config.TestingConfig.GenerationConfig;
+        var experimentConfig = config.ExperimentConfig;
 
         return new ExperimentConfig
         {
@@ -166,6 +167,7 @@ public class CollectTestsResultWriter
             MinCoverageThreshold = experimentConfig.MinCoverageThreshold,
             MaxCoverageThreshold = experimentConfig.MaxCoverageThreshold,
             CandidateGaps = experimentConfig.CandidateGaps,
+            CandidateSmells = experimentConfig.CandidateSmells,
             CandidateSelectionStrategy = generationConfig.TargetSelection.Strategy,
             Approaches = [generationConfig.Strategy]
         };
