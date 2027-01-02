@@ -55,7 +55,7 @@ public sealed class ExperimentResultFileRow
     public string Task { get; init; } = string.Empty;
     public SubjectKind SubjectKind { get; init; } = SubjectKind.Method;
 
-    /// <summary>What a group of tests or a bug is called. The columns of the method and of its test name the others.</summary>
+    /// <summary>What a test, a group of tests or a bug is called. Empty for a method, which has columns of its own.</summary>
     public string SubjectName { get; init; } = string.Empty;
 
     /// <summary>What the method's tests left open when it was chosen. Null when it wasn't measured, or doesn't matter for the task.</summary>

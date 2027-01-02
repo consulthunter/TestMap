@@ -1217,6 +1217,21 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         return candidateWorkItem;
     }
 
+    /// <summary>
+    /// What the attempt worked on, for the results. They have the id of the method and not of the test, and two tests can be
+    /// measured with one method. Empty for a method.
+    /// </summary>
+    private async Task<string> GetSubjectNameAsync(CandidateMethod candidate, CancellationToken cancellationToken)
+    {
+        if (candidate.SubjectKind != SubjectKind.Test) return candidate.SubjectName ?? string.Empty;
+
+        var signature = await _dbContext.Members.AsNoTracking()
+            .Where(x => x.Id == candidate.ExistingTestMemberId)
+            .Select(x => x.Signature)
+            .SingleAsync(cancellationToken);
+        return signature.StartsWith("M:", StringComparison.Ordinal) ? signature["M:".Length..] : signature;
+    }
+
     private async Task<ExperimentResultFileRow> CreateResultFileRowAsync(
         ExperimentRun experimentRun,
         CandidateMethod candidateMethod,
@@ -1230,6 +1245,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         var generatedTestCompiled = execution?.CompilationSuccess ?? false;
         var generatedTestExecuted = generatedTestCompiled && (execution?.TestsExecuted ?? false);
         var generatedTestPassed = generatedTestCompiled && generatedTestExecuted && (execution?.TestPassed ?? false);
+        var subjectName = await GetSubjectNameAsync(candidateMethod, cancellationToken);
         var sourceMetrics = await QueryMemberCodeMetricsAsync(candidateMethod.MemberId, cancellationToken);
         var baselineMetrics = await GetBaselineMemberCodeMetricsAsync(candidateMethod.ExistingTestMemberId, cancellationToken);
         var generatedMetrics = await QueryMemberCodeMetricsAsync(generatedTestMemberId, cancellationToken);
@@ -1281,7 +1297,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             RunDate = DateTime.UtcNow,
             Task = experimentRun.Task,
             SubjectKind = candidateMethod.SubjectKind,
-            SubjectName = candidateMethod.SubjectName ?? string.Empty,
+            SubjectName = subjectName,
             CoverageGap = candidateMethod.Gaps?.Coverage,
             MutationGap = candidateMethod.Gaps?.Mutation,
             GapGroup = candidateMethod.GapGroup,
@@ -1421,6 +1437,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         int attemptNumber,
         CancellationToken cancellationToken)
     {
+        var subjectName = await GetSubjectNameAsync(candidateMethod, cancellationToken);
         var sourceMetrics = await QueryMemberCodeMetricsAsync(candidateMethod.MemberId, cancellationToken);
         var baselineMetrics = await GetBaselineMemberCodeMetricsAsync(candidateMethod.ExistingTestMemberId, cancellationToken);
         var baselineTestSmells = await GetBaselineTestSmellsAsync(
@@ -1530,7 +1547,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 RunDate = DateTime.UtcNow,
                 Task = experimentRun.Task,
                 SubjectKind = candidateMethod.SubjectKind,
-                SubjectName = candidateMethod.SubjectName ?? string.Empty,
+                SubjectName = subjectName,
                 CoverageGap = candidateMethod.Gaps?.Coverage,
                 MutationGap = candidateMethod.Gaps?.Mutation,
                 GapGroup = candidateMethod.GapGroup,

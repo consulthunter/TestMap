@@ -68,8 +68,16 @@ def rename_raw_columns(df: pd.DataFrame) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 def make_candidate_key(row: pd.Series) -> str:
-    """Build a stable pipe-delimited key for a candidate (repo + source member)."""
+    """Build a stable pipe-delimited key for a candidate.
+
+    That is the repository and the source member, and the name of what the task
+    works on when it is not the method itself: two tests can be measured with one
+    method.
+    """
     parts = [str(row.get(f, "")) for f in CANDIDATE_KEY_FIELDS]
+    subject = row.get("subject_name")
+    if isinstance(subject, str) and subject:
+        parts.append(subject)
     return "|".join(parts)
 
 
