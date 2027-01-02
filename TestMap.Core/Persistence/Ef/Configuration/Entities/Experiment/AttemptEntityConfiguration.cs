@@ -87,6 +87,10 @@ public sealed class AttemptEntityConfiguration : IEntityTypeConfiguration<Attemp
             .WithOne()
             .HasForeignKey(x => x.AttemptId)
             .OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(x => x.Checks)
+            .WithOne()
+            .HasForeignKey(x => x.AttemptId)
+            .OnDelete(DeleteBehavior.Cascade);
         builder.Needs<AttemptEntity>(nameof(AttemptEntity.ParentAttemptId));
         builder.Needs<TestRunEntity>(nameof(AttemptEntity.BaselineTestRunId), nameof(AttemptEntity.TestRunId));
 
@@ -137,5 +141,24 @@ public sealed class AttemptTestEntityConfiguration : IEntityTypeConfiguration<At
         builder.Needs<MemberEntity>(nameof(AttemptTestEntity.MemberId));
         builder.MayKnow<SourceTestMappingEntity>(nameof(AttemptTestEntity.SourceTestMappingId));
         builder.HasIndex(x => new { x.AttemptId, x.MemberId }).IsUnique();
+    }
+}
+
+public sealed class AttemptCheckEntityConfiguration : IEntityTypeConfiguration<AttemptCheckEntity>
+{
+    public void Configure(EntityTypeBuilder<AttemptCheckEntity> builder)
+    {
+        builder.ToTable("attempt_checks");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Id).HasColumnName("id");
+        builder.Property(x => x.AttemptId).HasColumnName("attempt_id").IsRequired();
+        builder.Property(x => x.Name).HasColumnName("name").IsRequired();
+        builder.Property(x => x.Held).HasColumnName("held");
+        builder.Property(x => x.BeforeValue).HasColumnName("before_value");
+        builder.Property(x => x.AfterValue).HasColumnName("after_value");
+        builder.Property(x => x.Detail).HasColumnName("detail").IsRequired();
+
+        builder.HasIndex(x => new { x.AttemptId, x.Name }).IsUnique();
     }
 }

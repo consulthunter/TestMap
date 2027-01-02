@@ -11,9 +11,9 @@ which writes it again.
 
 - **Finding tests:** [test](#test), [test-projects](#test-projects), [found-tests](#found-tests), [result-method](#result-method)
 - **Environment:** [ci-job](#ci-job), [ci-test-projects](#ci-test-projects), [operating-system](#operating-system), [sdk](#sdk), [runtime](#runtime), [target-framework](#target-framework), [test-command](#test-command), [what-to-test](#what-to-test), [coverage-tool](#coverage-tool), [what-to-mutate](#what-to-mutate), [image](#image), [image-dotnet](#image-dotnet), [attempt-container](#attempt-container), [project-framework](#project-framework), [what-to-mutate-for-a-method](#what-to-mutate-for-a-method), [time-limit](#time-limit), [collection](#collection), [machine](#machine)
-- **Choosing methods:** [candidate-method](#candidate-method), [gap](#gap), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test), [untested-method](#untested-method), [first-test](#first-test)
-- **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [passed](#passed), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test), [repair](#repair)
-- **[Tasks](#tasks):** [add-tests](#add-tests)
+- **Choosing methods:** [candidate-method](#candidate-method), [gap](#gap), [eligible-method](#eligible-method), [method-order](#method-order), [example-test](#example-test), [untested-method](#untested-method), [first-test](#first-test), [smell-candidate](#smell-candidate)
+- **Results:** [failed-run](#failed-run), [failure-kind](#failure-kind), [build-check](#build-check), [passed](#passed), [outcome](#outcome), [impact](#impact), [acceptance](#acceptance), [image-check](#image-check), [flaky-test](#flaky-test), [repair](#repair), [smell-outcome](#smell-outcome)
+- **[Tasks](#tasks):** [add-tests](#add-tests), [remove-smell](#remove-smell)
 - [Known failure messages](#known-failure-messages)
 - [Versions](#versions)
 
@@ -487,6 +487,21 @@ Saved in: `candidate_inventory.gap_group`, and `ineligibility_reason` for a meth
 
 Saved in: `candidate_inventory.ineligibility_reason`, when there is no place. Decided by: `FirstTestPlaces.Find`.
 
+### smell-candidate
+
+**Which tests can have a smell removed?**
+
+1. **It has a smell** that `ExperimentConfig.CandidateSmells` names, and the baseline found it. The setting has no default.
+2. **It is linked to a method** of production code ([links](../components/measurements.md#links-from-tests-to-methods)). Of several, the one counts that is called directly, over the fewest steps, and of whose mutants the test runs most. The attempt is measured with the project of that method.
+3. **It passed** in the run of the baseline, with every case.
+4. **It isn't [flaky](#flaky-test)** as far as the check runs of the image show.
+
+- A smell that a whole class has (`lack-of-cohesion`) can't be chosen, because one test can't remove it.
+- Which smells are worth removing is for a study to decide. Count them in the repositories first ([how](../CONFIG.md#removing-a-test-smell)), and look at some by hand.
+- A repository that runs in the shared image has no check runs, so nobody knows whether its tests are flaky.
+
+Saved in: `candidate_inventory`. Decided by: `TestChangeRules.IneligibilityReason`.
+
 ## Results
 
 These read the log and the measurements of a run.
@@ -624,7 +639,7 @@ Saved in: `image/<run>/image-check.json` in the output folder; `images.yaml` bes
 - Three runs miss a test that fails rarely, so a paper should say "flaky in three runs".
 - The list belongs to its three runs, not to the image. Checking the same image again can give another list.
 - The runs have no network. A test that needs one fails each time, and isn't flaky here.
-- Nothing is decided by it yet: a flaky test still counts in the baseline as the first run found it.
+- The task `remove-smell` leaves out a flaky test. Nothing else is decided by it: the test still counts in the baseline as the first run found it.
 
 Saved in: `flakyTests` in `image/<run>/image-check.json`; `flaky` in `images.yaml` beside the targets. Decided by: `ImageRules.Flaky`.
 
@@ -642,6 +657,33 @@ Saved in: `flakyTests` in `image/<run>/image-check.json`; `flaky` in `images.yam
 - Every attempt is measured in full either way.
 
 Saved in: `showScoresInRepairs` in `experiment_matrix_work_items.effective_profile_json`. Decided by: `RepairRules.IsFinished`.
+
+### smell-outcome
+
+**When is a test smell removed?**
+
+1. `ValidationFailed`: the code didn't compile, or no test ran.
+2. `FailedEvidencePositive`: not every test [passes](#passed), and the smell is gone.
+3. `ValidationFailed`: not every test passes, and the smell is still there.
+4. `ValidatedLowImpact`: every test passes, and at least one of the conditions below doesn't hold.
+5. `ValidatedImpactUnknown`: every test passes, no condition is broken, and at least one couldn't be looked at.
+6. `ValidatedEvidencePositive`: every test passes, and all conditions hold.
+7. **`smell-gone`:** neither the test nor a new test has one of the chosen smells that the test had.
+8. **`no-new-smell`:** no changed test has a kind of smell that it didn't have, no new test has one that the changed test didn't have.
+9. **`tests-kept`:** the test is still there under its name, and so is every other test of the project.
+10. **`assertions-kept`:** the test and the new ones together still have an assertion, if it had one.
+11. **`only-test-class`:** no code or project file but that of the test changed.
+12. **`lines-kept`:** every line of production code that the tests ran before is still run.
+13. **`mutants-kept`:** every mutant that was killed before, or that made the tests run too long, still is.
+
+- Each condition is saved by itself, with a number before and after where it has one, so a study can also count them in another way. `assertions-kept` allows fewer assertions: what they checked is what the mutants show, and the numbers say how many went.
+- XNoseNext decides whether the smell is there. The [table of smells](../components/measurements.md#test-smells) says what it looks at, and the prompts say the same. A smell that moves into a helper method isn't seen there any more.
+- `lack-of-cohesion` of a whole class isn't looked at, because any change of a test can tip it.
+- Lines and mutants are those of the project of the method that the test is measured with. What the test also runs in other projects isn't compared.
+- A flaky line or mutant of another test can break a condition without the change being at fault. Names in `attempt_checks.detail` help to look at it.
+- Coverage and the mutation score of the attempt are recorded as for every task, and decide nothing here.
+
+Saved in: `attempts.outcome`, and `attempt_checks` with a row for each condition. Decided by: `TestChangeRules.Outcome`.
 
 ## Tasks
 
@@ -664,6 +706,19 @@ row of the results, always as `task`.
 - **In:** experiments and `generate-tests`.
 
 Decided by: `AddTestsTask`.
+
+### remove-smell
+
+**Change an existing test so that a test smell goes away, and everything that it checks stays.**
+
+- **Works on:** a test.
+- **Can be chosen:** A test with one of the smells that `CandidateSmells` names, that [smell-candidate](#smell-candidate) lets through.
+- **An attempt may change:** That test and its test class. A model's answer takes the place of the test, and can add helper methods and further tests. An agent is told to leave everything else alone, and `only-test-class` says whether it did.
+- **It succeeded when:** Every test passes, the smell is gone, and no test, covered line or killed mutant is lost: [smell-outcome](#smell-outcome).
+- **Settings for choosing that it uses:** `CandidateSmells`.
+- **In:** experiments only.
+
+Decided by: `RemoveSmellTask`.
 
 ## Known failure messages
 
@@ -695,3 +750,4 @@ Each group has a version, which goes up when one of its rules decides differentl
 | The code analysis | `analysis-1` |
 | [Assertions and how strong they are](../ASSERTIONS.md) | `strength-1` |
 | The task [add-tests](#add-tests) | `add-tests-3` |
+| The task [remove-smell](#remove-smell) | `remove-smell-1` |

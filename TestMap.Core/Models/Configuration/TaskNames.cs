@@ -4,4 +4,5 @@ namespace TestMap.Models.Configuration;
 public static class TaskNames
 {
     public const string AddTests = "add-tests";
+    public const string RemoveSmell = "remove-smell";
 }

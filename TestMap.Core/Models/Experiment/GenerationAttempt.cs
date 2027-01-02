@@ -46,6 +46,9 @@ public class GenerationAttempt
     public string? ErrorMessage { get; set; }
     public string WorkspaceIntegrityStatus { get; set; } = string.Empty;
 
+    /// <summary>The conditions that the task has besides passing tests. Empty when it has none, or nothing was measured.</summary>
+    public IReadOnlyList<AttemptCheck> Checks { get; set; } = [];
+
     // -----------------------------------------------------------------------
     // Basic Extension patch metadata — written after patch application,
     // persisted to attempts via AttemptEntity.

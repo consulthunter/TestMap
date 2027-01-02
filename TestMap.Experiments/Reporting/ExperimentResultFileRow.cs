@@ -12,8 +12,9 @@ public sealed class ExperimentResultFileRow
     /// said about the branches of the method and how to build its inputs. 5.2 names the saved list of methods and its checksum, in place of ids in one database.
     /// 5.3 names the task in place of the objective, what it worked on, and whether it succeeded.
     /// 5.4 says which gaps the method had, and the group that it counts in.
+    /// 5.5 has the conditions of a task that has a test changed.
     /// </summary>
-    public const string CurrentSchemaVersion = "5.4";
+    public const string CurrentSchemaVersion = "5.5";
 
     public string ResultsSchemaVersion { get; init; } = CurrentSchemaVersion;
     public string RowKind { get; init; } = "attempt";
@@ -119,8 +120,11 @@ public sealed class ExperimentResultFileRow
     public bool? MutantKilled { get; init; }
     public string OutcomeClassification { get; init; } = string.Empty;
 
-    /// <summary>Whether the attempt did what its task asks for. The columns after it are about coverage and mutants alone.</summary>
+    /// <summary>Whether the attempt did what its task asks for. The columns from validated_success on are about coverage and mutants alone.</summary>
     public bool TaskSucceeded { get; init; }
+
+    /// <summary>The conditions of a task that has a test changed, each with yes, no or unknown. Empty for adding tests.</summary>
+    public string TaskChecks { get; init; } = string.Empty;
     public bool ValidatedSuccess { get; init; }
     public bool ValidatedEvidencePositive { get; init; }
     public bool ValidatedLowImpact { get; init; }

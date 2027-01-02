@@ -21,6 +21,7 @@ using TestMap.Persistence.Ef.Mapping.Code;
 using TestMap.Persistence.Ef.Repositories.Experiment;
 using TestMap.Rules;
 using TestMap.Services.StaticAnalysis;
+using TestMap.Services.TestExecution.Images;
 
 namespace TestMap.Experiments.Selection;
 
@@ -68,6 +69,7 @@ public class MethodSelectionService : IMethodSelectionService
         var enrichedCandidates = new List<EnrichedCandidateSelection>();
         var leftOut = new List<EnrichedCandidateSelection>();
         var callers = new BaselineCallers();
+        var flakyTests = task.WorksOn == SubjectKind.Test ? await FindFlakyTestsAsync(candidates, cancellationToken) : [];
 
         for (var index = 0; index < candidates.Count; index++)
         {
@@ -106,7 +108,8 @@ public class MethodSelectionService : IMethodSelectionService
                 candidate,
                 task.IneligibilityReason(new CandidateFacts(
                     candidate, latestBaseline.RunId, latestBaseline.OutcomeOf(candidate.ExistingTestMemberId),
-                    config.CandidateGaps, context.FirstTestProblem)),
+                    config.CandidateGaps, context.FirstTestProblem,
+                    flakyTests.Contains(candidate.ExistingTestMemberId ?? 0))),
                 latestBaseline);
             AddContext(inventoryItem, context);
             inventory.Add(inventoryItem);
@@ -140,6 +143,27 @@ public class MethodSelectionService : IMethodSelectionService
             orderedCandidates.Count,
             onlyEligible ? "experiment-eligible" : "unfiltered");
         return chosen;
+    }
+
+    /// <summary>Which of the tests the check runs of the repository's image found to be flaky.</summary>
+    private async Task<HashSet<int>> FindFlakyTestsAsync(
+        IReadOnlyList<CandidateMethod> candidates, CancellationToken cancellationToken)
+    {
+        var flaky = await KnownFlakyTests.LoadAsync(_context);
+        if (!flaky.WasLookedFor)
+            _context.Project.Logger?.Warning(
+                "Nobody knows which tests are flaky, because the repository has no saved image with check runs.");
+        var ids = candidates.Select(x => x.ExistingTestMemberId).OfType<int>().Distinct().ToList();
+        var names = await (
+                from test in _dbContext.Members.AsNoTracking()
+                join type in _dbContext.Objects.AsNoTracking() on test.ObjectEntityId equals type.Id
+                where EF.Parameter(ids).Contains(test.Id)
+                select new { test.Id, test.Name, type.Signature, type.Namespace, TypeName = type.Name })
+            .ToListAsync(cancellationToken);
+        return names
+            .Where(x => flaky.Contains(TypeId.FullName(x.Signature, x.Namespace, x.TypeName), x.Name))
+            .Select(x => x.Id)
+            .ToHashSet();
     }
 
     /// <summary>

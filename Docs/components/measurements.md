@@ -240,6 +240,49 @@ version name `strength-1`. When you compare the lanes:
 
 The labels haven't been compared with labels by hand yet. Do that for about 100 tests before a paper uses them.
 
+## Test smells
+
+[XNoseNext](https://github.com/consulthunter/xnose-next) finds them, and `test_smells` has each once for a test or a class.
+What it looks at isn't always what the name of a smell says, so here it is:
+
+| Smell | The test has it when |
+|---|---|
+| `assertion-roulette` | The test has more than two statements that start with `Assert`. |
+| `bool-in-assert-equal` | `Assert.Equal` has `true` or `false` as one of its first two arguments. |
+| `conditional-test` | The test has an `if`, an `else`, a `switch` statement or a loop. |
+| `constructor-initialization` | There is a class with a constructor inside the test. |
+| `cyclomatic-complexity` | The test has ten or more of `if`, `else`, `switch` statements and loops together. |
+| `duplicate-assertion` | The test has the same call, such as `list.Add`, more than once, whatever the arguments. Assertions don't count. |
+| `eager-test` | The test calls two or more different methods of the same variable or class. `Assert`, `Console` and `Thread` don't count. |
+| `empty-test` | The test has no statement. |
+| `equal-in-assert` | The argument of `Assert.True` or `Assert.False` has an equals sign in it, such as in `==`. |
+| `expected-exception` | The test has the attribute `ExpectedException`. |
+| `ignored-test` | The test is skipped. |
+| `magic-number` | A call with two arguments or more has a whole number as exactly one of the first two, such as `Assert.Equal(3, count)`. |
+| `obscure-inline-setup` | The test declares more than ten local variables. |
+| `redundant-assertion` | A call has the same text as its first and its second argument. |
+| `redundant-print` | The test writes to the console. |
+| `sensitive-equality` | An assertion has `ToString` in its arguments. |
+| `sleepy-test` | The test calls `Thread.Sleep`. |
+| `unknown-test` | The test has no statement that starts with `Assert`, and no call that looks like an assertion of another library. |
+
+`lack-of-cohesion` is the only one of a whole class: its tests have little in common.
+
+A smell is a hint and no fault. Nobody should report a number of them without looking at some by hand.
+
+To count them in a repository, for example before a study chooses which ones to [have removed](../CONFIG.md#removing-a-test-smell):
+
+```sql
+SELECT smell_id, COUNT(DISTINCT member_id) AS tests
+FROM test_smells JOIN members ON members.id = test_smells.member_id
+WHERE members.origin_kind = 'Baseline'
+GROUP BY smell_id ORDER BY tests DESC;
+```
+
+`testmap export tables` writes the same two tables for many repositories together.
+
+Decided in `TestSmellService`, with the texts in `TestSmellKinds`.
+
 ## Finding tests
 
 Which methods are tests, of which framework, and which projects hold them, decides which methods an experiment can
@@ -319,7 +362,7 @@ Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and 
 
 | Results from | With these | |
 |---|---|---|
-| version 3 | version 4 | no. Read version 3's results with version 3's `Analysis`. Version 4 stops at a result file with another schema than its own, 5.4 |
+| version 3 | version 4 | no. Read version 3's results with version 3's `Analysis`. Version 4 stops at a result file with another schema than its own, 5.5 |
 | one `prompt_version` | another | no, for what models or agents did with the prompt. In `generation-pipeline-v6`, the prompt of a repair says what the attempt before it ended in. Before, it asked for a fix of compile errors whenever the test was in the file, also when that test had been built, or had passed without a gain. `generation-pipeline-v5` and later versions follow `EnableSpeculativePlanning: false` in an experiment and ask for the test in one step. The versions before ran as if it were `true`, whatever the config says. Agents never use this setting. `generation-pipeline-v4` and `agent-tool-task-card-v3` name the tests that ran a mutant, where the versions before had ids that Stryker made up. From `generation-pipeline-v3` and `agent-tool-task-card-v2` on, prompts give the constructors of the types involved, and no labels or hints |
 | before `coverage-integrity-v1` | later coverage | no. Collect again. Old rows aren't filled in, since the files they came from can't show what went wrong |
 | before `token-accounting-v1` | later token counts | no. The counts covered other parts |
@@ -330,6 +373,7 @@ Decided in `RoslynSourceTestTraceService`, `CallTargets`, `ObjectKnowledge` and 
 | `tests-3` | `tests-2` | no, for a repository with NUnit, when you count results by test method or ask which methods can be chosen. The results of a test with cases, such as `[TestCase(1)]`, had no `method_id`, so the methods that only such tests cover were left out. The outcomes themselves are the same. Other frameworks aren't affected |
 | `tests-2` | `tests-1` | yes, for which methods are tests. No for `found-tests`: inner test classes with one name in different outer classes counted as one |
 | any version 4 database without `mutation_testing_reports.ran_all_tests` | one with it | not opened. Stryker stopped at the first failing test, so `mutant_tests` had less than half of the tests that kill a mutant, and other ones in each run |
+| any version 4 database without `attempt_checks` | one with it | not opened. The result files have `task_checks`, which is empty for `add-tests`. All other columns are the same |
 | any version 4 database with `experiment_runs.objective` | one with `experiment_runs.task` | not opened. The result files have `task`, `subject_kind`, `subject_name` and `task_succeeded`, and no `objective`. The labels and numbers of `add-tests` are those of `TestSuiteExpansion` |
 | any version 4 database with `candidate_cohorts` | one without it | not opened. A later experiment replaced the reasons of an earlier one. The result files have `candidate_list` and `candidate_list_sha256` instead of the ids of a cohort |
 | any version 4 database with `attempts` | one without it | not opened. The result files have the same values, but `generation_attempt_id` and `tool_attempt_id` count together now. `mapping_id` in `tool_generated_test_links.csv` is the link to the method that the attempt was about, and empty without one. Before, it could be a link to another method |

@@ -54,6 +54,11 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
 
         try
         {
+            if (request.Change is { } change)
+                return await ChangeTestAsync(
+                    TestChangePrompts.First(change, request), change, GenerationStepType.FinalTest, provider,
+                    request.Temperature, request.StepErrorRetries, request.StepRetryDelayMs, overallStopwatch, cancellationToken);
+
             var promptEvidence = GenerationPromptEvidence.FromRequest(request);
             var artifacts = new GenerationPipelineArtifacts();
 
@@ -286,6 +291,34 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
         }
     }
 
+    /// <summary>Asks once for the new version of a test that is there.</summary>
+    private async Task<TestGenerationResult> ChangeTestAsync(
+        string prompt,
+        TestChangeRequest change,
+        GenerationStepType stepType,
+        IAiGenerationProvider provider,
+        double temperature,
+        int stepErrorRetries,
+        int stepRetryDelayMs,
+        Stopwatch overallStopwatch,
+        CancellationToken cancellationToken)
+    {
+        var step = await ExecuteStepAsync(
+            stepType, prompt, provider, temperature, stepErrorRetries, stepRetryDelayMs, cancellationToken);
+        step = step with { PromptVersion = TestChangePrompts.Version };
+        if (!step.Success) return CreateFailureResult([step], overallStopwatch, step.ErrorMessage);
+
+        overallStopwatch.Stop();
+        return new TestGenerationResult
+        {
+            Success = true,
+            GeneratedTest = ExtractCodeBlock(step.Response),
+            TestMethodName = change.Test.Name,
+            Steps = [step],
+            TotalDurationSeconds = overallStopwatch.Elapsed.TotalSeconds
+        };
+    }
+
     private async Task<TestGenerationResult> GenerateBasicExtensionOneShotAsync(
         TestGenerationRequest request,
         GenerationPromptEvidence promptEvidence,
@@ -359,6 +392,11 @@ public class TestGenerationPipelineService : ITestGenerationPipelineService
         try
         {
             var repairStepType = DetermineRepairStepType(request);
+            if (request.Change is { } change)
+                return await ChangeTestAsync(
+                    TestChangePrompts.Repair(change, request), change, repairStepType, provider,
+                    request.Temperature, request.StepErrorRetries, request.StepRetryDelayMs, overallStopwatch, cancellationToken);
+
             var rawRepairPrompt = CreateRepairPrompt(request);
             var repairPrompt = PreparePrompt(
                 conversation,

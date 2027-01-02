@@ -915,6 +915,48 @@ namespace TestMap.Migrations
                     b.ToTable("object_coverages", (string)null);
                 });
 
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.AttemptCheckEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<double?>("AfterValue")
+                        .HasColumnType("REAL")
+                        .HasColumnName("after_value");
+
+                    b.Property<int>("AttemptId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("attempt_id");
+
+                    b.Property<double?>("BeforeValue")
+                        .HasColumnType("REAL")
+                        .HasColumnName("before_value");
+
+                    b.Property<string>("Detail")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("detail");
+
+                    b.Property<bool?>("Held")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("held");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AttemptId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("attempt_checks", (string)null);
+                });
+
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.AttemptEntity", b =>
                 {
                     b.Property<int>("Id")
@@ -2902,6 +2944,15 @@ namespace TestMap.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
                 });
 
+            modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.AttemptCheckEntity", b =>
+                {
+                    b.HasOne("TestMap.Persistence.Ef.Entities.Experiment.AttemptEntity", null)
+                        .WithMany("Checks")
+                        .HasForeignKey("AttemptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.AttemptEntity", b =>
                 {
                     b.HasOne("TestMap.Persistence.Ef.Entities.Testing.TestRunEntity", null)
@@ -3263,6 +3314,8 @@ namespace TestMap.Migrations
 
             modelBuilder.Entity("TestMap.Persistence.Ef.Entities.Experiment.AttemptEntity", b =>
                 {
+                    b.Navigation("Checks");
+
                     b.Navigation("Steps");
 
                     b.Navigation("Tests");

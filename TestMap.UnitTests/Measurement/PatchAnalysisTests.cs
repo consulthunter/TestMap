@@ -46,7 +46,7 @@ public sealed class PatchAnalysisTests : IAsyncLifetime
     [Trait("Category", "Unit")]
     public async Task Analyze_WithoutTheTestProject_DoesNothing()
     {
-        Assert.Empty(await Service(1).AnalyzeAsync(TestProject, MemberAnalysisOrigin.ToolAttempt(123)));
+        Assert.Same(PatchCode.Unknown, await Service(1).AnalyzeAsync(TestProject, MemberAnalysisOrigin.ToolAttempt(123)));
 
         Assert.Empty(_analyze.Calls);
         Assert.Empty(_metrics.Calls);
@@ -204,14 +204,14 @@ public sealed class PatchAnalysisTests : IAsyncLifetime
         public List<string> Calls { get; } = [];
         public List<MemberAnalysisOrigin?> Origins { get; } = [];
 
-        public Task CollectAsync(
+        public Task<IReadOnlyList<FoundSmell>> CollectAsync(
             string solutionOrProjectPath,
             MemberAnalysisOrigin? origin = null,
             CancellationToken cancellationToken = default)
         {
             Origins.Add(origin);
             Calls.Add(solutionOrProjectPath);
-            return Task.CompletedTask;
+            return Task.FromResult<IReadOnlyList<FoundSmell>>([]);
         }
     }
 }

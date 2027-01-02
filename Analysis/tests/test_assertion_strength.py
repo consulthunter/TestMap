@@ -17,7 +17,7 @@ SOURCE = "c" * 64
 
 def result_row(row_kind: str = "attempt", **changes) -> dict:
     row = {
-        "results_schema_version": "5.4",
+        "results_schema_version": "5.5",
         "row_kind": row_kind,
         "attempt_id": "attempt-1",
         "experiment_run_id": 1,
@@ -66,7 +66,7 @@ def test_a_version_3_file_is_refused_with_the_version_to_use(tmp_path, version):
 
     for command in (lambda: build_datasets([path], (), None, str(tmp_path / "out")),
                     lambda: run_audit([path], (), None, str(tmp_path / "out"))):
-        with pytest.raises(ValueError, match=f"{version}.*reads only 5.4.*eval-jan10"):
+        with pytest.raises(ValueError, match=f"{version}.*reads only 5.5.*eval-jan10"):
             command()
 
 

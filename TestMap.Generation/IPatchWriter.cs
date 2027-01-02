@@ -28,14 +28,24 @@ public interface IPatchTrial<in TPatch> where TPatch : WrittenPatch
 
 /// <param name="Candidate">The method, the place for its tests, and what is known about it.</param>
 /// <param name="Chosen">What was chosen: the same method, or a test or something else that is measured with it.</param>
-public sealed record PatchTask(string Name, CandidateMethodContext Candidate, CandidateMethod Chosen, TaskChanges MayChange);
+/// <param name="ToChange">The test that has to be changed. Null when the task adds to what is there.</param>
+public sealed record PatchTask(
+    string Name, CandidateMethodContext Candidate, CandidateMethod Chosen, TaskChanges MayChange, TestToChange? ToChange = null);
+
+/// <summary>An existing test that a task has changed.</summary>
+/// <param name="Name">Its method. It has to have the same name afterwards.</param>
+/// <param name="Code">As it is before the attempt, with its attributes.</param>
+/// <param name="Problem">What is wrong with it, as it stands in the prompts of models and agents.</param>
+public sealed record TestToChange(string Name, string Code, string Problem);
 
 /// <summary>What an attempt may change, in the form that each kind of attempt needs.</summary>
 /// <param name="Executor">How a model's answer gets into the code.</param>
 /// <param name="Approaches">How a model can be prompted for it.</param>
 /// <param name="Instruction">The sentence of an agent's prompt that says what to do.</param>
 /// <param name="Limits">The one that says what to leave alone.</param>
-/// <param name="Constraints">The same as a list, for the agent's task card.</param>
+/// <param name="Constraints">
+/// The same as a list, for the agent's task card, and for the prompt of a model that changes a test.
+/// </param>
 public sealed record TaskChanges(
     TestActionExecutorMode Executor,
     IReadOnlySet<TestGenerationApproach> Approaches,
@@ -100,6 +110,8 @@ public sealed record PatchFeedback
     public bool Enough { get; init; }
 }
 
-/// <param name="Improved">Whether one of them got better by more than noise.</param>
+/// <param name="Improved">Whether one of them got better by more than noise, or for a task with conditions, whether all held.</param>
+/// <param name="Unmet">The conditions that didn't hold, in words. Null when the task has none.</param>
 public sealed record PatchScores(
-    double? CoverageBefore, double? CoverageAfter, double? MutationScoreBefore, double? MutationScoreAfter, bool Improved);
+    double? CoverageBefore, double? CoverageAfter, double? MutationScoreBefore, double? MutationScoreAfter, bool Improved,
+    IReadOnlyList<string>? Unmet = null);

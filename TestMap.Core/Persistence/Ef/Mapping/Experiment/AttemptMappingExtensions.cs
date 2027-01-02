@@ -7,6 +7,19 @@ namespace TestMap.Persistence.Ef.Mapping.Experiment;
 /// <summary>Writes the attempts of models and of agents to the same table, and what they have in common to the same columns.</summary>
 public static class AttemptMappingExtensions
 {
+    public static AttemptCheckEntity ToEntity(this AttemptCheck check, int attemptId)
+    {
+        return new AttemptCheckEntity
+        {
+            AttemptId = attemptId,
+            Name = check.Name,
+            Held = check.Held,
+            BeforeValue = check.Before,
+            AfterValue = check.After,
+            Detail = check.Detail
+        };
+    }
+
     public static AttemptEntity ToEntity(this GenerationAttempt attempt)
     {
         var entity = new AttemptEntity

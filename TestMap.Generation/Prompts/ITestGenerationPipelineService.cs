@@ -86,6 +86,9 @@ public record TestGenerationRequest
     /// </summary>
     public string? Endpoint { get; init; }
 
+    /// <summary>Set when a test that is there has to change. The prompts are then those of <see cref="TestChangePrompts"/>.</summary>
+    public TestChangeRequest? Change { get; init; }
+
     public double Temperature { get; init; } = 0.0;
     public int StepErrorRetries { get; init; }
     public int StepRetryDelayMs { get; init; } = 1000;
@@ -148,6 +151,9 @@ public record TestRepairRequest
     /// Endpoint override for this attempt, or null to use the provider's configured endpoint.
     /// </summary>
     public string? Endpoint { get; init; }
+
+    /// <summary>Set when a test that is there has to change. The prompts are then those of <see cref="TestChangePrompts"/>.</summary>
+    public TestChangeRequest? Change { get; init; }
 
     public double Temperature { get; init; } = 0.0;
     public int AttemptNumber { get; init; }
@@ -216,7 +222,7 @@ public class TestGenerationResult
 /// <summary>
 /// Metadata for a single generation step.
 /// </summary>
-public class GenerationStepMetadata
+public record GenerationStepMetadata
 {
     public GenerationStepType StepType { get; init; }
     public GenerationStepStatus Status { get; init; } = GenerationStepStatus.Executed;

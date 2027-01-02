@@ -54,6 +54,7 @@ and each has an index.
 | `test_results` | run, assembly, framework, `test_id`, result file and `repeat_number` |
 | `attempts` | item and `attempt_number` |
 | `attempt_tests` | attempt and method |
+| `attempt_checks` | attempt and `name` |
 
 An item that was stopped and starts again makes its attempts again. The earlier ones stay, but don't belong to the item
 any more: their item is empty. An attempt that stopped halfway has no `ended_at` either, and no result. Nothing counts it.
@@ -145,6 +146,7 @@ mutant that lies in no known method.
 | `attempts` | an [attempt](#attempts) of a model or an agent | resuming, `Analysis/` |
 | `attempt_steps` | a step of it: a prompt and its answer, or what an agent did | `Analysis/` |
 | `attempt_tests` | a test that it added or changed, with its method and the link to the method under test | results, `Analysis/` |
+| `attempt_checks` | a [condition](rules.md#smell-outcome) that the task had for the attempt besides passing tests, with whether it `held` and the numbers before and after. `add-tests` has none | results, `Analysis/` |
 
 ## Selections
 
@@ -165,8 +167,8 @@ leave open, and are empty when it wasn't measured. `gap_group` is the group that
 empty when it has no gap that was asked for. Such a method has its row too, with the reason. `gap_reason` has both gaps in
 words.
 
-The only task so far works on methods, so every row is a `Method`. The other kinds have a place already, so that a
-new task doesn't make older databases unreadable.
+`add-tests` works on methods and `remove-smell` on tests. The other two kinds have a place already, so that a new task doesn't
+make older databases unreadable.
 
 `candidate_methods` holds the choice and nothing else. A resumed run chooses nothing itself: it points to the rows of the
 run it goes on with. The reasons of one method in every experiment:

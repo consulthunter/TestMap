@@ -58,6 +58,18 @@ public interface ITaskDefinition
     /// <returns>Why an experiment can't choose this one, or an empty text when it can.</returns>
     string IneligibilityReason(CandidateFacts candidate);
 
+    /// <summary>
+    /// For a task that has an existing test changed: which one it is, and what is wrong with it. Each patch is then checked for
+    /// the conditions in <see cref="Measurement.TestChangeChecks"/>.
+    /// </summary>
+    /// <returns>Null for a task that only adds tests.</returns>
+    Task<TestChange?> DescribeChangeAsync(
+        ExperimentConfig config, TestMapDbContext database, CandidateMethod candidate,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult<TestChange?>(null);
+    }
+
     /// <summary>Decides what an attempt counts as, the same way for models and agents.</summary>
     TaskVerdict Judge(AttemptEvidence attempt);
 
@@ -80,12 +92,14 @@ public sealed record CandidateSearch(ExperimentConfig Config, TestMapDbContext D
 /// <param name="ExistingTestOutcome">How its existing test ended there. Empty when it isn't in the results.</param>
 /// <param name="Gaps">What the config asks for.</param>
 /// <param name="FirstTestProblem">For a method without a test, why there is no place for one. Empty when there is.</param>
+/// <param name="ExistingTestIsFlaky">Only known when the task works on a test.</param>
 public sealed record CandidateFacts(
     CandidateMethod Candidate,
     string BaselineRunId,
     string ExistingTestOutcome,
     GapSelectionConfig Gaps,
-    string FirstTestProblem = "")
+    string FirstTestProblem = "",
+    bool ExistingTestIsFlaky = false)
 {
     public bool HasExistingTest => Candidate.ExistingTestMemberId.HasValue;
 }
@@ -111,6 +125,9 @@ public sealed record AttemptEvidence
 
     /// <summary>Whether at least one of the two could be compared.</summary>
     public bool Measured { get; init; }
+
+    /// <summary>For a task that has a test changed, what the change had to keep and what it had to do. Empty otherwise.</summary>
+    public IReadOnlyList<AttemptCheck> Checks { get; init; } = [];
 }
 
 /// <param name="Outcome">

@@ -27,7 +27,8 @@ public sealed class PatchMeasurementService(
     ProjectContext context,
     IBuildTestService buildTest,
     PatchAnalysis analysis,
-    IAttemptMetricComparisonService comparison) : IPatchMeasurementService
+    IAttemptMetricComparisonService comparison,
+    TestChangeChecks checks) : IPatchMeasurementService
 {
     public async Task<PatchMeasurement> MeasureAsync(PatchToMeasure patch, CancellationToken cancellationToken = default)
     {
@@ -36,7 +37,8 @@ public sealed class PatchMeasurementService(
         try
         {
             // First, so that a patch that doesn't compile has its tests on record too.
-            tests = await analysis.AnalyzeAsync(patch.Candidate.TestProjectPath, patch.Origin, cancellationToken);
+            var code = await analysis.AnalyzeAsync(patch.Candidate.TestProjectPath, patch.Origin, cancellationToken);
+            tests = patch.Change == null ? code.Added : [.. code.Changed.Select(x => x.Now), .. code.Added];
 
             var build = await buildTest.ValidateBuildAsync(patch.Candidate.TestProjectPath, cancellationToken);
             compiled = build.IsSuccess;
@@ -44,6 +46,7 @@ public sealed class PatchMeasurementService(
                 return new PatchMeasurement
                 {
                     Tests = tests,
+                    Checks = await checks.CheckAsync(patch, code, null, cancellationToken),
                     Compiled = false,
                     FailureKind = TestFailureKind.Compilation,
                     FailureStage = "build",
@@ -65,7 +68,11 @@ public sealed class PatchMeasurementService(
             var metrics = await comparison.CompareAsync(
                 patch.Candidate.Method.MemberId, patch.BaselineTestRunId, run.DbId > 0 ? run.DbId : null, cancellationToken);
             var before = await comparison.GetTestOutcomesAsync(patch.BaselineTestRunId, cancellationToken);
-            return Judge(run, before, metrics) with { Tests = tests };
+            return Judge(run, before, metrics) with
+            {
+                Tests = tests,
+                Checks = await checks.CheckAsync(patch, code, run.DbId > 0 ? run.DbId : null, cancellationToken)
+            };
         }
         catch (Exception problem) when (problem is not OperationCanceledException)
         {

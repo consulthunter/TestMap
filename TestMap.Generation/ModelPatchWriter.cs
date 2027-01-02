@@ -232,7 +232,8 @@ public sealed class ModelPatchWriter(
             ContextMode = options.ContextMode,
             Steps = options.Steps,
             ModelName = options.ModelName,
-            Endpoint = options.Endpoint
+            Endpoint = options.Endpoint,
+            Change = ChangeOf(task)
         };
     }
 
@@ -261,8 +262,16 @@ public sealed class ModelPatchWriter(
             ContextMode = options.ContextMode,
             Steps = options.Steps,
             ModelName = options.ModelName,
-            Endpoint = options.Endpoint
+            Endpoint = options.Endpoint,
+            Change = ChangeOf(task)
         };
+    }
+
+    private static TestChangeRequest? ChangeOf(PatchTask task)
+    {
+        return task.ToChange is { } test
+            ? new TestChangeRequest(test, task.MayChange.Instruction, task.MayChange.Constraints)
+            : null;
     }
 
     private static PatchProblem NoAnswer(string message)

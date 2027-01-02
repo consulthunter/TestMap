@@ -803,6 +803,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         ICheckoutWatch checkout,
         CancellationToken cancellationToken)
     {
+        var change = await DescribeChangeAsync(candidateMethod, cancellationToken);
         var trial = new ModelTrial(
             _patchMeasurement,
             _metricComparison,
@@ -814,6 +815,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             experimentRunId,
             baselineTestRunId,
             RepairsSeeScores,
+            change,
             attempt => CreateAttempt(candidateMethod, workItem, methodContext, matrixItem, attempt.Number));
         var writer = _models.Create(new ModelPatchOptions
         {
@@ -832,7 +834,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         });
         try
         {
-            await writer.WriteAsync(TaskFor(candidateMethod, methodContext), trial, cancellationToken);
+            await writer.WriteAsync(TaskFor(candidateMethod, methodContext, change), trial, cancellationToken);
         }
         finally
         {
@@ -842,9 +844,14 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
         return trial.Attempts;
     }
 
-    private PatchTask TaskFor(CandidateMethod candidateMethod, CandidateMethodContext methodContext)
+    private PatchTask TaskFor(CandidateMethod candidateMethod, CandidateMethodContext methodContext, TestChange? change)
     {
-        return new PatchTask(_activeTask.Name, methodContext, candidateMethod, _activeTask.MayChange);
+        return new PatchTask(_activeTask.Name, methodContext, candidateMethod, _activeTask.MayChange, change?.Asked);
+    }
+
+    private Task<TestChange?> DescribeChangeAsync(CandidateMethod candidateMethod, CancellationToken cancellationToken)
+    {
+        return _activeTask.DescribeChangeAsync(_activeExperimentConfig!, _dbContext, candidateMethod, cancellationToken);
     }
 
     private ICheckoutWatch WatchCheckout(int? experimentRunId, string? lane = null)
@@ -969,6 +976,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                     cancellationToken);
         }
 
+        var change = await DescribeChangeAsync(candidateMethod, cancellationToken);
         foreach (var tool in tools)
         {
             foreach (var budgetMode in budgetModes)
@@ -1004,6 +1012,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                         checkout,
                         _activeTask,
                         methodContext,
+                        change,
                         attempt => CreateToolAttempt(
                             experimentRun, workItem, candidateMethod, tool, targetedBaseline.TestRunId, attempt.Number),
                         FindLogFolder,
@@ -1023,7 +1032,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                         });
                     try
                     {
-                        await writer.WriteAsync(TaskFor(candidateMethod, methodContext), trial, cancellationToken);
+                        await writer.WriteAsync(TaskFor(candidateMethod, methodContext, change), trial, cancellationToken);
                     }
                     finally
                     {
@@ -1337,6 +1346,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
             MutationScoreDelta = execution?.MutationScoreImprovement,
             MutantKilled = null,
             OutcomeClassification = outcomeClassification,
+            TaskChecks = AttemptCheck.Summarize(attempt.Checks),
             TaskSucceeded = execution?.Classification == TestClassification.ValidatedEvidencePositive,
             ValidatedSuccess = impact.ValidatedSuccess,
             ValidatedEvidencePositive = impact.ValidatedEvidencePositive,
@@ -1580,6 +1590,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 MutationScoreDelta = attempt.MutationScoreDelta,
                 MutantKilled = null,
                 OutcomeClassification = attempt.ObservedOutcome.ToString(),
+                TaskChecks = AttemptCheck.Summarize(attempt.Checks),
                 TaskSucceeded = attempt.ObservedOutcome == ToolObservedOutcome.ValidatedEvidencePositive,
                 ValidatedSuccess = impact.ValidatedSuccess,
                 ValidatedEvidencePositive = impact.ValidatedEvidencePositive,
@@ -1619,7 +1630,7 @@ public class ExperimentOrchestrationService : IExperimentOrchestrationService
                 ValidationDurationSeconds = attempt.ValidationDurationSeconds,
                 TotalAttemptDurationSeconds = attempt.TotalAttemptDurationSeconds,
                 GeneratedTestExecutionTimeMs = executionTimeMs,
-                PromptVersion = AgentTaskCard.Version,
+                PromptVersion = AgentTaskCard.VersionFor(_activeTask.MayChange),
                 GenerationAttemptId = 0,
                 TestExecutionId = null,
                 GeneratedTestMemberId = memberId,

@@ -14,6 +14,10 @@ internal static class RepairNotes
     /// <summary>What happened to the last attempt: the errors, or after a passing test the measures that didn't improve.</summary>
     public static string Describe(PatchFeedback feedback, MetricsDrivenPath? path)
     {
+        if (feedback is { Reason: RepairReason.PassedWithoutGain, Scores.Unmet: { } unmet })
+            return unmet.Count == 0
+                ? "The tests pass."
+                : string.Join(Environment.NewLine, unmet.Select(x => $"- {x}"));
         if (feedback.Reason == RepairReason.PassedWithoutGain)
             return RepairInstructions.Unimproved(
                 path,
@@ -49,7 +53,10 @@ internal static class RepairNotes
 
     private static string Outcome(ModelPatch patch, PatchFeedback feedback)
     {
-        if (feedback.Passed) return "passed, but tested nothing new";
+        if (feedback.Passed)
+            return feedback.Scores?.Unmet is { Count: > 0 } unmet
+                ? $"passed, but {string.Join("; ", unmet)}"
+                : "passed, but tested nothing new";
         if (!string.IsNullOrWhiteSpace(patch.ApplicationOutcome) &&
             !patch.ApplicationOutcome.Equals("Success", StringComparison.OrdinalIgnoreCase))
             return $"application failure ({patch.ApplicationOutcome})";

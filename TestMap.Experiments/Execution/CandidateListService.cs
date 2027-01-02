@@ -184,6 +184,7 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
             .. Difference("CandidateGaps.CoverageMethods", list.CoverageMethods, asked.CoverageMethods),
             .. Difference("CandidateGaps.MutationMethods", list.MutationMethods, asked.MutationMethods),
             .. Difference("CandidateGaps.UntestedMethods", list.UntestedMethods, asked.UntestedMethods),
+            .. Difference("CandidateSmells", list.Smells ?? "none", asked.Smells ?? "none"),
             .. Difference<int>("CandidateLimit", list.CandidateLimit, asked.CandidateLimit),
             .. Difference<double>("MinCoverageThreshold", list.MinCoverage, asked.MinCoverage),
             .. Difference<double>("MaxCoverageThreshold", list.MaxCoverage, asked.MaxCoverage)
@@ -233,6 +234,9 @@ public sealed class CandidateListService(TestMapDbContext dbContext, TestMapConf
             CoverageMethods = gaps?.CoverageMethods,
             MutationMethods = gaps?.MutationMethods,
             UntestedMethods = gaps?.UntestedMethods,
+            Smells = config.CandidateSmells.Count == 0
+                ? null
+                : string.Join(", ", config.CandidateSmells.Select(x => x.Trim().ToLowerInvariant()).Distinct().Order(StringComparer.Ordinal)),
             RandomSeed = config.CandidateCohort.Randomize ? config.CandidateCohort.RandomSeed : null,
             Rules = RuleVersions.Selection
         };

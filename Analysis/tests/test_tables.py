@@ -50,7 +50,7 @@ def export(tmp_path):
         index["tables"].append({"name": name, "file": f"tables/{name}.csv", "rows": len(rows), "columns": columns})
     (folder / "results" / "r.csv").write_text(
         "results_schema_version,row_kind,attempt_id,tool_artifact_path\n"
-        "5.4,attempt,a,files/Shop/one\n5.4,attempt,b,\n", encoding="utf-8")
+        "5.5,attempt,a,files/Shop/one\n5.5,attempt,b,\n", encoding="utf-8")
     (folder / "results" / "project-validation.csv").write_text("URL\n", encoding="utf-8")
     write(folder, index)
     return folder

@@ -12,6 +12,12 @@ using XNoseNext.Core.Findings;
 
 namespace TestMap.Services.StaticAnalysis.Enrichment;
 
+/// <summary>A test smell as it is in the code now, whoever wrote that.</summary>
+/// <param name="Path">The file, as <see cref="TestSmellService.NormalizePath"/> writes it.</param>
+/// <param name="Line">Where the test starts, or the class when it is a smell of the whole class. Counted from 0.</param>
+/// <param name="TypeName">Null for a smell of a whole class, like the next one.</param>
+public sealed record FoundSmell(string SmellId, string Message, string Path, int? Line, string? TypeName, string? MethodName);
+
 public interface ITestSmellService
 {
     /// <param name="solutionOrProjectPath">What to look at.</param>
@@ -19,7 +25,8 @@ public interface ITestSmellService
     /// Who the smells are for. Of an attempt, only the smells on types and members that it added or changed are saved.
     /// </param>
     /// <param name="cancellationToken">Stops the search.</param>
-    Task CollectAsync(
+    /// <returns>Every smell of the code as it is now, also those that an attempt caused on code that it left alone.</returns>
+    Task<IReadOnlyList<FoundSmell>> CollectAsync(
         string solutionOrProjectPath,
         MemberAnalysisOrigin? origin = null,
         CancellationToken cancellationToken = default);
@@ -56,7 +63,7 @@ public class TestSmellService : ITestSmellService
         _detector = detector;
     }
 
-    public async Task CollectAsync(
+    public async Task<IReadOnlyList<FoundSmell>> CollectAsync(
         string solutionOrProjectPath,
         MemberAnalysisOrigin? origin = null,
         CancellationToken cancellationToken = default)
@@ -151,6 +158,15 @@ public class TestSmellService : ITestSmellService
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
+        return result.Findings
+            .Select(x => new FoundSmell(
+                x.SmellId,
+                x.Message,
+                NormalizePath(x.FileLocation.FilePath),
+                (x.TestMethod?.Location.Line ?? x.FileLocation.Line) - 1,
+                x.TestMethod?.ContainingTypeName,
+                x.TestMethod?.MethodName))
+            .ToList();
     }
 
     private static int? ResolveMemberId(
@@ -248,7 +264,7 @@ public class TestSmellService : ITestSmellService
         };
     }
 
-    private static string NormalizePath(string path)
+    public static string NormalizePath(string path)
     {
         return Path.GetFullPath(path)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)

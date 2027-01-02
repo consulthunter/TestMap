@@ -20,7 +20,7 @@ public sealed class ExportedTablesTests
             $"{table.Name}.{column.Name} {ExportedColumnTypes.Of(table, column)} {column.IsFile}")));
 
         Assert.Equal(
-            (1, "440f8e29a2179a6f"),
+            (1, "1d0036600c01af7b"),
             (ExportedTables.Version, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(columns)))[..16]));
     }
 

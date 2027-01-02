@@ -55,6 +55,12 @@ public class ExperimentConfig
     /// <summary>Which gaps a method needs, and how many methods to take of each group.</summary>
     public GapSelectionConfig CandidateGaps { get; set; } = new();
 
+    /// <summary>
+    /// For a task about test smells: which of them a test is chosen for, by the ids of
+    /// <see cref="Services.StaticAnalysis.Enrichment.TestSmellKinds"/>. There is no default, because which ones are worth it is for a study to decide.
+    /// </summary>
+    public List<string> CandidateSmells { get; set; } = [];
+
     /// <summary>This and <see cref="MaxCoverageThreshold"/> say what a coverage gap is. They don't limit mutation gaps.</summary>
     public double MinCoverageThreshold
     {
@@ -92,6 +98,8 @@ public class ExperimentConfig
                 yield return new(CandidateSetting.CoverageThreshold, nameof(MaxCoverageThreshold));
             if (CandidateGaps.IsNamed)
                 yield return new(CandidateSetting.Gaps, nameof(CandidateGaps));
+            if (CandidateSmells.Count > 0)
+                yield return new(CandidateSetting.Smells, nameof(CandidateSmells));
         }
     }
 }

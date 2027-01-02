@@ -93,6 +93,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IBasicExtensionPatchApplicationService, BasicExtensionPatchApplicationService>();
         services.AddScoped<ITestActionExecutor, BasicExtensionTestActionExecutor>();
         services.AddScoped<ITestActionExecutor, ActionAwareTestActionExecutor>();
+        services.AddScoped<ITestActionExecutor, ReplaceTestActionExecutor>();
         services.AddScoped<IGeneratedTestApplicationService, GeneratedTestApplicationService>();
         services.AddScoped<RollbackWorkspaceService>();
         services.AddScoped<IWorkspaceIntegrityService, WorkspaceIntegrityService>();
@@ -258,6 +259,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITargetedBaselineService, TargetedBaselineService>();
         services.AddScoped<IAttemptMetricComparisonService, AttemptMetricComparisonService>();
         services.AddScoped<PatchAnalysis>();
+        services.AddScoped<TestChangeChecks>();
         services.AddScoped<IPatchMeasurementService, PatchMeasurementService>();
 
         return services;

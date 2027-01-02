@@ -1,12 +1,13 @@
 using TestMap.Models.Configuration;
 using TestMap.Models.Configuration.Testing.Generation;
+using TestMap.Services.StaticAnalysis.Enrichment;
 
 namespace TestMap.Experiments.Tasks;
 
 /// <summary>The tasks that a config can pick, by name.</summary>
 public sealed class TaskCatalog(params IReadOnlyList<ITaskDefinition> tasks)
 {
-    public static TaskCatalog BuiltIn { get; } = new(new AddTestsTask());
+    public static TaskCatalog BuiltIn { get; } = new(new AddTestsTask(), new RemoveSmellTask());
 
     public IReadOnlyList<ITaskDefinition> All { get; } = tasks;
 
@@ -23,6 +24,7 @@ public sealed class TaskCatalog(params IReadOnlyList<ITaskDefinition> tasks)
         var task = Get(config.Task);
         RequireUsable(task, config.NamedCandidateSettings.Select(x => x with { Name = $"ExperimentConfig.{x.Name}" }));
         config.CandidateGaps.Validate("ExperimentConfig.CandidateGaps");
+        if (task.CandidateSettings.Contains(CandidateSetting.Smells)) RequireSmells(task, config.CandidateSmells);
         return task;
     }
 
@@ -72,6 +74,23 @@ public sealed class TaskCatalog(params IReadOnlyList<ITaskDefinition> tasks)
                 Get(config.ExperimentConfig.Task);
                 break;
         }
+    }
+
+    private static void RequireSmells(ITaskDefinition task, IReadOnlyList<string> smells)
+    {
+        var known = string.Join(", ", TestSmellKinds.OfATest.Keys);
+        if (smells.Count == 0)
+            throw new InvalidOperationException(
+                $"The task '{task.Name}' needs the test smells to work on in ExperimentConfig.CandidateSmells. Known are: {known}.");
+
+        var unknown = smells.Where(x => !TestSmellKinds.OfATest.ContainsKey(x.Trim().ToLowerInvariant())).ToList();
+        if (unknown.Count == 0) return;
+        var ofAClass = unknown.Contains(TestSmellKinds.OfAClass, StringComparer.OrdinalIgnoreCase)
+            ? $" '{TestSmellKinds.OfAClass}' belongs to a whole class, and this task changes one test."
+            : string.Empty;
+        throw new InvalidOperationException(
+            $"ExperimentConfig.CandidateSmells has {string.Join(" and ", unknown.Select(x => $"'{x}'"))}, which no test can " +
+            $"have.{ofAClass} Known are: {known}.");
     }
 
     private static void RequireUsable(ITaskDefinition task, IEnumerable<NamedCandidateSetting> named)

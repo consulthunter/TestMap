@@ -24,7 +24,7 @@ public class GenerationAttemptRepository
         return entity.Id;
     }
 
-    /// <summary>Saves how an attempt ended, with its steps and its test. All of it is saved or nothing.</summary>
+    /// <summary>Saves how an attempt ended, with its steps, its checks and its test. All of it is saved or nothing.</summary>
     public async Task EndAsync(GenerationAttempt attempt, CancellationToken cancellationToken = default)
     {
         if (attempt.CompletedAt == null)
@@ -35,6 +35,7 @@ public class GenerationAttemptRepository
         var entity = await _context.Attempts.FirstAsync(x => x.Id == attempt.Id, cancellationToken);
         _context.Entry(entity).CurrentValues.SetValues(attempt.ToEntity());
         _context.AttemptSteps.AddRange(attempt.GenerationSteps.Select(x => x.ToEntity(attempt.Id)));
+        _context.AttemptChecks.AddRange(attempt.Checks.Select(x => x.ToEntity(attempt.Id)));
         var test = await CreateTestAsync(attempt, cancellationToken);
         if (test != null) _context.AttemptTests.Add(test);
         await _context.SaveChangesAsync(cancellationToken);
