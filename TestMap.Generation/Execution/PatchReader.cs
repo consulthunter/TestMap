@@ -11,14 +11,19 @@ internal static class PatchReader
     /// <returns>Null when the answer holds no such JSON, or no test in it.</returns>
     public static BasicExtensionPatch? TryRead(string answer)
     {
-        // The JSON can have a fence or a sentence around it.
-        var start = answer.IndexOf('{');
-        var end = answer.LastIndexOf('}');
+        // The JSON can have a fence or a sentence around it, and the sentence can have braces too.
+        return answer.Split("```").Prepend(answer).Select(TryParse).FirstOrDefault(x => x != null);
+    }
+
+    private static BasicExtensionPatch? TryParse(string text)
+    {
+        var start = text.IndexOf('{');
+        var end = text.LastIndexOf('}');
         if (start < 0 || end < start) return null;
 
         try
         {
-            var patch = JsonSerializer.Deserialize<BasicExtensionPatch>(answer[start..(end + 1)], Options);
+            var patch = JsonSerializer.Deserialize<BasicExtensionPatch>(text[start..(end + 1)], Options);
             return string.IsNullOrWhiteSpace(patch?.TestMethod) ? null : patch;
         }
         catch (JsonException)
