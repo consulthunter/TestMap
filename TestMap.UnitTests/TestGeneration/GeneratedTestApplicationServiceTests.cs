@@ -98,6 +98,7 @@ public sealed class GeneratedTestApplicationServiceTests
             CandidateMethodContext context,
             string generatedTest,
             string? generatedTestMethodName,
+            TestToChange? change = null,
             CancellationToken cancellationToken = default)
         {
             CallCount++;

@@ -16,6 +16,7 @@ public sealed class GeneratedTestApplicationService : IGeneratedTestApplicationS
         string generatedTest,
         string testMethodName,
         TestActionExecutorMode mode,
+        TestToChange? change = null,
         CancellationToken cancellationToken = default)
     {
         if (!_executors.TryGetValue(mode, out var executor))
@@ -25,6 +26,7 @@ public sealed class GeneratedTestApplicationService : IGeneratedTestApplicationS
             context,
             generatedTest,
             testMethodName,
+            change,
             cancellationToken);
 
         return new GeneratedTestApplicationResult

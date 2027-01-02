@@ -19,6 +19,9 @@ internal static class TestReplacement
 {
     public const string Success = "Success";
 
+    internal static ReplacedTest MalformedUsing { get; } =
+        new("MalformedUsing", "An entry of usingsToAdd isn't the name of a namespace.");
+
     public static ReplacedTest Apply(
         CandidateMethodContext context, string testName, BasicExtensionPatch patch)
     {
@@ -67,22 +70,14 @@ internal static class TestReplacement
         var result = text[..start] + members + text[old.Span.End..];
 
         var usings = UsingsToAdd(root, patch.UsingsToAdd);
-        if (usings == null) return new ReplacedTest("MalformedUsing", "An entry of usingsToAdd isn't the name of a namespace.");
-        if (usings.Count > 0)
-        {
-            var after = root.Usings.LastOrDefault();
-            var code = string.Join(newLine, usings.Select(x => $"using {x};"));
-            result = after != null
-                ? result.Insert(after.Span.End, newLine + code)
-                : result.Insert(root.GetFirstToken().SpanStart, code + newLine + newLine);
-        }
+        if (usings == null) return MalformedUsing;
 
-        File.WriteAllText(context.TestFilePath, result, EncodingOf(bytes, reader));
+        File.WriteAllText(context.TestFilePath, WithUsings(result, root, usings, newLine), EncodingOf(bytes, reader));
         return new ReplacedTest(Success, null, usings.Count);
     }
 
     /// <returns>The member, or null when the text isn't exactly one.</returns>
-    private static MemberDeclarationSyntax? Parse(string code)
+    internal static MemberDeclarationSyntax? Parse(string code)
     {
         var members = CSharpSyntaxTree.ParseText($"class C\n{{\n{code}\n}}").GetCompilationUnitRoot();
         return members is { Members: [ClassDeclarationSyntax { Members: [var member] }] } &&
@@ -91,7 +86,7 @@ internal static class TestReplacement
             : null;
     }
 
-    private static IEnumerable<string> NamesOf(MemberDeclarationSyntax member)
+    internal static IEnumerable<string> NamesOf(MemberDeclarationSyntax member)
     {
         return member switch
         {
@@ -103,12 +98,12 @@ internal static class TestReplacement
         };
     }
 
-    private static bool HasComment(MemberDeclarationSyntax member)
+    internal static bool HasComment(MemberDeclarationSyntax member)
     {
         return member.GetLeadingTrivia().Any(IsComment);
     }
 
-    private static int StartOfComment(MethodDeclarationSyntax member, string text)
+    internal static int StartOfComment(MethodDeclarationSyntax member, string text)
     {
         var first = member.GetLeadingTrivia().FirstOrDefault(IsComment);
         if (!IsComment(first)) return member.SpanStart;
@@ -124,7 +119,7 @@ internal static class TestReplacement
     }
 
     /// <summary>The text of a member with the indentation of the place that it goes to, except inside of strings.</summary>
-    private static string Write(MemberDeclarationSyntax member, string indent, string newLine)
+    internal static string Write(MemberDeclarationSyntax member, string indent, string newLine)
     {
         var tree = member.SyntaxTree.GetText();
         var start = member is MethodDeclarationSyntax method && HasComment(method)
@@ -160,8 +155,18 @@ internal static class TestReplacement
         return token.SpanStart < position && position < token.Span.End;
     }
 
+    /// <param name="code">The text with its changes, all of them below the usings of <paramref name="root"/>.</param>
+    internal static string WithUsings(string code, CompilationUnitSyntax root, IReadOnlyList<string> usings, string newLine)
+    {
+        if (usings.Count == 0) return code;
+        var lines = string.Join(newLine, usings.Select(x => $"using {x};"));
+        return root.Usings.LastOrDefault() is { } after
+            ? code.Insert(after.Span.End, newLine + lines)
+            : code.Insert(root.GetFirstToken().SpanStart, lines + newLine + newLine);
+    }
+
     /// <returns>Those that the file doesn't have, or null when one isn't a namespace.</returns>
-    private static List<string>? UsingsToAdd(CompilationUnitSyntax root, IReadOnlyList<string> asked)
+    internal static List<string>? UsingsToAdd(CompilationUnitSyntax root, IReadOnlyList<string> asked)
     {
         var known = root.DescendantNodes(x => x is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax)
             .OfType<UsingDirectiveSyntax>()
@@ -182,7 +187,7 @@ internal static class TestReplacement
         return result;
     }
 
-    private static Encoding EncodingOf(byte[] bytes, StreamReader reader)
+    internal static Encoding EncodingOf(byte[] bytes, StreamReader reader)
     {
         var mark = reader.CurrentEncoding.GetPreamble();
         return mark.Length > 0 && bytes.AsSpan().StartsWith(mark) ? reader.CurrentEncoding : new UTF8Encoding(false);

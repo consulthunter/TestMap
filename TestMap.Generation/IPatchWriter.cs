@@ -36,7 +36,15 @@ public sealed record PatchTask(
 /// <param name="Name">Its method. It has to have the same name afterwards.</param>
 /// <param name="Code">As it is before the attempt, with its attributes.</param>
 /// <param name="Problem">What is wrong with it, as it stands in the prompts of models and agents.</param>
-public sealed record TestToChange(string Name, string Code, string Problem);
+/// <param name="Group">
+/// Set when it isn't one test but several of one class, that can become fewer. The name is then that of the group, and the
+/// code that of all of them.
+/// </param>
+public sealed record TestToChange(string Name, string Code, string Problem, IReadOnlyList<GroupedTest>? Group = null);
+
+/// <param name="Line">Where it starts in the file, from 0. Overloads share a name.</param>
+/// <param name="CanGo">Whether the others of the group make it redundant.</param>
+public sealed record GroupedTest(string Name, int Line, string Code, bool CanGo);
 
 /// <summary>What an attempt may change, in the form that each kind of attempt needs.</summary>
 /// <param name="Executor">How a model's answer gets into the code.</param>

@@ -7,10 +7,12 @@ public interface ITestActionExecutor
 {
     TestActionExecutorMode Mode { get; }
 
+    /// <param name="change">The tests that are there and have to change. Null for an answer that is added.</param>
     Task<TestActionExecutionResult> ExecuteAsync(
         CandidateMethodContext context,
         string generatedTest,
         string? generatedTestMethodName,
+        TestToChange? change = null,
         CancellationToken cancellationToken = default);
 }
 

@@ -12,6 +12,7 @@ public sealed class ReplaceTestActionExecutor : ITestActionExecutor
 
     public Task<TestActionExecutionResult> ExecuteAsync(
         CandidateMethodContext context, string generatedTest, string? generatedTestMethodName,
+        TestToChange? change = null,
         CancellationToken cancellationToken = default)
     {
         var patch = PatchReader.TryRead(generatedTest) ?? new BasicExtensionPatch { TestMethod = generatedTest };

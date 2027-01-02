@@ -38,6 +38,7 @@ public sealed class BasicExtensionTestActionExecutor : ITestActionExecutor
         CandidateMethodContext context,
         string generatedTest,
         string? generatedTestMethodName,
+        TestToChange? change = null,
         CancellationToken cancellationToken = default)
     {
         // The first test of a method can get a file of its own. What couldn't be applied leaves none behind.

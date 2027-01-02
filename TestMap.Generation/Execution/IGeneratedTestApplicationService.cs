@@ -5,11 +5,13 @@ namespace TestMap.Generation.Execution;
 
 public interface IGeneratedTestApplicationService
 {
+    /// <param name="change">The tests that are there and have to change. Null for an answer that is added.</param>
     Task<GeneratedTestApplicationResult> ApplyAsync(
         CandidateMethodContext context,
         string generatedTest,
         string testMethodName,
         TestActionExecutorMode mode,
+        TestToChange? change = null,
         CancellationToken cancellationToken = default);
 }
 

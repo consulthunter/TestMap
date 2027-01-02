@@ -8,5 +8,8 @@ public enum AiProvider
     CustomOpenAi,
     Ollama,
     OpenAi,
-    Anthropic
+    Anthropic,
+
+    /// <summary>No model was asked: TestMap made the attempt itself.</summary>
+    None
 }

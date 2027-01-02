@@ -6,5 +6,8 @@ public enum TestActionExecutorMode
     ActionAware,
 
     /// <summary>The answer takes the place of a test that is there.</summary>
-    ReplaceTest
+    ReplaceTest,
+
+    /// <summary>The answer takes the place of several tests of one class.</summary>
+    ReplaceTestGroup
 }

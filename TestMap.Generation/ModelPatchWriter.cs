@@ -23,6 +23,8 @@ public sealed class ModelPatchWriterFactory(
 
     public IPatchWriter<ModelPatch> Create(ModelPatchOptions options)
     {
+        if (options.Approach == Models.Configuration.Testing.Generation.TestGenerationApproach.Deletion)
+            return new DeletionPatchWriter();
         return new ModelPatchWriter(context, pipeline, GetApproach(options.Approach), application, compiler, options);
     }
 
@@ -141,7 +143,7 @@ public sealed class ModelPatchWriter(
             : RoslynGeneratedTestDiagnosticSnapshot.Skip(skipped);
 
         var applied = await application.ApplyAsync(
-            task.Candidate, testCode, testMethodName, task.MayChange.Executor, cancellationToken);
+            task.Candidate, testCode, testMethodName, task.MayChange.Executor, task.ToChange, cancellationToken);
         patch = patch with
         {
             ApplicationOutcome = applied.PatchApplicationOutcome,

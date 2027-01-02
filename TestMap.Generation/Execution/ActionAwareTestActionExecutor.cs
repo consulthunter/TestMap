@@ -19,6 +19,7 @@ public sealed class ActionAwareTestActionExecutor : ITestActionExecutor
         CandidateMethodContext context,
         string generatedTest,
         string? generatedTestMethodName,
+        TestToChange? change = null,
         CancellationToken cancellationToken = default)
     {
         var action = context.Method.RecommendedAction;
